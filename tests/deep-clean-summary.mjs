@@ -66,7 +66,7 @@ test('completion counts are mutually exclusive and list failed units', async () 
     assert.equal(summary.failedUnits[0].resourceKey, 'fixture.png/chat');
 });
 
-test('unit batch reporting distinguishes partial and total failure', { todo }, async () => {
+test('unit batch reporting distinguishes partial and total failure', async () => {
     const module = await import('../src/deepClean/lifecycle.js');
     assert.equal(module.getDeepCleanUnitBatchStage([{ status: 'applied' }]), 'batch-applied');
     assert.equal(module.getDeepCleanUnitBatchStage([{ status: 'applied' }, { status: 'failed' }]), 'batch-partial');
@@ -83,7 +83,7 @@ test('any complete EJS tag is treated as template content', { todo }, async () =
     assert.equal(module.isSuspectedEjsTemplate('unclosed <% tag'), false);
 });
 
-test('completion view no longer claims every item succeeded', { todo }, () => {
+test('completion view no longer claims every item succeeded', () => {
     const source = readFileSync(new URL('../src/deepClean/view.js', import.meta.url), 'utf8');
     assert.doesNotMatch(source, /所有批次均已处理，冻结范围内的受影响 Content Items 均已得到最终结果/u);
     assert.match(source, /failedItemCount/u);

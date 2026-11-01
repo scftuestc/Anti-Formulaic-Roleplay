@@ -538,7 +538,11 @@ export async function runDeepCleanProgramProcessing(options = {}) {
                 const failed = result.unitResults.length - applied;
                 logger.info(`[Deep Clean] direct apply complete applied=${applied} failed=${failed}`);
                 if (lifecycle.stopRequested) break;
-                reportBatchProgress(options.onProgress, processed.batch, 'batch-applied', {
+                if (shouldAbortDeepCleanDirectApply(result.unitResults)) {
+                    finalizeDeepCleanFailure(lifecycle, 'direct-apply', 'direct_apply_all_failed');
+                    throw new Error('Deep Clean direct apply failed for every unit');
+                }
+                reportBatchProgress(options.onProgress, processed.batch, getDeepCleanUnitBatchStage(result.unitResults), {
                     completedBatchCount: lifecycle.applyResults.length,
                 });
             }
@@ -583,8 +587,20 @@ export function getDeepCleanLookaheadProgress() {
     return deepCleanRuntimeState.deepCleanSelection?.lookahead?.progress || null;
 }
 
-export function deriveDeepCleanCompletionSummary(lifecycle) {
-    const run = lifecycle?.run;
+export function getDeepCleanUnitBatchStage(unitResults) {
+    const results = Array.isArray(unitResults) ? unitResults : [];
+    if (results.length === 0) return 'batch-applied';
+    const failedCount = results.filter((unit) => unit?.status === 'failed').length;
+    if (failedCount === 0) return 'batch-applied';
+    return failedCount === results.length ? 'batch-failed' : 'batch-partial';
+}
+
+export function shouldAbortDeepCleanDirectApply(unitResults) {
+    const results = Array.isArray(unitResults) ? unitResults : [];
+    return results.length > 0 && results.every((unit) => unit?.status === 'failed');
+}
+
+export function deriveDeepCleanCompletionSummary(lifecycle) {    const run = lifecycle?.run;
     if (!run?.input || !run.scanResult || !Array.isArray(lifecycle.processedRuns)) {
         throw new Error('Deep Clean completion summary state is unavailable');
     }

@@ -227,6 +227,8 @@ const deepCleanBatchStageLabels = {
     'proposed-ready': '准备审核',
     'direct-applying': '直接应用',
     'batch-applied': '批次已应用',
+    'batch-partial': '批次部分失败',
+    'batch-failed': '批次应用失败',
     prepared: '已就绪',
     failed: '下一批处理失败',
 };
@@ -309,7 +311,11 @@ export function renderDeepCleanBatchProgress(progress = {}) {
             ] : []),
             { id: 'proposed-ready', label: '准备审核' },
         ];
-    const activeIndex = Math.max(pipeline.findIndex((entry) => entry.id === progress.stage), 0);
+    const activeIndex = Math.max(pipeline.findIndex((entry) => (
+        entry.id === (progress.stage === 'batch-partial' || progress.stage === 'batch-failed'
+            ? 'batch-applied'
+            : progress.stage)
+    )), 0);
     setDeepCleanWorkspaceHeader(
         '深度净化 · 处理中',
         '深度净化进行中',
@@ -388,7 +394,9 @@ export function renderDeepCleanComplete(summary) {
         <section class="blai-deep-clean-state blai-deep-clean-complete-state" aria-label="深度净化已完成">
             <i class="fas fa-check" aria-hidden="true"></i>
             <h3>深度净化 · 已完成</h3>
-            <p>所有批次均已处理，冻结范围内的受影响 Content Items 均已得到最终结果。</p>
+            <p>${summary.failedItemCount > 0
+        ? `所有批次均已处理，但有 ${summary.failedItemCount} 个 Item 失败或需复核；失败资源见下方。`
+        : '所有批次均已处理，冻结范围内的受影响 Content Items 已得到结果。'}</p>
             <div class="blai-deep-clean-completion-summary">
                 <section aria-labelledby="blai-deep-clean-completion-scope">
                     <h4 id="blai-deep-clean-completion-scope">处理范围</h4>
@@ -408,6 +416,12 @@ export function renderDeepCleanComplete(summary) {
         ['未处理', summary.unprocessedItemCount],
     ])}
                 </section>
+                ${Array.isArray(summary.failedUnits) && summary.failedUnits.length > 0 ? `
+                    <section aria-labelledby="blai-deep-clean-completion-failures">
+                        <h4 id="blai-deep-clean-completion-failures">失败 / 需复核资源</h4>
+                        <ul>${summary.failedUnits.map((unit) => `<li><strong>${deepCleanSafeHtml(unit.resourceType)}</strong> ${deepCleanSafeHtml(unit.resourceKey)}${unit.error ? `：${deepCleanSafeHtml(unit.error)}` : ''}</li>`).join('')}</ul>
+                    </section>
+                ` : ''}
                 ${hasAiSummary ? `
                     <section aria-labelledby="blai-deep-clean-completion-ai">
                         <h4 id="blai-deep-clean-completion-ai">Program + AI</h4>
