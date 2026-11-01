@@ -85,6 +85,20 @@ function syncCurrentBranchLiveShujukuChanges(characterKey, chatId, branch, shuju
     }
 }
 
+export function applySavedChatIntegrity(context, characterKey, chatId, result) {
+    const integrity = typeof result?.integrity === 'string' ? result.integrity.trim() : '';
+    if (result?.ok !== true || !integrity) return false;
+    try {
+        const current = currentOpenCharacterBranch(context);
+        if (!current || current.characterKey !== characterKey || current.chatId !== chatId) return false;
+        if (!isRecord(context.chatMetadata)) return false;
+        context.chatMetadata.integrity = integrity;
+        return true;
+    } catch {
+        return false;
+    }
+}
+
 function syncCurrentBranchLiveChanges(characterKey, chatId, branch, ordinaryChanges, shujukuMessageIndexes) {
     const context = getSillyTavernContextSnapshot();
     const current = currentOpenCharacterBranch(context);
@@ -198,6 +212,7 @@ export async function applyBranchUnit(fetchImpl, context, characterKey, chatId, 
             throw new Error(`Deep Clean Shujuku V1 migration save was not confirmed: ${characterKey}/${chatId}`);
         }
         if (liveBranch) {
+            applySavedChatIntegrity(context, characterKey, chatId, migrationResult);
             syncCurrentBranchLiveShujukuChanges(
                 characterKey,
                 chatId,
@@ -227,7 +242,10 @@ export async function applyBranchUnit(fetchImpl, context, characterKey, chatId, 
         if (mutationResult?.ok !== true) {
             throw new Error(`Deep Clean Chat Branch save was not confirmed: ${characterKey}/${chatId}`);
         }
-        if (liveBranch) syncCurrentBranchLiveChanges(characterKey, chatId, migratedBranch, ordinary, shujukuMessageIndexes);
+        if (liveBranch) {
+            applySavedChatIntegrity(context, characterKey, chatId, mutationResult);
+            syncCurrentBranchLiveChanges(characterKey, chatId, migratedBranch, ordinary, shujukuMessageIndexes);
+        }
         return;
     }
     prepareOrdinaryChatChanges(branch, ordinary);
@@ -240,5 +258,8 @@ export async function applyBranchUnit(fetchImpl, context, characterKey, chatId, 
         `Deep Clean Chat Branch save failed for ${characterKey}/${chatId}`,
     );
     if (result?.ok !== true) throw new Error(`Deep Clean Chat Branch save was not confirmed: ${characterKey}/${chatId}`);
-    if (liveBranch) syncCurrentBranchLiveChanges(characterKey, chatId, branch, ordinary, shujukuMessageIndexes);
+    if (liveBranch) {
+        applySavedChatIntegrity(context, characterKey, chatId, result);
+        syncCurrentBranchLiveChanges(characterKey, chatId, branch, ordinary, shujukuMessageIndexes);
+    }
 }
