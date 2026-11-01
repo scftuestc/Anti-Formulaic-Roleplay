@@ -23,6 +23,19 @@ export function getAiSettings() {
     return getSettings().aiRewrite || {};
 }
 
+// A compatible live suffix belongs to the host, rather than to the retained AI source.
+export function resolveManualProgramTail(currentText, previous) {
+    if (!previous) return { tail: '', trimProgramEnd: false };
+    // Empty history cannot prove that a populated current body is only a host suffix.
+    if (currentText.trim() && (!previous.originalMes.trim() || !previous.programMes.trim())) return null;
+    const trimmedProgram = previous.programMes.trimEnd();
+    const trimProgramEnd = currentText !== previous.programMes
+        && currentText.startsWith(trimmedProgram + '\n\n');
+    const prefix = trimProgramEnd ? trimmedProgram : previous.programMes;
+    if (!currentText.startsWith(prefix)) return null;
+    return { tail: currentText.slice(prefix.length), trimProgramEnd };
+}
+
 export function snapshotAiRewriteTaskSettings(settings, aiSettings) {
     const frozenSettings = {
         scopeTagMode: settings?.scopeTagMode,
