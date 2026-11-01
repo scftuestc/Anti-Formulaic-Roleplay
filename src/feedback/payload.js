@@ -3,9 +3,8 @@ import { getAppContext } from '../host/appContext.js';
 import { getAiRewriteRuntimeLog } from '../aiRewrite/debug.js';
 import { getDeepCleanDiagnosticSlots, projectDeepCleanSafeDiagnostic } from '../deepClean/diagnostics.js';
 import { getMvuIntegrationSignal } from '../integrations/mvu.js';
+import { getHostRuntimeLabel } from '../integrations/luker.js';
 import { collectTavernHelperFeedbackEnvironment } from '../integrations/tavernHelper.js';
-
-const getHostRuntimeLabel = () => 'SillyTavern Web';
 
 export const feedbackTypes = Object.freeze(['Bug', 'Feature']);
 export const feedbackAreas = Object.freeze([

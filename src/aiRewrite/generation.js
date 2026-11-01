@@ -4,10 +4,11 @@ import { logger } from '../log.js';
 import { recordAiRewriteDebug } from './debug.js';
 import { parseAiRequestOptions } from './requestOptions.js';
 import { aiRewriteProxyEndpoint, buildAiRewriteProxyBody, hasRuleRouter, requestAiRewriteViaProxy } from './isolatedRequest.js';
+import { isLukerHost } from '../integrations/luker.js';
 import { recordAiCommunicationFailure, recordAiCommunicationSuccess, snapshotAiCommunicationRequest } from './communicationMonitor.js';
 
 export function getAiRewriteTransport() {
-    return hasRuleRouter() ? 'sillytavern-chat-completions-proxy' : 'tavern-helper-custom-api';
+    return isLukerHost() || hasRuleRouter() ? 'sillytavern-chat-completions-proxy' : 'tavern-helper-custom-api';
 }
 
 export function buildAiRewriteGenerateRawConfig(prompt, aiSettings = {}, generationId = '') {
@@ -179,7 +180,7 @@ export async function requestAiRewrite(prompt, aiSettings, signal, task = null) 
         });
         recordAiRewriteDebug('response-content', {
             contentLength: content.length,
-            transport: 'tavern-helper-custom-api',
+            transport,
         });
         return content;
     } finally {
