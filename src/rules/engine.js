@@ -4,7 +4,7 @@ import { programRuntimeState } from './state.js';
 import { logger } from '../log.js';
 import { buildSimpleWildcardPattern, compileRegexTarget } from './regex.js';
 import { escapeRegExp } from '../util/regex.js';
-import { collectMvuStatusPlaceholderRanges, mergeScopeTagsWithBuiltins } from '../scope/model.js';
+import { collectMvuStatusPlaceholderRanges, findNextScopeTagMatch, mergeScopeTagsWithBuiltins } from '../scope/model.js';
 import { buildChineseVariantPattern, getChineseTextVariantLengths } from '../zh/conversion.js';
 import { getZhVariantCompatOptions, isZhDictionaryReady } from '../zh/dictionary.js';
 
@@ -515,18 +515,6 @@ export function countScopedProcessorMatches(originalText, processors = [], setti
     }
 
     return hitCount;
-}
-
-function findNextScopeTagMatch(text, fromIndex, scopeTags) {
-    let nextMatch = null;
-    for (const scopeTag of scopeTags) {
-        const startIndex = text.indexOf(scopeTag.startTag, fromIndex);
-        if (startIndex < 0) continue;
-        if (!nextMatch || startIndex < nextMatch.index || (startIndex === nextMatch.index && scopeTag.startTag.length > nextMatch.scopeTag.startTag.length)) {
-            nextMatch = { index: startIndex, scopeTag };
-        }
-    }
-    return nextMatch;
 }
 
 /**

@@ -4,6 +4,18 @@ import { createId } from '../util/primitives.js';
 
 // Scope Tag parsing, normalization, and protection semantics.
 
+export function findNextScopeTagMatch(text, fromIndex, scopeTags) {
+    let nextMatch = null;
+    for (const scopeTag of scopeTags) {
+        const startIndex = text.indexOf(scopeTag.startTag, fromIndex);
+        if (startIndex < 0) continue;
+        if (!nextMatch || startIndex < nextMatch.index || (startIndex === nextMatch.index && scopeTag.startTag.length > nextMatch.scopeTag.startTag.length)) {
+            nextMatch = { index: startIndex, scopeTag };
+        }
+    }
+    return nextMatch;
+}
+
 export function collectMvuStatusPlaceholderRanges(text) {
     const source = String(text ?? '');
     const literal = '<StatusPlaceHolderImpl/>';
