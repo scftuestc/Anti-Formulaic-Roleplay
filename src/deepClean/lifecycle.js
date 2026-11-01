@@ -706,6 +706,7 @@ export function requestDeepCleanStop() {
         return deepCleanRuntimeState.deepCleanPhase;
     }
     lifecycle.stopRequested = true;
+    deepCleanRuntimeState.deepCleanAiController?.abort('deep-clean-stopped');
     markDeepCleanStopped(lifecycle);
     logger.info(`[Deep Clean] Stop requested phase=${deepCleanRuntimeState.deepCleanPhase}`);
     return deepCleanRuntimeState.deepCleanPhase;

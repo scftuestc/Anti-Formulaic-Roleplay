@@ -1,23 +1,14 @@
 import { buildAiRewriteGenerateRawConfig, callTavernHelperGenerateRaw } from '../aiRewrite/generation.js';
 import { parseAiRewriteResponseObject, validateAiRewriteEntries } from '../aiRewrite/response.js';
 import { getPresetAiRewriteSettings } from '../presets/model.js';
+import { deepCleanRuntimeState } from './state.js';
 import { renderDeepCleanAiRequest } from './aiPlanning.js';
 
 const deepCleanAiRequestTimeoutMs = 300_000;
 
-async function callDeepCleanGenerateRaw(requestConfig) {
-    let timeoutId;
-    const timeoutPromise = new Promise((_, reject) => {
-        timeoutId = setTimeout(() => reject(new Error('Deep Clean AI request timed out')), deepCleanAiRequestTimeoutMs);
-    });
-    try {
-        return await Promise.race([
-            callTavernHelperGenerateRaw(requestConfig),
-            timeoutPromise,
-        ]);
-    } finally {
-        clearTimeout(timeoutId);
-    }
+async function callDeepCleanGenerateRaw(requestConfig, signal) {
+    signal.throwIfAborted();
+    return callTavernHelperGenerateRaw(requestConfig, signal);
 }
 
 function getFrozenAiSettings(run) {
@@ -107,12 +98,8 @@ function applyPlannedProgramFallback(run, programProposedResults, requestItem) {
     for (const match of projectedMatches) {
         const start = match.projectedStart;
         const end = match.projectedEnd;
-        if (start < 0
-            || end < start
-            || end > fallbackCandidate.length
-            || appliedRanges.some((range) => start < range.end && range.start < end)) {
-            continue;
-        }
+        if (start < 0 || end < start || end > fallbackCandidate.length
+            || appliedRanges.some((range) => start < range.end && range.start < end)) continue;
         fallbackCandidate = fallbackCandidate.slice(0, start)
             + String(match.programFallbackText ?? '')
             + fallbackCandidate.slice(end);
@@ -135,6 +122,10 @@ export async function executeDeepCleanAiRequests(run, { onProgress, shouldStop }
         aiFailedRequestIndexes: [...failedRequestIndexes],
         stopped: true,
     });
+    const isStopped = () => {
+        const signal = deepCleanRuntimeState.deepCleanAiController?.signal;
+        return shouldStop?.() === true || (signal?.aborted === true && signal.reason !== 'timeout');
+    };
     for (const requestItem of run.aiRequestPlan?.oversizedRequestItems || []) {
         programProposedResults = applyPlannedProgramFallback(run, programProposedResults, requestItem);
     }
@@ -142,9 +133,8 @@ export async function executeDeepCleanAiRequests(run, { onProgress, shouldStop }
 
     let completed = 0;
     for (let requestIndex = 0; requestIndex < requests.length; requestIndex++) {
-        const request = requests[requestIndex];
-        if (shouldStop?.()) return stoppedResult();
-        const reconstructed = renderDeepCleanAiRequest(run, request);
+        if (isStopped()) return stoppedResult();
+        const reconstructed = renderDeepCleanAiRequest(run, requests[requestIndex]);
         if (!hasCompleteConnection(aiSettings)) {
             failedRequestIndexes.push(requestIndex);
             reconstructed.requestItems.forEach((requestItem) => {
@@ -156,10 +146,21 @@ export async function executeDeepCleanAiRequests(run, { onProgress, shouldStop }
             continue;
         }
 
+        const controller = new AbortController();
+        let timedOut = false;
+        const timeoutId = setTimeout(() => {
+            timedOut = true;
+            controller.abort('timeout');
+        }, deepCleanAiRequestTimeoutMs);
+        deepCleanRuntimeState.deepCleanAiController = controller;
         try {
             const requestConfig = buildAiRewriteGenerateRawConfig(reconstructed.prompt, aiSettings);
-            const response = await callDeepCleanGenerateRaw(requestConfig);
-            if (shouldStop?.()) return stoppedResult();
+            const response = await callDeepCleanGenerateRaw(requestConfig, controller.signal);
+            if (isStopped()) return stoppedResult();
+            if (controller.signal.aborted) {
+                if (timedOut) throw new Error('Deep Clean AI request timed out');
+                return stoppedResult();
+            }
             const responseText = typeof response === 'string' ? response : String(response ?? '');
             if (!responseText) throw new Error('Deep Clean AI returned an empty response');
             const parsed = parseAiRewriteResponseObject(responseText);
@@ -168,32 +169,39 @@ export async function executeDeepCleanAiRequests(run, { onProgress, shouldStop }
             for (const requestItem of reconstructed.requestItems) {
                 try {
                     const itemById = new Map(requestItem.rewriteItems.map((item) => [item.id, item]));
-                    const accepted = validateAiRewriteEntries(
-                        entriesByItemIndex.get(requestItem.itemIndex) || [],
-                        itemById,
-                    );
+                    const accepted = validateAiRewriteEntries(entriesByItemIndex.get(requestItem.itemIndex) || [], itemById);
                     const originalSource = String(run.contentItems?.[requestItem.itemIndex]?.originalText || '');
                     const programSource = String(run.programProposedResults
                         ?.find((entry) => entry?.itemIndex === requestItem.itemIndex)
                         ?.programCandidate ?? originalSource);
                     const aiCandidate = applyAcceptedItemRewrites(programSource, requestItem, accepted);
-                    if (aiCandidate !== programSource) {
-                        aiProposedResults.push({ itemIndex: requestItem.itemIndex, aiCandidate });
-                    }
+                    if (aiCandidate !== programSource) aiProposedResults.push({ itemIndex: requestItem.itemIndex, aiCandidate });
                 } catch {
                     failedItemIndexes.add(requestItem.itemIndex);
                     programProposedResults = applyPlannedProgramFallback(run, programProposedResults, requestItem);
                 }
             }
         } catch {
-            if (shouldStop?.()) return stoppedResult();
+            if (isStopped()) return stoppedResult();
+            if (!timedOut) {
+                failedRequestIndexes.push(requestIndex);
+                reconstructed.requestItems.forEach((requestItem) => {
+                    failedItemIndexes.add(requestItem.itemIndex);
+                    programProposedResults = applyPlannedProgramFallback(run, programProposedResults, requestItem);
+                });
+            }
+        } finally {
+            clearTimeout(timeoutId);
+            if (deepCleanRuntimeState.deepCleanAiController === controller) deepCleanRuntimeState.deepCleanAiController = null;
+        }
+        if (timedOut) {
             failedRequestIndexes.push(requestIndex);
             reconstructed.requestItems.forEach((requestItem) => {
                 failedItemIndexes.add(requestItem.itemIndex);
                 programProposedResults = applyPlannedProgramFallback(run, programProposedResults, requestItem);
             });
         }
-        if (shouldStop?.()) return stoppedResult();
+        if (isStopped()) return stoppedResult();
         completed += 1;
         onProgress?.({ completed, planned: requests.length });
     }

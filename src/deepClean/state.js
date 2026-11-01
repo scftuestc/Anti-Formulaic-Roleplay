@@ -2,4 +2,5 @@
 export const deepCleanRuntimeState = {
     deepCleanPhase: null,
     deepCleanSelection: null,
+    deepCleanAiController: null,
 };
