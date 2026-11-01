@@ -7,6 +7,7 @@ import { getAppContext } from '../host/appContext.js';
 import { rulesUiState, markRulesUiDirty } from './state.js';
 import { isRuleActivationWarningEnabled, parseInputToWords } from './model.js';
 import { safeHtml } from '../ui/html.js';
+import { cloneJson } from '../util/primitives.js';
 
 function formatReplacementCandidatePreview(value) {
     const normalized = String(value ?? '').replace(/\r/g, '');
@@ -629,7 +630,7 @@ export function openEditModal(index = -1, options = {}) {
         const rule = settings.rules[index];
         $('#blai-edit-modal-title').html('<i class="fas fa-pen"></i> 编辑规则合集');
         $('#blai-edit-name').val(rule.name || '');
-        rulesUiState.currentEditingSubrules = JSON.parse(JSON.stringify(rule.subRules || []));
+        rulesUiState.currentEditingSubrules = cloneJson(rule.subRules || []);
         rulesUiState.currentEditingSubrules.forEach((sub) => {
             if (sub.enabled === undefined) sub.enabled = true;
             sub.isEditing = false;
