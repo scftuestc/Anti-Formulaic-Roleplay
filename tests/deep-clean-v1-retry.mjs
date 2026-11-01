@@ -35,6 +35,13 @@ const change = {
     reviewedText: '新名',
 };
 
+const ordinaryChange = {
+    kind: 'assistant-swipe',
+    locator: { messageIndex: 1, swipeIndex: 0, characterKey: 'fixture.png', chatId },
+    originalText: 'reply',
+    reviewedText: 'new reply',
+};
+
 const context = {
     getRequestHeaders: () => ({ 'Content-Type': 'application/json' }),
     extensionSettings: {
@@ -95,7 +102,8 @@ function fakeFetch(sequence) {
         calls.push({ path, body: options.body ? JSON.parse(options.body) : null });
         if (sequence.length === 0) throw new Error(`unexpected fetch: ${path}`);
         const next = sequence.shift();
-        return { ok: true, status: 200, json: async () => structuredClone(next) };
+        const value = typeof next === 'function' ? next() : next;
+        return { ok: true, status: 200, json: async () => structuredClone(value) };
     };
     fetchImpl.calls = calls;
     return fetchImpl;
@@ -122,6 +130,41 @@ test('V1 mutation save retries once after the mutation write fails', async () =>
         '/api/chats/get',
         '/api/chats/save',
     ]);
+});
+
+test('V1 mutation retry rejects an edit in the live chat', async () => {
+    resetHostGlobals();
+    const branchFixture = v1Branch();
+    const liveChat = [branchFixture[1]];
+    let edited = false;
+    const liveContext = {
+        groupId: null,
+        characters: [{ avatar: 'fixture.png' }],
+        characterId: 0,
+        chatId,
+        chatMetadata: branchFixture[0].chat_metadata,
+        extensionSettings: context.extensionSettings,
+        get chat() {
+            if (edited) liveChat[0].mes = '用户编辑';
+            return liveChat;
+        },
+    };
+    initAppContext({ getSillyTavernContext: () => liveContext });
+    const migrated = await migratedBranch();
+    const fetchImpl = fakeFetch([
+        { ok: true, integrity: 'migration-integrity' },
+        migrated,
+        () => {
+            edited = true;
+            return { ok: false };
+        },
+        migrated,
+    ]);
+    await assert.rejects(
+        () => applyBranchUnit(fetchImpl, liveContext, 'fixture.png', chatId, [change, ordinaryChange]),
+        /应用期间被修改|save cancelled/i,
+    );
+    assert.equal(fetchImpl.calls.filter((call) => call.path === '/api/chats/save').length, 2);
 });
 
 test('V1 mutation save reports an applied migration when the retry also fails', async () => {

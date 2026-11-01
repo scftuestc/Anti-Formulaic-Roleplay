@@ -165,11 +165,16 @@ function assertOrdinaryChatExpectations(branch, expectations, characterKey, chat
     }
 }
 
-async function assertOrdinaryChatChangesUnchanged(fetchImpl, context, characterKey, chatId, expectations) {
+async function assertOrdinaryChatChangesUnchanged(fetchImpl, context, characterKey, chatId, expectations, loadedBranch = null) {
     if (expectations.length === 0) return;
     const liveBranch = currentBranchSnapshot(getSillyTavernContextSnapshot(), characterKey, chatId);
     if (liveBranch) {
         assertOrdinaryChatExpectations(liveBranch, expectations, characterKey, chatId);
+        return;
+    }
+    if (loadedBranch) {
+        validateChatHeader(loadedBranch, characterKey, chatId);
+        assertOrdinaryChatExpectations(loadedBranch, expectations, characterKey, chatId);
         return;
     }
     const latestBranch = await postJson(
@@ -231,7 +236,14 @@ async function saveMigratedChatMutation({
         );
         validateChatHeader(retryBranch, characterKey, chatId);
         assertLukerChatIntegrity(retryBranch, characterKey, chatId);
-        assertOrdinaryChatExpectations(retryBranch, ordinaryExpectations, characterKey, chatId);
+        await assertOrdinaryChatChangesUnchanged(
+            fetchImpl,
+            context,
+            characterKey,
+            chatId,
+            ordinaryExpectations,
+            retryBranch,
+        );
         try {
             prepareOrdinaryChatChanges(retryBranch, ordinary);
             const retryShujukuMessageIndexes = await applyCurrentShujukuV2CellChanges(retryBranch, shujuku);
