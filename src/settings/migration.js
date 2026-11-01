@@ -193,6 +193,8 @@ export function ensureSettingsShape() {
     if (settings.diffButtonInExtraMenu === undefined) settings.diffButtonInExtraMenu = false;
     if (settings.showBottomDiffButton === undefined) settings.showBottomDiffButton = true;
     settings.diffTrackedMessageLimit = normalizeDiffTrackedMessageLimit(settings.diffTrackedMessageLimit);
+    settings.uiFontScale = Number.isFinite(Number(settings.uiFontScale)) ? Math.min(1.6, Math.max(1, Math.round(Number(settings.uiFontScale) * 10) / 10)) : 1;
+    settings.diffFontScale = Number.isFinite(Number(settings.diffFontScale)) ? Math.min(1.6, Math.max(1, Math.round(Number(settings.diffFontScale) * 10) / 10)) : 1;
     if (!['auto', 'light', 'dark'].includes(settings.themeMode)) settings.themeMode = 'auto';
     if (settings.logLevel === undefined) settings.logLevel = 2;
     if (settings.skipUserMessages === undefined) settings.skipUserMessages = false;

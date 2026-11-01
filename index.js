@@ -13,6 +13,7 @@ import { logger } from './src/log.js';
 import { bindEvents } from './src/events.js';
 import { initRealtimeInterceptor } from './src/host/lifecycleEvents.js';
 import { setupUI } from './src/ui/shell.js';
+import { bindUiFontScaleEvents } from './src/ui/fontScale.js';
 import { updateToolbarUI } from './src/presets/view.js';
 import { applyCharacterPresetBinding } from './src/presets/application.js';
 import { showRiskConfirmModal } from './src/ui/notifications.js';
@@ -159,6 +160,7 @@ jQuery(() => {
             saveSettingsDebounced();
         }
         bindEvents();
+        bindUiFontScaleEvents();
         bindUpdateStatusEvents();
         syncComposerButtonScript(extension_settings[extensionName].showComposerAiRewriteButton);
         initRealtimeInterceptor();
