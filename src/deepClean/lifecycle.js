@@ -583,7 +583,7 @@ export function getDeepCleanLookaheadProgress() {
     return deepCleanRuntimeState.deepCleanSelection?.lookahead?.progress || null;
 }
 
-function deriveDeepCleanCompletionSummary(lifecycle) {
+export function deriveDeepCleanCompletionSummary(lifecycle) {
     const run = lifecycle?.run;
     if (!run?.input || !run.scanResult || !Array.isArray(lifecycle.processedRuns)) {
         throw new Error('Deep Clean completion summary state is unavailable');
@@ -591,6 +591,7 @@ function deriveDeepCleanCompletionSummary(lifecycle) {
 
     const appliedItemIndexes = new Set();
     const failedItemIndexes = new Set();
+    const failedUnits = [];
     for (const applyResult of lifecycle.applyResults) {
         for (const unitResult of applyResult.unitResults) {
             if (unitResult.status === 'applied') {
@@ -598,6 +599,12 @@ function deriveDeepCleanCompletionSummary(lifecycle) {
             }
             if (unitResult.status === 'failed') {
                 unitResult.itemIndexes.forEach((itemIndex) => failedItemIndexes.add(itemIndex));
+                failedUnits.push({
+                    resourceType: String(unitResult.resourceType || ''),
+                    resourceKey: String(unitResult.resourceKey || ''),
+                    itemIndexes: Array.isArray(unitResult.itemIndexes) ? [...unitResult.itemIndexes] : [],
+                    error: String(unitResult.error || ''),
+                });
             }
         }
     }
@@ -621,18 +628,26 @@ function deriveDeepCleanCompletionSummary(lifecycle) {
     }
 
     const affectedItemIndexes = new Set(run.scanResult.affectedItemIndexes);
-    const retainedOriginalItemCount = [...affectedItemIndexes].filter((itemIndex) => (
-        !appliedItemIndexes.has(itemIndex) && !failedItemIndexes.has(itemIndex)
-    )).length;
+    const exclusiveFailedItemIndexes = new Set(
+        [...failedItemIndexes].filter((itemIndex) => !appliedItemIndexes.has(itemIndex)),
+    );
+    const retainedItemIndexes = [...affectedItemIndexes].filter((itemIndex) => (
+        !appliedItemIndexes.has(itemIndex) && !exclusiveFailedItemIndexes.has(itemIndex)
+    ));
     const summary = {
         characterResourceCount: run.input.characterKeys.length,
         chatBranchResourceCount: run.input.chats.length,
         scannedItemCount: run.scanResult.scannedItemCount,
         affectedItemCount: run.scanResult.affectedItemCount,
         appliedItemCount: appliedItemIndexes.size,
-        retainedOriginalItemCount,
-        failedItemCount: failedItemIndexes.size,
-        unprocessedItemCount: 0,
+        retainedOriginalItemCount: retainedItemIndexes.length,
+        failedItemCount: exclusiveFailedItemIndexes.size,
+        unprocessedItemCount: Math.max(0, affectedItemIndexes.size
+            - appliedItemIndexes.size
+            - exclusiveFailedItemIndexes.size
+            - retainedItemIndexes.length),
+        failedUnitCount: failedUnits.length,
+        failedUnits,
     };
 
     if (run.input.processingMode === 'program-ai') {

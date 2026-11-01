@@ -36,7 +36,7 @@ test('phase writes belong to the current Deep Clean run', async () => {
     }
 });
 
-test('completion counts are mutually exclusive and list failed units', { todo }, async () => {
+test('completion counts are mutually exclusive and list failed units', async () => {
     const module = await import('../src/deepClean/lifecycle.js');
     const lifecycle = lifecycleFixture({
         run: {
