@@ -22,20 +22,35 @@ export function getMessageSwipeIndex(msg) {
     return typeof swipe === 'string' || (isObject(swipe) && typeof swipe.mes === 'string') ? index : -1;
 }
 
+function isMessageReceivedTarget(msg) {
+    const session = generationLifecycle.getActive();
+    return session?.finalSource === 'message-received'
+        && session.messageRef === msg
+        && generationLifecycle.validate(session.generationId).ok;
+}
+
+function getPendingHostSwipeIndex(msg) {
+    if (!Array.isArray(msg?.swipes)) return -1;
+    const index = msg.swipe_id;
+    if (!Number.isInteger(index) || index < 0 || index >= msg.swipes.length) return -1;
+    const swipe = msg.swipes[index];
+    return swipe === undefined || swipe === null ? index : -1;
+}
+
 export function getMessageDiffBranchKey(msg) {
     const swipeIndex = getMessageSwipeIndex(msg);
     if (swipeIndex >= 0) return `swipe:${swipeIndex}`;
 
-    // saveReply awaits MESSAGE_RECEIVED before allocating initial Swipe 0.
+    // saveReply awaits MESSAGE_RECEIVED before allocating the target Swipe.
     // Only the bound receipt target has that logical branch before allocation.
-    const session = generationLifecycle.getActive();
-    if (session?.finalSource === 'message-received'
-        && session.messageRef === msg
-        && msg?.swipe_id === undefined
-        && msg?.swipeId === undefined
-        && msg?.swipes === undefined
-        && generationLifecycle.validate(session.generationId).ok) {
-        return 'swipe:0';
+    if (isMessageReceivedTarget(msg)) {
+        if (msg?.swipe_id === undefined
+            && msg?.swipeId === undefined
+            && msg?.swipes === undefined) {
+            return 'swipe:0';
+        }
+        const pendingSwipeIndex = getPendingHostSwipeIndex(msg);
+        if (pendingSwipeIndex >= 0) return `swipe:${pendingSwipeIndex}`;
     }
     return msg?.swipes === undefined ? 'main' : null;
 }
@@ -93,6 +108,12 @@ export function commitCurrentMessageText(msg, text, expectedBranchKey = '') {
     if (Array.isArray(msg.swipes)) {
         const swipeIndex = getMessageSwipeIndex(msg);
         if (swipeIndex < 0) {
+            const pendingSwipeIndex = isMessageReceivedTarget(msg) ? getPendingHostSwipeIndex(msg) : -1;
+            if (pendingSwipeIndex >= 0) {
+                const changed = msg.mes !== nextText;
+                msg.mes = nextText;
+                return { ok: true, changed, reason: 'pending-host-swipe-slot', branchKey, swipeIndex: -1 };
+            }
             return { ok: false, changed: false, reason: 'swipe-slot-not-materialized', branchKey };
         }
 
