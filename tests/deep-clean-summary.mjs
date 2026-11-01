@@ -75,7 +75,7 @@ test('unit batch reporting distinguishes partial and total failure', async () =>
     assert.equal(module.shouldAbortDeepCleanDirectApply([{ status: 'applied' }, { status: 'failed' }]), false);
 });
 
-test('any complete EJS tag is treated as template content', { todo }, async () => {
+test('any complete EJS tag is treated as template content', async () => {
     const module = await import('../src/deepClean/contentItems.js');
     assert.equal(module.isSuspectedEjsTemplate('plain text'), false);
     assert.equal(module.isSuspectedEjsTemplate('single <%= value %> tag'), true);

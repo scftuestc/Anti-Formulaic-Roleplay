@@ -40,19 +40,8 @@ function isMvuEntryTitle(title) {
         || title === '变量列表';
 }
 
-function isSuspectedEjsTemplate(text) {
-    const source = String(text || '').trim();
-    if (!source.includes('<%') || !source.includes('%>')) return false;
-
-    const executableTags = [...source.matchAll(/<%[_-]?[=-]?([\s\S]*?)[_-]?%>/g)];
-    if (executableTags.length < 2) return false;
-
-    const executableSource = executableTags.map((match) => match[1]).join('\n');
-    const executableLength = executableTags.reduce((total, match) => total + match[0].length, 0);
-    const hasConditionalBranch = /\bif\s*\([^)]*(?:===|!==|==|!=|&&|\|\|)[^)]*\)\s*\{/.test(executableSource)
-        && /\}\s*else(?:\s+if\s*\([^)]*\))?\s*\{/.test(executableSource);
-    const hasTemplateExpression = /<%[_-]?[=-]\s*[A-Za-z_$][\w$]*(?:\s*(?:\.[A-Za-z_$][\w$]*|\[[^\]]+\]))*\s*[_-]?%>/.test(source);
-    return executableLength / source.length >= 0.35 && hasConditionalBranch && hasTemplateExpression;
+export function isSuspectedEjsTemplate(text) {
+    return /<%[\s\S]*?%>/.test(String(text || ''));
 }
 
 function addItem(items, kind, originalText, locator, options = {}) {
