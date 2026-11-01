@@ -3,7 +3,7 @@
 import { getChineseCharVariants } from '../zh/conversion.js';
 
 const SIMPLE_WILDCARD_STOP_CHARS = ",，。.!?！？；;\n";
-const REGEX_LITERAL_ALLOWED_FLAGS = new Set(['d', 'g', 'i', 'm', 's', 'u', 'v', 'y']);
+const REGEX_LITERAL_ALLOWED_FLAGS = new Set(['d', 'g', 'i', 'm', 's', 'u', 'v']);
 
 function findLastUnescapedSlash(text) {
     for (let i = text.length - 1; i > 0; i--) {
@@ -19,6 +19,7 @@ function normalizeRegexLiteralFlags(rawFlags) {
     let normalizedFlags = '';
     const seen = new Set();
     for (const flag of rawFlags) {
+        if (flag === 'y') continue;
         if (!REGEX_LITERAL_ALLOWED_FLAGS.has(flag)) return { ok: false, error: { message: `包含不支持的 flags：${flag}` } };
         if (seen.has(flag)) return { ok: false, error: { message: `包含重复的 flags：${flag}` } };
         seen.add(flag);

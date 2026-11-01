@@ -9,8 +9,6 @@ import {
 } from '../src/rules/engine.js';
 import { compileRegexTarget } from '../src/rules/regex.js';
 
-const todo = 'enabled by the PR-1 fix';
-
 test('replacement lists drop separators and trailing blank lines', () => {
     assert.deepEqual(parseInputToWords('甲, 乙,', 'text', { isTarget: false }), ['甲', '乙']);
     assert.deepEqual(parseInputToWords('a,,b', 'text', { isTarget: false }), ['a', 'b']);
@@ -57,7 +55,7 @@ test('simple targets can be validated before saving', async () => {
     assert.equal(engine.validateSimpleTargetInputs(['甲', '{乙,丙}']).ok, true);
 });
 
-test('sticky regex flags are normalized away before matching', { todo }, () => {
+test('sticky regex flags are normalized away before matching', () => {
     const compiled = compileRegexTarget('/a/gy');
     assert.equal(compiled.ok, true);
     assert.equal(compiled.value.flags.includes('y'), false);
