@@ -1,5 +1,6 @@
 /** Owns queued host chat persistence, not message transformation. */
 import { getAppContext, getCurrentChatMetadata } from '../host/appContext.js';
+import { recordAiRewriteDebug } from '../aiRewrite/debug.js';
 import { logger } from '../log.js';
 import { getCurrentChatIdentity, getSillyTavernContextSnapshot } from '../host/context.js';
 
@@ -76,13 +77,21 @@ async function runQueuedChatSave() {
     const integrityBefore = getLiveIntegrity();
     chatSavePromise = (async () => {
         try {
-            await runPreferredSaveChat();
+            const saved = await runPreferredSaveChat();
+            recordAiRewriteDebug('incremental-save', {
+                outcome: saved ? 'success' : 'unavailable',
+                hasPending: pendingChatSave,
+            });
             chatSaveFailureNotified = false;
             const integrityAfter = getLiveIntegrity();
             if (integrityBefore && integrityAfter === integrityBefore) {
                 logger.warn('增量存盘未确认：聊天 integrity 未变化', { integrity: integrityBefore });
             }
         } catch (error) {
+            recordAiRewriteDebug('incremental-save', {
+                outcome: 'failed',
+                hasPending: pendingChatSave,
+            }, 'warn');
             notifyChatSaveFailure(error);
         } finally {
             chatSaveInFlight = false;

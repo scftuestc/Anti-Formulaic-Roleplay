@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { queueIncrementalChatSave } from '../src/chat/persistence.js';
+import { clearAiRewriteDebugLog, getAiRewriteRuntimeLog } from '../src/aiRewrite/debug.js';
 import { installDocumentStub, installFakeHost } from './helpers/host.mjs';
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -100,6 +101,20 @@ test('a thrown save is retried once before surfacing failure', async () => {
     const module = await persistence();
     await module.flushIncrementalChatSave();
     assert.equal(calls, 2);
+});
+
+test('incremental saves record an outcome without chat content', async () => {
+    await reset();
+    installDocumentStub();
+    clearAiRewriteDebugLog();
+    installFakeHost({ chat: [], saveChat: async () => {} });
+    queueIncrementalChatSave();
+    const module = await persistence();
+    await module.flushIncrementalChatSave();
+    const events = getAiRewriteRuntimeLog().filter((event) => event.stage === 'incremental-save');
+    assert.equal(events.length, 1);
+    assert.equal(events[0].details.outcome, 'success');
+    assert.equal(Object.hasOwn(events[0].details, 'chat'), false);
 });
 
 test('unload lifecycle flushes pending incremental saves', () => {
