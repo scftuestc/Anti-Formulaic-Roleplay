@@ -9,7 +9,7 @@ import {
     renderDiagnostics,
     showDeepCleanDiagnosticJson,
 } from './view.js';
-import { getAiRewriteDebugLogText } from '../aiRewrite/debug.js';
+import { getAiRewriteDebugLogText } from './runtimeLog.js';
 import { clearAiCommunicationRecords } from '../aiRewrite/communicationMonitor.js';
 import { logger } from '../log.js';
 

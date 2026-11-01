@@ -1,7 +1,7 @@
 // Owns Character Chat Branch persistence and synchronization of the currently open branch. Shujuku protocol transformation remains delegated to the existing Shujuku modules.
 
 import { getSillyTavernContextSnapshot } from '../../host/context.js';
-import { recordAiRewriteDebug } from '../../aiRewrite/debug.js';
+import { recordAiRewriteDebug } from '../../diagnostics/runtimeLog.js';
 import { isLukerHost } from '../../integrations/luker.js';
 import { applyCurrentShujukuV2CellChanges } from '../../shujuku/deepClean/replay.js';
 import { prepareLateShujukuV1Migration } from '../../shujuku/deepClean/v1.js';

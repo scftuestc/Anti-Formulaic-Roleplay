@@ -15,7 +15,7 @@ import { maintainDiffRetention } from '../diff/retention.js';
 import { applyScopedReplacements, buildProcessors } from '../rules/engine.js';
 import { queueIncrementalChatSave, queueIncrementalChatSaveAfterHostSwipeSlot } from './persistence.js';
 import { markLatestMessageShujukuRewritePending } from '../shujuku/realtime.js';
-import { recordAiRewriteDebug } from '../aiRewrite/debug.js';
+import { recordAiRewriteDebug } from '../diagnostics/runtimeLog.js';
 import { refreshMessageDisplay } from './display.js';
 
 /**

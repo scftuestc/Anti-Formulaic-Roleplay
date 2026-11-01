@@ -1,5 +1,5 @@
 // Owns the single local diagnostics workspace rendering.
-import { getAiRewriteDebugDisplayText } from '../aiRewrite/debug.js';
+import { getAiRewriteDebugDisplayText } from './runtimeLog.js';
 import { formatAiCommunicationRecords } from '../aiRewrite/communicationMonitor.js';
 import { safeHtml as escapeHtml } from '../ui/html.js';
 

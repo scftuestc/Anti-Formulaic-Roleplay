@@ -4,7 +4,7 @@ import { logger } from '../log.js';
 import { applyScopedReplacements } from '../rules/engine.js';
 import { extensionName } from '../settings/defaults.js';
 import { getAppContext } from '../host/appContext.js';
-import { recordAiRewriteDebug } from '../aiRewrite/debug.js';
+import { recordAiRewriteDebug } from '../diagnostics/runtimeLog.js';
 import { getCurrentChatIdentity } from '../host/context.js';
 import {
     hasShujukuTopLevelLegacyTableEvidence,

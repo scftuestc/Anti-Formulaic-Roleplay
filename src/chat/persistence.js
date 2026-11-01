@@ -1,6 +1,6 @@
 /** Owns queued host chat persistence, not message transformation. */
 import { getAppContext, getCurrentChatMetadata } from '../host/appContext.js';
-import { recordAiRewriteDebug } from '../aiRewrite/debug.js';
+import { recordAiRewriteDebug } from '../diagnostics/runtimeLog.js';
 import { logger } from '../log.js';
 import { getCurrentChatIdentity, getSillyTavernContextSnapshot } from '../host/context.js';
 
