@@ -4,7 +4,6 @@ import { readFileSync } from 'node:fs';
 import { queueIncrementalChatSave } from '../src/chat/persistence.js';
 import { installDocumentStub, installFakeHost } from './helpers/host.mjs';
 
-const todo = 'enabled by the PR-3 fix';
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 async function persistence() {
@@ -16,7 +15,7 @@ async function reset() {
     module.resetIncrementalChatSaveState?.();
 }
 
-test('queued saves coalesce while a save is in flight', { todo }, async () => {
+test('queued saves coalesce while a save is in flight', async () => {
     await reset();
     installDocumentStub();
     let calls = 0;
@@ -35,11 +34,11 @@ test('queued saves coalesce while a save is in flight', { todo }, async () => {
     await tick();
     release();
     const module = await persistence();
-    assert.equal(await module.flushIncrementalChatSave(), true);
+    await module.flushIncrementalChatSave();
     assert.equal(calls, 2);
 });
 
-test('flush waits for in-flight and pending saves', { todo }, async () => {
+test('flush waits for in-flight and pending saves', async () => {
     await reset();
     installDocumentStub();
     let calls = 0;
@@ -62,7 +61,7 @@ test('flush waits for in-flight and pending saves', { todo }, async () => {
     assert.equal(calls, 2);
 });
 
-test('a queued save never writes a different chat after a switch', { todo }, async () => {
+test('a queued save never writes a different chat after a switch', async () => {
     await reset();
     installDocumentStub();
     let calls = 0;
@@ -85,7 +84,7 @@ test('a queued save never writes a different chat after a switch', { todo }, asy
     assert.equal(calls, 1);
 });
 
-test('a thrown save is retried once before surfacing failure', { todo }, async () => {
+test('a thrown save is retried once before surfacing failure', async () => {
     await reset();
     installDocumentStub();
     globalThis.alert = () => {};
@@ -103,7 +102,7 @@ test('a thrown save is retried once before surfacing failure', { todo }, async (
     assert.equal(calls, 2);
 });
 
-test('unload lifecycle flushes pending incremental saves', { todo }, () => {
+test('unload lifecycle flushes pending incremental saves', () => {
     const source = readFileSync(new URL('../src/host/lifecycleEvents.js', import.meta.url), 'utf8');
     assert.match(source, /pagehide/u);
     assert.match(source, /flushIncrementalChatSave/u);

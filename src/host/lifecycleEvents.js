@@ -11,7 +11,7 @@ import { diffRuntimeState, refreshDiffViewer, resetDiffRuntimeState } from '../d
 import { isAssistantMessage } from '../diff/tracking.js';
 import { setCurrentSwipeText, getMessageDiffBranchKey } from '../chat/messageBranch.js';
 import { clearMessageDiffMeta, deleteMessageDiffSwipe, isMessageDiffReverted } from '../diff/messageMeta.js';
-import { queueIncrementalChatSave } from '../chat/persistence.js';
+import { queueIncrementalChatSave, flushIncrementalChatSave } from '../chat/persistence.js';
 import { getCurrentCharacterContext, getCurrentChatIdentity } from './context.js';
 import { getMvuIntegrationSignal } from '../integrations/mvu.js';
 import { getActiveAiRewriteBranchKeyForMessage, handleAiRewriteGenerationStarted, hasInvalidAiRewriteTarget, isLiveAiRewriteTargetMessage, markAiRewriteFinalCleanseReady, markAiRewriteTargetEdited, recordAiRewriteRuntimeDebug, resetAiRewriteRuntimeState, validateAiRewriteMessageTarget } from '../aiRewrite/index.js';
@@ -333,9 +333,14 @@ export function bindHostLifecycleEvents() {
         });
     }
 
+    window.addEventListener('pagehide', () => {
+        void flushIncrementalChatSave();
+    });
+
     window.addEventListener('beforeunload', () => {
         generationLifecycle.cancelActive('page-unload');
         resetAiRewriteRuntimeState('page-unload');
+        void flushIncrementalChatSave();
     }, { once: true });
 
 }
