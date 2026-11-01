@@ -6,6 +6,7 @@ import { extensionName } from '../settings/defaults.js';
 import { getAppContext } from '../host/appContext.js';
 import { recordAiRewriteDebug } from '../diagnostics/runtimeLog.js';
 import { getCurrentChatIdentity } from '../host/context.js';
+import { isRecord } from '../util/primitives.js';
 import {
     hasShujukuTopLevelLegacyTableEvidence,
     hasShujukuV1TableEvidence,
@@ -38,10 +39,6 @@ function readV2FrameFromIsolation(message, isolationKey) {
 
 const SHUJUKU_SETTINGS_NAMESPACE = 'shujuku_v120__userscript_settings_v1';
 const SHUJUKU_GLOBAL_META_KEY = 'shujuku_v120_globalMeta_v1';
-
-function isRecord(value) {
-    return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
-}
 
 function readIsolatedData(message) {
     return parseShujukuIsolatedData(message?.TavernDB_ACU_IsolatedData);

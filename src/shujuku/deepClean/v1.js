@@ -1,5 +1,6 @@
 // Owns late-V1 evidence reconstruction and preparation of migration to current V2 storage; current-V2 replay internals and Chat persistence remain elsewhere.
 import { projectLateV1ShujukuCells } from './replay.js';
+import { cloneJson, isRecord } from '../../util/primitives.js';
 import {
     hasShujukuTopLevelLegacyTableEvidence,
     hasShujukuV1TableEvidence,
@@ -22,14 +23,6 @@ const LEGACY_CLEANUP_FIELDS = [
 ];
 const SETTINGS_NAMESPACE = 'shujuku_v120__userscript_settings_v1';
 const PROFILE_SETTINGS_PREFIX = 'shujuku_v120_profile_v1';
-
-function isRecord(value) {
-    return !!(value && typeof value === 'object' && !Array.isArray(value));
-}
-
-function cloneJson(value) {
-    return JSON.parse(JSON.stringify(value));
-}
 
 function readRecord(value, label, { optional = true } = {}) {
     if (value === undefined || value === null || value === '') {

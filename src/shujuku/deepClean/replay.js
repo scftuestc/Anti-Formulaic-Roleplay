@@ -2,6 +2,7 @@
 import { pinyin } from '../../../vendor/pinyin-pro/index.mjs';
 import initSqlJs from '../../../vendor/sql.js/sql-wasm.mjs';
 import { hasShujukuV2TableEvidence } from '../storageEvidence.js';
+import { cloneJson, isRecord } from '../../util/primitives.js';
 
 const SUPPORTED_OPERATION_KINDS = new Set([
     'sql_batch',
@@ -24,14 +25,6 @@ const META_TABLE_DDL = `CREATE TABLE IF NOT EXISTS ${META_TABLE_NAME} (
   export_config_json TEXT,
   physical_table_name TEXT
 );`;
-
-function cloneJson(value) {
-    return JSON.parse(JSON.stringify(value));
-}
-
-function isRecord(value) {
-    return !!(value && typeof value === 'object' && !Array.isArray(value));
-}
 
 function readShujukuIsolatedData(message) {
     const raw = message?.TavernDB_ACU_IsolatedData;

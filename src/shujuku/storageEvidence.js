@@ -1,7 +1,5 @@
 /** Pure Shujuku storage/protocol evidence classification; it performs no mutation or repair. */
-function isRecord(value) {
-    return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
-}
+import { isRecord } from '../util/primitives.js';
 
 function owns(object, key) {
     return Object.prototype.hasOwnProperty.call(object, key);
