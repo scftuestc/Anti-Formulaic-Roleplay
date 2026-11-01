@@ -22,6 +22,9 @@ import { bindComposerButtonAiRewriteEvent, updateComposerButtonSetting } from '.
 import { bindFeedbackEvents } from './feedback/events.js';
 import { bindTourEvents, offerMainTourFirstUse } from './ui/tour.js';
 
+// Top-level bindings are Veridis-owned selectors and are off(selector)-ed before each
+// on(selector), so bindEvents stays idempotent. A wholesale namespace rewrite is deferred:
+// it would touch 170+ bindings without a confirmed collision with another extension.
 export function bindEvents() {
     const { extension_settings, saveSettingsDebounced, eventSource } = getAppContext();
     const openPurifier = () => {
