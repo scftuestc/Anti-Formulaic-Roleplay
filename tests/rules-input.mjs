@@ -25,7 +25,7 @@ test('target parsing keeps its existing empty-entry filtering', () => {
     assert.deepEqual(parseInputToWords('词1\n词2\n', 'simple', { isTarget: true }), ['词1', '词2']);
 });
 
-test('simple-mode pipes are literal in both compiler paths', { todo }, () => {
+test('simple-mode pipes are literal in both compiler paths', () => {
     for (const useZhVariantCompat of [false, true]) {
         const pattern = buildSimpleTargetPattern('a|b', useZhVariantCompat);
         const regex = new RegExp(pattern, 'gmu');
@@ -35,7 +35,7 @@ test('simple-mode pipes are literal in both compiler paths', { todo }, () => {
     }
 });
 
-test('simple-mode optional quantifier and unmatched braces compile consistently', { todo }, () => {
+test('simple-mode optional quantifier and unmatched braces compile consistently', () => {
     for (const target of ['什么?', 'x{y', '{甲，乙}']) {
         assert.equal(
             buildSimpleTargetPattern(target, false),

@@ -17,19 +17,7 @@ export function buildTargetLiteralPattern(value = '', useZhVariantCompat = false
     return useZhVariantCompat ? buildChineseVariantPattern(value, zhVariantOptions) : escapeRegExpLiteral(value);
 }
 
-function buildLegacySimpleTargetPattern(target = '') {
-    return String(target ?? '')
-        .replace(/[.+^$()[\]\\]/g, '\\$&')
-        .replace(/\{([^}]+)\}/g, (match, group) => {
-            const alternatives = group.split(',').map((item) => item.trim()).filter(Boolean);
-            return alternatives.length > 0 ? `(?:${alternatives.join('|')})` : match;
-        })
-        .replace(/\*/g, buildSimpleWildcardPattern());
-}
-
 export function buildSimpleTargetPattern(target = '', useZhVariantCompat = false, zhVariantOptions = {}) {
-    if (!useZhVariantCompat) return buildLegacySimpleTargetPattern(target);
-
     const source = String(target ?? '');
     let pattern = '';
 
