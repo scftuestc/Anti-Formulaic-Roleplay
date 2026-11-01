@@ -3,8 +3,6 @@ import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { deepCleanRuntimeState } from '../src/deepClean/state.js';
 
-const todo = 'enabled by the PR-5 fix';
-
 function lifecycleFixture(overrides = {}) {
     return {
         stopRequested: false,
@@ -59,7 +57,6 @@ test('completion counts are mutually exclusive and list failed units', async () 
     assert.equal(summary.appliedItemCount, 1);
     assert.equal(summary.failedItemCount, 1);
     assert.equal(summary.retainedOriginalItemCount, 1);
-    assert.equal(summary.unprocessedItemCount, 0);
     assert.equal(summary.appliedItemCount + summary.failedItemCount + summary.retainedOriginalItemCount, 3);
     assert.equal(summary.aiFailedOriginalItemCount, 1);
     assert.equal(summary.failedUnits.length, 1);

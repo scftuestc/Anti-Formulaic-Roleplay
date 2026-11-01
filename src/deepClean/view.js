@@ -413,7 +413,6 @@ export function renderDeepCleanComplete(summary) {
         ['成功应用', summary.appliedItemCount],
         ['保留原文', summary.retainedOriginalItemCount],
         ['失败', summary.failedItemCount],
-        ['未处理', summary.unprocessedItemCount],
     ])}
                 </section>
                 ${Array.isArray(summary.failedUnits) && summary.failedUnits.length > 0 ? `

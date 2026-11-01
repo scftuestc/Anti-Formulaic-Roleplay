@@ -600,7 +600,8 @@ export function shouldAbortDeepCleanDirectApply(unitResults) {
     return results.length > 0 && results.every((unit) => unit?.status === 'failed');
 }
 
-export function deriveDeepCleanCompletionSummary(lifecycle) {    const run = lifecycle?.run;
+export function deriveDeepCleanCompletionSummary(lifecycle) {
+    const run = lifecycle?.run;
     if (!run?.input || !run.scanResult || !Array.isArray(lifecycle.processedRuns)) {
         throw new Error('Deep Clean completion summary state is unavailable');
     }
@@ -658,10 +659,6 @@ export function deriveDeepCleanCompletionSummary(lifecycle) {    const run = lif
         appliedItemCount: appliedItemIndexes.size,
         retainedOriginalItemCount: retainedItemIndexes.length,
         failedItemCount: exclusiveFailedItemIndexes.size,
-        unprocessedItemCount: Math.max(0, affectedItemIndexes.size
-            - appliedItemIndexes.size
-            - exclusiveFailedItemIndexes.size
-            - retainedItemIndexes.length),
         failedUnitCount: failedUnits.length,
         failedUnits,
     };

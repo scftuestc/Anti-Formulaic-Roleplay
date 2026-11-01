@@ -12,6 +12,7 @@ test('sentence boundaries absorb closing quotes and brackets', () => {
     assert.deepEqual(split('“你好。”他说。'), ['“你好。”', '他说。']);
     assert.deepEqual(split('（第一句。）第二句。'), ['（第一句。）', '第二句。']);
     assert.deepEqual(split('她喊道：「站住！」'), ['她喊道：「站住！」']);
+    assert.deepEqual(split('He said "Hi." Then'), ['He said "Hi."', ' Then']);
 });
 
 test('sentence boundaries keep newline gaps and ellipses intact', () => {

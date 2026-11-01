@@ -264,7 +264,7 @@ function applyRegexTargetValidationError(error) {
 const subruleModeUIMap = {
     simple: {
         hint: '适合批量覆盖相近表达，支持 {} 组合和 * 通配。',
-        targetPlaceholder: "简易语法 (每行一条)\n例如：{宛若,如同}{神明,恶魔}?",
+        targetPlaceholder: "简易语法 (每行一条)\n? 让前一个字符可选\n例如：{宛若,如同}{神明,恶魔}?",
         replacementPlaceholder: "替换后词汇（每行一条，支持随机，可留空）\n留空时，命中后会直接删除",
     },
     text: {

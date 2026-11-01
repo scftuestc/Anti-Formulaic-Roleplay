@@ -1,7 +1,7 @@
 /** Pure sentence boundaries shared by AI target selection and Difference presentation. */
 const sentenceTerminators = new Set(['。', '！', '？', '!', '?']);
 const sentenceContinuationPunctuation = new Set(['。', '！', '？', '!', '?', '…']);
-const sentenceClosingPunctuation = new Set(['”', '’', '」', '』', '）', ')', '】', '〕', '》']);
+const sentenceClosingPunctuation = new Set(['”', '’', '"', '」', '』', '）', ')', '】', '〕', '》']);
 
 export function splitTextRangeIntoSentences(text, range) {
     const sentences = [];
@@ -24,7 +24,7 @@ export function splitTextRangeIntoSentences(text, range) {
         const isPeriodTerminator = char === '.'
             && text[cursor - 1] !== '.'
             && text[cursor + 1] !== '.'
-            && (cursor + 1 === range.end || /[\s”’」』）)】〕》*]/u.test(text[cursor + 1]));
+            && (cursor + 1 === range.end || /[\s”’"」』）)】〕》*]/u.test(text[cursor + 1]));
         if (sentenceTerminators.has(char) || isPeriodTerminator) {
             let end = cursor + 1;
             while (end < range.end
