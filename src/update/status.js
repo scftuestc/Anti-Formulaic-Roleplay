@@ -116,14 +116,14 @@ export async function initializeUpdateStatus({ versionInfo, isGlobal } = {}) {
     let localManifest;
     try { localManifest = await appContext.readExtensionManifest(appContext.veridisExternalId); }
     catch (error) {
-        logger.error('[Veridis Update] Failed to read local manifest.', error);
+        logger.error('[AI八股智能替换 更新] Failed to read local manifest.', error);
         projectToolsVersion('暂时无法确认版本状态。');
         return;
     }
     let remoteManifest;
     try { remoteManifest = await readRemoteManifest(); }
     catch (error) {
-        logger.error('[Veridis Update] Failed to retrieve remote manifest.', error);
+        logger.error('[AI八股智能替换 更新] Failed to retrieve remote manifest.', error);
         projectToolsVersion('暂时无法确认版本状态。');
         return;
     }
@@ -147,7 +147,7 @@ export async function initializeUpdateStatus({ versionInfo, isGlobal } = {}) {
         let remoteSha;
         try { remoteSha = await readRemoteMainCommitSha(); }
         catch (error) {
-            logger.error('[Veridis Update] Failed to retrieve remote main reference.', error);
+            logger.error('[AI八股智能替换 更新] Failed to retrieve remote main reference.', error);
             projectToolsVersion('暂时无法确认版本状态。');
             return;
         }
@@ -175,7 +175,7 @@ export function bindUpdateStatusEvents(checkForUpdates) {
             this.textContent = '正在检查…';
             try { await checkForUpdates(); }
             catch (error) {
-                logger.warn('[Veridis Update] Version check failed.', error);
+                logger.warn('[AI八股智能替换 更新] Version check failed.', error);
                 projectToolsVersion('暂时无法确认版本状态。');
             } finally {
                 checkInFlight = false;

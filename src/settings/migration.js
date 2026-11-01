@@ -136,7 +136,7 @@ export function maybeImportModifiedSettingsIntoSharedNamespace() {
 
     extensionSettings[extensionName] = clonePlain(modifiedSettings);
     modifiedSettingsImportedThisBoot = true;
-    logger.info('[屏蔽词净化助手 AI 改写版] 已将旧改版设置导入共享设置命名空间');
+    logger.info('[AI八股智能替换] 已将旧改版设置导入共享设置命名空间');
     return true;
 }
 
@@ -179,7 +179,7 @@ export function maybeCopyLegacySettings() {
     settings.guidedTourSeen = { main: true, deepClean: true };
     settings.legacySettingsCopied = true;
     legacySettingsCopiedThisBoot = true;
-    logger.info('[屏蔽词净化助手 AI 改写版] 已复制旧版设置到独立命名空间');
+    logger.info('[AI八股智能替换] 已复制旧版设置到独立命名空间');
 }
 
 export function ensureSettingsShape() {

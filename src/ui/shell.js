@@ -81,13 +81,13 @@ export async function setupUI(renderTemplate, templateDirectory) {
         $('#extensions_settings').append(`
             <div id="blai-extension-settings-entry" class="inline-drawer blai-extension-settings-entry">
                 <div class="inline-drawer-toggle inline-drawer-header">
-                    <b>屏蔽词净化助手 AI版</b>
+                    <b>AI八股智能替换</b>
                     <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down interactable"></div>
                 </div>
                 <div class="inline-drawer-content">
                     <button id="blai-wand-btn-panel" type="button" class="menu_button blai-extension-open-btn">
                         <i class="fa-solid fa-language fa-fw"></i>
-                        <span>打开 AI 词汇映射</span>
+                        <span>打开 AI 八股替换</span>
                     </button>
                 </div>
             </div>

@@ -153,13 +153,13 @@ jQuery(() => {
     const boot = async () => {
         try {
             await bootGuard.run(async () => {
-                logger.info('[屏蔽词净化助手] 启动初始化开始...');
-                if (isBaiBaiToolkitInstalled()) logger.info('[屏蔽词净化助手] 已启用柏宝箱兼容层');
-                if (isLoreFrameInstalled()) logger.info('[屏蔽词净化助手] 已启用 LoreFrame 兼容层');
+                logger.info('[AI八股智能替换] 启动初始化开始...');
+                if (isBaiBaiToolkitInstalled()) logger.info('[AI八股智能替换] 已启用柏宝箱兼容层');
+                if (isLoreFrameInstalled()) logger.info('[AI八股智能替换] 已启用 LoreFrame 兼容层');
                 await setupUI(extensionsModule.renderExtensionTemplateAsync, templateDirectory);
                 const aiRewrite = extension_settings[extensionName].aiRewrite;
                 if (needsCustomGlobalPromptMigrationConfirmation(aiRewrite)) {
-                    const accepted = await showRiskConfirmModal('【屏蔽词净化助手 AI 改写版】的全局提示词写法已经更新。检测到你当前使用的是自定义提示词，是否应用新版默认全局提示词？');
+                    const accepted = await showRiskConfirmModal('【AI八股智能替换】的全局提示词写法已经更新。检测到你当前使用的是自定义提示词，是否应用新版默认全局提示词？');
                     resolveCustomGlobalPromptMigration(aiRewrite, accepted);
                     saveSettingsDebounced();
                 }
@@ -177,12 +177,12 @@ jQuery(() => {
                 updateToolbarUI();
                 applyCharacterPresetBinding(true);
                 performGlobalChatMaintenance();
-                logger.info('[屏蔽词净化助手] 启动初始化完成');
+                logger.info('[AI八股智能替换] 启动初始化完成');
             });
         } catch (error) {
-            logger.error('[屏蔽词净化助手] 启动初始化失败', error);
+            logger.error('[AI八股智能替换] 启动初始化失败', error);
             try {
-                showToast('屏蔽词净化助手启动失败', error?.message || '初始化未完成，请查看控制台后重试。');
+                showToast('AI八股智能替换启动失败', error?.message || '初始化未完成，请查看控制台后重试。');
             } catch {
                 // The failed UI may not be able to render a toast.
             }

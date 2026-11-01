@@ -50,7 +50,7 @@ function notifyChatSaveFailure(error) {
     logger.error(`增量存盘失败`, error);
     try {
         setTimeout(() => {
-            alert('屏蔽词净化助手：聊天保存失败。请先不要继续大量编辑，建议检查 SillyTavern 控制台与聊天文件权限后再重试。');
+            alert('AI八股智能替换：聊天保存失败。请先不要继续大量编辑，建议检查 SillyTavern 控制台与聊天文件权限后再重试。');
         }, 0);
     } catch (notifyError) {
         logger.warn('聊天保存失败提示弹出失败', notifyError);

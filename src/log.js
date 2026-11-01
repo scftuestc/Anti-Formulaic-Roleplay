@@ -5,7 +5,7 @@
 import { extensionName } from './settings/defaults.js';
 import { getAppContext } from './host/appContext.js';
 
-const LOG_PREFIX = '[屏蔽词净化助手]';
+const LOG_PREFIX = '[AI八股智能替换]';
 
 function getLogLevel() {
     try {

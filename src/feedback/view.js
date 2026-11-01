@@ -106,7 +106,7 @@ export function renderFeedbackForm(slots = {}) {
                     <h3 id="blai-feedback-attachments-title">可选诊断附件</h3>
                     <p>仅勾选的附件会在生成预览时读取。</p>
                     ${diagnosticAttachment('第三方扩展与酒馆助手脚本环境', 'installedEnabledExtensions', true, '包括已安装且未禁用的第三方扩展，以及酒馆助手中已启用的全局脚本；不会附加脚本正文。')}
-                    ${diagnosticAttachment('运行日志', 'runtimeLog', true, '包括 Veridis 已记录的结构化运行事件；不会附加 AI 上下文中的提示词、请求或回复正文。')}
+                    ${diagnosticAttachment('运行日志', 'runtimeLog', true, '包括本插件已记录的结构化运行事件；不会附加 AI 上下文中的提示词、请求或回复正文。')}
                     ${diagnosticAttachment('最近一次失败的 Deep Clean 诊断', 'deepCleanLatestFailure', Boolean(slots.latestFailure))}
                     ${diagnosticAttachment('上一次失败的 Deep Clean 诊断', 'deepCleanPreviousFailure', Boolean(slots.previousFailure))}
                     ${diagnosticAttachment('最近一次成功的 Deep Clean 诊断', 'deepCleanLastSuccess', Boolean(slots.lastSuccess))}
@@ -121,7 +121,7 @@ export function renderFeedbackForm(slots = {}) {
                 </section>
 
                 <p class="blai-feedback-privacy" role="note">
-                    Veridis 不会自动读取或附加 API Key、聊天内容、提示词、AI 回复、角色卡正文或世界书正文。请勿在详细说明或所选文件中包含敏感信息。
+                    本插件不会自动读取或附加 API Key、聊天内容、提示词、AI 回复、角色卡正文或世界书正文。请勿在详细说明或所选文件中包含敏感信息。
                 </p>
 
                 <button id="blai-feedback-preview-generate" class="blai-feedback-primary" type="button">生成提交预览</button>
@@ -157,7 +157,7 @@ export function renderRuntimeLog() {
     content.innerHTML = `
         <section class="blai-feedback-local-view">
             <header class="blai-feedback-local-heading">
-                <div><h2>运行日志</h2><p>查看 Veridis 最近记录的本地运行诊断事件。</p></div>
+                <div><h2>运行日志</h2><p>查看本插件最近记录的本地运行诊断事件。</p></div>
                 <button id="blai-feedback-copy-log" type="button">复制日志</button>
             </header>
             <pre id="blai-ai-debug-log" class="blai-feedback-log-output" tabindex="0" aria-live="polite"></pre>
@@ -172,7 +172,7 @@ export function renderAiContext() {
     content.innerHTML = `
         <section class="blai-feedback-local-view">
             <header class="blai-feedback-local-heading">
-                <div><h2>AI 上下文</h2><p>查看 Veridis 实际发送给 AI 的请求上下文及返回结果。其中可能包含提示词、上下文和 AI 回复，仅在本地显示。</p></div>
+                <div><h2>AI 上下文</h2><p>查看本插件实际发送给 AI 的请求上下文及返回结果。其中可能包含提示词、上下文和 AI 回复，仅在本地显示。</p></div>
                 <button id="blai-ai-monitor-clear" type="button">清空</button>
             </header>
             <pre id="blai-ai-monitor-output" class="blai-feedback-log-output" tabindex="0" aria-label="AI 上下文"></pre>

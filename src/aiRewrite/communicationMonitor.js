@@ -61,15 +61,15 @@ export function formatAiCommunicationRecords() {
             `耗时: ${record.durationMs} ms`,
             '令牌用量: 不可用',
             '',
-            '请求 — Veridis → TavernHelper.generateRaw',
+            '请求 — 插件 → TavernHelper.generateRaw',
             record.requestJson,
             '',
         ];
         if (record.status === 'succeeded') {
-            lines.push('返回 — TavernHelper.generateRaw → Veridis', record.response);
+            lines.push('返回 — TavernHelper.generateRaw → 插件', record.response);
         } else {
             lines.push(
-                '错误 — TavernHelper.generateRaw → Veridis',
+                '错误 — TavernHelper.generateRaw → 插件',
                 `名称: ${record.error.name ?? '不可用'}`,
                 `消息: ${record.error.message ?? '不可用'}`,
             );
