@@ -7,6 +7,7 @@ export function snapshotAiCommunicationRequest(requestConfig) {
     const credentialOwner = requestConfig.custom_api;
     return JSON.stringify(requestConfig, function(property, value) {
         if (this === credentialOwner && property === 'key') return redactedCredentialValue;
+        if (property === 'custom_include_headers') return redactedCredentialValue;
         return value;
     }, 2);
 }
