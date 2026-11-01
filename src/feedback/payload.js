@@ -87,7 +87,6 @@ export function getFeedbackPayloadReaders() {
     return {
         veridisExternalId: appContext.veridisExternalId,
         readExtensionManifest: appContext.readExtensionManifest,
-        getVeridisCommit: appContext.getVeridisCommit,
         getSillyTavernVersion: appContext.getSillyTavernVersion,
         getAiRewriteDiagnosticConfig: appContext.getAiRewriteDiagnosticConfig,
         getPlatform: appContext.getCoarsePlatform,
@@ -123,7 +122,6 @@ export function buildFeedbackPayload(form = {}, selected = {}, readers = getFeed
         details: requiredText(form.details, 'Details'),
         environment: {
             pluginVersion: requiredReaderValue(readers.getPluginVersion, 'Plugin version'),
-            veridisCommit: typeof readers.getVeridisCommit === 'function' ? String(readers.getVeridisCommit() || '').trim() : '',
             sillyTavernVersion: requiredReaderValue(readers.getSillyTavernVersion, 'SillyTavern version'),
             runtime: requiredReaderValue(readers.getRuntime, 'Runtime'),
             platform: requiredReaderValue(readers.getPlatform, 'Platform'),

@@ -55,10 +55,3 @@ test('inline template and rule-view font sizes use the UI scale variable', () =>
         assert.doesNotMatch(source, /font-size:\s*\d+(?:\.\d+)?px/u, path);
     }
 });
-
-test('version status module exposes checks only, never update or branch-switch writes', () => {
-    const source = readFileSync(new URL('../src/update/status.js', import.meta.url), 'utf8');
-    assert.doesNotMatch(source, /api\/extensions\/(?:switch|update|branches)/u);
-    assert.doesNotMatch(source, /location\.reload/u);
-    assert.match(source, /data-update-action="check"/u);
-});

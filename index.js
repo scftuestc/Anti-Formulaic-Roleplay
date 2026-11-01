@@ -30,14 +30,12 @@ import { syncComposerButtonScript } from './src/aiRewrite/composerButton.js';
 import { readExtensionManifest } from './src/host/extensionManifest.js';
 import { resolveExtensionIdentity } from './src/host/extensionIdentity.js';
 import { collectInstalledEnabledExtensions, getEnabledExtensionExternalIds, sanitizeDiagnosticUrl } from './src/feedback/payload.js';
-import { bindUpdateStatusEvents, initializeUpdateStatus } from './src/update/status.js';
 import { createBootGuard } from './src/host/bootGuard.js';
 
 const { extension_settings, getContext: getSillyTavernContext } = extensionsModule;
 const { externalId: veridisExternalId, folderName: veridisExtensionFolderName, templateDirectory } = resolveExtensionIdentity(import.meta.url);
 const bootGuard = createBootGuard();
 let settingsInitialized = false;
-let veridisCommit = '';
 
 function getCoarsePlatform() {
     const platform = String(globalThis.navigator?.userAgentData?.platform || globalThis.navigator?.platform || '').toLowerCase();
@@ -47,37 +45,6 @@ function getCoarsePlatform() {
     if (platform.includes('mac')) return 'macOS';
     if (platform.includes('linux')) return 'Linux';
     return 'Unknown';
-}
-
-async function captureVeridisCommit() {
-    const context = getSillyTavernContext();
-    const getRequestHeaders = context?.getRequestHeaders;
-    if (typeof getRequestHeaders !== 'function') return null;
-
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 5000);
-    try {
-        const response = await fetch('/api/extensions/version', {
-            method: 'POST',
-            signal: controller.signal,
-            headers: getRequestHeaders(),
-            body: JSON.stringify({
-                extensionName: veridisExtensionFolderName,
-                global: extensionsModule.extensionTypes[veridisExternalId] === 'global',
-            }),
-        });
-        if (!response.ok) return null;
-
-        const versionInfo = await response.json();
-        const currentCommitHash = String(versionInfo?.currentCommitHash || '').trim();
-        if (currentCommitHash.length >= 7) veridisCommit = currentCommitHash.slice(0, 7);
-        return versionInfo;
-    } catch {
-        // Feedback reports an unavailable commit without affecting the running extension.
-        return null;
-    } finally {
-        clearTimeout(timeout);
-    }
 }
 
 const readHostExtensionManifest = (externalId) => readExtensionManifest(externalId, extensionsModule.getExtensionManifest);
@@ -104,7 +71,6 @@ initAppContext({
     veridisExternalId,
     veridisExtensionFolderName,
     readExtensionManifest: readHostExtensionManifest,
-    getVeridisCommit: () => veridisCommit,
     getSillyTavernVersion: () => scriptModule.CLIENT_VERSION,
     getAiRewriteDiagnosticConfig: () => {
         const aiRewrite = extension_settings[extensionName].aiRewrite;
@@ -165,13 +131,6 @@ jQuery(() => {
                 }
                 bindEvents();
                 bindUiFontScaleEvents();
-                bindUpdateStatusEvents(async () => {
-                    const versionInfo = await captureVeridisCommit();
-                    await initializeUpdateStatus({
-                        versionInfo,
-                        isGlobal: extensionsModule.extensionTypes[veridisExternalId] === 'global',
-                    });
-                });
                 syncComposerButtonScript(extension_settings[extensionName].showComposerAiRewriteButton);
                 initRealtimeInterceptor();
                 updateToolbarUI();
