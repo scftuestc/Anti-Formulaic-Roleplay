@@ -325,7 +325,7 @@ export async function runDeepCleanScan(options = {}) {
             contentItems: frozenRun.contentItems,
             scanResult,
         });
-        deepCleanRuntimeState.deepCleanPhase = 'scan-result';
+        setDeepCleanPhase(lifecycle, 'scan-result');
         logger.info(`[Deep Clean] scan complete items=${scanResult.scannedItemCount} affected=${scanResult.affectedItemCount}`);
         return lifecycle.run;
     } catch (error) {
@@ -422,7 +422,13 @@ async function processNextDeepCleanBatch(lifecycle, onProgress) {
     return null;
 }
 
-function markDeepCleanStopped(lifecycle) {
+export function setDeepCleanPhase(lifecycle, phase) {
+    if (deepCleanRuntimeState.deepCleanSelection !== lifecycle) return false;
+    deepCleanRuntimeState.deepCleanPhase = phase;
+    return true;
+}
+
+export function markDeepCleanStopped(lifecycle) {
     lifecycle.stopRequested = true;
     lifecycle.reviewController?.abort();
     cancelDeepCleanReviewComparisons(lifecycle.currentReviewSession);
@@ -431,8 +437,8 @@ function markDeepCleanStopped(lifecycle) {
     lifecycle.diagnosticStartedAt = null;
     if (deepCleanRuntimeState.deepCleanSelection === lifecycle) {
         deepCleanRuntimeState.deepCleanSelection = null;
+        deepCleanRuntimeState.deepCleanPhase = 'stopped';
     }
-    deepCleanRuntimeState.deepCleanPhase = 'stopped';
 }
 
 function startDeepCleanLookahead(lifecycle, onProgress) {
@@ -490,7 +496,7 @@ function startDeepCleanLookahead(lifecycle, onProgress) {
 export async function runDeepCleanProgramProcessing(options = {}) {
     if (deepCleanRuntimeState.deepCleanPhase !== 'scan-result') return null;
     const lifecycle = deepCleanRuntimeState.deepCleanSelection;
-    deepCleanRuntimeState.deepCleanPhase = 'batch-processing';
+    setDeepCleanPhase(lifecycle, 'batch-processing');
     try {
         if (lifecycle.run.input.processingMode === 'program'
             && lifecycle.run.input.programApplyPolicy === 'direct') {
@@ -554,7 +560,7 @@ export async function runDeepCleanProgramProcessing(options = {}) {
         lifecycle.reviewController = null;
         if (lifecycle.stopRequested) return null;
         lifecycle.currentReviewSession = session;
-        deepCleanRuntimeState.deepCleanPhase = 'review';
+        setDeepCleanPhase(lifecycle, 'review');
         logger.info(`[Deep Clean] Review Batch sourceChars=${processed.batch.sourceCharacterCount} reviewItems=${session.reviewItemIndexes.length}`);
         startDeepCleanLookahead(lifecycle, options.onLookaheadProgress);
         return session;
@@ -662,13 +668,15 @@ function finalizeDeepCleanFailure(lifecycle, terminalStage, failureCode, values 
         recordDeepCleanFailure(record);
         return record;
     } finally {
+        const ownsRun = deepCleanRuntimeState.deepCleanSelection === lifecycle;
         markDeepCleanStopped(lifecycle);
-        deepCleanRuntimeState.deepCleanPhase = 'error';
+        if (ownsRun) deepCleanRuntimeState.deepCleanPhase = 'error';
     }
 }
 
 function completeDeepCleanRun(lifecycle) {
     const summary = deriveDeepCleanCompletionSummary(lifecycle);
+    const ownsRun = deepCleanRuntimeState.deepCleanSelection === lifecycle;
     if (Number.isFinite(lifecycle.diagnosticStartedAt)) {
         const failedAiRequestCount = Number(summary.failedAiRequestCount || 0);
         const successful = summary.failedItemCount === 0 && failedAiRequestCount === 0;
@@ -686,16 +694,16 @@ function completeDeepCleanRun(lifecycle) {
             if (successful) recordDeepCleanSuccess(record);
             else recordDeepCleanFailure(record);
         } finally {
-            if (deepCleanRuntimeState.deepCleanSelection === lifecycle) {
+            if (ownsRun) {
                 deepCleanRuntimeState.deepCleanSelection = null;
+                deepCleanRuntimeState.deepCleanPhase = 'complete';
             }
-            deepCleanRuntimeState.deepCleanPhase = 'complete';
         }
     } else {
-        if (deepCleanRuntimeState.deepCleanSelection === lifecycle) {
+        if (ownsRun) {
             deepCleanRuntimeState.deepCleanSelection = null;
+            deepCleanRuntimeState.deepCleanPhase = 'complete';
         }
-        deepCleanRuntimeState.deepCleanPhase = 'complete';
     }
     return summary;
 }
@@ -717,7 +725,7 @@ export async function runDeepCleanApply(options = {}) {
     const lifecycle = deepCleanRuntimeState.deepCleanSelection;
     const reviewSession = getDeepCleanReviewSession();
     if (!reviewSession) return null;
-    deepCleanRuntimeState.deepCleanPhase = 'apply';
+    if (!setDeepCleanPhase(lifecycle, 'apply')) return null;
     const lookaheadPromise = lifecycle.lookahead?.promise;
     try {
         await waitForDeepCleanReviewEdits(reviewSession);
@@ -758,7 +766,7 @@ export async function runDeepCleanApply(options = {}) {
             if (lifecycle.stopRequested) return { stopped: true, nextSession: null };
             lifecycle.lookahead = null;
             lifecycle.currentReviewSession = nextSession;
-            deepCleanRuntimeState.deepCleanPhase = 'review';
+            setDeepCleanPhase(lifecycle, 'review');
             startDeepCleanLookahead(lifecycle, options.onLookaheadProgress);
             return { ...result, nextSession, complete: false };
         }

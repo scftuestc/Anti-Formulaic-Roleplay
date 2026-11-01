@@ -18,7 +18,7 @@ function lifecycleFixture(overrides = {}) {
     };
 }
 
-test('phase writes belong to the current Deep Clean run', { todo }, async () => {
+test('phase writes belong to the current Deep Clean run', async () => {
     const module = await import('../src/deepClean/lifecycle.js');
     const current = lifecycleFixture();
     const stale = lifecycleFixture();
