@@ -121,9 +121,9 @@ export function renderFeedbackForm(slots = {}) {
                     <div class="blai-feedback-file-picker">
                         <div class="blai-feedback-file-copy">
                             <span>选择文件（可多选）</span>
-                            <p id="blai-feedback-files-help">最多 5 个文件，每个不超过 10 MiB；支持图片、PDF、文本和 JSON。仅上传你主动选择的文件。</p>
+                            <p id="blai-feedback-files-help">最多 5 个文件，每个不超过 10 MiB；支持 PNG/JPEG/GIF/WebP、PDF、纯文本/Markdown/CSV 和 JSON。仅上传你主动选择的文件。</p>
                         </div>
-                        <input id="blai-feedback-files" name="feedbackFiles" type="file" multiple accept="image/*,application/pdf,text/*,application/json" aria-describedby="blai-feedback-files-help">
+                        <input id="blai-feedback-files" name="feedbackFiles" type="file" multiple accept="image/png,image/jpeg,image/gif,image/webp,application/pdf,text/plain,text/markdown,text/csv,application/json" aria-describedby="blai-feedback-files-help">
                         <button id="blai-feedback-files-trigger" class="blai-feedback-file-trigger" type="button" aria-controls="blai-feedback-files"><i class="fas fa-paperclip" aria-hidden="true"></i><span>选择文件</span></button>
                     </div>
                 </section>

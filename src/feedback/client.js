@@ -1,12 +1,25 @@
 // Owns the single anonymous feedback POST and gateway response parsing.
 import { feedbackEndpoint } from './config.js';
 
+const allowedAttachmentTypes = new Set([
+    'image/png',
+    'image/jpeg',
+    'image/gif',
+    'image/webp',
+    'application/pdf',
+    'application/json',
+    'text/plain',
+    'text/markdown',
+    'text/csv',
+]);
+
 export function validateFeedbackAttachments(attachments) {
     if (attachments.length > 5) throw new Error('Select at most 5 attachments.');
     for (const file of attachments) {
         if (file.size > 10 * 1024 * 1024) throw new Error(`Attachment exceeds 10 MiB: ${file.name}`);
-        if (!/^(image\/[^\s;]+|text\/[^\s;]+|application\/(pdf|json))$/i.test(file.type)) {
-            throw new Error(`Attachment must be an image, PDF, text, or JSON file: ${file.name}`);
+        const type = String(file.type || '').toLowerCase();
+        if (!allowedAttachmentTypes.has(type)) {
+            throw new Error(`Attachment must be PNG, JPEG, GIF, WebP, PDF, JSON, Markdown, CSV, or plain text: ${file.name}`);
         }
     }
 }

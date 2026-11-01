@@ -5,8 +5,6 @@ import { clearAiRewriteDebugLog, getAiRewriteRuntimeLog, recordAiRewriteDebug } 
 import { buildFeedbackPayload } from '../src/feedback/payload.js';
 import { validateFeedbackAttachments } from '../src/feedback/client.js';
 
-const todo = 'enabled by the PR-4 fix';
-
 function readers(overrides = {}) {
     return {
         getPluginVersion: () => '1.0.0',
@@ -81,7 +79,7 @@ test('feedback payload strips URL credentials, query strings and fragments', () 
     assert.equal(payload.environment.aiRewrite.baseUrl, 'https://example.invalid');
 });
 
-test('feedback attachments reject active SVG and HTML payloads', { todo }, () => {
+test('feedback attachments reject active SVG and HTML payloads', () => {
     assert.throws(() => validateFeedbackAttachments([{ name: 'a.svg', type: 'image/svg+xml', size: 1 }]));
     assert.throws(() => validateFeedbackAttachments([{ name: 'a.html', type: 'text/html', size: 1 }]));
     assert.doesNotThrow(() => validateFeedbackAttachments([{ name: 'a.png', type: 'image/png', size: 1 }]));
