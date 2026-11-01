@@ -5,7 +5,11 @@ The tests use Node's built-in runner with synthetic messages, mocked transports,
 From the repository root, run:
 
 ```sh
+npm test
+# or
 node --test tests/*.mjs
 ```
+
+Shared fake-host setup lives in `tests/helpers/host.mjs`; it installs a synthetic chat, settings, and save function without a browser. New tests should prefer it over duplicating host stubs.
 
 The writeback tests mock `TavernHelper.generateRaw`; streaming tests use an in-test SSE parser rather than the host parser. They do not verify compatibility with a live SillyTavern or Luker host. That still requires manual testing on the target installation.
