@@ -137,6 +137,51 @@ function validateChatHeader(branch, characterKey, chatId) {
     }
 }
 
+function captureOrdinaryChatExpectations(branch, ordinaryChanges) {
+    return ordinaryChanges.map((change) => {
+        const messageIndex = change?.locator?.messageIndex;
+        const message = Number.isInteger(messageIndex) ? branch?.[messageIndex] : null;
+        if (!isRecord(message)) {
+            throw new Error(`Deep Clean Chat message locator is invalid: ${change?.locator?.characterKey}/${change?.locator?.chatId}/${messageIndex}`);
+        }
+        const expectation = { messageIndex, mes: message.mes };
+        if (Number.isInteger(change?.locator?.swipeIndex)) {
+            expectation.swipeIndex = change.locator.swipeIndex;
+            expectation.swipeText = Array.isArray(message.swipes) ? message.swipes[change.locator.swipeIndex] : undefined;
+        }
+        return expectation;
+    });
+}
+
+function assertOrdinaryChatExpectations(branch, expectations, characterKey, chatId) {
+    for (const expectation of expectations) {
+        const message = branch?.[expectation.messageIndex];
+        const swipeChanged = expectation.swipeIndex !== undefined
+            && (!Array.isArray(message?.swipes) || message.swipes[expectation.swipeIndex] !== expectation.swipeText);
+        if (!isRecord(message) || message.mes !== expectation.mes || swipeChanged) {
+            throw new Error(`聊天在应用期间被修改，已取消写入：${characterKey}/${chatId}/消息 ${expectation.messageIndex}`);
+        }
+    }
+}
+
+async function assertOrdinaryChatChangesUnchanged(fetchImpl, context, characterKey, chatId, expectations) {
+    if (expectations.length === 0) return;
+    const liveBranch = currentBranchSnapshot(getSillyTavernContextSnapshot(), characterKey, chatId);
+    if (liveBranch) {
+        assertOrdinaryChatExpectations(liveBranch, expectations, characterKey, chatId);
+        return;
+    }
+    const latestBranch = await postJson(
+        fetchImpl,
+        context,
+        '/api/chats/get',
+        { avatar_url: characterKey, file_name: chatId },
+        `Deep Clean Chat Branch re-read failed for ${characterKey}/${chatId}`,
+    );
+    validateChatHeader(latestBranch, characterKey, chatId);
+    assertOrdinaryChatExpectations(latestBranch, expectations, characterKey, chatId);
+}
+
 function assertLukerChatIntegrity(branch, characterKey, chatId) {
     if (!isLukerHost()) return;
     const integrity = String(branch?.[0]?.chat_metadata?.integrity || '').trim();
@@ -198,6 +243,7 @@ export async function applyBranchUnit(fetchImpl, context, characterKey, chatId, 
     const ordinary = changes.filter((change) => change.kind !== 'shujuku-cell');
     const shujuku = changes.filter((change) => change.kind === 'shujuku-cell');
     const v1Shujuku = shujuku.filter((change) => change.storageProtocol === 'v1');
+    const ordinaryExpectations = captureOrdinaryChatExpectations(branch, ordinary);
     if (v1Shujuku.length > 0) {
         const validationBranch = cloneJson(branch);
         prepareOrdinaryChatChanges(validationBranch, ordinary);
@@ -211,6 +257,7 @@ export async function applyBranchUnit(fetchImpl, context, characterKey, chatId, 
             chatId,
             context,
         });
+        await assertOrdinaryChatChangesUnchanged(fetchImpl, context, characterKey, chatId, ordinaryExpectations);
         const migrationResult = await postJson(
             fetchImpl,
             context,
@@ -243,6 +290,7 @@ export async function applyBranchUnit(fetchImpl, context, characterKey, chatId, 
         assertLukerChatIntegrity(migratedBranch, characterKey, chatId);
         prepareOrdinaryChatChanges(migratedBranch, ordinary);
         const shujukuMessageIndexes = await applyCurrentShujukuV2CellChanges(migratedBranch, shujuku);
+        await assertOrdinaryChatChangesUnchanged(fetchImpl, context, characterKey, chatId, ordinaryExpectations);
         const mutationResult = await postJson(
             fetchImpl,
             context,
@@ -261,6 +309,7 @@ export async function applyBranchUnit(fetchImpl, context, characterKey, chatId, 
     }
     prepareOrdinaryChatChanges(branch, ordinary);
     const shujukuMessageIndexes = await applyCurrentShujukuV2CellChanges(branch, shujuku);
+    await assertOrdinaryChatChangesUnchanged(fetchImpl, context, characterKey, chatId, ordinaryExpectations);
     const result = await postJson(
         fetchImpl,
         context,

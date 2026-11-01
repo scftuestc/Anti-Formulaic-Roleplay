@@ -144,6 +144,79 @@ const chatChange = {
     reviewedText: 'new text',
 };
 
+function chatBranch(text) {
+    return [
+        { chat_metadata: { integrity: 'fixture-integrity' } },
+        {
+            is_user: false,
+            mes: text,
+            swipes: [text],
+            swipe_id: 0,
+        },
+    ];
+}
+
+test('chat write rejects a branch changed after the initial read', async () => {
+    resetHostGlobals();
+    initAppContext({ getSillyTavernContext: () => ({ groupId: null, characters: [] }) });
+    const fetchImpl = fakeFetch([
+        chatBranch('old text'),
+        chatBranch('concurrent edit'),
+    ]);
+    await assert.rejects(
+        () => applyBranchUnit(fetchImpl, context, 'fixture.png', 'fixture-chat', [chatChange]),
+        /changed during Apply|应用期间被修改|save cancelled/i,
+    );
+    assert.deepEqual(fetchImpl.calls.map((call) => call.path), [
+        '/api/chats/get',
+        '/api/chats/get',
+    ]);
+});
+
+test('chat write saves after an unchanged re-read', async () => {
+    resetHostGlobals();
+    initAppContext({ getSillyTavernContext: () => ({ groupId: null, characters: [] }) });
+    const fetchImpl = fakeFetch([
+        chatBranch('old text'),
+        chatBranch('old text'),
+        { ok: true, integrity: 'new-integrity' },
+    ]);
+    await applyBranchUnit(fetchImpl, context, 'fixture.png', 'fixture-chat', [chatChange]);
+    assert.deepEqual(fetchImpl.calls.map((call) => call.path), [
+        '/api/chats/get',
+        '/api/chats/get',
+        '/api/chats/save',
+    ]);
+    const savedMessage = fetchImpl.calls[2].body.chat[1];
+    assert.equal(savedMessage.mes, 'new text');
+    assert.equal(savedMessage.swipes[0], 'new text');
+});
+
+test('live chat write rejects a message edited during apply', async () => {
+    resetHostGlobals();
+    const original = { is_user: false, mes: 'old text', swipes: ['old text'], swipe_id: 0 };
+    const edited = { is_user: false, mes: 'concurrent edit', swipes: ['concurrent edit'], swipe_id: 0 };
+    let chatReads = 0;
+    const liveContext = {
+        groupId: null,
+        characters: [{ avatar: 'fixture.png' }],
+        characterId: 0,
+        chatId: 'fixture-chat',
+        chatMetadata: { integrity: 'fixture-integrity' },
+        get chat() {
+            chatReads += 1;
+            return [chatReads <= 2 ? structuredClone(original) : structuredClone(edited)];
+        },
+    };
+    initAppContext({ getSillyTavernContext: () => liveContext });
+    const fetchImpl = fakeFetch([]);
+    await assert.rejects(
+        () => applyBranchUnit(fetchImpl, liveContext, 'fixture.png', 'fixture-chat', [chatChange]),
+        /应用期间被修改|save cancelled/i,
+    );
+    assert.equal(fetchImpl.calls.length, 0);
+});
+
 test('Luker chat writes require a live integrity value', async () => {
     resetHostGlobals();
     globalThis.Luker = { getContext() {} };
