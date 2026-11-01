@@ -14,6 +14,9 @@ import { getZhVariantCompatOptions, isZhDictionaryReady } from '../zh/dictionary
 import { collectXmlCommentRanges, maskXmlCommentRanges } from './commentProtection.js';
 import { collectScopeRanges } from './planning.js';
 import { collectVariableUpdateRanges, omitVariableUpdates } from '../text/variableUpdates.js';
+import { escapeRegExp } from '../util/regex.js';
+
+export { escapeRegExp };
 
 export function getAiXmlScopeTag(aiSettings) {
     const tagName = normalizeOptionalXmlTagNameInput(aiSettings?.xmlScopeTag, 'content');
@@ -23,10 +26,6 @@ export function getAiXmlScopeTag(aiSettings) {
         startTag: tagName ? `<${tagName}>` : '',
         endTag: tagName ? `</${tagName}>` : '',
     };
-}
-
-export function escapeRegExp(value = '') {
-    return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 export function collectAiXmlScopeSegments(text, aiSettings, { includeEmpty = false } = {}) {

@@ -1,5 +1,6 @@
 import { extensionName } from '../settings/defaults.js';
 import { getAppContext } from '../host/appContext.js';
+import { createId } from '../util/primitives.js';
 
 // Scope Tag parsing, normalization, and protection semantics.
 
@@ -34,11 +35,11 @@ const COT_SCOPE_TAG_KEYS = new Set(['<think>', '<thinking>']);
 export const COT_SCOPE_TAG_DISPLAY_TEXT = '<thinking>...</thinking> OR <think>...</think>';
 
 export function createScopeTagId() {
-    return `scope-tag-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+    return createId('scope-tag');
 }
 
 export function createScopeTagGroupId() {
-    return `scope-group-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+    return createId('scope-group');
 }
 
 function normalizeScopeTagGroupName(name) {

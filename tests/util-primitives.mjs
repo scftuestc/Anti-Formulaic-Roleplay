@@ -17,7 +17,7 @@ test('shared JSON primitives clone values and generate unique ids', async () => 
     assert.notEqual(createId('scope-tag'), createId('scope-tag'));
 });
 
-test('shared regex escaping preserves literal metacharacters', { todo }, async () => {
+test('shared regex escaping preserves literal metacharacters', async () => {
     const { escapeRegExp } = await import('../src/util/regex.js');
     const escaped = escapeRegExp('a.b[c]');
     assert.equal(new RegExp(`^${escaped}$`, 'u').test('a.b[c]'), true);
