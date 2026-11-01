@@ -20,8 +20,6 @@ import {
     resetHostGlobals,
 } from './helpers/host.mjs';
 
-const todo = 'enabled by the PR-2 fix';
-
 function setup({ text = '他极其认真地检查桌面。', ai = {}, extra = [], rules } = {}) {
     resetAiRewriteRuntimeState();
     generationLifecycle.cancelActive('test-reset');
@@ -132,7 +130,7 @@ test('automatic targets become stale after a user edit', async () => {
     }
 });
 
-test('cancelling a scheduled automatic run prevents it from starting', { todo }, async () => {
+test('cancelling a scheduled automatic run prevents it from starting', async () => {
     const h = setup();
     const counter = { calls: 0 };
     const restore = installReply(counter);

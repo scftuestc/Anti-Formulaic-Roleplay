@@ -593,6 +593,18 @@ export function markAiRewriteTargetEdited(index, branchKey = 'main') {
 
 export function cancelAiRewriteTask(reason = 'cancelled') {
     const state = aiRewriteState;
+    if (state?.scheduledRun) {
+        const scheduled = state.scheduledRun;
+        state.scheduledRun = null;
+        try {
+            clearTimeout(scheduled.timer);
+        } catch (error) {
+            logger.warn('取消待执行的 AI 改写任务失败', error);
+        }
+        if (scheduled.generationId) {
+            generationLifecycle.markRequestTerminated(scheduled.generationId, 'cancelled', reason);
+        }
+    }
     if (state?.activeController) {
         try {
             state.activeController.abort(reason);
@@ -609,6 +621,14 @@ export function cancelAiRewriteTask(reason = 'cancelled') {
 function finishAutomaticTaskBeforeRun(payload, reason, state = 'stale') {
     const generationId = String(payload?.generationId || '');
     const session = generationLifecycle.getSession(generationId);
+    if (aiRewriteState.scheduledRun?.generationId === generationId) {
+        try {
+            clearTimeout(aiRewriteState.scheduledRun.timer);
+        } catch {
+            // The timer may already have fired.
+        }
+        aiRewriteState.scheduledRun = null;
+    }
     if (aiRewriteState.pendingApply?.task?.generationId === generationId) aiRewriteState.pendingApply = null;
     if (aiRewriteState.runningTask?.generationId === generationId) aiRewriteState.runningTask = null;
     if (aiRewriteState.activeTask?.generationId === generationId) cancelAiRewriteTask(reason);
@@ -1258,25 +1278,45 @@ export function scheduleAiRewriteForMessage(payload, options = {}) {
         });
     }
     const runScheduledTask = async () => {
-        if (payload?.automatic === true) {
-            const validation = validateAutomaticAiRewriteContent({
-                generationId: String(payload.generationId || ''),
-                chatId: String(payload.chatId || ''),
-                index: getAiRewriteMessageId(payload),
-                scheduleSource: String(payload.source || ''),
-            }, { source: 'schedule-callback' });
-            if (!validation.ok) {
-                recordAiRewriteDebug('run-skip', {
+        try {
+            if (payload?.automatic === true) {
+                const validation = validateAutomaticAiRewriteContent({
                     generationId: String(payload.generationId || ''),
-                    reason: validation.reason,
-                }, 'warn');
-                finishAutomaticTaskBeforeRun(payload, validation.reason, 'stale');
-                return;
+                    chatId: String(payload.chatId || ''),
+                    index: getAiRewriteMessageId(payload),
+                    scheduleSource: String(payload.source || ''),
+                }, { source: 'schedule-callback' });
+                if (!validation.ok) {
+                    recordAiRewriteDebug('run-skip', {
+                        generationId: String(payload.generationId || ''),
+                        reason: validation.reason,
+                    }, 'warn');
+                    finishAutomaticTaskBeforeRun(payload, validation.reason, 'stale');
+                    return;
+                }
+            }
+            await runAiRewriteForMessage(payload, { ...options, finalCleanseSequence });
+        } catch (error) {
+            recordAiRewriteDebug('schedule-callback-failed', {
+                generationId: String(payload?.generationId || ''),
+                messageId: getAiRewriteMessageId(payload),
+                reason: error?.message || 'schedule-callback-failed',
+            }, 'error');
+            if (payload?.automatic === true) {
+                finishAutomaticTaskBeforeRun(payload, error?.message || 'schedule-callback-failed', 'failed');
+            } else {
+                notifyAiRewriteStatus('error', 'AI 改写失败', error?.message || '请求未完成', { timeOut: 8000, extendedTimeOut: 16000 });
             }
         }
-        return runAiRewriteForMessage(payload, { ...options, finalCleanseSequence });
     };
-    setTimeout(runScheduledTask, delay);
+    const timer = setTimeout(() => {
+        if (aiRewriteState.scheduledRun?.timer === timer) aiRewriteState.scheduledRun = null;
+        void runScheduledTask();
+    }, delay);
+    aiRewriteState.scheduledRun = {
+        timer,
+        generationId: payload?.automatic === true ? String(payload.generationId || '') : '',
+    };
     return true;
 }
 
@@ -1309,6 +1349,13 @@ export function requestManualAiRewriteForMessage(payload) {
         waitForFinalCleanse: false,
         manual: true,
         preparedTask: task,
+    }).catch((error) => {
+        recordAiRewriteDebug('manual-run-failed', {
+            index: task.index,
+            reason: error?.message || 'request-failed',
+        }, 'error');
+        logger.error('手动 AI 改写失败', error);
+        notifyAiRewriteStatus('error', 'AI 改写失败', error?.message || '请求未完成', { timeOut: 8000, extendedTimeOut: 16000 });
     });
     return true;
 }

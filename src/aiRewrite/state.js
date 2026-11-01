@@ -11,5 +11,6 @@ export const aiRewriteState = {
     finalCleanseSequence: 0,
     finalCleanseByMessageKey: new Map(),
     editedMessageKeys: new Set(),
+    scheduledRun: null,
     pendingApply: null,
 };
