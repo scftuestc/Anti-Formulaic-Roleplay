@@ -2,6 +2,7 @@
 import { extensionName } from '../settings/defaults.js';
 import { getAppContext } from '../host/appContext.js';
 import { showResponsivePage } from '../ui/shell.js';
+import { closeModal } from '../ui/modal.js';
 import { safeHtml } from '../ui/html.js';
 import { COT_SCOPE_TAG_DISPLAY_TEXT, DEFAULT_SCOPE_TAG_GROUP_ID, DEFAULT_SCOPE_TAG_GROUP_NAME, isCotScopeTagEntry, mergeScopeTagsWithBuiltins, normalizeScopeTagCollapsedGroupList, normalizeScopeTagGroupList } from './model.js';
 function getScopeTagGroupsForSettings(settings = {}) {
@@ -190,9 +191,7 @@ export function closeScopeTagsModal(options = {}) {
         $('#blai-scope-tag-label-input').val('');
         $('#blai-scope-tag-error').removeClass('is-visible').text('');
         $('#blai-scope-tag-input').removeClass('blai-invalid').removeAttr('aria-invalid');
-        $('#blai-scope-tag-editor-modal')
-            .removeClass('blai-is-open')
-            .attr('aria-hidden', 'true');
+        closeModal('#blai-scope-tag-editor-modal');
         $('#blai-scope-tags-list').removeClass('blai-is-group-manage-mode');
         $('#blai-scope-tag-action-menu').prop('hidden', true);
         $('#blai-scope-tag-menu-open').attr('aria-expanded', 'false');
