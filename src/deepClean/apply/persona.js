@@ -1,7 +1,7 @@
 // Owns Persona-description persistence through SillyTavern settings and post-save live Persona synchronization.
 
 import { getDeepCleanHostOwnershipSnapshot, getSillyTavernContextSnapshot } from '../../host/context.js';
-import { cloneJson, isRecord, postJson } from './io.js';
+import { cloneJson, isRecord, postJson, stableStringify } from './io.js';
 
 export async function applyPersonaUnit(fetchImpl, context, changes) {
     const response = await postJson(
@@ -23,6 +23,7 @@ export async function applyPersonaUnit(fetchImpl, context, changes) {
     if (!isRecord(settings) || !isRecord(powerUser) || !isRecord(descriptions)) {
         throw new Error('Deep Clean Persona settings owner is invalid');
     }
+    const initialSettingsFingerprint = stableStringify(settings);
     const livePowerUser = getSillyTavernContextSnapshot()?.powerUserSettings;
     if (!isRecord(livePowerUser) || !isRecord(livePowerUser.persona_descriptions)) {
         throw new Error('Deep Clean live Persona owner is unavailable');
@@ -36,6 +37,23 @@ export async function applyPersonaUnit(fetchImpl, context, changes) {
         }
         descriptor.description = change.reviewedText;
         if (settings.user_avatar === personaKey) powerUser.persona_description = change.reviewedText;
+    }
+
+    const latestResponse = await postJson(
+        fetchImpl,
+        context,
+        '/api/settings/get',
+        {},
+        'Deep Clean Persona settings re-read failed',
+    );
+    let latestSettings;
+    try {
+        latestSettings = JSON.parse(String(latestResponse?.settings || ''));
+    } catch {
+        throw new Error('Deep Clean Persona settings JSON changed during Freeze');
+    }
+    if (stableStringify(latestSettings) !== initialSettingsFingerprint) {
+        throw new Error('Deep Clean Persona settings changed during Freeze');
     }
 
     const saved = await postJson(

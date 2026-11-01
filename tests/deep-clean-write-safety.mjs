@@ -93,7 +93,7 @@ function installPersonaHost() {
     return host;
 }
 
-test('persona write rejects settings changed after the first read', { todo }, async () => {
+test('persona write rejects settings changed after the first read', async () => {
     installPersonaHost();
     const fetchImpl = fakeFetch([personaSettings(), personaSettings('concurrent edit')]);
     await assert.rejects(
@@ -103,7 +103,7 @@ test('persona write rejects settings changed after the first read', { todo }, as
     assert.deepEqual(fetchImpl.calls.map((call) => call.path), ['/api/settings/get', '/api/settings/get']);
 });
 
-test('persona write merges the target field after an unchanged re-read', { todo }, async () => {
+test('persona write merges the target field after an unchanged re-read', async () => {
     const host = installPersonaHost();
     const fetchImpl = fakeFetch([personaSettings(), personaSettings(), { result: 'ok' }]);
     await applyPersonaUnit(fetchImpl, context, [personaChange]);
