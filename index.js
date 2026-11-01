@@ -16,7 +16,7 @@ import { setupUI } from './src/ui/shell.js';
 import { bindUiFontScaleEvents } from './src/ui/fontScale.js';
 import { updateToolbarUI } from './src/presets/view.js';
 import { applyCharacterPresetBinding } from './src/presets/application.js';
-import { showRiskConfirmModal } from './src/ui/notifications.js';
+import { showRiskConfirmModal, showToast } from './src/ui/notifications.js';
 import { cleanupInvalidPresetBindings } from './src/presets/bindings.js';
 import { performGlobalChatMaintenance } from './src/chat/cleanse.js';
 import { buildPresetEntry, getCurrentPresetAiRewriteSettings, getPresetAiRewriteSettings, getPresetRules } from './src/presets/model.js';
@@ -31,10 +31,12 @@ import { readExtensionManifest } from './src/host/extensionManifest.js';
 import { resolveExtensionIdentity } from './src/host/extensionIdentity.js';
 import { collectInstalledEnabledExtensions, getEnabledExtensionExternalIds, sanitizeDiagnosticUrl } from './src/feedback/payload.js';
 import { bindUpdateStatusEvents, initializeUpdateStatus } from './src/update/status.js';
+import { createBootGuard } from './src/host/bootGuard.js';
 
 const { extension_settings, getContext: getSillyTavernContext } = extensionsModule;
 const { externalId: veridisExternalId, folderName: veridisExtensionFolderName, templateDirectory } = resolveExtensionIdentity(import.meta.url);
-let isBooted = false;
+const bootGuard = createBootGuard();
+let settingsInitialized = false;
 let veridisCommit = '';
 
 function getCoarsePlatform() {
@@ -139,7 +141,8 @@ initAppContext({
 });
 
 jQuery(() => {
-    if (isBooted) return;
+    if (settingsInitialized) return;
+    settingsInitialized = true;
     extension_settings[extensionName] = extension_settings[extensionName] || createDefaultSettings();
 
     maybeImportModifiedSettingsIntoSharedNamespace();
@@ -148,33 +151,42 @@ jQuery(() => {
     ensureSettingsShape();
 
     const boot = async () => {
-        if (isBooted) return;
-        isBooted = true;
-        logger.info('[屏蔽词净化助手] 启动初始化开始...');
-        if (isBaiBaiToolkitInstalled()) logger.info('[屏蔽词净化助手] 已启用柏宝箱兼容层');
-        if (isLoreFrameInstalled()) logger.info('[屏蔽词净化助手] 已启用 LoreFrame 兼容层');
-        await setupUI(extensionsModule.renderExtensionTemplateAsync, templateDirectory);
-        const aiRewrite = extension_settings[extensionName].aiRewrite;
-        if (needsCustomGlobalPromptMigrationConfirmation(aiRewrite)) {
-            const accepted = await showRiskConfirmModal('【屏蔽词净化助手 AI 改写版】的全局提示词写法已经更新。检测到你当前使用的是自定义提示词，是否应用新版默认全局提示词？');
-            resolveCustomGlobalPromptMigration(aiRewrite, accepted);
-            saveSettingsDebounced();
-        }
-        bindEvents();
-        bindUiFontScaleEvents();
-        bindUpdateStatusEvents(async () => {
-            const versionInfo = await captureVeridisCommit();
-            await initializeUpdateStatus({
-                versionInfo,
-                isGlobal: extensionsModule.extensionTypes[veridisExternalId] === 'global',
+        try {
+            await bootGuard.run(async () => {
+                logger.info('[屏蔽词净化助手] 启动初始化开始...');
+                if (isBaiBaiToolkitInstalled()) logger.info('[屏蔽词净化助手] 已启用柏宝箱兼容层');
+                if (isLoreFrameInstalled()) logger.info('[屏蔽词净化助手] 已启用 LoreFrame 兼容层');
+                await setupUI(extensionsModule.renderExtensionTemplateAsync, templateDirectory);
+                const aiRewrite = extension_settings[extensionName].aiRewrite;
+                if (needsCustomGlobalPromptMigrationConfirmation(aiRewrite)) {
+                    const accepted = await showRiskConfirmModal('【屏蔽词净化助手 AI 改写版】的全局提示词写法已经更新。检测到你当前使用的是自定义提示词，是否应用新版默认全局提示词？');
+                    resolveCustomGlobalPromptMigration(aiRewrite, accepted);
+                    saveSettingsDebounced();
+                }
+                bindEvents();
+                bindUiFontScaleEvents();
+                bindUpdateStatusEvents(async () => {
+                    const versionInfo = await captureVeridisCommit();
+                    await initializeUpdateStatus({
+                        versionInfo,
+                        isGlobal: extensionsModule.extensionTypes[veridisExternalId] === 'global',
+                    });
+                });
+                syncComposerButtonScript(extension_settings[extensionName].showComposerAiRewriteButton);
+                initRealtimeInterceptor();
+                updateToolbarUI();
+                applyCharacterPresetBinding(true);
+                performGlobalChatMaintenance();
+                logger.info('[屏蔽词净化助手] 启动初始化完成');
             });
-        });
-        syncComposerButtonScript(extension_settings[extensionName].showComposerAiRewriteButton);
-        initRealtimeInterceptor();
-        updateToolbarUI();
-        applyCharacterPresetBinding(true);
-        performGlobalChatMaintenance();
-        logger.info('[屏蔽词净化助手] 启动初始化完成');
+        } catch (error) {
+            logger.error('[屏蔽词净化助手] 启动初始化失败', error);
+            try {
+                showToast('屏蔽词净化助手启动失败', error?.message || '初始化未完成，请查看控制台后重试。');
+            } catch {
+                // The failed UI may not be able to render a toast.
+            }
+        }
     };
 
     if (typeof eventSource !== 'undefined' && event_types.APP_READY) {
