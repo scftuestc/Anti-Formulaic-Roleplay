@@ -1,6 +1,7 @@
 // Owns read-only update-status derivation and its Tools/Feedback projections.
 import { getAppContext } from '../host/appContext.js';
 import { logger } from '../log.js';
+import { compareVersions } from './version.js';
 
 const remoteManifestRepository = 'The-Veridis-Lion/Veridis-Rewrite';
 let updateState = null;
@@ -132,8 +133,15 @@ export async function initializeUpdateStatus({ versionInfo, isGlobal } = {}) {
         projectToolsVersion('暂时无法确认版本状态。');
         return;
     }
-    if (remoteVersion !== localVersion) {
+    const comparison = compareVersions(remoteVersion, localVersion);
+    if (comparison === null) {
+        projectToolsVersion('暂时无法比较版本状态。');
+        return;
+    }
+    if (comparison > 0) {
         updateState = { kind: 'formal', localVersion, remoteVersion, updateNote: String(remoteManifest?.update_note || '').trim(), isGlobal: isGlobal === true };
+    } else if (comparison < 0) {
+        updateState = { kind: 'latest', localVersion, remoteVersion, updateNote: String(localManifest?.update_note || '').trim(), isGlobal: isGlobal === true };
     } else {
         const localSha = String(versionInfo?.currentCommitHash || '').trim();
         let remoteSha;
