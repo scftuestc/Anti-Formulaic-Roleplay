@@ -125,8 +125,8 @@ export function cleanseMessageDataAtIndex(index, options = {}) {
     }
 
     const { metadataChanged } = syncMessageDiffMetadata(msg, sourceMes, msg.mes);
-    maintainDiffRetention();
-    if (metadataChanged) changed = true;
+    const retentionChanged = maintainDiffRetention({ queueSave: false });
+    if (metadataChanged || retentionChanged) changed = true;
     refreshDiffViewer(index);
 
     markLatestMessageShujukuRewritePending(index);

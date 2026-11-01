@@ -85,10 +85,10 @@ function commitRewriteText(taskLike, prepared, mode) {
         const metadataChanged = mode === 'ai'
             ? writeMessageDiffAiStage(msg, branchKey, originalText, aiText, programText)
             : writeMessageDiffProgram(msg, branchKey, originalText, programText);
-        maintainDiffRetention();
+        const retentionChanged = maintainDiffRetention({ queueSave: false });
         refreshDiffViewer(index);
 
-        if (textChanged || metadataChanged) queueIncrementalChatSave();
+        if (textChanged || metadataChanged || retentionChanged) queueIncrementalChatSave();
         if (textChanged) {
             refreshMessageDisplay(index, { atomic: true, atomicSwap, emitRenderedEvent: 'auto' });
         } else {
