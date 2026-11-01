@@ -2,6 +2,7 @@
 import { normalizeAiSamplingSettings } from '../settings/defaults.js';
 import { logger } from '../log.js';
 import { recordAiRewriteDebug } from './debug.js';
+import { parseAiRequestOptions } from './requestOptions.js';
 import { recordAiCommunicationFailure, recordAiCommunicationSuccess, snapshotAiCommunicationRequest } from './communicationMonitor.js';
 
 export function buildAiRewriteGenerateRawConfig(prompt, aiSettings = {}, generationId = '') {
@@ -24,11 +25,15 @@ export function buildAiRewriteGenerateRawConfig(prompt, aiSettings = {}, generat
     };
 
     if (sampling.repetitionPenalty !== 1) customIncludeBody.repetition_penalty = sampling.repetitionPenalty;
+    const { additional, excluded } = parseAiRequestOptions(aiSettings);
+    Object.assign(customIncludeBody, additional);
+    for (const field of excluded) delete customIncludeBody[field];
+    if (excluded.length) customApi.custom_exclude_body = excluded;
 
     return {
         generation_id: String(generationId || ''),
         ordered_prompts: [{ role: 'user', content: String(prompt ?? '') }],
-        should_stream: false,
+        should_stream: aiSettings.streamingEnabled === true,
         custom_api: customApi,
     };
 }

@@ -112,6 +112,11 @@
                                                     <span class="blai-ai-switch-track" aria-hidden="true"></span>
                                                     <span>自动触发 AI 改写</span>
                                                 </label>
+                                                <label class="blai-ai-switch">
+                                                    <input type="checkbox" id="blai-ai-streaming-enabled">
+                                                    <span class="blai-ai-switch-track" aria-hidden="true"></span>
+                                                    <span>流式返回</span>
+                                                </label>
                                             </div>
                                         </header>
                                         <div class="blai-ai-connection-grid">
@@ -164,6 +169,21 @@
                                                 <small>默认参数可直接使用，熟悉采样设置后再调整。</small>
                                             </button>
                                         </div>
+                                        <details class="blai-ai-request-options">
+                                            <summary>高级请求参数</summary>
+                                            <div class="blai-ai-request-options-grid">
+                                                <label class="blai-ai-control">
+                                                    <span class="blai-ai-control-label">附加请求主体参数</span>
+                                                    <textarea id="blai-ai-additional-parameters" class="blai-textarea" rows="5" spellcheck="false" placeholder='{"reasoning_effort":"none"}' aria-label="附加请求主体参数"></textarea>
+                                                </label>
+                                                <label class="blai-ai-control">
+                                                    <span class="blai-ai-control-label">排除请求主体字段</span>
+                                                    <textarea id="blai-ai-excluded-parameters" class="blai-textarea" rows="3" spellcheck="false" placeholder="frequency_penalty, presence_penalty" aria-label="排除请求主体字段"></textarea>
+                                                </label>
+                                            </div>
+                                            <p class="blai-ai-helper-row"><small>附加参数支持 JSON；在宿主提供 YAML 解析器时也支持 YAML。排除项优先于附加项。启用流式返回时，stream 字段由开关控制。</small></p>
+                                            <p id="blai-ai-request-options-error" class="blai-ai-warning" role="alert" hidden></p>
+                                        </details>
                                         <p id="blai-ai-http-warning" class="blai-ai-warning" hidden>非本地 HTTP 地址不安全，建议使用 HTTPS 或本地代理。</p>
                                     </section>
 

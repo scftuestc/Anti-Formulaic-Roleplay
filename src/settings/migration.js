@@ -35,6 +35,9 @@ function normalizeAiApiPresetEntry(value) {
         modelOptions: Array.isArray(value.modelOptions)
             ? [...new Set(value.modelOptions.map((model) => String(model || '').trim()).filter(Boolean))]
             : [],
+        excludedParameters: String(value.excludedParameters || ''),
+        additionalParameters: String(value.additionalParameters || ''),
+        streamingEnabled: value.streamingEnabled === true,
         ...normalizeAiSamplingSettings(value),
         xmlScopeTag: normalizeOptionalXmlTagNameInput(value.xmlScopeTag, defaultAiRewriteSettings.xmlScopeTag),
     };
@@ -70,6 +73,9 @@ function normalizeAiRewriteSettings(settings) {
         : [];
     next.apiPresets = normalizeAiApiPresets(next.apiPresets);
     next.activeApiPreset = String(next.activeApiPreset || '').trim();
+    next.excludedParameters = String(next.excludedParameters || '');
+    next.additionalParameters = String(next.additionalParameters || '');
+    next.streamingEnabled = next.streamingEnabled === true;
     if (!Object.prototype.hasOwnProperty.call(next.apiPresets, next.activeApiPreset)) next.activeApiPreset = '';
     next.gemini31TemperatureMigrationApplied = current.gemini31TemperatureMigrationApplied === true;
     applyGemini31TemperatureMigration(next);

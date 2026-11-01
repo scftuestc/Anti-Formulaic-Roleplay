@@ -9,6 +9,7 @@ import { compileProcessors } from '../rules/engine.js';
 import { getZhVariantCompatOptions, isZhDictionaryReady } from '../zh/dictionary.js';
 import { recordAiRewriteDebug } from './debug.js';
 import { getTavernHelperGenerationApi } from './generation.js';
+import { parseAiRequestOptions } from './requestOptions.js';
 
 // Owns settings access/snapshots, configuration and message-id checks, task identity,
 // automatic generation/finalization validation, and task freshness predicates.
@@ -44,6 +45,9 @@ export function snapshotAiRewriteTaskSettings(settings, aiSettings) {
             baseUrl: aiSettings?.baseUrl,
             apiKey: aiSettings?.apiKey,
             model: aiSettings?.model,
+            excludedParameters: String(aiSettings?.excludedParameters || ''),
+            additionalParameters: String(aiSettings?.additionalParameters || ''),
+            streamingEnabled: aiSettings?.streamingEnabled === true,
             temperature: aiSettings?.temperature,
             topP: aiSettings?.topP,
             topK: aiSettings?.topK,
@@ -151,6 +155,9 @@ export function getAiConfigIssue(aiSettings) {
             reason: `AI API配置不完整：缺少 ${missingConfig.join('、')}`,
         };
     }
+
+    try { parseAiRequestOptions(aiSettings); }
+    catch (error) { return { code: 'invalid-request-options', reason: error.message }; }
 
     if (!getTavernHelperGenerationApi()) {
         return {

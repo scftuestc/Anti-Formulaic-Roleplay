@@ -28,6 +28,9 @@ function getFrozenAiSettings(run) {
         baseUrl: String(run.input?.aiConnection?.baseUrl || '').trim(),
         apiKey: String(run.input?.aiConnection?.apiKey || ''),
         model: String(run.input?.aiConnection?.model || '').trim(),
+        excludedParameters: String(run.input?.aiConnection?.excludedParameters || ''),
+        additionalParameters: String(run.input?.aiConnection?.additionalParameters || ''),
+        streamingEnabled: run.input?.aiConnection?.streamingEnabled === true,
     };
 }
 
