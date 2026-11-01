@@ -53,9 +53,12 @@ async function captureVeridisCommit() {
     const getRequestHeaders = context?.getRequestHeaders;
     if (typeof getRequestHeaders !== 'function') return null;
 
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 5000);
     try {
         const response = await fetch('/api/extensions/version', {
             method: 'POST',
+            signal: controller.signal,
             headers: getRequestHeaders(),
             body: JSON.stringify({
                 extensionName: veridisExtensionFolderName,
@@ -71,6 +74,8 @@ async function captureVeridisCommit() {
     } catch {
         // Feedback reports an unavailable commit without affecting the running extension.
         return null;
+    } finally {
+        clearTimeout(timeout);
     }
 }
 
