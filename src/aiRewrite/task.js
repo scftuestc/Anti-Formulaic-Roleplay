@@ -8,7 +8,7 @@ import { isAssistantMessage } from '../diff/tracking.js';
 import { compileProcessors } from '../rules/engine.js';
 import { getZhVariantCompatOptions, isZhDictionaryReady } from '../zh/dictionary.js';
 import { recordAiRewriteDebug } from './debug.js';
-import { getTavernHelperGenerationApi } from './generation.js';
+import { getAiRewriteTransport, getTavernHelperGenerationApi } from './generation.js';
 import { parseAiRequestOptions } from './requestOptions.js';
 
 // Owns settings access/snapshots, configuration and message-id checks, task identity,
@@ -159,7 +159,7 @@ export function getAiConfigIssue(aiSettings) {
     try { parseAiRequestOptions(aiSettings); }
     catch (error) { return { code: 'invalid-request-options', reason: error.message }; }
 
-    if (!getTavernHelperGenerationApi()) {
+    if (getAiRewriteTransport() === 'tavern-helper-custom-api' && !getTavernHelperGenerationApi()) {
         return {
             code: 'tavern-helper-unavailable',
             reason: 'TavernHelper.generateRaw 不可用',

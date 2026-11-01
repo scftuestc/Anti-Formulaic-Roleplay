@@ -8,7 +8,7 @@ import { getMessageDiffMeta, isMessageDiffReverted } from '../diff/messageMeta.j
 import { getMessageDiffBranchKey } from '../chat/messageBranch.js';
 import { getCurrentChatIdentity } from '../host/context.js';
 import { generationLifecycle } from '../host/generationLifecycle.js';
-import { AiRewriteRequestFormatError, isAiRewriteRequestFormatError, isBadRequestError, requestAiRewrite } from './generation.js';
+import { AiRewriteRequestFormatError, isAiRewriteRequestFormatError, isBadRequestError, requestAiRewrite, getAiRewriteTransport } from './generation.js';
 import { recordAiRewriteDebug } from './debug.js';
 import { getBoundaryRepairItems, repairBoundaryCopies } from './boundaryRepair.js';
 import {
@@ -1119,7 +1119,7 @@ async function runAiRewriteForMessage(payload, options = {}) {
         rawAiMatchCount: readyTask.rawAiMatchCount,
         matchedAiRuleCount: readyTask.matchedAiRuleCount,
         model: aiSettings.model,
-        transport: 'tavern-helper-custom-api',
+        transport: getAiRewriteTransport(),
         maxRetries: getAiRetryCount(aiSettings),
         isStreaming: streamingRuntimeState.isStreamingGeneration === true,
         waitForFinalCleanse,

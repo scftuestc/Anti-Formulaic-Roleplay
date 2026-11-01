@@ -1,5 +1,6 @@
 import * as extensionsModule from "../../../extensions.js";
 import * as scriptModule from "../../../../script.js";
+import * as hostLibraries from "../../../../lib.js";
 import { saveSettingsDebounced, eventSource, event_types, chat } from "../../../../script.js";
 import { user_avatar } from "../../../personas.js";
 import { world_info, worldInfoCache } from "../../../world-info.js";
@@ -85,6 +86,12 @@ initAppContext({
     getSillyTavernContext,
     applyStreamFadeIn,
     markWindowedChatDirtyFromIndex: scriptModule.markWindowedChatDirtyFromIndex,
+    createEventSourceStream: async () => {
+        const { default: EventSourceStream } = await import('../../../sse-stream.js');
+        return new EventSourceStream();
+    },
+    parseYaml: typeof hostLibraries.yaml?.parse === 'function'
+        ? text => hostLibraries.yaml.parse(text, { maxAliasCount: 50 }) : null,
     getWorldInfoState: () => world_info,
     setWorldInfoCache: (name, data) => worldInfoCache.set(name, data),
     getCurrentPersonaIdentity: () => user_avatar,

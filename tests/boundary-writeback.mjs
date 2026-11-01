@@ -14,7 +14,6 @@ const bad = '面板上有一行用激光刻下的银色花体铭文，“Archive
 
 globalThis.document = { getElementById: () => null, querySelector: () => null,
     documentElement: { setAttribute() {} } };
-    globalThis.CultivationRuleRouter = {};
     globalThis.TavernHelper = { generateRaw: null };
 
 

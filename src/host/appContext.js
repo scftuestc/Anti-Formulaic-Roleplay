@@ -21,6 +21,8 @@ const appContext = {
     getAiRewriteDiagnosticConfig: null,
     getCoarsePlatform: null,
     getInstalledEnabledExtensions: null,
+    parseYaml: null,
+    createEventSourceStream: null,
 };
 
 export function initAppContext(context) {
