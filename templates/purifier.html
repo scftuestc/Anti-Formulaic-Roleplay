@@ -403,21 +403,6 @@
                                             </div>
                                         </div>
                                     </section>
-
-                                    <section class="blai-tools-section blai-tools-diagnostics-section" aria-labelledby="blai-tools-diagnostics-title">
-                                        <header class="blai-tools-section-header blai-tools-diagnostics-header">
-                                            <h2 id="blai-tools-diagnostics-title">诊断</h2>
-                                            <p>集中查看本插件的本地诊断信息。</p>
-                                        </header>
-                                        <div class="blai-tools-diagnostics-entry">
-                                            <div class="blai-tools-diagnostics-copy">
-                                                <strong>诊断中心</strong>
-                                                <p>查看运行日志、AI 上下文和 Deep Clean 诊断。</p>
-                                                <p class="blai-tools-diagnostics-privacy">不会自动读取或附加 API Key、聊天内容、提示词、AI 回复、角色卡正文或世界书正文。</p>
-                                            </div>
-                                            <button id="blai-tools-diagnostics-open" class="blai-tools-diagnostics-action" type="button">打开</button>
-                                        </div>
-                                    </section>
                                 </main>
 
                                 <aside class="blai-tools-secondary-column">
@@ -520,6 +505,21 @@
                                     </section>
                                 </aside>
                             </div>
+
+                            <section class="blai-tools-section blai-tools-diagnostics-section" aria-labelledby="blai-tools-diagnostics-title">
+                                <header class="blai-tools-section-header blai-tools-diagnostics-header">
+                                    <h2 id="blai-tools-diagnostics-title">诊断</h2>
+                                    <p>集中查看本插件的本地诊断信息。</p>
+                                </header>
+                                <div class="blai-tools-diagnostics-entry">
+                                    <div class="blai-tools-diagnostics-copy">
+                                        <strong>诊断中心</strong>
+                                        <p>查看运行日志、AI 上下文和 Deep Clean 诊断。</p>
+                                        <p class="blai-tools-diagnostics-privacy">不会自动读取或附加 API Key、聊天内容、提示词、AI 回复、角色卡正文或世界书正文。</p>
+                                    </div>
+                                    <button id="blai-tools-diagnostics-open" class="blai-tools-diagnostics-action" type="button">打开</button>
+                                </div>
+                            </section>
                         </div>
                     </section>
                 </div>
@@ -589,7 +589,8 @@
                     </div>
                     <div id="blai-deep-clean-header-actions" class="blai-deep-clean-header-actions"></div>
                 </header>
-                <div id="blai-deep-clean-content" class="blai-deep-clean-content" aria-live="polite">
+                <p id="blai-deep-clean-live" class="blai-visually-hidden" role="status" aria-live="polite"></p>
+                <div id="blai-deep-clean-content" class="blai-deep-clean-content">
                     <section class="blai-deep-clean-state blai-deep-clean-loading-state" aria-label="正在读取可选资源">
                         <i class="fas fa-spinner fa-spin" aria-hidden="true"></i>
                         <h3>正在读取可选资源</h3>

@@ -84,9 +84,10 @@ export function openDeepCleanInitialSelection(options = {}) {
     if (options.preserveContent === true) return;
     setDeepCleanWorkspaceHeader('', '深度净化', '初始选择');
     $('#blai-deep-clean-content').html(`
-        <section class="blai-deep-clean-state blai-deep-clean-loading-state" aria-label="正在读取可选资源">
+        <section class="blai-deep-clean-state blai-deep-clean-loading-state" aria-label="正在读取可选资源" role="status" aria-live="polite">
             <i class="fas fa-spinner fa-spin" aria-hidden="true"></i>
             <h3>正在读取可选资源</h3>
+            <p>正在枚举角色、聊天、世界书与人设，请稍候。</p>
         </section>
     `);
 }
@@ -323,6 +324,7 @@ export function renderDeepCleanBatchProgress(progress = {}) {
             ? '按冻结后受影响内容项的原始顺序处理并直接应用当前批次。'
             : '按冻结后受影响内容项的原始顺序处理当前审核批次。',
     );
+    $('#blai-deep-clean-live').text(`${stage}：${deepCleanBatchProgressText(progress)}${completedBatchText}`);
     $('#blai-deep-clean-content').html(`
         <div class="blai-deep-clean-processing" aria-label="${directProgramApply ? '深度净化直接应用批次处理进度' : '深度净化审核批次处理进度'}">
             <main class="blai-deep-clean-processing-main">

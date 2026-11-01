@@ -805,7 +805,7 @@
 }
 
 #blai-purifier-popup .blai-clean-danger-header h2 {
-    color: var(--status-danger);
+    color: var(--status-warning);
 }
 
 #blai-purifier-popup .blai-clean-danger-content {
@@ -855,10 +855,10 @@
     align-items: center;
     justify-content: center;
     gap: 8px;
-    border: 1px solid var(--status-danger-solid);
+    border: 1px solid color-mix(in srgb, var(--status-warning) 55%, var(--border-color));
     border-radius: 8px;
-    background: var(--status-danger-solid);
-    color: var(--status-danger-solid-text);
+    background: color-mix(in srgb, var(--status-warning) 14%, var(--bg-surface));
+    color: var(--text-main);
     font: inherit;
     font-size: calc(11px * var(--blai-ui-font-scale, 1));
     font-weight: 740;
@@ -873,6 +873,7 @@
 #blai-purifier-popup .blai-clean-danger-button svg {
     width: 15px;
     height: 15px;
+    color: var(--status-warning);
 }
 
 #blai-deep-clean-workspace {

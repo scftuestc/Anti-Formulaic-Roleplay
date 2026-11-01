@@ -1390,8 +1390,13 @@
     overflow: hidden;
     border: 1px solid var(--border-color);
     border-radius: 14px;
-    background: transparent;
+    background: color-mix(in srgb, var(--bg-surface) 55%, transparent);
     box-shadow: none;
+    transition: border-color .16s ease, background-color .16s ease;
+}
+
+#blai-purifier-popup .blai-home-card:hover {
+    border-color: color-mix(in srgb, var(--accent-color) 32%, var(--border-color));
 }
 
 #blai-purifier-popup .blai-home-card.blai-is-disabled {
@@ -1576,6 +1581,44 @@
     line-height: 1.2;
 }
 
+#blai-purifier-popup .blai-home-rule-badge.blai-mode-text {
+    background: color-mix(in srgb, var(--text-main) 8%, transparent);
+    color: var(--text-secondary);
+}
+
+#blai-purifier-popup .blai-home-rule-badge.blai-mode-simple {
+    background: color-mix(in srgb, #557FAF 16%, transparent);
+}
+
+#blai-purifier-popup .blai-home-rule-badge.blai-mode-regex {
+    background: color-mix(in srgb, #7868C7 16%, transparent);
+}
+
+#blai-purifier-popup .blai-home-rule-badge.blai-mode-ai {
+    background: color-mix(in srgb, var(--accent-color) 16%, transparent);
+    color: var(--accent-color);
+}
+
+#blai-edit-subrules-container .blai-mapping-badge.blai-mode-text {
+    background: color-mix(in srgb, var(--text-main) 8%, transparent) !important;
+    color: var(--text-secondary) !important;
+}
+
+#blai-edit-subrules-container .blai-mapping-badge.blai-mode-simple {
+    background: color-mix(in srgb, #557FAF 16%, transparent) !important;
+    color: var(--text-main) !important;
+}
+
+#blai-edit-subrules-container .blai-mapping-badge.blai-mode-regex {
+    background: color-mix(in srgb, #7868C7 16%, transparent) !important;
+    color: var(--text-main) !important;
+}
+
+#blai-edit-subrules-container .blai-mapping-badge.blai-mode-ai {
+    background: color-mix(in srgb, var(--accent-color) 16%, transparent) !important;
+    color: var(--accent-color) !important;
+}
+
 #blai-purifier-popup .blai-home-source-text, #blai-purifier-popup .blai-home-target-text {
     min-width: 0;
     overflow: hidden;
@@ -1591,7 +1634,7 @@
     min-height: 18px;
     display: inline-flex;
     align-items: center;
-    color: var(--text-main);
+    color: var(--text-secondary);
     font-size: calc(10px * var(--blai-ui-font-scale, 1));
     font-weight: 750;
     line-height: 1.2;

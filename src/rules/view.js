@@ -426,13 +426,13 @@ export function renderTags() {
                 : formatReplacementPreview(sub.replacements || [], mode);
             const subEnabled = sub.enabled !== false;
             const rewriteBadge = getRewriteMode(sub) === 'ai'
-                ? '<span class="blai-home-rule-badge">AI 改写</span>'
+                ? '<span class="blai-home-rule-badge blai-mode-ai">AI 改写</span>'
                 : '';
             return `
                 <div class="blai-home-rule-item ${subEnabled ? '' : 'blai-is-disabled'}">
                     <div class="blai-home-rule-source">
                         <div class="blai-home-rule-labels">
-                            <span class="blai-home-rule-badge">${tagText}</span>
+                            <span class="blai-home-rule-badge blai-mode-${mode}">${tagText}</span>
                             ${rewriteBadge}
                         </div>
                         <span class="blai-home-source-text">${tPreview}</span>
@@ -514,12 +514,12 @@ export function renderSubrulesToModal() {
         const moveDownDisabled = i === rulesUiState.currentEditingSubrules.length - 1 ? 'disabled' : '';
 
         const badgeText = mode === 'regex' ? '正则' : mode === 'simple' ? '简易' : '普通';
-        const badgeHTML = `<span class="blai-mapping-badge">${badgeText}</span>`;
+        const badgeHTML = `<span class="blai-mapping-badge blai-mode-${mode}">${badgeText}</span>`;
 
         const tPreview = getRuleSourcePreviewText(sub);
         const rPreview = formatReplacementPreview(sub.replacements || [], mode);
         const rewriteBadge = getRewriteMode(sub) === 'ai'
-            ? '<span class="blai-mapping-badge">AI 改写</span>'
+            ? '<span class="blai-mapping-badge blai-mode-ai">AI 改写</span>'
             : '';
 
         let remarkHTML = '';

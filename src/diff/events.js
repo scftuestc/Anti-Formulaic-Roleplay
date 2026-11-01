@@ -355,7 +355,7 @@ export function bindDiffEvents() {
         const controller = new AbortController();
         comparisonController = controller;
         const branchKey = getMessageDiffBranchKey(msg);
-        contentEl.html('<div class="blai-diff-empty">正在比较文本…</div>');
+        contentEl.html('<div class="blai-diff-empty"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i>正在比较文本…</div>');
         let rendered;
         try {
             rendered = await renderDiffDocumentInBackground(pairs, mode, { signal: controller.signal });

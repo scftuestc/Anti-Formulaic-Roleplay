@@ -529,6 +529,10 @@
     border-bottom: 0;
 }
 
+#blai-purifier-popup .blai-tools-diagnostics-section {
+    margin-top: 14px;
+}
+
 #blai-purifier-popup .blai-tools-diagnostics-entry {
     margin-top: 14px;
     padding-top: 13px;
