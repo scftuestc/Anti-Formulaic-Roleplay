@@ -1,4 +1,8 @@
-import { buildSimpleWildcardPattern, compileRegexTarget } from '../rules/regex.js';
+import { compileRegexTarget } from '../rules/regex.js';
+import { compileSimpleTargetPattern } from '../rules/engine.js';
+import { getAppContext } from '../host/appContext.js';
+import { extensionName } from '../settings/defaults.js';
+import { getZhVariantCompatOptions, isZhDictionaryReady } from '../zh/dictionary.js';
 
 const maxCandidateCount = 10;
 
@@ -94,17 +98,11 @@ function chooseStrongerEvidence(current, candidate) {
     return current;
 }
 
-function compileSimpleTarget(target = '') {
+function compileSimpleTarget(target = '', options = {}) {
+    const compiled = compileSimpleTargetPattern(target, options);
+    if (!compiled.ok) return null;
     try {
-        let escaped = String(target).replace(/[.+^$()[\]\\]/g, '\\$&');
-        escaped = escaped.replace(/\{([^}]+)\}/g, (_match, group) => {
-            return '(?:' + group.split(',').map(s => s.trim()).join('|') + ')';
-        });
-        escaped = escaped.replace(/\*/g, buildSimpleWildcardPattern());
-        const regex = new RegExp(escaped, 'gmu');
-        if (regex.test('')) return null;
-        regex.lastIndex = 0;
-        return regex;
+        return new RegExp(compiled.value.pattern, 'gmu');
     } catch (_err) {
         return null;
     }
@@ -182,14 +180,14 @@ function scoreTextRule(targets = [], change = {}, reasons = []) {
     return best;
 }
 
-function scoreSimpleRule(targets = [], change = {}, reasons = []) {
+function scoreSimpleRule(targets = [], change = {}, reasons = [], compileOptions = {}) {
     const deletedText = normalizeText(change.deletedText || change.beforeText || '');
     const clickedText = normalizeText(change.clickedText || '');
     const oldContext = String(change.oldContext || '');
     let best = scoreEvidence(0, 0, reasons);
 
     for (const target of targets) {
-        const regex = compileSimpleTarget(target);
+        const regex = compileSimpleTarget(target, compileOptions);
         if (!regex) continue;
         if (regexOverlapsSelectedOldRange(regex, change)) {
             best = chooseStrongerEvidence(best, scoreEvidence(evidenceStrength.local, 96, reasons));
@@ -215,14 +213,14 @@ function scoreSimpleRule(targets = [], change = {}, reasons = []) {
     return best;
 }
 
-function scoreRegexRule(targets = [], change = {}, reasons = []) {
+function scoreRegexRule(targets = [], change = {}, reasons = [], compileOptions = {}) {
     const deletedText = normalizeText(change.deletedText || change.beforeText || '');
     const clickedText = normalizeText(change.clickedText || '');
     const oldContext = String(change.oldContext || '');
     let best = scoreEvidence(0, 0, reasons);
 
     for (const target of targets) {
-        const compiled = compileRegexTarget(target);
+        const compiled = compileRegexTarget(target, compileOptions);
         if (!compiled.ok) continue;
         const regex = compiled.value.regex;
         if (regexOverlapsSelectedOldRange(regex, change)) {
@@ -245,6 +243,13 @@ function scoreRegexRule(targets = [], change = {}, reasons = []) {
 
 export function findRelatedRulesForDiffChange(change = {}, rules = [], options = {}) {
     const maxCount = Number.isFinite(Number(options.maxCount)) ? Math.max(1, Number(options.maxCount)) : maxCandidateCount;
+    const settings = options.settings || getAppContext().extension_settings?.[extensionName] || {};
+    const useZhVariantCompat = options.useZhVariantCompat === true
+        || (options.useZhVariantCompat === undefined && settings.zhVariantCompatEnabled === true && isZhDictionaryReady(settings));
+    const compileOptions = {
+        useZhVariantCompat,
+        zhVariantOptions: options.zhVariantOptions || getZhVariantCompatOptions(settings),
+    };
     const candidates = [];
 
     (Array.isArray(rules) ? rules : []).forEach((rule, ruleIndex) => {
@@ -258,8 +263,8 @@ export function findRelatedRulesForDiffChange(change = {}, rules = [], options =
             const mode = sub.mode || 'text';
             let evidence = scoreEvidence(0, 0, reasons);
 
-            if (mode === 'regex') evidence = scoreRegexRule(targets, change, reasons);
-            else if (mode === 'simple') evidence = scoreSimpleRule(targets, change, reasons);
+            if (mode === 'regex') evidence = scoreRegexRule(targets, change, reasons, compileOptions);
+            else if (mode === 'simple') evidence = scoreSimpleRule(targets, change, reasons, compileOptions);
             else evidence = scoreTextRule(targets, change, reasons);
 
             const replacementScore = scoreReplacementHit(replacements, change, reasons);
