@@ -12,6 +12,7 @@ import { validateRegexTargetInput } from './regex.js';
 import { getZhVariantCompatOptions, isZhDictionaryReady } from '../zh/dictionary.js';
 import { buildPresetEntry, deepClone, getCurrentPresetAiRewriteSettings, getPresetAiRewriteSettings, getPresetRules } from '../presets/model.js';
 import { showRiskConfirmModal, showRiskInfoModal, showToast } from '../ui/notifications.js';
+import { closeModal } from '../ui/modal.js';
 import {
     clearRuleSearchEditFlow,
     closeRuleSearchModal,
@@ -764,16 +765,15 @@ export function bindRuleEvents() {
         if (isDirectSearchFlow || isRelatedFlow) {
             const saveResult = saveCurrentEditingRule({ toastMessage: '条目保存成功', focusLatest: false });
             if (!saveResult.ok) return;
-            $('#blai-subrule-edit-modal').fadeOut(150, () => {
-                $('#blai-rule-edit-modal').hide();
-                clearRuleSearchEditFlow();
-                if (isDirectSearchFlow) openRuleSearchModal();
-                else if (isRelatedFlow) refreshDiffViewer();
-            });
+            closeModal('#blai-subrule-edit-modal', { restoreFocus: false });
+            closeModal('#blai-rule-edit-modal', { restoreFocus: false });
+            clearRuleSearchEditFlow();
+            if (isDirectSearchFlow) openRuleSearchModal();
+            else if (isRelatedFlow) refreshDiffViewer();
             return;
         }
 
-        $('#blai-subrule-edit-modal').fadeOut(150);
+        closeModal('#blai-subrule-edit-modal');
         renderSubrulesToModal();
 
         if (rulesUiState.currentSubruleEditIndex === -1) {
@@ -786,18 +786,17 @@ export function bindRuleEvents() {
         clearRegexTargetValidationState();
         if (isSearchDirectSubruleFlow() || isRelatedDirectSubruleFlow()) {
             const shouldReturnSearch = isSearchDirectSubruleFlow();
-            $('#blai-subrule-edit-modal').fadeOut(150, () => {
-                $('#blai-rule-edit-modal').hide();
-                clearRuleSearchEditFlow();
-                if (shouldReturnSearch) openRuleSearchModal();
-            });
+            closeModal('#blai-subrule-edit-modal', { restoreFocus: false });
+            closeModal('#blai-rule-edit-modal', { restoreFocus: false });
+            clearRuleSearchEditFlow();
+            if (shouldReturnSearch) openRuleSearchModal();
             return;
         }
-        $('#blai-subrule-edit-modal').fadeOut(150);
+        closeModal('#blai-subrule-edit-modal');
     });
 
     $(document).off('click', '#blai-edit-cancel-x').on('click', '#blai-edit-cancel-x', () => {
-        $('#blai-rule-edit-modal').hide();
+        closeModal('#blai-rule-edit-modal');
         if (isSearchGroupEditFlow()) {
             clearRuleSearchEditFlow();
             openRuleSearchModal();
@@ -806,14 +805,11 @@ export function bindRuleEvents() {
     $(document).off('click', '#blai-transfer-cancel').on('click', '#blai-transfer-cancel', () => closeTransferModal());
     $(document).off('click', '#blai-transfer-copy').on('click', '#blai-transfer-copy', () => runRuleTransfer(false));
     $(document).off('click', '#blai-transfer-move').on('click', '#blai-transfer-move', () => runRuleTransfer(true));
-    $(document).off('click', '#blai-rule-transfer-modal').on('click', '#blai-rule-transfer-modal', function(e) {
-        if (e.target && e.target.id === 'blai-rule-transfer-modal') closeTransferModal();
-    });
 
     $(document).off('click', '#blai-edit-save').on('click', '#blai-edit-save', () => {
         const saveResult = saveCurrentEditingRule({ toastMessage: '合集保存成功', focusLatest: true });
         if (!saveResult.ok) return;
-        $('#blai-rule-edit-modal').hide();
+        closeModal('#blai-rule-edit-modal');
         if (isSearchGroupEditFlow()) {
             clearRuleSearchEditFlow();
             openRuleSearchModal();

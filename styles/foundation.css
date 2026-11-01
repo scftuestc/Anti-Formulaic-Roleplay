@@ -636,6 +636,22 @@
     display: flex !important;
 }
 
+body.blai-modal-open {
+    overflow: hidden !important;
+}
+
+.blai-modal-shell .blai-icon-btn.blai-modal-close-icon {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    font-size: calc(20px * var(--blai-ui-font-scale, 1)) !important;
+    color: var(--text-secondary);
+    padding: 0 !important;
+    min-width: auto !important;
+    height: auto !important;
+    cursor: pointer;
+}
+
 .blai-modal-card {
     box-sizing: border-box !important;
     border-radius: 18px !important;

@@ -15,6 +15,7 @@ import { applyCharacterPresetBinding, applyPresetByName, hasActivePresetUnsavedC
 import { refreshCharacterBindingUI, syncPresetAiRewriteGenerationSettingsUI, updateToolbarUI } from './view.js';
 import { renderTags } from '../rules/view.js';
 import { showRiskConfirmModal, showToast } from '../ui/notifications.js';
+import { closeModal, openModal } from '../ui/modal.js';
 
 function removeBindingEntriesForPreset(bindingMap, presetName) {
     if (!bindingMap || typeof bindingMap !== 'object' || !presetName) return 0;
@@ -116,10 +117,7 @@ function getImportPresetName() {
 
 function closeImportChoiceModal() {
     presetsRuntimeState.importPresetDraft = null;
-    $('#blai-preset-import-choice-modal')
-        .removeClass('blai-is-open')
-        .attr('aria-hidden', 'true')
-        .hide();
+    closeModal('#blai-preset-import-choice-modal');
 }
 
 function openImportChoiceModal(rules, defaultName, aiRewriteSettings = null) {
@@ -139,13 +137,13 @@ function openImportChoiceModal(rules, defaultName, aiRewriteSettings = null) {
     $('#blai-import-choice-summary').text(`已读取 ${normalizedRules.length} 个规则分组${aiSummary}。只导入不会修改当前规则；切换使用和临时预览会替换当前规则并重新净化。`);
     const $modal = $('#blai-preset-import-choice-modal');
     $modal.detach().appendTo(document.body);
-    $modal
-        .attr('aria-hidden', 'false')
-        .addClass('blai-is-open')
-        .css('display', 'flex');
     // iOS browsers sometimes need a layout pass after the file picker returns.
     $modal[0]?.getBoundingClientRect();
-    window.setTimeout(() => $('#blai-import-preset-name').trigger('focus').trigger('select'), 50);
+    openModal($modal, {
+        focusSelector: '#blai-import-preset-name',
+        onClose: () => closeImportChoiceModal(),
+    });
+    window.setTimeout(() => $('#blai-import-preset-name').trigger('select'), 50);
 }
 
 function confirmBeforeImportChoiceIfUnsaved() {
@@ -515,9 +513,6 @@ export function bindPresetEvents() {
     $(document).off('click', '#blai-import-switch').on('click', '#blai-import-switch', () => importPresetAndSwitch());
     $(document).off('click', '#blai-import-preview').on('click', '#blai-import-preview', () => importPresetAsTemporaryPreview());
     $(document).off('click', '#blai-import-choice-close').on('click', '#blai-import-choice-close', () => closeImportChoiceModal());
-    $(document).off('click', '#blai-preset-import-choice-modal').on('click', '#blai-preset-import-choice-modal', function(e) {
-        if (e.target && e.target.id === 'blai-preset-import-choice-modal') closeImportChoiceModal();
-    });
     $(document).off('keydown', '#blai-import-preset-name').on('keydown', '#blai-import-preset-name', function(e) {
         if (e.key === 'Enter') {
             e.preventDefault();

@@ -5,6 +5,7 @@
 import { markPresetsUiDirty } from '../presets/state.js';
 import { markRulesUiDirty } from '../rules/state.js';
 import { logger } from '../log.js';
+import { resetModalState } from './modal.js';
 
 export function isLegacyPurifierDetected() {
     const hasLegacyDom = Boolean(
@@ -74,6 +75,7 @@ export async function setupUI(renderTemplate, templateDirectory) {
         throw new TypeError('setupUI requires the current extension template directory');
     }
     logger.debug('[setupUI] 开始初始化 UI');
+    resetModalState();
     $('#blai-purifier-popup, #blai-rule-edit-modal, #blai-risk-confirm-modal, #blai-risk-info-modal, #blai-deep-clean-workspace, #blai-diagnostics-workspace, #blai-zh-dictionary-modal, #blai-diff-related-modal, #blai-rule-transfer-modal, #blai-preset-import-choice-modal, #blai-rule-search-modal, #blai-scope-tags-modal, #blai-scope-tag-editor-modal, #blai-diff-modal, #blai-subrule-edit-modal, #blai-ai-prompt-modal, #blai-loading-overlay, .blai-toast').remove();
 
     const ensureExtensionPanelEntry = () => {

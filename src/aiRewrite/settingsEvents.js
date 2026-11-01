@@ -7,6 +7,7 @@ import { markRulesDataDirty } from '../rules/state.js';
 import { logger } from '../log.js';
 import { normalizeOptionalXmlTagNameInput, parseScopeTagInput } from '../scope/model.js';
 import { showToast } from '../ui/notifications.js';
+import { closeModal, openModal } from '../ui/modal.js';
 import { injectDiffButtons } from '../diff/view.js';
 import { parseAiRequestOptions } from './requestOptions.js';
 let aiApiCheckSequence = 0;
@@ -293,17 +294,17 @@ export function bindAiSettingsEvents() {
     const openAiPromptEditor = () => {
         const aiSettings = ensureAiRewriteSettings();
         $('#blai-ai-prompt-expanded').val(aiSettings.promptTemplate || defaultAiRewriteSettings.promptTemplate);
-        $('#blai-ai-prompt-modal').addClass('blai-is-open');
-        window.setTimeout(() => $('#blai-ai-prompt-expanded').trigger('focus'), 0);
+        openModal('#blai-ai-prompt-modal', {
+            focusSelector: '#blai-ai-prompt-expanded',
+            onClose: () => closeAiPromptEditor(),
+        });
     };
     const closeAiPromptEditor = () => {
-        $('#blai-ai-prompt-modal').removeClass('blai-is-open');
+        closeModal('#blai-ai-prompt-modal');
     };
     const aiMobileLayoutMedia = window.matchMedia('(max-width: 600px)');
     const closeAiGenerationEditor = () => {
-        $('#blai-ai-generation-modal')
-            .removeClass('blai-is-open')
-            .attr('aria-hidden', 'true');
+        closeModal('#blai-ai-generation-modal');
         $('#blai-ai-generation-open').attr('aria-expanded', 'false');
     };
     const syncAiResponsiveLayout = () => {
@@ -321,11 +322,11 @@ export function bindAiSettingsEvents() {
     };
     const openAiGenerationEditor = () => {
         if (!aiMobileLayoutMedia.matches) return;
-        $('#blai-ai-generation-modal')
-            .addClass('blai-is-open')
-            .attr('aria-hidden', 'false');
+        openModal('#blai-ai-generation-modal', {
+            focusSelector: '#blai-ai-generation-modal-close',
+            onClose: () => closeAiGenerationEditor(),
+        });
         $('#blai-ai-generation-open').attr('aria-expanded', 'true');
-        $('#blai-ai-generation-modal-close').trigger('focus');
     };
     const applyAiPromptEditor = () => {
         const value = String($('#blai-ai-prompt-expanded').val() || defaultAiRewriteSettings.promptTemplate);
@@ -485,28 +486,13 @@ export function bindAiSettingsEvents() {
     $(document).off('click', '#blai-ai-generation-modal-close, #blai-ai-generation-modal-done').on('click', '#blai-ai-generation-modal-close, #blai-ai-generation-modal-done', function(e) {
         e.preventDefault();
         closeAiGenerationEditor();
-        $('#blai-ai-generation-open').trigger('focus');
     });
 
-    $(document).off('click', '#blai-ai-generation-modal').on('click', '#blai-ai-generation-modal', function(e) {
-        if (e.target === this) closeAiGenerationEditor();
-    });
-
-    $(document).off('keydown.blaiAiGenerationModal').on('keydown.blaiAiGenerationModal', function(e) {
-        if (e.key === 'Escape' && $('#blai-ai-generation-modal').hasClass('blai-is-open')) {
-            e.preventDefault();
-            closeAiGenerationEditor();
-            $('#blai-ai-generation-open').trigger('focus');
-        }
-    });
+    $(document).off('keydown.blaiAiGenerationModal');
 
     $(document).off('click', '#blai-ai-prompt-modal-close, #blai-ai-prompt-modal-cancel').on('click', '#blai-ai-prompt-modal-close, #blai-ai-prompt-modal-cancel', function(e) {
         e.preventDefault();
         closeAiPromptEditor();
-    });
-
-    $(document).off('click', '#blai-ai-prompt-modal').on('click', '#blai-ai-prompt-modal', function(e) {
-        if (e.target === this) closeAiPromptEditor();
     });
 
     $(document).off('click', '#blai-ai-prompt-modal-apply').on('click', '#blai-ai-prompt-modal-apply', function(e) {

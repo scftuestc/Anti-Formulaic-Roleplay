@@ -1,0 +1,59 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
+
+const markup = readFileSync(new URL('../templates/purifier.html', import.meta.url), 'utf8');
+const css = readFileSync(new URL('../styles/foundation.css', import.meta.url), 'utf8');
+
+const modals = [
+    { id: 'blai-ai-generation-modal', card: 'blai-ai-generation-modal-card', title: 'blai-ai-generation-modal-title' },
+    { id: 'blai-rule-edit-modal', card: 'blai-edit-modal-card', title: 'blai-edit-modal-title' },
+    { id: 'blai-risk-confirm-modal', card: 'blai-risk-confirm-card', title: 'blai-risk-confirm-title' },
+    { id: 'blai-risk-info-modal', card: 'blai-risk-info-card', title: 'blai-risk-info-title' },
+    { id: 'blai-ai-prompt-modal', card: 'blai-ai-prompt-modal-card', title: 'blai-ai-prompt-modal-title' },
+    { id: 'blai-zh-dictionary-modal', card: 'blai-zh-dict-card', title: 'blai-zh-dict-title' },
+    { id: 'blai-rule-transfer-modal', card: 'blai-transfer-content', title: 'blai-transfer-title' },
+    { id: 'blai-preset-import-choice-modal', card: 'blai-import-choice-card', title: 'blai-import-choice-title' },
+    { id: 'blai-rule-search-modal', card: 'blai-rule-search-card', title: 'blai-rule-search-title' },
+    { id: 'blai-scope-tag-editor-modal', card: 'blai-scope-tag-editor-card', title: 'blai-scope-tag-editor-title' },
+    { id: 'blai-diff-modal', card: 'blai-diff-modal-card', title: 'blai-diff-modal-title' },
+    { id: 'blai-diff-related-modal', card: 'blai-diff-related-card', title: 'blai-diff-related-title' },
+    { id: 'blai-subrule-edit-modal', card: 'blai-subrule-modal-card', title: 'blai-subrule-modal-title' },
+];
+
+function readCardTag(card) {
+    const match = markup.match(new RegExp(`<div[^>]*class="[^"]*${card}[^"]*"[^>]*>`));
+    assert.ok(match, `missing modal card ${card}`);
+    return match[0];
+}
+
+test('every modal root declares an accessible labelled dialog', () => {
+    assert.equal((markup.match(/role="dialog"/gu) || []).length, modals.length);
+    for (const { id, card, title } of modals) {
+        assert.match(markup, new RegExp(`id="${id}"`), `missing ${id}`);
+        const tag = readCardTag(card);
+        assert.match(tag, /role="dialog"/u, `${card} is missing role`);
+        assert.match(tag, /aria-modal="true"/u, `${card} is missing aria-modal`);
+        assert.match(tag, new RegExp(`aria-labelledby="${title}"`), `${card} is missing aria-labelledby`);
+        assert.match(markup, new RegExp(`id="${title}"`), `missing title ${title}`);
+    }
+});
+
+test('icon-only modal controls expose an accessible name', () => {
+    const editClose = markup.match(/<button id="blai-edit-cancel-x"[^>]*>/u);
+    assert.ok(editClose, 'missing edit close button');
+    assert.match(editClose[0], /aria-label="[^"]+"/u);
+    assert.match(editClose[0], /blai-modal-close-icon/u);
+    assert.doesNotMatch(editClose[0], /style=/u);
+
+    for (const id of ['blai-zh-dict-close', 'blai-import-choice-close', 'blai-diff-related-close']) {
+        const tag = markup.match(new RegExp(`<button id="${id}"[^>]*>`));
+        assert.ok(tag, `missing ${id}`);
+        assert.match(tag[0], /aria-label="[^"]+"/u, `${id} is missing aria-label`);
+    }
+});
+
+test('modal focus styles cover selects and the risk indicator', () => {
+    assert.match(css, /\.blai-modal-shell select:focus-visible/u);
+    assert.match(css, /body\.blai-modal-open/u);
+});

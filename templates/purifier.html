@@ -611,12 +611,12 @@
         </div>
 
         <div id="blai-rule-edit-modal" class="blai-modal-shell">
-            <div class="blai-modal-card blai-edit-modal-card">
+            <div class="blai-modal-card blai-edit-modal-card" role="dialog" aria-modal="true" aria-labelledby="blai-edit-modal-title">
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; flex-shrink: 0;">
                     <h3 id="blai-edit-modal-title" class="blai-edit-modal-title" style="margin: 0; display: flex; align-items: center; gap: 8px;">
                         <i class="fas fa-pen"></i> 编辑规则集
                     </h3>
-                    <button id="blai-edit-cancel-x" class="blai-icon-btn" style="background: transparent !important; border: none !important; box-shadow: none !important; font-size: calc(20px * var(--blai-ui-font-scale, 1)) !important; color: var(--text-secondary); padding: 0 !important; min-width: auto !important; height: auto !important; cursor: pointer;">
+                    <button id="blai-edit-cancel-x" class="blai-icon-btn blai-modal-close-icon" aria-label="关闭编辑弹窗" title="关闭">
                         <i class="fas fa-times"></i>
                     </button>
                 </div>
@@ -636,7 +636,8 @@
 
 
         <div id="blai-risk-confirm-modal" class="blai-modal-shell" aria-hidden="true">
-            <div class="blai-modal-card blai-risk-confirm-card" role="dialog" aria-modal="true" aria-describedby="blai-risk-confirm-text">
+            <div class="blai-modal-card blai-risk-confirm-card" role="dialog" aria-modal="true" aria-labelledby="blai-risk-confirm-title" aria-describedby="blai-risk-confirm-text">
+                <h3 id="blai-risk-confirm-title" class="blai-visually-hidden">确认操作</h3>
                 <p id="blai-risk-confirm-text"></p>
                 <div class="blai-modal-actions">
                     <button id="blai-risk-confirm-cancel" type="button" class="blai-secondary-btn">取消</button>
@@ -647,7 +648,8 @@
 
 
         <div id="blai-risk-info-modal" class="blai-modal-shell" aria-hidden="true">
-            <div class="blai-modal-card blai-risk-info-card" role="dialog" aria-modal="true" aria-describedby="blai-risk-info-text">
+            <div class="blai-modal-card blai-risk-info-card" role="dialog" aria-modal="true" aria-labelledby="blai-risk-info-title" aria-describedby="blai-risk-info-text">
+                <h3 id="blai-risk-info-title" class="blai-visually-hidden">提示</h3>
                 <p id="blai-risk-info-text"></p>
                 <div class="blai-modal-actions">
                     <button id="blai-risk-info-close" type="button" class="blai-primary-btn">知道了</button>
@@ -656,10 +658,10 @@
         </div>
 
         <div id="blai-ai-prompt-modal" class="blai-modal-shell">
-            <div class="blai-modal-card blai-ai-prompt-modal-card">
+            <div class="blai-modal-card blai-ai-prompt-modal-card" role="dialog" aria-modal="true" aria-labelledby="blai-ai-prompt-modal-title">
                 <div class="blai-ai-prompt-modal-head">
                     <div class="blai-ai-prompt-modal-title">
-                        <h3><i class="fas fa-pen-to-square"></i> 全局 Prompt template</h3>
+                        <h3 id="blai-ai-prompt-modal-title"><i class="fas fa-pen-to-square"></i> 全局 Prompt template</h3>
                         <p>用于所有 AI 改写项；单条规则可在编辑弹窗里追加专用要求。</p>
                     </div>
                     <button id="blai-ai-prompt-modal-close" type="button" class="blai-icon-btn" title="关闭" aria-label="关闭全局 Prompt template 编辑器">
@@ -676,10 +678,10 @@
 
 
         <div id="blai-zh-dictionary-modal" class="blai-modal-shell">
-            <div class="blai-modal-card blai-zh-dict-card">
+            <div class="blai-modal-card blai-zh-dict-card" role="dialog" aria-modal="true" aria-labelledby="blai-zh-dict-title">
                 <div class="blai-zh-dict-header">
-                    <h3 class="blai-zh-dict-title"><i class="fas fa-language"></i> 增强简繁词典</h3>
-                    <button id="blai-zh-dict-close" type="button" class="blai-icon-btn" title="关闭"><i class="fas fa-times"></i></button>
+                    <h3 id="blai-zh-dict-title" class="blai-zh-dict-title"><i class="fas fa-language"></i> 增强简繁词典</h3>
+                    <button id="blai-zh-dict-close" type="button" class="blai-icon-btn" title="关闭" aria-label="关闭增强简繁词典"><i class="fas fa-times"></i></button>
                 </div>
                 <p class="blai-zh-dict-text">
                     简繁兼容需要先从 GitHub 下载 OpenCC 词典包。若无法连接 GitHub，请开启代理或 VPN 后重试；下载完成并通过完整性校验后，之后会直接使用本地缓存。
@@ -706,8 +708,8 @@
 
 
         <div id="blai-rule-transfer-modal" style="display:none;">
-            <div class="blai-transfer-content">
-                <h3 class="blai-edit-modal-title blai-transfer-title"><i class="fas fa-copy"></i> 复制 / 转移规则集</h3>
+            <div class="blai-transfer-content" role="dialog" aria-modal="true" aria-labelledby="blai-transfer-title">
+                <h3 id="blai-transfer-title" class="blai-edit-modal-title blai-transfer-title"><i class="fas fa-copy"></i> 复制 / 转移规则集</h3>
                 <select id="blai-transfer-target" class="blai-input blai-transfer-target"></select>
                 <div class="blai-transfer-actions">
                     <button id="blai-transfer-copy" class="blai-transfer-btn blai-transfer-copy">复制到该存档</button>
@@ -719,10 +721,10 @@
 
 
         <div id="blai-preset-import-choice-modal" class="blai-modal-shell">
-            <div class="blai-modal-card blai-import-choice-card">
+            <div class="blai-modal-card blai-import-choice-card" role="dialog" aria-modal="true" aria-labelledby="blai-import-choice-title">
                 <div class="blai-import-choice-header">
-                    <h3 class="blai-edit-modal-title"><i class="fas fa-file-import"></i> 导入预设</h3>
-                    <button id="blai-import-choice-close" type="button" class="blai-icon-btn" title="关闭"><i class="fas fa-times"></i></button>
+                    <h3 id="blai-import-choice-title" class="blai-edit-modal-title"><i class="fas fa-file-import"></i> 导入预设</h3>
+                    <button id="blai-import-choice-close" type="button" class="blai-icon-btn" title="关闭" aria-label="关闭导入预设"><i class="fas fa-times"></i></button>
                 </div>
                 <div class="blai-edit-field">
                     <label class="blai-field-label" for="blai-import-preset-name">预设名称</label>
@@ -748,7 +750,8 @@
 
 
         <div id="blai-rule-search-modal" class="blai-modal-shell">
-            <div class="blai-modal-card blai-rule-search-card">
+            <div class="blai-modal-card blai-rule-search-card" role="dialog" aria-modal="true" aria-labelledby="blai-rule-search-title">
+                <h3 id="blai-rule-search-title" class="blai-visually-hidden">搜索规则</h3>
                 <div class="blai-rule-search-header">
                     <button id="blai-rule-search-back" type="button" class="blai-icon-btn blai-rule-search-back" title="返回搜索页上一级">
                         <i class="fas fa-chevron-left"></i>
@@ -794,9 +797,9 @@
 
 
         <div id="blai-diff-modal" style="display:none;">
-            <div class="blai-diff-modal-card">
+            <div class="blai-diff-modal-card" role="dialog" aria-modal="true" aria-labelledby="blai-diff-modal-title">
                 <div class="blai-diff-modal-header">
-                    <h3 class="blai-diff-modal-title"><i class="fa-solid fa-eye"></i><span class="blai-diff-title-text">净化前文透视</span></h3>
+                    <h3 id="blai-diff-modal-title" class="blai-diff-modal-title"><i class="fa-solid fa-eye"></i><span class="blai-diff-title-text">净化前文透视</span></h3>
                     <div class="blai-diff-header-actions">
                         <button id="blai-diff-revert-toggle" type="button" class="blai-icon-btn blai-diff-header-btn" title="撤回净化并保护原文">
                             <i id="blai-diff-revert-icon" class="fas fa-rotate-left"></i> <span id="blai-diff-revert-text">撤回</span>
@@ -841,10 +844,10 @@
 
 
         <div id="blai-diff-related-modal" class="blai-modal-shell">
-            <div class="blai-modal-card blai-diff-related-card">
+            <div class="blai-modal-card blai-diff-related-card" role="dialog" aria-modal="true" aria-labelledby="blai-diff-related-title">
                 <div class="blai-diff-related-modal-header">
-                    <h3 class="blai-edit-modal-title blai-diff-related-title"><i class="fa-solid fa-crosshairs"></i> 可能相关规则</h3>
-                    <button id="blai-diff-related-close" type="button" class="blai-icon-btn" title="关闭"><i class="fas fa-times"></i></button>
+                    <h3 id="blai-diff-related-title" class="blai-edit-modal-title blai-diff-related-title"><i class="fa-solid fa-crosshairs"></i> 可能相关规则</h3>
+                    <button id="blai-diff-related-close" type="button" class="blai-icon-btn" title="关闭" aria-label="关闭可能相关规则"><i class="fas fa-times"></i></button>
                 </div>
                 <div id="blai-diff-related-body" class="blai-diff-related-body"></div>
             </div>
@@ -852,7 +855,8 @@
 
 
         <div id="blai-subrule-edit-modal" class="blai-modal-shell" style="z-index: 10000005;">
-            <div class="blai-modal-card blai-edit-modal-card blai-subrule-modal-card" style="padding: 20px !important;">
+            <div class="blai-modal-card blai-edit-modal-card blai-subrule-modal-card" style="padding: 20px !important;" role="dialog" aria-modal="true" aria-labelledby="blai-subrule-modal-title">
+                <h3 id="blai-subrule-modal-title" class="blai-visually-hidden">编辑规则条目</h3>
                 <div class="blai-subrule-modal-header">
                     <div class="blai-subrule-mode-block">
                         <div class="blai-subrule-mode-select-wrap">

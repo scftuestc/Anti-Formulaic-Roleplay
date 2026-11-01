@@ -20,6 +20,7 @@ import { clearMessageDisplayText, commitCurrentMessageText, getMessageDiffBranch
 import { getMessageDiffMeta, isMessageDiffReverted, setMessageDiffReverted } from './messageMeta.js';
 import { findRelatedRulesForDiffChange } from './relatedRules.js';
 import { requestManualAiRewriteForMessage } from '../aiRewrite/index.js';
+import { closeModal, openModal } from '../ui/modal.js';
 
 export function recleanseDiffMessageAtIndex(index) {
     const { chat } = getAppContext();
@@ -84,7 +85,7 @@ export function bindDiffEvents() {
 
     const closeDiffRelatedModal = ({ clearSelection = true } = {}) => {
         $('#blai-diff-related-body').empty();
-        $('#blai-diff-related-modal').hide();
+        closeModal('#blai-diff-related-modal');
         if (clearSelection) $('#blai-diff-modal-content .blai-diff-change-selected').removeClass('blai-diff-change-selected');
     };
 
@@ -165,6 +166,10 @@ export function bindDiffEvents() {
         const $modal = $('#blai-diff-related-modal');
         const $body = $('#blai-diff-related-body');
         if (!$modal.length || !$body.length) return;
+        const showRelatedModal = () => openModal($modal, {
+            focusSelector: '#blai-diff-related-close',
+            onClose: () => closeDiffRelatedModal(),
+        });
         const clickedText = change?.clickedText ? escapeHtml(change.clickedText).slice(0, 120) : '（空）';
         if (!Array.isArray(candidates) || candidates.length === 0) {
             $body.html(`
@@ -174,7 +179,7 @@ export function bindDiffEvents() {
                 </div>
                 <div class="blai-diff-related-note">这是相关规则推测，不保证为实际触发规则。</div>
             `);
-            $modal.css('display', 'flex');
+            showRelatedModal();
             return;
         }
 
@@ -200,7 +205,7 @@ export function bindDiffEvents() {
             <div class="blai-diff-related-note">相关规则推测，不保证为实际触发规则。最多显示 10 条。</div>
             <div class="blai-diff-related-list">${items}</div>
         `);
-        $modal.css('display', 'flex');
+        showRelatedModal();
     };
 
     const showRelatedRulesForDiffElement = (element) => {
@@ -313,7 +318,7 @@ export function bindDiffEvents() {
         closeDiffRelatedModal();
         diffRuntimeState.diffRelatedRuleMode = false;
         syncDiffRelatedModeState();
-        $('#blai-diff-modal').hide();
+        closeModal('#blai-diff-modal');
         diffRuntimeState.currentMessage = null;
     };
 
@@ -385,7 +390,10 @@ export function bindDiffEvents() {
         closeDiffRelatedModal();
         renderDiffModalContent(index);
         closeDiffActionsMenu();
-        $('#blai-diff-modal').css('display', 'flex');
+        openModal('#blai-diff-modal', {
+            focusSelector: '#blai-diff-modal-close',
+            onClose: () => closeDiffModal(),
+        });
     });
 
     $(document).off('click', '#blai-diff-menu-toggle').on('click', '#blai-diff-menu-toggle', function(e) {
@@ -482,11 +490,6 @@ export function bindDiffEvents() {
         e.stopPropagation();
         closeDiffRelatedModal();
     });
-    $(document).off('click', '#blai-diff-related-modal').on('click', '#blai-diff-related-modal', function(e) {
-        if (e.target && e.target.id === 'blai-diff-related-modal') closeDiffRelatedModal();
-    });
 
     $(document).off('click', '#blai-diff-modal-close').on('click', '#blai-diff-modal-close', () => closeDiffModal());
-    $(document).off('click', '#blai-diff-modal').on('click', '#blai-diff-modal', function(e) { if (e.target && e.target.id === 'blai-diff-modal') closeDiffModal(); });
-    
 }

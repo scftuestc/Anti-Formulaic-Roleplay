@@ -1,4 +1,6 @@
 // Owns transient toast and shared risk-dialog presentation only, not their business decisions.
+import { closeModal, openModal } from './modal.js';
+
 export function showToast(message, description) {
     $('.blai-toast').remove();
     const themeMode = String($('#blai-purifier-popup').attr('data-theme') || 'auto');
@@ -23,20 +25,21 @@ export function showToast(message, description) {
 
 export function showRiskConfirmModal(message) {
     return new Promise((resolve) => {
-        const $modal = $('#blai-risk-confirm-modal');
+        let settled = false;
         const finish = (confirmed) => {
-            $modal.hide().attr('aria-hidden', 'true');
+            if (settled) return;
+            settled = true;
             $('#blai-risk-confirm-cancel, #blai-risk-confirm-ok').off('.blaiRiskConfirm');
-            $modal.off('.blaiRiskConfirm');
+            closeModal('#blai-risk-confirm-modal');
             resolve(confirmed);
         };
 
         $('#blai-risk-confirm-text').text(String(message || ''));
-        $modal.css('display', 'flex').attr('aria-hidden', 'false');
         $('#blai-risk-confirm-cancel').on('click.blaiRiskConfirm', () => finish(false));
         $('#blai-risk-confirm-ok').on('click.blaiRiskConfirm', () => finish(true));
-        $modal.on('click.blaiRiskConfirm', (event) => {
-            if (event.target === $modal[0]) finish(false);
+        openModal('#blai-risk-confirm-modal', {
+            focusSelector: '#blai-risk-confirm-cancel',
+            onClose: () => finish(false),
         });
     });
 }
@@ -44,15 +47,14 @@ export function showRiskConfirmModal(message) {
 export function showRiskInfoModal(message) {
     const $modal = $('#blai-risk-info-modal');
     const close = () => {
-        $modal.hide().attr('aria-hidden', 'true');
         $('#blai-risk-info-close').off('.blaiRiskInfo');
-        $modal.off('.blaiRiskInfo');
+        closeModal($modal);
     };
 
     $('#blai-risk-info-text').text(String(message || ''));
-    $modal.css('display', 'flex').attr('aria-hidden', 'false');
-    $('#blai-risk-info-close').on('click.blaiRiskInfo', close).trigger('focus');
-    $modal.on('click.blaiRiskInfo', (event) => {
-        if (event.target === $modal[0]) close();
+    $('#blai-risk-info-close').on('click.blaiRiskInfo', close);
+    openModal($modal, {
+        focusSelector: '#blai-risk-info-close',
+        onClose: close,
     });
 }

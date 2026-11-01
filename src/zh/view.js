@@ -2,6 +2,7 @@
  * Owns Chinese dictionary installation/modal DOM projection only. It does not own dictionary download/storage semantics.
  */
 import { zhRuntimeState } from './state.js';
+import { closeModal, openModal } from '../ui/modal.js';
 
 function showProgressOverlay({ title, statusText, cancelText = '停止', onCancel = null }) {
     const themeMode = String($('#blai-purifier-popup').attr('data-theme') || 'auto');
@@ -55,16 +56,18 @@ export function openZhDictionaryModal(stats = {}, options = {}) {
     const bytes = Number(stats.bytes) || 0;
     const mb = bytes > 0 ? (bytes / 1024 / 1024).toFixed(2) : '1.20';
     const entries = Number(stats.entries) || 0;
-    $('#blai-zh-dictionary-modal')
-        .attr('data-theme', themeMode)
-        .css('display', 'flex');
+    $('#blai-zh-dictionary-modal').attr('data-theme', themeMode);
     $('#blai-zh-dict-stats').text(`词典包约 ${mb} MB，包含 ${entries.toLocaleString('zh-CN')} 条字词与异体映射。`);
     $('#blai-zh-dict-tw').prop('checked', options.tw !== false);
     $('#blai-zh-dict-hk').prop('checked', options.hk !== false);
+    openModal('#blai-zh-dictionary-modal', {
+        focusSelector: '#blai-zh-dict-close',
+        onClose: () => closeZhDictionaryModal(),
+    });
 }
 
 export function closeZhDictionaryModal() {
-    $('#blai-zh-dictionary-modal').fadeOut(120);
+    closeModal('#blai-zh-dictionary-modal');
 }
 
 function updateProgressOverlay(progressRatio, statusText) {

@@ -7,6 +7,7 @@ import { getAppContext } from '../host/appContext.js';
 import { rulesUiState, markRulesUiDirty } from './state.js';
 import { isRuleActivationWarningEnabled, parseInputToWords } from './model.js';
 import { safeHtml } from '../ui/html.js';
+import { closeModal, openModal } from '../ui/modal.js';
 import { cloneJson } from '../util/primitives.js';
 
 function formatReplacementCandidatePreview(value) {
@@ -260,10 +261,10 @@ export function renderRuleSearchModal() {
 export function openRuleSearchModal() {
     syncRuleSearchInputUi({ syncValue: true });
     renderRuleSearchModal();
-    $('#blai-rule-search-modal').css('display', 'flex').hide().fadeIn(150);
-    window.setTimeout(() => {
-        $('#blai-rule-search-input').trigger('focus');
-    }, 20);
+    openModal('#blai-rule-search-modal', {
+        focusSelector: '#blai-rule-search-input',
+        onClose: () => closeRuleSearchModal({ reset: true }),
+    });
 }
 
 export function closeRuleSearchModal(options = {}) {
@@ -273,7 +274,7 @@ export function closeRuleSearchModal(options = {}) {
         syncRuleSearchInputUi({ syncValue: true });
         renderRuleSearchModal();
     }
-    $('#blai-rule-search-modal').fadeOut(150);
+    closeModal('#blai-rule-search-modal');
 }
 
 export function focusLatestRuleCard() {
@@ -578,8 +579,8 @@ export function openSingleRuleModal(index, options = {}) {
 
     $('#blai-modal-sub-mode').trigger('change');
     $('#blai-modal-sub-rewrite-mode').trigger('change');
-    if (options.hideEditModal === true) $('#blai-rule-edit-modal').hide();
-    $('#blai-subrule-edit-modal').css('display', 'flex').hide().fadeIn(150);
+    if (options.hideEditModal === true) closeModal('#blai-rule-edit-modal', { restoreFocus: false });
+    openModal('#blai-subrule-edit-modal', { focusSelector: '#blai-modal-sub-target' });
 }
 
 export function openTransferModal(ruleIndexOrIndexes) {
@@ -599,12 +600,15 @@ export function openTransferModal(ruleIndexOrIndexes) {
         .filter((v) => Number.isInteger(v) && v >= 0);
     const $select = $('#blai-transfer-target');
     $select.html(targetNames.map((name) => `<option value="${safeHtml(name)}">${safeHtml(name)}</option>`).join(''));
-    $('#blai-rule-transfer-modal').css('display', 'flex');
+    openModal('#blai-rule-transfer-modal', {
+        focusSelector: '#blai-transfer-target',
+        onClose: () => closeTransferModal(),
+    });
 }
 
 export function closeTransferModal() {
     rulesUiState.currentTransferRuleIndexes = [];
-    $('#blai-rule-transfer-modal').hide();
+    closeModal('#blai-rule-transfer-modal');
 }
 
 export function openEditModal(index = -1, options = {}) {
@@ -638,5 +642,5 @@ export function openEditModal(index = -1, options = {}) {
     }
 
     renderSubrulesToModal();
-    modal.css('display', 'flex');
+    openModal(modal, { focusSelector: '#blai-edit-name' });
 }
