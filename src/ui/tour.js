@@ -1,4 +1,4 @@
-import { annotateTauriMobileSurfaces, showResponsivePage } from './shell.js';
+import { showResponsivePage } from './shell.js';
 import { getAppContext } from '../host/appContext.js';
 import { extensionName } from '../settings/defaults.js';
 
@@ -87,7 +87,6 @@ function createThemedTourLayer() {
     layer.className = 'blai-tour-layer blai-modal-shell blai-is-open';
     layer.setAttribute('data-theme', theme);
     document.body.append(layer);
-    annotateTauriMobileSurfaces();
     return layer;
 }
 
@@ -100,7 +99,6 @@ function tourError(operation, error) {
         throw new Error(`${operation}，且无法显示错误信息：${themeError.message}`);
     }
     layer.innerHTML = `<section class="blai-tour-card blai-modal-card blai-tour-centered" role="alertdialog" aria-modal="true" aria-labelledby="blai-tour-error-title"><p class="blai-tour-kicker">导览无法继续</p><h2 id="blai-tour-error-title">${escapeHtml(operation)}</h2><p>${escapeHtml(error instanceof Error ? error.message : error)}</p><div class="blai-tour-actions"><button type="button" data-tour-action="close-error">关闭</button></div></section>`;
-    annotateTauriMobileSurfaces();
     layer.querySelector('button')?.focus();
     layer.addEventListener('click', (event) => {
         if (event.target.closest('[data-tour-action="close-error"]')) layer.remove();
@@ -342,7 +340,6 @@ function renderActiveTourStep() {
     }
     const layer = document.getElementById('blai-tour-layer');
     layer.innerHTML = '<div class="blai-tour-spotlight" aria-hidden="true"></div>' + cardHtml(step, index, steps.length);
-    annotateTauriMobileSurfaces();
     const target = step.previewTarget ? requiredTarget(step) : (!step.centered && !step.preview ? activeMainTourTarget(step) : null);
     layer.classList.toggle('blai-tour-has-spotlight', Boolean(target));
     if (target && !isPhone()) target.scrollIntoView({ block: 'center', inline: 'nearest' });
@@ -417,7 +414,6 @@ function showWelcome(kind, launcher) {
     activeTour = { kind, phase: 'welcome', launcher, firstUse: true };
     const layer = createThemedTourLayer();
     layer.innerHTML = welcomeHtml(kind);
-    annotateTauriMobileSurfaces();
     layer.addEventListener('click', onTourClick);
     document.addEventListener('keydown', onTourKeydown, true);
     layer.querySelector('[data-tour-action="start"]')?.focus();

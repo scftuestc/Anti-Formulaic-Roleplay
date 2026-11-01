@@ -8,7 +8,6 @@ import {
     cleanseMessageDataAtIndex,
 } from '../chat/cleanse.js';
 import { refreshMessageDisplay } from '../chat/display.js';
-import { markHostChatDirtyFromIndex } from '../integrations/tauriTavern.js';
 import { queueIncrementalChatSave } from '../chat/persistence.js';
 import { diffRuntimeState, getCurrentDiffIndex, getDiffComparisonForMessage, refreshDiffViewer } from './state.js';
 import { injectDiffButtons } from './view.js';
@@ -288,7 +287,6 @@ export function bindDiffEvents() {
             clearMessageDisplayText(msg);
             syncCurrentSwipeExtra(msg);
             setMessageDiffReverted(msg, true, branchKey);
-            markHostChatDirtyFromIndex(index);
         }
 
         closeDiffActionsMenu();

@@ -9,7 +9,6 @@ import { beginAtomicMessageDisplaySwap, getMessageDomNode } from '../dom/message
 import { getSillyTavernContextSnapshot } from '../host/context.js';
 import { isBaiBaiToolkitInstalled } from '../integrations/baiBai.js';
 import { isLoreFrameInstalled } from '../integrations/loreFrame.js';
-import { isTauriTavernHost } from '../integrations/tauriTavern.js';
 
 let messageRefreshMissingWarned = false;
 let messageRefreshReloadInFlight = false;
@@ -40,18 +39,6 @@ function looksLikeTemplateRenderedContent(index, message) {
     const messageNode = getMessageDomNode(index);
     const codeText = messageNode?.querySelector?.('.mes_text pre code')?.textContent || '';
     return templateLikePattern.test(codeText);
-}
-
-function usesManagedTauriTavernChatSurface() {
-    if (!isTauriTavernHost()) return false;
-    try {
-        const chatSurface = globalThis.__TAURITAVERN__?.api?.chatSurface;
-        return typeof chatSurface?.isManagedOwnershipRequired === 'function'
-            && chatSurface.isManagedOwnershipRequired() === true;
-    } catch (error) {
-        logger.warn('读取 TauriTavern ChatSurface 所有权失败', error);
-        return false;
-    }
 }
 
 function scheduleRenderedEvent(index, message, context) {
@@ -175,10 +162,9 @@ export function refreshMessageDisplay(index, options = {}) {
             const isBaiBaiInstalled = isBaiBaiToolkitInstalled();
             const shouldEmitRenderedEvent = options.emitRenderedEvent === true
                 || (options.emitRenderedEvent === 'auto'
-                    && !usesManagedTauriTavernChatSurface()
                     && looksLikeTemplateRenderedContent(index, message));
             const shouldNotifyRenderedEvent = shouldEmitRenderedEvent || isBaiBaiInstalled;
-            const needsHostSettle = isTauriTavernHost() || isBaiBaiInstalled;
+            const needsHostSettle = isBaiBaiInstalled;
             const shouldEmitMessageUpdatedEvent = isLoreFrameInstalled()
                 && !shouldNotifyRenderedEvent;
             const pendingEvents = [];

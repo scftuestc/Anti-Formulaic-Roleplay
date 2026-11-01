@@ -6,17 +6,6 @@ import { markPresetsUiDirty } from '../presets/state.js';
 import { markRulesUiDirty } from '../rules/state.js';
 import { logger } from '../log.js';
 
-function applyTauriMobileSurface(selector, surface) {
-    $(selector).attr('data-tt-mobile-surface', surface);
-}
-
-export function annotateTauriMobileSurfaces() {
-    applyTauriMobileSurface('#blai-purifier-popup, #blai-deep-clean-workspace, #blai-feedback-workspace', 'fullscreen-window');
-    applyTauriMobileSurface('.blai-modal-shell, #blai-rule-transfer-modal, #blai-diff-modal, #blai-loading-overlay', 'backdrop');
-    applyTauriMobileSurface('.blai-modal-card:not(.blai-tour-card), .blai-transfer-content, .blai-diff-modal-card, .blai-loading-panel, .blai-scope-tag-editor-card', 'fullscreen-window');
-    applyTauriMobileSurface('.blai-toast', 'free-window');
-}
-
 export function isLegacyPurifierDetected() {
     const hasLegacyDom = Boolean(
         document.getElementById('bl-purifier-popup')
@@ -126,5 +115,4 @@ export async function setupUI(renderTemplate, templateDirectory) {
     window.setTimeout(updateLegacyPurifierWarning, 800);
     markRulesUiDirty(true);
     markPresetsUiDirty(true);
-    annotateTauriMobileSurfaces();
 }

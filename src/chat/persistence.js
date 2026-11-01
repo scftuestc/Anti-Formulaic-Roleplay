@@ -2,7 +2,6 @@
 import { getAppContext } from '../host/appContext.js';
 import { logger } from '../log.js';
 import { getSillyTavernContextSnapshot } from '../host/context.js';
-import { isTauriTavernHost } from '../integrations/tauriTavern.js';
 
 /**
  * 排队执行增量聊天保存。
@@ -18,7 +17,7 @@ function getPreferredSaveChatFunction() {
     if (typeof context.saveChat === 'function') return () => context.saveChat();
 
     const { saveChat } = getAppContext();
-    if (typeof saveChat === 'function' && !isTauriTavernHost()) return saveChat;
+    if (typeof saveChat === 'function') return saveChat;
     return null;
 }
 

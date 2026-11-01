@@ -12,7 +12,6 @@ import { getMessageDomNode } from '../dom/message.js';
 import { commitCurrentMessageText, getMessageDiffBranchKey } from './messageBranch.js';
 import { getMessageDiffMeta, isMessageDiffReverted, migrateChatDiffMetadata, writeMessageDiffProgram } from '../diff/messageMeta.js';
 import { maintainDiffRetention } from '../diff/retention.js';
-import { markHostChatDirtyFromIndex } from '../integrations/tauriTavern.js';
 import { applyScopedReplacements, buildProcessors } from '../rules/engine.js';
 import { queueIncrementalChatSave } from './persistence.js';
 import { markLatestMessageShujukuRewritePending } from '../shujuku/realtime.js';
@@ -137,7 +136,6 @@ export function cleanseMessageDataAtIndex(index, options = {}) {
     if (metadataChanged) changed = true;
     refreshDiffViewer(index);
 
-    if (changed) markHostChatDirtyFromIndex(index);
     markLatestMessageShujukuRewritePending(index);
     if (changedTargets > 0) {
         const details = {
@@ -218,10 +216,7 @@ export function performIncrementalCleanse(payload, options = {}) {
 export function performGlobalChatMaintenance() {
     logger.info(`[performGlobalChatMaintenance] 当前聊天维护开始`);
     const { chat } = getAppContext();
-    if (migrateChatDiffMetadata(chat, getCurrentChatMetadata())) {
-        markHostChatDirtyFromIndex(0);
-        queueIncrementalChatSave();
-    }
+    if (migrateChatDiffMetadata(chat, getCurrentChatMetadata())) queueIncrementalChatSave();
     maintainDiffRetention();
     injectDiffButtons();
 }

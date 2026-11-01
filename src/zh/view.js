@@ -7,8 +7,8 @@ function showProgressOverlay({ title, statusText, cancelText = '停止', onCance
     const themeMode = String($('#blai-purifier-popup').attr('data-theme') || 'auto');
     $('#blai-loading-overlay').remove();
     $('body').append(`
-        <div id="blai-loading-overlay" class="blai-loading-overlay" data-theme="${themeMode}" data-tt-mobile-surface="backdrop">
-            <div class="blai-loading-panel" data-tt-mobile-surface="fullscreen-window" role="dialog" aria-modal="true" aria-labelledby="blai-loading-title">
+        <div id="blai-loading-overlay" class="blai-loading-overlay" data-theme="${themeMode}">
+            <div class="blai-loading-panel" role="dialog" aria-modal="true" aria-labelledby="blai-loading-title">
                 <div class="blai-loading-head">
                     <h2 id="blai-loading-title" class="blai-loading-title"><i class="fas fa-spinner fa-spin"></i> ${title}</h2>
                     <button id="blai-loading-cancel" type="button" class="blai-loading-cancel" title="${cancelText}">${cancelText}</button>

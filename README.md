@@ -125,7 +125,7 @@ AI 页面另有改写诊断和通信记录。如果遇到“规则命中了但 A
 
 ## 兼容与使用提示
 
-Veridis Rewrite 适配 SillyTavern 的常规聊天、Swipe、消息编辑、流式和非流式生成，并处理 TauriTavern、柏宝箱、LoreFrame、MVU 等常见扩展场景。第三方扩展自身更新后，相关兼容行为也可能随之变化。
+Veridis Rewrite 适配 SillyTavern 的常规聊天、Swipe、消息编辑、流式和非流式生成，并处理柏宝箱、LoreFrame、MVU 等常见扩展场景。第三方扩展自身更新后，相关兼容行为也可能随之变化。
 
 Shujuku 属于可选兼容项，不是使用 Veridis Rewrite 的必需依赖。AI Rewrite 则需要酒馆助手提供对应的生成能力。
 

@@ -22,7 +22,6 @@ import { performGlobalChatMaintenance } from './src/chat/cleanse.js';
 import { buildPresetEntry, getCurrentPresetAiRewriteSettings, getPresetAiRewriteSettings, getPresetRules } from './src/presets/model.js';
 import { normalizeRuleActivationSafety } from './src/rules/model.js';
 import { mergeScopeTagsWithBuiltins, normalizeOptionalXmlTagNameInput, normalizeScopeTagBuiltinDismissedList, normalizeScopeTagCollapsedGroupList, normalizeScopeTagGroupList } from './src/scope/model.js';
-import { isTauriTavernHost, waitForTauriTavernReady } from './src/integrations/tauriTavern.js';
 import { isBaiBaiToolkitInstalled } from './src/integrations/baiBai.js';
 import { isLoreFrameInstalled } from './src/integrations/loreFrame.js';
 import { normalizeZhVariantSettings, restoreZhDictionaryPackageFromCache } from './src/zh/dictionary.js';
@@ -91,7 +90,6 @@ initAppContext({
     chat,
     getSillyTavernContext,
     applyStreamFadeIn,
-    markWindowedChatDirtyFromIndex: scriptModule.markWindowedChatDirtyFromIndex,
     createEventSourceStream: async () => {
         const { default: EventSourceStream } = await import('../../../sse-stream.js');
         return new EventSourceStream();
@@ -152,9 +150,7 @@ jQuery(() => {
     const boot = async () => {
         if (isBooted) return;
         isBooted = true;
-        await waitForTauriTavernReady();
         logger.info('[屏蔽词净化助手] 启动初始化开始...');
-        if (isTauriTavernHost()) logger.info('[屏蔽词净化助手] 已启用 TauriTavern 兼容层');
         if (isBaiBaiToolkitInstalled()) logger.info('[屏蔽词净化助手] 已启用柏宝箱兼容层');
         if (isLoreFrameInstalled()) logger.info('[屏蔽词净化助手] 已启用 LoreFrame 兼容层');
         await setupUI(extensionsModule.renderExtensionTemplateAsync, templateDirectory);

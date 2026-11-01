@@ -12,7 +12,6 @@ import { isAssistantMessage } from '../diff/tracking.js';
 import { setCurrentSwipeText } from '../chat/messageBranch.js';
 import { clearMessageDiffMeta, deleteMessageDiffSwipe, isMessageDiffReverted } from '../diff/messageMeta.js';
 import { queueIncrementalChatSave } from '../chat/persistence.js';
-import { markHostChatDirtyFromIndex } from '../integrations/tauriTavern.js';
 import { getCurrentCharacterContext, getCurrentChatIdentity } from './context.js';
 import { getMvuIntegrationSignal } from '../integrations/mvu.js';
 import { getActiveAiRewriteBranchKeyForMessage, handleAiRewriteGenerationStarted, hasInvalidAiRewriteTarget, isLiveAiRewriteTargetMessage, markAiRewriteFinalCleanseReady, recordAiRewriteRuntimeDebug, resetAiRewriteRuntimeState, validateAiRewriteMessageTarget } from '../aiRewrite/index.js';
@@ -283,10 +282,7 @@ export function bindHostLifecycleEvents() {
         const activeBranchIndex = branchMatch ? Number(branchMatch[1]) : -1;
         const invalidatesActiveBranch = activeBranchIndex >= 0 && deletedSwipeIndex <= activeBranchIndex;
         if (invalidatesActiveBranch) cancelAutomaticGeneration('target-swipe-structure-changed');
-        if (deleteMessageDiffSwipe(msg, deletedSwipeIndex)) {
-            markHostChatDirtyFromIndex(messageId);
-            queueIncrementalChatSave();
-        }
+        if (deleteMessageDiffSwipe(msg, deletedSwipeIndex)) queueIncrementalChatSave();
         if (diffRuntimeState.currentMessage === msg) resetDiffRuntimeState();
     });
     if (event_types.MESSAGE_DELETED) eventSource.on(event_types.MESSAGE_DELETED, (postDeleteChatLength) => {

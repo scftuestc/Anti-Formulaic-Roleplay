@@ -7,7 +7,6 @@ import { refreshDiffViewer } from '../diff/state.js';
 import { maintainDiffRetention } from '../diff/retention.js';
 import { getMessageDiffMeta, writeMessageDiffAiStage, writeMessageDiffProgram } from '../diff/messageMeta.js';
 import { beginAtomicMessageDisplaySwap } from '../dom/message.js';
-import { markHostChatDirtyFromIndex } from '../integrations/tauriTavern.js';
 import { collectXmlCommentRanges } from './commentProtection.js';
 import { getOccurrenceProgramFallbackText, resolveRewriteTrackedRanges } from './matching.js';
 import { getTaskFreshnessIssue, resolveManualProgramTail } from './task.js';
@@ -89,10 +88,7 @@ function commitRewriteText(taskLike, prepared, mode) {
         maintainDiffRetention();
         refreshDiffViewer(index);
 
-        if (textChanged || metadataChanged) {
-            markHostChatDirtyFromIndex(index);
-            queueIncrementalChatSave();
-        }
+        if (textChanged || metadataChanged) queueIncrementalChatSave();
         if (textChanged) {
             refreshMessageDisplay(index, { atomic: true, atomicSwap, emitRenderedEvent: 'auto' });
         } else {

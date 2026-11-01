@@ -3,8 +3,9 @@ import { getAppContext } from '../host/appContext.js';
 import { getAiRewriteRuntimeLog } from '../aiRewrite/debug.js';
 import { getDeepCleanDiagnosticSlots, projectDeepCleanSafeDiagnostic } from '../deepClean/diagnostics.js';
 import { getMvuIntegrationSignal } from '../integrations/mvu.js';
-import { getVeridisRuntimeLabel } from '../integrations/tauriTavern.js';
 import { collectTavernHelperFeedbackEnvironment } from '../integrations/tavernHelper.js';
+
+const getHostRuntimeLabel = () => 'SillyTavern Web';
 
 export const feedbackTypes = Object.freeze(['Bug', 'Feature']);
 export const feedbackAreas = Object.freeze([
@@ -79,7 +80,7 @@ export function getFeedbackPayloadReaders() {
         getSillyTavernVersion: appContext.getSillyTavernVersion,
         getAiRewriteDiagnosticConfig: appContext.getAiRewriteDiagnosticConfig,
         getPlatform: appContext.getCoarsePlatform,
-        getRuntime: getVeridisRuntimeLabel,
+        getRuntime: getHostRuntimeLabel,
         getMvuSignal: getMvuIntegrationSignal,
         getInstalledEnabledExtensions: appContext.getInstalledEnabledExtensions,
         getTavernHelperFeedbackEnvironment: collectTavernHelperFeedbackEnvironment,

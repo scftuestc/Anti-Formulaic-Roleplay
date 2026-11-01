@@ -4,11 +4,10 @@ import { logger } from '../log.js';
 import { recordAiRewriteDebug } from './debug.js';
 import { parseAiRequestOptions } from './requestOptions.js';
 import { aiRewriteProxyEndpoint, buildAiRewriteProxyBody, hasRuleRouter, requestAiRewriteViaProxy } from './isolatedRequest.js';
-import { isTauriTavernHost } from '../integrations/tauriTavern.js';
 import { recordAiCommunicationFailure, recordAiCommunicationSuccess, snapshotAiCommunicationRequest } from './communicationMonitor.js';
 
 export function getAiRewriteTransport() {
-    return isTauriTavernHost() || hasRuleRouter() ? 'sillytavern-chat-completions-proxy' : 'tavern-helper-custom-api';
+    return hasRuleRouter() ? 'sillytavern-chat-completions-proxy' : 'tavern-helper-custom-api';
 }
 
 export function buildAiRewriteGenerateRawConfig(prompt, aiSettings = {}, generationId = '') {

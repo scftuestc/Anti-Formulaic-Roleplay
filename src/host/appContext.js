@@ -9,7 +9,6 @@ const appContext = {
     chat: null,
     getSillyTavernContext: null,
     applyStreamFadeIn: null,
-    markWindowedChatDirtyFromIndex: null,
     getWorldInfoState: null,
     setWorldInfoCache: null,
     getCurrentPersonaIdentity: null,
