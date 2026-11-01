@@ -445,18 +445,6 @@ export function applyCompiledReplacements(originalText, processors = [], options
     return applyCompiledReplacementsWithTrackedRanges(originalText, processors, [], options).text;
 }
 
-/**
- * 对文本应用规则替换。
- * @param {string} originalText 原始文本。
- * @param {object} [options={}] 替换选项。
- * @returns {string} 替换后的文本。
- */
-export function applyReplacements(originalText, options = {}) {
-    if (typeof originalText !== 'string' || !originalText) return originalText;
-    const processors = buildProcessors();
-    return applyCompiledReplacements(originalText, processors, options);
-}
-
 export function countProcessorMatches(originalText, processors = []) {
     if (typeof originalText !== 'string' || !originalText) return 0;
     let hitCount = 0;

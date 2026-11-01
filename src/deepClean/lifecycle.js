@@ -807,7 +807,3 @@ export async function runDeepCleanApply(options = {}) {
         throw error;
     }
 }
-
-export function getDeepCleanFrozenRun() {
-    return deepCleanRuntimeState.deepCleanSelection?.run || null;
-}

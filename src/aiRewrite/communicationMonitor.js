@@ -48,10 +48,6 @@ export function recordAiCommunicationFailure({ startedAt, endedAt, requestJson, 
     });
 }
 
-export function getAiCommunicationRecords() {
-    return aiCommunicationRecords.slice();
-}
-
 export function formatAiCommunicationRecords() {
     if (aiCommunicationRecords.length === 0) return '暂无通信记录。';
     return aiCommunicationRecords.map((record) => {

@@ -217,10 +217,6 @@ function buildSingleSourcePromptRender(originalText, items, settings, aiSettings
     return finishPromptRender(items, annotatedSource, promptTemplate, payload);
 }
 
-export function renderPromptPure(originalText, items, settings, aiSettings, promptTemplate = getGlobalPromptTemplate(aiSettings)) {
-    return buildSingleSourcePromptRender(originalText, items, settings, aiSettings, promptTemplate).prompt;
-}
-
 export function renderMultiItemPromptPure(requestItems, settings, aiSettings, promptTemplate = getGlobalPromptTemplate(aiSettings)) {
     const orderedItems = Array.isArray(requestItems) ? requestItems : [];
     const rewriteItems = orderedItems.flatMap((item) => item.rewriteItems || []);

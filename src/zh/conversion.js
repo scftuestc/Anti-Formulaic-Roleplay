@@ -152,27 +152,3 @@ export function convertChineseText(value, direction) {
         : dictionary.index.groups.s2t;
     return convertByEntries(source, entries);
 }
-
-function convertStringArray(values, direction) {
-    return Array.isArray(values) ? values.map((value) => convertChineseText(String(value ?? ''), direction)) : [];
-}
-
-function convertOptionalString(value, direction) {
-    return typeof value === 'string' ? convertChineseText(value, direction) : value;
-}
-
-export function convertRuleListChinese(rules, direction) {
-    return (Array.isArray(rules) ? rules : []).map((rule) => {
-        const nextRule = { ...(rule || {}) };
-        nextRule.name = convertOptionalString(nextRule.name, direction);
-        nextRule.subRules = (Array.isArray(nextRule.subRules) ? nextRule.subRules : []).map((subRule) => ({
-            ...(subRule || {}),
-            targets: convertStringArray(subRule?.targets, direction),
-            replacements: convertStringArray(subRule?.replacements, direction),
-            remark: convertOptionalString(subRule?.remark, direction),
-        }));
-        return nextRule;
-    });
-}
-
-

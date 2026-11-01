@@ -102,14 +102,6 @@ function writeCachedPackage(packagePayload) {
     storage.setItem(CACHE_KEY, JSON.stringify(packagePayload));
 }
 
-export function removeZhDictionaryPackage(settings = getSettings()) {
-    const storage = getStorage();
-    if (storage) storage.removeItem(CACHE_KEY);
-    zhRuntimeState.zhVariantDictionary = null;
-    settings.zhVariantCompatEnabled = false;
-    updateSettingsDictionaryMeta(null, 'missing', '', settings);
-}
-
 function updateSettingsDictionaryMeta(meta, status = 'verified', error = '', targetSettings = getSettings()) {
     const settings = targetSettings;
     normalizeZhVariantSettings(settings);

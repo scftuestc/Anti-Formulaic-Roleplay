@@ -38,15 +38,6 @@ export function getMessageIndexFromEvent(payload) {
 }
 
 /**
- * 获取当前聊天中的最后一条消息索引。
- * @returns {number} 最新消息索引，不存在则为 -1。
- */
-export function getLatestMessageIndex() {
-    const { chat } = getAppContext();
-    return Array.isArray(chat) && chat.length > 0 ? chat.length - 1 : -1;
-}
-
-/**
  * 解析“可追踪非 user 消息”的最新索引。
  * @param {number|object} payload 事件载荷或消息索引。
  * @returns {number} 可追踪消息索引，失败返回 -1。
