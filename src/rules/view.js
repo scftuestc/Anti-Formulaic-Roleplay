@@ -393,6 +393,17 @@ export function getSingleRuleReplacementValues(mode) {
     return parseInputToWords(rawValue, mode === 'text' ? 'text' : 'regex', { isTarget: false });
 }
 
+export function applyRuleEnabledStateToDom(indexes, enabled) {
+    const selected = new Set((Array.isArray(indexes) ? indexes : [indexes]).map(Number));
+    document.querySelectorAll('#blai-home-rule-grid .blai-home-card').forEach((card) => {
+        const index = Number(card.dataset.index);
+        if (!selected.has(index)) return;
+        card.classList.toggle('blai-is-disabled', !enabled);
+        const input = card.querySelector('.blai-rule-toggle');
+        if (input) input.checked = enabled;
+    });
+}
+
 export function renderTags() {
     const container = $('#blai-home-rule-grid');
     if (!container.length) return;

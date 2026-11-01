@@ -14,6 +14,7 @@ import { buildPresetEntry, deepClone, getCurrentPresetAiRewriteSettings, getPres
 import { showRiskConfirmModal, showRiskInfoModal, showToast } from '../ui/notifications.js';
 import { closeModal } from '../ui/modal.js';
 import {
+    applyRuleEnabledStateToDom,
     clearRuleSearchEditFlow,
     closeRuleSearchModal,
     closeTransferModal,
@@ -111,21 +112,12 @@ function handleDeleteRule(index, rules) {
 }
 
 function renderTagsPreserveBatchSelection() {
-    const shell = document.getElementById('blai-purifier-popup');
-    const activeElement = document.activeElement;
-    if (activeElement instanceof HTMLElement && activeElement.closest('#blai-home-rule-grid')) {
-        activeElement.blur();
-    }
-    if (shell) shell.scrollTop = 0;
+    const panel = document.querySelector('#blai-purifier-popup .page-panel.active');
+    const previousScrollTop = panel ? panel.scrollTop : 0;
     renderTags();
     const { extension_settings } = getAppContext();
     applyBatchSelectionStateToDom(extension_settings[extensionName]?.rules || []);
-    if (shell) {
-        shell.scrollTop = 0;
-        window.requestAnimationFrame(() => {
-            if (shell.isConnected) shell.scrollTop = 0;
-        });
-    }
+    if (panel && panel.isConnected) panel.scrollTop = previousScrollTop;
 }
 
 function batchMoveRules(rules, selectedIndexes, direction) {
@@ -596,14 +588,13 @@ export function bindRuleEvents() {
                 .filter(isRuleActivationWarningEnabled);
             if (riskyRules.length > 0 && !await showRiskConfirmModal(buildRuleActivationConfirmMessage(riskyRules))) {
                 $(this).prop('checked', false);
-                renderTagsPreserveBatchSelection();
                 return;
             }
         }
         targetIndexes.forEach((ruleIndex) => { rules[ruleIndex].enabled = targetEnabled; });
         markRulesDataDirty();
         saveSettingsDebounced();
-        renderTagsPreserveBatchSelection();
+        applyRuleEnabledStateToDom(targetIndexes, targetEnabled);
     });
 
     $(document).off('click', '.blai-rule-del').on('click', '.blai-rule-del', function() {
