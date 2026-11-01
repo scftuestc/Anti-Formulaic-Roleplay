@@ -569,7 +569,7 @@ export function markAiRewriteFinalCleanseReady(payload) {
         if (!fallbackResult.applied) {
             clearAiRewriteStatusToast();
         }
-        return true;
+        return fallbackResult.applied === true;
     }
     const readyTask = taskCheck.task;
     if (!readyTask) {

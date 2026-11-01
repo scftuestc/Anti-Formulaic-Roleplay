@@ -107,7 +107,7 @@ test('failed deferred apply releases final ownership to the normal cleanse', asy
     }
 });
 
-test('fallback that cannot apply does not claim the final commit', { todo }, () => {
+test('fallback that cannot apply does not claim the final commit', () => {
     const h = setup({
         ai: { apiKey: '' },
         extra: [makeAssistantMessage('后面的消息。')],
