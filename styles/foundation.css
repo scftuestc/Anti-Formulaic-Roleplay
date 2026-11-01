@@ -82,6 +82,27 @@
     display: none;
 }
 
+@media (min-width: 601px) {
+    #blai-purifier-popup .page-panel {
+        scrollbar-width: thin;
+        scrollbar-color: color-mix(in srgb, var(--text-main) 24%, transparent) transparent;
+    }
+
+    #blai-purifier-popup .page-panel::-webkit-scrollbar {
+        display: block;
+        width: 6px;
+    }
+
+    #blai-purifier-popup .page-panel::-webkit-scrollbar-thumb {
+        background: color-mix(in srgb, var(--text-main) 24%, transparent);
+        border-radius: 999px;
+    }
+
+    #blai-purifier-popup .page-panel::-webkit-scrollbar-track {
+        background: transparent;
+    }
+}
+
 #blai-purifier-popup[data-theme="dark"] .panel {
     box-shadow: none;
 }
@@ -606,8 +627,9 @@
 }
 
 .blai-modal-shell:not(#blai-tour-layer) {
-    background: color-mix(in srgb, var(--bg-base) 12%, transparent) !important;
-    backdrop-filter: blur(9px) !important;
+    background: color-mix(in srgb, #000 30%, transparent) !important;
+    backdrop-filter: blur(7px) !important;
+    overscroll-behavior: contain !important;
 }
 
 .blai-modal-shell.blai-is-open {
@@ -890,10 +912,16 @@
     margin-top: 16px !important;
 }
 
-#blai-add-subrule-btn, #blai-modal-sub-save {
+#blai-modal-sub-save {
     background: var(--accent-color) !important;
     border-color: var(--accent-color) !important;
     color: var(--bg-base) !important;
+}
+
+#blai-add-subrule-btn {
+    background: transparent !important;
+    border: 1px solid var(--border-color) !important;
+    color: var(--text-main) !important;
 }
 
 .blai-visually-hidden {

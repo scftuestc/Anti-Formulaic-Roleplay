@@ -456,6 +456,24 @@
     gap: 16px;
 }
 
+#blai-purifier-popup .blai-tools-font-scale-row > .blai-select-box {
+    flex: 0 0 auto;
+    width: 132px;
+    min-width: 132px;
+}
+
+@media (max-width: 600px) {
+    #blai-purifier-popup .blai-tools-font-scale-row {
+        flex-wrap: wrap;
+    }
+
+    #blai-purifier-popup .blai-tools-font-scale-row > .blai-select-box {
+        width: 100%;
+        max-width: none;
+        min-width: 0;
+    }
+}
+
 #blai-purifier-popup .blai-tools-slider-setting {
     display: grid;
     gap: 13px;

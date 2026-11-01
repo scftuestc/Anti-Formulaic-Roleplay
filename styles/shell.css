@@ -468,7 +468,7 @@
     border-radius: 0 !important;
     background: var(--bg-surface) !important;
     box-shadow: none !important;
-    box-sizing: content-box !important;
+    box-sizing: border-box !important;
 }}
 
 @media (max-width: 600px) {#blai-purifier-popup.blai-app-shell .bottom-nav .nav-item {
