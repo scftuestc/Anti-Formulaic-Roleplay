@@ -115,15 +115,21 @@ test('fallback that cannot apply does not claim the final commit', () => {
     assert.equal(markAiRewriteFinalCleanseReady(h.payload), false);
 });
 
-test('automatic targets become stale after a user edit', { todo }, async () => {
+test('automatic targets become stale after a user edit', async () => {
     const h = setup();
-    const task = buildAiRewriteTaskCheck(h.payload).task;
-    assert.ok(task, 'fixture task should build');
-    const runtime = await import('../src/aiRewrite/runtime.js');
-    assert.equal(typeof runtime.markAiRewriteTargetEdited, 'function');
-    runtime.markAiRewriteTargetEdited(0, task.branchKey);
-    h.msg.mes = `${h.msg.mes} 用户改动`;
-    assert.equal(getTaskFreshnessIssue(task), 'message-text-changed');
+    const restore = installTavernHelper(async () => '{}');
+    try {
+        const taskCheck = buildAiRewriteTaskCheck(h.payload);
+        const task = taskCheck.task;
+        assert.ok(task, taskCheck.reason);
+        const runtime = await import('../src/aiRewrite/runtime.js');
+        assert.equal(typeof runtime.markAiRewriteTargetEdited, 'function');
+        runtime.markAiRewriteTargetEdited(0, task.branchKey);
+        h.msg.mes = `${h.msg.mes} 用户改动`;
+        assert.equal(getTaskFreshnessIssue(task), 'message-text-changed');
+    } finally {
+        restore();
+    }
 });
 
 test('cancelling a scheduled automatic run prevents it from starting', { todo }, async () => {

@@ -5,6 +5,7 @@ export {
     hasInvalidAiRewriteTarget,
     isLiveAiRewriteTargetMessage,
     markAiRewriteFinalCleanseReady,
+    markAiRewriteTargetEdited,
     maybeNotifyAiRewriteReadyFromStreamingText,
     requestManualAiRewriteForMessage,
     resetAiRewriteRuntimeState,

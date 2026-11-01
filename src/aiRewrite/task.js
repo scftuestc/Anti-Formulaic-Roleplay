@@ -10,6 +10,7 @@ import { getZhVariantCompatOptions, isZhDictionaryReady } from '../zh/dictionary
 import { recordAiRewriteDebug } from './debug.js';
 import { getAiRewriteTransport, getTavernHelperGenerationApi } from './generation.js';
 import { parseAiRequestOptions } from './requestOptions.js';
+import { aiRewriteState } from './state.js';
 
 // Owns settings access/snapshots, configuration and message-id checks, task identity,
 // automatic generation/finalization validation, and task freshness predicates.
@@ -130,6 +131,12 @@ export function getTaskFreshnessIssue(task) {
     if (isMessageDiffReverted(msg)) return 'message-reverted';
     if (getMessageDiffBranchKey(msg) !== task.branchKey) return 'branch-changed';
     if (typeof msg.mes !== 'string') return 'message-text-missing';
+    if (task.automatic === true
+        && aiRewriteState.editedMessageKeys.has(`${Number(task.index)}:${String(task.branchKey || 'main')}`)
+        && typeof task.claimedMessageText === 'string'
+        && msg.mes !== task.claimedMessageText) {
+        return 'message-text-changed';
+    }
     if (task.automatic !== true
         && typeof task.claimedMessageText === 'string'
         && msg.mes !== task.claimedMessageText) {

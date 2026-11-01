@@ -583,6 +583,14 @@ export function markAiRewriteFinalCleanseReady(payload) {
     return scheduleAiRewriteForMessage(payload, { delayMs: 0, preparedTask: readyTask });
 }
 
+export function markAiRewriteTargetEdited(index, branchKey = 'main') {
+    if (!Number.isInteger(index) || index < 0) return false;
+    const key = getAiRewriteMessageKey(index, branchKey);
+    aiRewriteState.editedMessageKeys.add(key);
+    recordAiRewriteDebug('target-edited', { index, branchKey }, 'warn');
+    return true;
+}
+
 export function cancelAiRewriteTask(reason = 'cancelled') {
     const state = aiRewriteState;
     if (state?.activeController) {
@@ -666,6 +674,7 @@ export function handleAiRewriteGenerationStarted(session = null) {
     }
     clearAiRewriteStatusToast(null, 'superseded-by-new-generation');
     state.statusDismissedTask = null;
+    state.editedMessageKeys.clear();
     cancelAiRewriteTask('generation-started');
     state.pendingApply = null;
     state.runningTask = null;
@@ -680,6 +689,7 @@ export function resetAiRewriteRuntimeState(reason = 'reset') {
     state.runningTask = null;
     state.finalCleanseSequence = 0;
     state.finalCleanseByMessageKey.clear();
+    state.editedMessageKeys.clear();
     state.pendingApply = null;
     const session = generationLifecycle.getActive();
     if (session) session.contentIdentity = null;
