@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-const todo = 'enabled by the PR-7 fix';
-
 test('shared JSON primitives clone values and generate unique ids', async () => {
     const { cloneJson, createId, isRecord } = await import('../src/util/primitives.js');
     const source = { nested: { value: 1 }, list: [1, 2] };
