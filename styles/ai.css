@@ -517,7 +517,7 @@ body #toast-container > .blai-ai-rewrite-toast.blai-ai-rewrite-progress-toast > 
     display: block !important;
     flex: 0 0 36px !important;
     border-radius: 999px !important;
-    background: var(--bg-surface) !important;
+    background: var(--switch-track) !important;
     box-shadow: inset 0 0 0 1px var(--border-color) !important;
 }
 
@@ -529,7 +529,7 @@ body #toast-container > .blai-ai-rewrite-toast.blai-ai-rewrite-progress-toast > 
     top: 2px !important;
     left: 2px !important;
     border-radius: 50% !important;
-    background: var(--bg-surface) !important;
+    background: var(--switch-knob) !important;
     box-shadow: 0 1px 3px color-mix(in srgb, var(--bg-base) 24%, transparent) !important;
     transition: transform 160ms ease !important;
 }
