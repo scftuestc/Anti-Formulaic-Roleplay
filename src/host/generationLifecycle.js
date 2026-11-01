@@ -61,7 +61,6 @@ export class GenerationLifecycleRegistry {
             requestState: 'idle',
             requestSource: '',
             contentIdentity: null,
-            streamingFrame: null,
             streamingChoices: [],
             cancelReason: '',
         };
@@ -360,7 +359,6 @@ export class GenerationLifecycleRegistry {
     clearStreamingProgram(generationId) {
         const session = this.getSession(generationId);
         if (!session) return false;
-        session.streamingFrame = null;
         session.streamingChoices.length = 0;
         return true;
     }

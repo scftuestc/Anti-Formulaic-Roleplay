@@ -106,7 +106,6 @@ function installStreamingProcessorProgram(finalizeCommittedMessage) {
             });
             if (!resolution.ok) return result;
             const programText = applyStreamingProgram(committedText, processorSession.streamingChoices);
-            processorSession.streamingFrame = { originalText: committedText, programText };
             if (isFinal === true) processorSession.streamingChoices.length = 0;
             if (programText !== committedText) {
                 renderStreamingProgram(numericMessageId, programText);

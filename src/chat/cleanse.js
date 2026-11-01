@@ -103,14 +103,7 @@ export function cleanseMessageDataAtIndex(index, options = {}) {
     let changedSwipeCount = 0;
     let activeTextChanged = false;
 
-    const streamingFrame = options.explicitRecleanse !== true
-        && options.streamingFrame?.originalText === sourceMes
-        ? options.streamingFrame
-        : null;
-    // The final streamed Program is already a completed stage, including an unchanged result.
-    const cleanedText = streamingFrame
-        ? streamingFrame.programText
-        : applyScopedReplacements(sourceMes);
+    const cleanedText = applyScopedReplacements(sourceMes);
 
     if (typeof msg.mes === 'string') {
         const currentSwipeIndex = Array.isArray(msg.swipes) ? Number(msg.swipe_id) : -1;
@@ -156,7 +149,7 @@ export function cleanseMessageDataAtIndex(index, options = {}) {
 /**
  * 执行增量净化：处理单条消息并刷新对应 DOM。
  * @param {number|object} payload 事件载荷或消息索引。
- * @param {{visualOnly?: boolean, skipPurifyDom?: boolean, diffSourceMes?: string, streamingFrame?: {originalText:string, programText:string}}} [options={}] 控制选项。
+ * @param {{visualOnly?: boolean, skipPurifyDom?: boolean, diffSourceMes?: string}} [options={}] 控制选项。
  * @returns {{index:number, messageRef:object, beforeText:string, afterText:string, dataChanged:boolean, messageTextChanged:boolean, displayedContentChanged:boolean}|undefined}
  */
 export function performIncrementalCleanse(payload, options = {}) {
@@ -182,7 +175,6 @@ export function performIncrementalCleanse(payload, options = {}) {
 
     const dataChanged = options.visualOnly ? false : cleanseMessageDataAtIndex(index, {
         diffSourceMes: options.diffSourceMes,
-        streamingFrame: options.streamingFrame,
     });
     const afterCleanseText = typeof msg.mes === 'string' ? msg.mes : '';
     const displayedContentChanged = beforeDisplayText !== (msg?.extra?.display_text ?? msg?.mes);

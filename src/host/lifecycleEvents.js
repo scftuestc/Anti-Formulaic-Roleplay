@@ -65,13 +65,10 @@ export function bindHostLifecycleEvents() {
             }
         }
         const index = getMessageIndexFromEvent(payload);
-        const session = generationLifecycle.getSession(String(payload?.generationId || ''));
-        const frame = session?.messageId === index ? session.streamingFrame : null;
         const currentText = getAppContext().chat?.[index]?.mes;
         const cleanseResult = performIncrementalCleanse(payload, {
             visualOnly: false,
             diffSourceMes: currentText,
-            streamingFrame: frame,
         });
         if (options.acknowledgeGenerationId
             && cleanseResult?.dataChanged === true

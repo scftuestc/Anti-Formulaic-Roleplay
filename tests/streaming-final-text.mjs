@@ -6,14 +6,14 @@ import { installDocumentStub, installFakeHost, makeAssistantMessage, makeSetting
 
 const todo = 'enabled by the PR-2 fix';
 
-test('final cleanup never commits an AI preview from the streaming frame', { todo }, () => {
+test('final cleanup never commits an AI preview from the streaming frame', () => {
     installDocumentStub();
     const settings = makeSettings({
         rules: [{
             name: 'Fixture',
             enabled: true,
             subRules: [
-                { enabled: true, mode: 'text', rewriteMode: 'ai', targets: ['极其'], replacements: ['认真'] },
+                { enabled: true, mode: 'text', rewriteMode: 'ai', targets: ['极其'], replacements: ['严肃'] },
                 { enabled: true, mode: 'regex', rewriteMode: 'program', targets: ['—+'], replacements: ['，'] },
             ],
         }],
@@ -25,9 +25,9 @@ test('final cleanup never commits an AI preview from the streaming frame', { tod
     cleanseMessageDataAtIndex(0, {
         streamingFrame: {
             originalText: original,
-            programText: '他认真地检查桌面，随后停下。',
+            programText: '他严肃地检查桌面，随后停下。',
         },
     });
     assert.equal(msg.mes, '他极其认真地检查桌面，随后停下。');
-    assert.doesNotMatch(msg.mes, /认真/u);
+    assert.doesNotMatch(msg.mes, /严肃/u);
 });
