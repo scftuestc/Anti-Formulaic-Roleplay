@@ -246,7 +246,7 @@ async function saveMigratedChatMutation({
             return { result, branch: retryBranch, shujukuMessageIndexes: retryShujukuMessageIndexes };
         } catch (retryError) {
             throw new Error(
-                `Deep Clean Shujuku V1 migration was already applied, but this modification was not saved; rescan the chat instead of retrying migration: ${characterKey}/${chatId}`,
+                `Deep Clean Shujuku V1 迁移已写入，但本次修改未能保存；请重新扫描该聊天，不要重复迁移：${characterKey}/${chatId}`,
                 { cause: retryError },
             );
         }
