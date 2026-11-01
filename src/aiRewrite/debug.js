@@ -117,7 +117,7 @@ function sanitizeDebugValue(value, depth = 0) {
     if (typeof value === 'object') {
         const output = {};
         Object.entries(value).forEach(([key, item]) => {
-            if (/^(prompt|promptTemplate|aiPromptTemplate|rewritten|originalMessage|messageText|text)$/i.test(key)
+            if (/^(prompt|promptTemplate|aiPromptTemplate|rewritten|originalMessage|messageText|text|preview|rawResponse|baseUrl)$/i.test(key)
                 || /api.?key|authorization/i.test(key)) {
                 output[key] = '[redacted]';
                 return;

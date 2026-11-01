@@ -47,7 +47,7 @@ function payloadWith(configReaders) {
     }, {}, configReaders);
 }
 
-test('AI parse failures never retain the raw response preview', { todo }, () => {
+test('AI parse failures never retain the raw response preview', () => {
     let error;
     try {
         parseAiRewriteResponseObject('fixture AI reply body with sk-secret');
@@ -59,7 +59,7 @@ test('AI parse failures never retain the raw response preview', { todo }, () => 
     assert.equal(error.diagnostic.rawLength, 'fixture AI reply body with sk-secret'.length);
 });
 
-test('runtime diagnostics redact previews and base URLs', { todo }, () => {
+test('runtime diagnostics redact previews and base URLs', () => {
     clearAiRewriteDebugLog();
     recordAiRewriteDebug('fixture', {
         preview: 'fixture AI reply body',

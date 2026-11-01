@@ -20,7 +20,6 @@ export function parseAiRewriteResponseObject(rawText) {
         throw new AiRewriteResponseFormatError('API 返回不是单个 JSON 对象', null, {
             reason: 'not-json-object',
             rawLength: String(rawText || '').length,
-            preview: String(rawText || '').slice(0, 300),
         });
     }
 
@@ -32,7 +31,6 @@ export function parseAiRewriteResponseObject(rawText) {
             reason: 'json-parse-error',
             error: error?.message || String(error),
             rawLength: String(rawText || '').length,
-            preview: String(rawText || '').slice(0, 300),
         });
     }
 
