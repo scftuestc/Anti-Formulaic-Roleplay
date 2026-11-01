@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { cleanseMessageDataAtIndex } from '../src/chat/cleanse.js';
+import { cleanseMessageDataAtIndex, performIncrementalCleanse } from '../src/chat/cleanse.js';
+import { flushIncrementalChatSave, resetIncrementalChatSaveState } from '../src/chat/persistence.js';
 import { getCurrentChatIdentity } from '../src/host/context.js';
 import { generationLifecycle } from '../src/host/generationLifecycle.js';
 import { installDocumentStub, installFakeHost, makeAssistantMessage, makeSettings } from './helpers/host.mjs';
@@ -8,7 +9,7 @@ import { installDocumentStub, installFakeHost, makeAssistantMessage, makeSetting
 const original = '他极其认真地检查桌面。';
 const cleaned = '他严肃认真地检查桌面。';
 
-function setup(message) {
+function setup(message, options = {}) {
     installDocumentStub();
     const settings = makeSettings({
         rules: [{
@@ -24,7 +25,7 @@ function setup(message) {
         }],
     });
     const chat = [message];
-    installFakeHost({ chat, settings, chatId: 'fixture-chat' });
+    installFakeHost({ chat, settings, chatId: 'fixture-chat', saveChat: options.saveChat });
     const chatId = getCurrentChatIdentity();
     const session = generationLifecycle.startGeneration({ chatId, chat, mode: 'swipe' });
     generationLifecycle.bindMessage(0, { generationId: session.generationId, chatId, chat });
@@ -42,6 +43,33 @@ test('streaming swipe order cleans the materialized slot and message', () => {
         assert.equal(msg.mes, cleaned);
         assert.equal(msg.swipes[0], cleaned);
     } finally {
+        generationLifecycle.cancelActive('test-reset');
+    }
+});
+
+test('pending host swipe slots defer the incremental save until the host fills them', async () => {
+    resetIncrementalChatSaveState();
+    const message = makeAssistantMessage(original);
+    message.swipes = [];
+    message.swipes.length = 1;
+    message.swipe_id = 0;
+    let saves = 0;
+    const { msg } = setup(message, {
+        saveChat: async () => {
+            saves += 1;
+        },
+    });
+    try {
+        performIncrementalCleanse(0);
+        assert.equal(msg.mes, cleaned);
+        assert.equal(saves, 0);
+        msg.swipes[0] = msg.mes;
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        await flushIncrementalChatSave();
+        assert.equal(saves, 1);
+        assert.equal(msg.swipes[0], cleaned);
+    } finally {
+        resetIncrementalChatSaveState();
         generationLifecycle.cancelActive('test-reset');
     }
 });

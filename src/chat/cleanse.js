@@ -9,11 +9,11 @@ import { isAssistantMessage } from '../diff/tracking.js';
 import { refreshDiffViewer } from '../diff/state.js';
 import { ensureMessageDiffButton, injectDiffButtons } from '../diff/view.js';
 import { getMessageDomNode } from '../dom/message.js';
-import { commitCurrentMessageText, getMessageDiffBranchKey } from './messageBranch.js';
+import { commitCurrentMessageText, getMessageDiffBranchKey, hasPendingHostSwipeSlot } from './messageBranch.js';
 import { getMessageDiffMeta, isMessageDiffReverted, migrateChatDiffMetadata, writeMessageDiffProgram } from '../diff/messageMeta.js';
 import { maintainDiffRetention } from '../diff/retention.js';
 import { applyScopedReplacements, buildProcessors } from '../rules/engine.js';
-import { queueIncrementalChatSave } from './persistence.js';
+import { queueIncrementalChatSave, queueIncrementalChatSaveAfterHostSwipeSlot } from './persistence.js';
 import { markLatestMessageShujukuRewritePending } from '../shujuku/realtime.js';
 import { recordAiRewriteDebug } from '../aiRewrite/debug.js';
 import { refreshMessageDisplay } from './display.js';
@@ -187,7 +187,8 @@ export function performIncrementalCleanse(payload, options = {}) {
         refreshMessageDisplay(index, { emitRenderedEvent: 'auto' });
     }
     if (dataChanged) {
-        queueIncrementalChatSave();
+        if (hasPendingHostSwipeSlot(msg)) queueIncrementalChatSaveAfterHostSwipeSlot();
+        else queueIncrementalChatSave();
     }
     return {
         index,

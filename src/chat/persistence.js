@@ -9,6 +9,7 @@ let chatSavePromise = null;
 let pendingChatSave = false;
 let pendingChatIdentity = '';
 let chatSaveFailureNotified = false;
+let deferredChatSaveTimer = null;
 
 function getPreferredSaveChatFunction() {
     const context = getSillyTavernContextSnapshot();
@@ -109,6 +110,14 @@ export function queueIncrementalChatSave() {
     void runQueuedChatSave();
 }
 
+export function queueIncrementalChatSaveAfterHostSwipeSlot() {
+    if (deferredChatSaveTimer !== null) return;
+    deferredChatSaveTimer = setTimeout(() => {
+        deferredChatSaveTimer = null;
+        queueIncrementalChatSave();
+    }, 0);
+}
+
 export async function flushIncrementalChatSave() {
     const hadWork = pendingChatSave || chatSaveInFlight;
     while (pendingChatSave || chatSaveInFlight) {
@@ -122,6 +131,8 @@ export async function flushIncrementalChatSave() {
 }
 
 export function resetIncrementalChatSaveState() {
+    if (deferredChatSaveTimer !== null) clearTimeout(deferredChatSaveTimer);
+    deferredChatSaveTimer = null;
     pendingChatSave = false;
     pendingChatIdentity = '';
     chatSaveFailureNotified = false;

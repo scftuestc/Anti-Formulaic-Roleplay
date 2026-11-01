@@ -37,6 +37,10 @@ function getPendingHostSwipeIndex(msg) {
     return swipe === undefined || swipe === null ? index : -1;
 }
 
+export function hasPendingHostSwipeSlot(msg) {
+    return isMessageReceivedTarget(msg) && getPendingHostSwipeIndex(msg) >= 0;
+}
+
 export function getMessageDiffBranchKey(msg) {
     const swipeIndex = getMessageSwipeIndex(msg);
     if (swipeIndex >= 0) return `swipe:${swipeIndex}`;
