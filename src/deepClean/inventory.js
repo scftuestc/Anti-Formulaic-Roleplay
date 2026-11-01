@@ -1,5 +1,6 @@
 /** Reads the selectable Deep Clean resource inventory; selection and session ownership remain elsewhere. */
 import { getDeepCleanHostOwnershipSnapshot, getSillyTavernContextSnapshot } from '../host/context.js';
+import { requestHeaders } from './apply/io.js';
 
 function characterKeyOf(character) {
     return typeof character?.avatar === 'string' ? character.avatar : '';
@@ -21,12 +22,6 @@ function isGroupChatOpen(context) {
 function currentChatIdOf(context) {
     if (context?.chatId === null || context?.chatId === undefined) return '';
     return String(context.chatId);
-}
-
-function requestHeaders(context, options) {
-    return typeof context?.getRequestHeaders === 'function'
-        ? context.getRequestHeaders(options)
-        : undefined;
 }
 
 async function loadPersonaKeys(context, fetchImpl) {

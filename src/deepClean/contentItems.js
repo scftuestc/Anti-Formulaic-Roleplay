@@ -2,12 +2,7 @@ import { getMessageSwipeIndex } from '../chat/messageBranch.js';
 import { cloneJson, isRecord } from '../util/primitives.js';
 import { readCurrentShujukuV2Cells } from '../shujuku/deepClean/replay.js';
 import { readLateShujukuV1Cells } from '../shujuku/deepClean/v1.js';
-
-function requestHeaders(context) {
-    return typeof context?.getRequestHeaders === 'function'
-        ? context.getRequestHeaders()
-        : undefined;
-}
+import { requestHeaders } from './apply/io.js';
 
 async function fetchJson(fetchImpl, context, url, body, errorMessage) {
     const response = await fetchImpl(url, {

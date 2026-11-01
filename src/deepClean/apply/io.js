@@ -17,10 +17,9 @@ export function stableStringify(value) {
     return JSON.stringify(normalizeStableValue(value));
 }
 
-function requestHeaders(context) {
-    return typeof context?.getRequestHeaders === 'function'
-        ? context.getRequestHeaders()
-        : { 'Content-Type': 'application/json' };
+export function requestHeaders(context, options) {
+    if (typeof context?.getRequestHeaders === 'function') return context.getRequestHeaders(options);
+    return options === undefined ? { 'Content-Type': 'application/json' } : undefined;
 }
 
 export async function postResponse(fetchImpl, context, path, body, label) {
