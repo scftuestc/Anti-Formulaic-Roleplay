@@ -547,8 +547,8 @@ export function markAiRewriteFinalCleanseReady(payload) {
         chatId: validation.session.chatId,
     });
     const hadPendingApply = getPendingApplyCountForMessageKey(messageKey) > 0;
-    flushPendingAiRewriteApplyForMessageKey(messageKey);
-    if (hadPendingApply) return true;
+    const flushedApplyCount = flushPendingAiRewriteApplyForMessageKey(messageKey);
+    if (hadPendingApply) return flushedApplyCount > 0;
 
     if (validation.session.requestState !== 'idle') {
         if (['scheduled', 'running', 'succeeded'].includes(validation.session.requestState)) {

@@ -80,17 +80,25 @@ function installReply(counter) {
 async function waitFor(predicate, timeoutMs = 500) {
     const startedAt = Date.now();
     while (!predicate()) {
-        if (Date.now() - startedAt > timeoutMs) throw new Error('waitFor timeout');
+        if (Date.now() - startedAt > timeoutMs) {
+            const stages = (globalThis.__veridisAiRewriteLog || [])
+                .slice(-10)
+                .map((event) => `${event.stage}: ${JSON.stringify(event.details)}`)
+                .join('\n');
+            throw new Error(`waitFor timeout\n${stages}`);
+        }
         await new Promise((resolve) => setTimeout(resolve, 5));
     }
 }
 
-test('failed deferred apply releases final ownership to the normal cleanse', { todo }, async () => {
+test('failed deferred apply releases final ownership to the normal cleanse', async () => {
     const h = setup();
     const counter = { calls: 0 };
     const restore = installReply(counter);
     try {
-        assert.equal(scheduleAiRewriteForMessage(h.payload, { delayMs: 0 }), true);
+        const task = buildAiRewriteTaskCheck(h.payload).task;
+        assert.ok(task, 'fixture task should build');
+        assert.equal(scheduleAiRewriteForMessage(h.payload, { delayMs: 0, preparedTask: task }), true);
         await waitFor(() => generationLifecycle.getSession(h.generationId)?.requestState === 'succeeded');
         h.msg.mes = '完全不同的正文。';
         assert.equal(markAiRewriteFinalCleanseReady(h.payload), false);
@@ -123,7 +131,9 @@ test('cancelling a scheduled automatic run prevents it from starting', { todo },
     const counter = { calls: 0 };
     const restore = installReply(counter);
     try {
-        assert.equal(scheduleAiRewriteForMessage(h.payload, { delayMs: 30 }), true);
+        const task = buildAiRewriteTaskCheck(h.payload).task;
+        assert.ok(task, 'fixture task should build');
+        assert.equal(scheduleAiRewriteForMessage(h.payload, { delayMs: 30, preparedTask: task }), true);
         cancelAiRewriteTask('test-cancel');
         await new Promise((resolve) => setTimeout(resolve, 60));
         assert.equal(counter.calls, 0);
