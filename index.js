@@ -29,7 +29,7 @@ import { createDefaultSettings, ensureSettingsShape, maybeCopyLegacySettings, ma
 import { syncComposerButtonScript } from './src/aiRewrite/composerButton.js';
 import { readExtensionManifest } from './src/host/extensionManifest.js';
 import { resolveExtensionIdentity } from './src/host/extensionIdentity.js';
-import { collectInstalledEnabledExtensions, getEnabledExtensionExternalIds } from './src/feedback/payload.js';
+import { collectInstalledEnabledExtensions, getEnabledExtensionExternalIds, sanitizeDiagnosticUrl } from './src/feedback/payload.js';
 import { bindUpdateStatusEvents, initializeUpdateStatus } from './src/update/status.js';
 
 const { extension_settings, getContext: getSillyTavernContext } = extensionsModule;
@@ -107,7 +107,7 @@ initAppContext({
     getAiRewriteDiagnosticConfig: () => {
         const aiRewrite = extension_settings[extensionName].aiRewrite;
         return {
-            baseUrl: aiRewrite.baseUrl,
+            baseUrl: sanitizeDiagnosticUrl(aiRewrite.baseUrl),
             model: aiRewrite.model,
             temperature: aiRewrite.temperature,
             topP: aiRewrite.topP,

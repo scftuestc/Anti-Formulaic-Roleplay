@@ -72,7 +72,7 @@ test('runtime diagnostics redact previews and base URLs', () => {
     assert.match(log, /\[redacted\]/u);
 });
 
-test('feedback payload strips URL credentials, query strings and fragments', { todo }, () => {
+test('feedback payload strips URL credentials, query strings and fragments', () => {
     const payload = payloadWith(readers());
     const serialized = JSON.stringify(payload);
     assert.doesNotMatch(serialized, /sk-secret/u);

@@ -27,6 +27,18 @@ function requiredText(value, fieldName) {
     return text;
 }
 
+export function sanitizeDiagnosticUrl(value) {
+    const source = String(value || '').trim();
+    if (!source) return '';
+    try {
+        const url = new URL(source);
+        if (!url.host) return '[redacted]';
+        return `${url.protocol}//${url.host}`;
+    } catch {
+        return '[redacted]';
+    }
+}
+
 function requiredReaderValue(reader, fieldName) {
     const value = typeof reader === 'function' ? String(reader() || '').trim() : '';
     if (!value) throw new Error(`${fieldName} is unavailable.`);
@@ -117,7 +129,7 @@ export function buildFeedbackPayload(form = {}, selected = {}, readers = getFeed
             platform: requiredReaderValue(readers.getPlatform, 'Platform'),
             mvuSignal,
             aiRewrite: {
-                baseUrl: aiRewriteConfig.baseUrl,
+                baseUrl: sanitizeDiagnosticUrl(aiRewriteConfig.baseUrl),
                 model: aiRewriteConfig.model,
                 sampling: {
                     temperature: aiRewriteConfig.temperature,
