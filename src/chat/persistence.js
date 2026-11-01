@@ -1,15 +1,12 @@
 /** Owns queued host chat persistence, not message transformation. */
-import { getAppContext } from '../host/appContext.js';
+import { getAppContext, getCurrentChatMetadata } from '../host/appContext.js';
 import { logger } from '../log.js';
-import { getSillyTavernContextSnapshot } from '../host/context.js';
+import { getCurrentChatIdentity, getSillyTavernContextSnapshot } from '../host/context.js';
 
-/**
- * 排队执行增量聊天保存。
- * @returns {void}
- */
-let chatSaveTimer = null;
 let chatSaveInFlight = false;
+let chatSavePromise = null;
 let pendingChatSave = false;
+let pendingChatIdentity = '';
 let chatSaveFailureNotified = false;
 
 function getPreferredSaveChatFunction() {
@@ -21,13 +18,30 @@ function getPreferredSaveChatFunction() {
     return null;
 }
 
+function getLiveIntegrity() {
+    try {
+        return String(getCurrentChatMetadata()?.integrity || '');
+    } catch {
+        return '';
+    }
+}
+
+async function runPreferredSaveChatOnce(saveChat) {
+    const result = saveChat();
+    if (result && typeof result.then === 'function') await result;
+    if (result === false) throw new Error('Chat save was not confirmed');
+    return true;
+}
+
 async function runPreferredSaveChat() {
     const saveChat = getPreferredSaveChatFunction();
     if (typeof saveChat !== 'function') return false;
-
-    const result = saveChat();
-    if (result && typeof result.then === 'function') await result;
-    return true;
+    try {
+        return await runPreferredSaveChatOnce(saveChat);
+    } catch (firstError) {
+        logger.warn('增量存盘失败，重试一次', firstError);
+        return runPreferredSaveChatOnce(saveChat);
+    }
 }
 
 function notifyChatSaveFailure(error) {
@@ -43,34 +57,63 @@ function notifyChatSaveFailure(error) {
     }
 }
 
-function scheduleQueuedChatSave(delay = 600) {
-    chatSaveTimer = setTimeout(runQueuedChatSave, Math.max(0, Number(delay) || 0));
-}
-
 async function runQueuedChatSave() {
-    chatSaveTimer = null;
-    if (!pendingChatSave) return;
+    if (!pendingChatSave || chatSaveInFlight) return;
+    const queuedIdentity = pendingChatIdentity;
+    pendingChatSave = false;
+    pendingChatIdentity = '';
 
-    if (chatSaveInFlight) {
-        scheduleQueuedChatSave();
+    const currentIdentity = getCurrentChatIdentity();
+    if (queuedIdentity && currentIdentity && queuedIdentity !== currentIdentity) {
+        logger.warn('增量存盘跳过：聊天已切换', {
+            queuedIdentity,
+            currentIdentity,
+        });
         return;
     }
 
-    pendingChatSave = false;
     chatSaveInFlight = true;
-    try {
-        await runPreferredSaveChat();
-        chatSaveFailureNotified = false;
-    } catch (e) {
-        notifyChatSaveFailure(e);
-    } finally {
-        chatSaveInFlight = false;
-        if (pendingChatSave) scheduleQueuedChatSave();
-    }
+    const integrityBefore = getLiveIntegrity();
+    chatSavePromise = (async () => {
+        try {
+            await runPreferredSaveChat();
+            chatSaveFailureNotified = false;
+            const integrityAfter = getLiveIntegrity();
+            if (integrityBefore && integrityAfter === integrityBefore) {
+                logger.warn('增量存盘未确认：聊天 integrity 未变化', { integrity: integrityBefore });
+            }
+        } catch (error) {
+            notifyChatSaveFailure(error);
+        } finally {
+            chatSaveInFlight = false;
+            chatSavePromise = null;
+            if (pendingChatSave) void runQueuedChatSave();
+        }
+    })();
+    await chatSavePromise;
 }
 
 export function queueIncrementalChatSave() {
     pendingChatSave = true;
-    if (chatSaveTimer) return;
-    scheduleQueuedChatSave();
+    pendingChatIdentity = getCurrentChatIdentity();
+    if (chatSaveInFlight) return;
+    void runQueuedChatSave();
+}
+
+export async function flushIncrementalChatSave() {
+    const hadWork = pendingChatSave || chatSaveInFlight;
+    while (pendingChatSave || chatSaveInFlight) {
+        if (chatSaveInFlight && chatSavePromise) {
+            await chatSavePromise;
+            continue;
+        }
+        if (pendingChatSave) await runQueuedChatSave();
+    }
+    return hadWork;
+}
+
+export function resetIncrementalChatSaveState() {
+    pendingChatSave = false;
+    pendingChatIdentity = '';
+    chatSaveFailureNotified = false;
 }
