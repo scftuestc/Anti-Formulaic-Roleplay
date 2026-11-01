@@ -1,6 +1,7 @@
 // Owns Character Chat Branch persistence and synchronization of the currently open branch. Shujuku protocol transformation remains delegated to the existing Shujuku modules.
 
 import { getSillyTavernContextSnapshot } from '../../host/context.js';
+import { recordAiRewriteDebug } from '../../aiRewrite/debug.js';
 import { isLukerHost } from '../../integrations/luker.js';
 import { applyCurrentShujukuV2CellChanges } from '../../shujuku/deepClean/replay.js';
 import { prepareLateShujukuV1Migration } from '../../shujuku/deepClean/v1.js';
@@ -182,6 +183,76 @@ async function assertOrdinaryChatChangesUnchanged(fetchImpl, context, characterK
     assertOrdinaryChatExpectations(latestBranch, expectations, characterKey, chatId);
 }
 
+async function saveChatBranch(fetchImpl, context, characterKey, chatId, branch, label) {
+    const result = await postJson(
+        fetchImpl,
+        context,
+        '/api/chats/save',
+        { avatar_url: characterKey, file_name: chatId, chat: branch, force: false },
+        label,
+    );
+    if (result?.ok !== true) throw new Error(`${label} was not confirmed: ${characterKey}/${chatId}`);
+    return result;
+}
+
+async function saveMigratedChatMutation({
+    fetchImpl,
+    context,
+    characterKey,
+    chatId,
+    branch,
+    ordinary,
+    ordinaryExpectations,
+    shujuku,
+    shujukuMessageIndexes,
+}) {
+    try {
+        const result = await saveChatBranch(
+            fetchImpl,
+            context,
+            characterKey,
+            chatId,
+            branch,
+            'Deep Clean Chat Branch save failed',
+        );
+        return { result, branch, shujukuMessageIndexes };
+    } catch (firstError) {
+        recordAiRewriteDebug('v1-migration-applied-mutation-failed', {
+            characterKey,
+            chatId,
+            reason: firstError instanceof Error ? firstError.message : String(firstError),
+        }, 'warn');
+        const retryBranch = await postJson(
+            fetchImpl,
+            context,
+            '/api/chats/get',
+            { avatar_url: characterKey, file_name: chatId },
+            `Deep Clean migrated Chat Branch reload failed for ${characterKey}/${chatId}`,
+        );
+        validateChatHeader(retryBranch, characterKey, chatId);
+        assertLukerChatIntegrity(retryBranch, characterKey, chatId);
+        assertOrdinaryChatExpectations(retryBranch, ordinaryExpectations, characterKey, chatId);
+        try {
+            prepareOrdinaryChatChanges(retryBranch, ordinary);
+            const retryShujukuMessageIndexes = await applyCurrentShujukuV2CellChanges(retryBranch, shujuku);
+            const result = await saveChatBranch(
+                fetchImpl,
+                context,
+                characterKey,
+                chatId,
+                retryBranch,
+                'Deep Clean Chat Branch save failed',
+            );
+            return { result, branch: retryBranch, shujukuMessageIndexes: retryShujukuMessageIndexes };
+        } catch (retryError) {
+            throw new Error(
+                `Deep Clean Shujuku V1 migration was already applied, but this modification was not saved; rescan the chat instead of retrying migration: ${characterKey}/${chatId}`,
+                { cause: retryError },
+            );
+        }
+    }
+}
+
 function assertLukerChatIntegrity(branch, characterKey, chatId) {
     if (!isLukerHost()) return;
     const integrity = String(branch?.[0]?.chat_metadata?.integrity || '').trim();
@@ -291,19 +362,20 @@ export async function applyBranchUnit(fetchImpl, context, characterKey, chatId, 
         prepareOrdinaryChatChanges(migratedBranch, ordinary);
         const shujukuMessageIndexes = await applyCurrentShujukuV2CellChanges(migratedBranch, shujuku);
         await assertOrdinaryChatChangesUnchanged(fetchImpl, context, characterKey, chatId, ordinaryExpectations);
-        const mutationResult = await postJson(
+        const mutation = await saveMigratedChatMutation({
             fetchImpl,
             context,
-            '/api/chats/save',
-            { avatar_url: characterKey, file_name: chatId, chat: migratedBranch, force: false },
-            `Deep Clean Chat Branch save failed for ${characterKey}/${chatId}`,
-        );
-        if (mutationResult?.ok !== true) {
-            throw new Error(`Deep Clean Chat Branch save was not confirmed: ${characterKey}/${chatId}`);
-        }
+            characterKey,
+            chatId,
+            branch: migratedBranch,
+            ordinary,
+            ordinaryExpectations,
+            shujuku,
+            shujukuMessageIndexes,
+        });
         if (liveBranch) {
-            applySavedChatIntegrity(context, characterKey, chatId, mutationResult);
-            syncCurrentBranchLiveChanges(characterKey, chatId, migratedBranch, ordinary, shujukuMessageIndexes);
+            applySavedChatIntegrity(context, characterKey, chatId, mutation.result);
+            syncCurrentBranchLiveChanges(characterKey, chatId, mutation.branch, ordinary, mutation.shujukuMessageIndexes);
         }
         return;
     }

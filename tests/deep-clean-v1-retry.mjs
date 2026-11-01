@@ -1,0 +1,144 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { readFile } from 'node:fs/promises';
+import { initAppContext } from '../src/host/appContext.js';
+import { applyBranchUnit } from '../src/deepClean/apply/chat.js';
+import { prepareLateShujukuV1Migration } from '../src/shujuku/deepClean/v1.js';
+import { resetHostGlobals } from './helpers/host.mjs';
+
+const settingsNamespace = 'shujuku_v120__userscript_settings_v1';
+const profilePrefix = 'shujuku_v120_profile_v1';
+const isolationKey = 'fixture-iso';
+const sheetKey = 'sheet_1';
+const chatId = 'fixture-chat';
+
+const sheet = {
+    uid: sheetKey,
+    name: 'FixtureSheet',
+    orderNo: 0,
+    sourceData: { ddl: 'CREATE TABLE "fixture_sheet" ("row_id" INTEGER PRIMARY KEY, "name" TEXT);' },
+    updateConfig: { skipFloors: -1 },
+    exportConfig: {},
+    content: [['row_id', 'name'], ['1', '旧名']],
+};
+
+const guide = {
+    mate: { type: 'chatSheets', version: 2 },
+    [sheetKey]: { ...structuredClone(sheet), content: [['row_id', 'name']] },
+};
+
+const change = {
+    kind: 'shujuku-cell',
+    storageProtocol: 'v1',
+    locator: { isolationKey, sheetKey, rowId: '1', columnKey: 'name' },
+    originalText: '旧名',
+    reviewedText: '新名',
+};
+
+const context = {
+    getRequestHeaders: () => ({ 'Content-Type': 'application/json' }),
+    extensionSettings: {
+        __userscripts: {
+            [settingsNamespace]: {
+                [`${profilePrefix}__${encodeURIComponent(isolationKey)}__settings`]: JSON.stringify({ skipUpdateFloors: 0 }),
+            },
+        },
+    },
+};
+
+function v1Branch() {
+    return [
+        {
+            chat_metadata: {
+                integrity: 'fixture-integrity',
+                TavernDB_ACU_InternalSheetGuide: {
+                    tags: {
+                        [isolationKey]: { templateScopeMode: 'chat_override', data: structuredClone(guide) },
+                    },
+                },
+            },
+        },
+        {
+            is_user: false,
+            mes: 'reply',
+            swipes: ['reply'],
+            swipe_id: 0,
+            TavernDB_ACU_IsolatedData: {
+                [isolationKey]: {
+                    _acu_storage_mode: 'checkpoint',
+                    _acu_storage_version: 1,
+                    independentData: { [sheetKey]: structuredClone(sheet) },
+                },
+            },
+        },
+    ];
+}
+
+async function migratedBranch() {
+    const branch = v1Branch();
+    await prepareLateShujukuV1Migration(branch, [change], { chatId, context });
+    return branch;
+}
+
+const realFetch = globalThis.fetch;
+globalThis.fetch = async (input, init) => {
+    const url = typeof input === 'string' ? input : input?.url || '';
+    if (url.startsWith('file:')) {
+        return new Response(await readFile(new URL(url)), { headers: { 'Content-Type': 'application/wasm' } });
+    }
+    return realFetch(input, init);
+};
+
+function fakeFetch(sequence) {
+    const calls = [];
+    const fetchImpl = async (path, options = {}) => {
+        calls.push({ path, body: options.body ? JSON.parse(options.body) : null });
+        if (sequence.length === 0) throw new Error(`unexpected fetch: ${path}`);
+        const next = sequence.shift();
+        return { ok: true, status: 200, json: async () => structuredClone(next) };
+    };
+    fetchImpl.calls = calls;
+    return fetchImpl;
+}
+
+test('V1 mutation save retries once after the mutation write fails', async () => {
+    resetHostGlobals();
+    initAppContext({ getSillyTavernContext: () => ({ groupId: null, characters: [] }) });
+    const migrated = await migratedBranch();
+    const fetchImpl = fakeFetch([
+        v1Branch(),
+        { ok: true, integrity: 'migration-integrity' },
+        migrated,
+        { ok: false },
+        migrated,
+        { ok: true, integrity: 'mutation-integrity' },
+    ]);
+    await applyBranchUnit(fetchImpl, context, 'fixture.png', chatId, [change]);
+    assert.deepEqual(fetchImpl.calls.map((call) => call.path), [
+        '/api/chats/get',
+        '/api/chats/save',
+        '/api/chats/get',
+        '/api/chats/save',
+        '/api/chats/get',
+        '/api/chats/save',
+    ]);
+});
+
+test('V1 mutation save reports an applied migration when the retry also fails', async () => {
+    resetHostGlobals();
+    initAppContext({ getSillyTavernContext: () => ({ groupId: null, characters: [] }) });
+    const migrated = await migratedBranch();
+    const fetchImpl = fakeFetch([
+        v1Branch(),
+        { ok: true, integrity: 'migration-integrity' },
+        migrated,
+        { ok: false },
+        migrated,
+        { ok: false },
+    ]);
+    await assert.rejects(
+        () => applyBranchUnit(fetchImpl, context, 'fixture.png', chatId, [change]),
+        /迁移已写入|migration was already applied/i,
+    );
+    assert.equal(fetchImpl.calls.filter((call) => call.path === '/api/chats/save').length, 3);
+});
