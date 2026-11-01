@@ -13,6 +13,8 @@ import { getOccurrenceProgramFallbackText, resolveRewriteTrackedRanges } from '.
 import { getTaskFreshnessIssue } from './task.js';
 import { recordAiRewriteDebug } from './debug.js';
 import { generationLifecycle } from '../host/generationLifecycle.js';
+import { trimCopiedBoundaryDialogue } from './boundaryDialogue.js';
+import { trimAddedNarrationCopies } from './narrationCopies.js';
 
 // Owns Original-based AI/fallback composition, the final normal Program pass,
 // manual tail preservation, and the atomic message/Swipe + branch-provenance commit.
@@ -171,7 +173,22 @@ function applyRewritePlan(task, selectedReplacements, mode) {
                 ),
             strategy: mode === 'ai' ? 'sentence' : 'raw-occurrence-fallback',
         }));
-    const composition = applyResolvedReplacements(originalText, replacements);
+    const dialogueGuard = mode === 'ai' ? trimCopiedBoundaryDialogue(originalText, replacements)
+        : { replacements, removedCount: 0 };
+    if (dialogueGuard.removedCount) recordAiRewriteDebug('boundary-dialogue-trimmed', {
+        generationId: task.generationId || '', index: task.index, removedCount: dialogueGuard.removedCount,
+    });
+    const rejectedCopies = dialogueGuard.replacements.filter(item => item.strategy === 'boundary-dialogue-rejected');
+    if (rejectedCopies.length) recordAiRewriteDebug('boundary-dialogue-rejected', {
+        generationId: task.generationId || '', index: task.index, count: rejectedCopies.length,
+        reason: 'Interior source-quote copy; original target retained to preserve facts.',
+    }, 'warn');
+    const guarded = mode === 'ai' ? trimAddedNarrationCopies(originalText, dialogueGuard.replacements)
+        : dialogueGuard;
+    if (guarded.removedCount && mode === 'ai') recordAiRewriteDebug('added-narration-copy-trimmed', {
+        generationId: task.generationId || '', index: task.index, removedCount: guarded.removedCount,
+    });
+    const composition = applyResolvedReplacements(originalText, guarded.replacements);
     // Run only normal Program rules on the composition, never temporary streaming replacements.
     const programText = applyScopedCompiledReplacements(
         composition.text,
@@ -194,7 +211,7 @@ function applyRewritePlan(task, selectedReplacements, mode) {
     if (finalText === currentText && messageStagesEqual(previous, desiredStage)) {
         if (task.automatic === true) generationLifecycle.clearStreamingProgram(task.generationId);
         recordAiRewriteDebug('apply-skip', { reason: 'no-text-change', generationId: task.generationId || '' }, 'warn');
-        return { appliedCount: 0, reason: 'no-text-change' };
+        return { appliedCount: 0, rejectedCount: rejectedCopies.length, reason: 'no-text-change' };
     }
     const commitResult = commitRewriteText(task, {
         currentText,
@@ -214,12 +231,13 @@ function applyRewritePlan(task, selectedReplacements, mode) {
     recordAiRewriteDebug('apply-success', {
         generationId: task.generationId || '',
         index: task.index,
-        appliedCount: selectedItems.length,
-        strategies: replacements.map((replacement) => replacement.strategy),
+        appliedCount: selectedItems.length - rejectedCopies.length,
+        rejectedCount: rejectedCopies.length,
+        strategies: guarded.replacements.map((replacement) => replacement.strategy),
         beforeLength: currentText.length,
         afterLength: finalText.length,
     });
-    return { appliedCount: selectedItems.length, committed: true, reason: '' };
+    return { appliedCount: selectedItems.length - rejectedCopies.length, rejectedCount: rejectedCopies.length, committed: true, reason: '' };
 }
 
 export function applyAcceptedRewrites(task, accepted) {
