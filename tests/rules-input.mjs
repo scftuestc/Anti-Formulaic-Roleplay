@@ -47,12 +47,13 @@ test('simple-mode optional quantifier and unmatched braces compile consistently'
     assert.equal(new RegExp(pattern, 'gmu').test('x{y'), true);
 });
 
-test('simple targets can be validated before saving', { todo }, async () => {
+test('simple targets can be validated before saving', async () => {
     const engine = await import('../src/rules/engine.js');
     assert.equal(typeof engine.validateSimpleTargetInputs, 'function');
-    assert.equal(engine.validateSimpleTargetInputs(['x{y']).ok, false);
+    assert.equal(engine.validateSimpleTargetInputs(['?']).ok, false);
     assert.equal(engine.validateSimpleTargetInputs(['{甲,乙}?']).ok, false);
-    assert.equal(engine.validateSimpleTargetInputs(['x{y']).error.line, 1);
+    assert.equal(engine.validateSimpleTargetInputs(['?']).error.line, 1);
+    assert.equal(engine.validateSimpleTargetInputs(['x{y']).ok, true);
     assert.equal(engine.validateSimpleTargetInputs(['甲', '{乙,丙}']).ok, true);
 });
 

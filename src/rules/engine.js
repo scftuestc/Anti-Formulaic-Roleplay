@@ -56,6 +56,39 @@ export function buildSimpleTargetPattern(target = '', useZhVariantCompat = false
     return pattern;
 }
 
+export function compileSimpleTargetPattern(target, options = {}) {
+    try {
+        const pattern = buildSimpleTargetPattern(
+            target,
+            options.useZhVariantCompat === true,
+            options.zhVariantOptions || {},
+        );
+        const regex = new RegExp(pattern, 'gmu');
+        if (regex.test('')) {
+            return { ok: false, error: { message: '会匹配空字符串，存在风险，请改写规则。' } };
+        }
+        return { ok: true, value: { pattern } };
+    } catch (error) {
+        return { ok: false, error: { message: error?.message || '简易规则语法错误。' } };
+    }
+}
+
+export function validateSimpleTargetInputs(targets, options = {}) {
+    const list = Array.isArray(targets) ? targets : [];
+    for (let index = 0; index < list.length; index++) {
+        const target = String(list[index] ?? '').trim();
+        if (!target) continue;
+        const compiled = compileSimpleTargetPattern(target, options);
+        if (!compiled.ok) {
+            return {
+                ok: false,
+                error: { line: index + 1, input: target, message: compiled.error.message },
+            };
+        }
+    }
+    return { ok: true };
+}
+
 function buildTextTargetEntries(targets, replacementsMap, useZhVariantCompat = false, zhVariantOptions = {}) {
     return [...new Set(targets)]
         .sort((a, b) => b.length - a.length)
@@ -185,18 +218,16 @@ function compileReplacementProcessors(rules, options, includeAi) {
             } else if (mode === 'simple') {
                 for (const t of targets) {
                     if (t) {
-                        try {
-                            const pattern = buildSimpleTargetPattern(t, useZhVariantCompat, zhVariantOptions);
-                            let testRegex = new RegExp(pattern, 'gmu');
-                            if (testRegex.test("")) {
-                                warn(`拦截到危险的简易空匹配规则，已忽略: ${t}`);
-                                continue;
-                            }
-
-                            addProcessorToBucket(dataBucket, { regex: new RegExp(pattern, 'gmu'), replacements, kind: 'simple' });
-                        } catch (e) {
-                            warn(`简易规则解析失败: ${t}`);
+                        const compiled = compileSimpleTargetPattern(t, { useZhVariantCompat, zhVariantOptions });
+                        if (!compiled.ok) {
+                            warn(`简易规则解析失败: ${t} (${compiled.error.message})`);
+                            continue;
                         }
+                        addProcessorToBucket(dataBucket, {
+                            regex: new RegExp(compiled.value.pattern, 'gmu'),
+                            replacements,
+                            kind: 'simple',
+                        });
                     }
                 }
             }

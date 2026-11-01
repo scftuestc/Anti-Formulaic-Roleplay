@@ -7,7 +7,9 @@ import { getAppContext } from '../host/appContext.js';
 import { refreshDiffViewer } from '../diff/state.js';
 import { markRulesDataDirty, rulesUiState } from './state.js';
 import { buildRuleActivationConfirmMessage, getRuleActivationWarning, isRuleActivationWarningEnabled, normalizeRuleActivationSafety, parseInputToWords } from './model.js';
+import { validateSimpleTargetInputs } from './engine.js';
 import { validateRegexTargetInput } from './regex.js';
+import { getZhVariantCompatOptions, isZhDictionaryReady } from '../zh/dictionary.js';
 import { buildPresetEntry, deepClone, getCurrentPresetAiRewriteSettings, getPresetAiRewriteSettings, getPresetRules } from '../presets/model.js';
 import { showRiskConfirmModal, showRiskInfoModal, showToast } from '../ui/notifications.js';
 import {
@@ -294,6 +296,28 @@ function validateRegexTargetField(options = {}) {
     const uiMessage = applyRegexTargetValidationError(result.error);
     if (options.focus === true) $('#blai-modal-sub-target').trigger('focus');
     if (options.toast === true) showToast(`正则规则有误：${uiMessage}`);
+    return { ...result, uiMessage };
+}
+
+function getRuleCompileOptions() {
+    const settings = getAppContext().extension_settings?.[extensionName] || {};
+    return {
+        useZhVariantCompat: settings.zhVariantCompatEnabled === true && isZhDictionaryReady(settings),
+        zhVariantOptions: getZhVariantCompatOptions(settings),
+    };
+}
+
+function validateSimpleTargetField(options = {}) {
+    const targets = parseInputToWords($('#blai-modal-sub-target').val(), 'simple', { isTarget: true });
+    const result = validateSimpleTargetInputs(targets, getRuleCompileOptions());
+    if (result.ok) {
+        clearRegexTargetValidationState();
+        return result;
+    }
+
+    const uiMessage = applyRegexTargetValidationError(result.error);
+    if (options.focus === true) $('#blai-modal-sub-target').trigger('focus');
+    if (options.toast === true) showToast(`简易规则有误：${uiMessage}`);
     return { ...result, uiMessage };
 }
 
@@ -688,6 +712,13 @@ export function bindRuleEvents() {
             const validation = validateRegexTargetField();
             if (!validation.ok) {
                 showToast(`正则规则有误：${validation.uiMessage || formatRegexTargetError(validation.error)}`);
+                $('#blai-modal-sub-target').trigger('focus');
+                return;
+            }
+        } else if (mode === 'simple') {
+            const validation = validateSimpleTargetField();
+            if (!validation.ok) {
+                showToast(`简易规则有误：${validation.uiMessage || formatRegexTargetError(validation.error)}`);
                 $('#blai-modal-sub-target').trigger('focus');
                 return;
             }
