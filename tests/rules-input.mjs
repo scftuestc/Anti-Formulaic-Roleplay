@@ -11,7 +11,7 @@ import { compileRegexTarget } from '../src/rules/regex.js';
 
 const todo = 'enabled by the PR-1 fix';
 
-test('replacement lists drop separators and trailing blank lines', { todo }, () => {
+test('replacement lists drop separators and trailing blank lines', () => {
     assert.deepEqual(parseInputToWords('甲, 乙,', 'text', { isTarget: false }), ['甲', '乙']);
     assert.deepEqual(parseInputToWords('a,,b', 'text', { isTarget: false }), ['a', 'b']);
     assert.deepEqual(parseInputToWords('词1\n词2\n', 'simple', { isTarget: false }), ['词1', '词2']);
@@ -20,7 +20,7 @@ test('replacement lists drop separators and trailing blank lines', { todo }, () 
     assert.deepEqual(parseInputToWords('\n\n', 'simple', { isTarget: false }), []);
 });
 
-test('target parsing keeps its existing empty-entry filtering', { todo }, () => {
+test('target parsing keeps its existing empty-entry filtering', () => {
     assert.deepEqual(parseInputToWords('甲, 乙,', 'text', { isTarget: true }), ['甲', '乙']);
     assert.deepEqual(parseInputToWords('词1\n词2\n', 'simple', { isTarget: true }), ['词1', '词2']);
 });

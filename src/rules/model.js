@@ -47,15 +47,17 @@ export function buildRuleActivationConfirmMessage(rules) {
 
 export function parseInputToWords(text, mode = 'text', options = {}) {
     if (!text) return [];
+    const source = String(text);
     const isTarget = options.isTarget !== false;
     if (mode === 'regex' || mode === 'simple') {
-        const words = text.split('\n').map(w => w.trim());
-        return isTarget ? words.filter(w => w) : words;
+        const words = source.split('\n').map(w => w.trim());
+        if (isTarget) return words.filter(w => w);
+        return source.trim() ? words.filter(w => w) : [];
     }
-    const noQuotes = text.replace(/['\"‘’”“”]/g, ' ');
+    const noQuotes = source.replace(/['\"‘’”“”]/g, ' ');
     const textWords = isTarget
         ? noQuotes.split(/[\s,，、\n]+/)
         : noQuotes.split(/[,\n，、]/);
     const words = textWords.map(w => w.trim());
-    return isTarget ? words.filter(w => w) : words;
+    return isTarget ? words.filter(w => w) : (source.trim() ? words.filter(w => w) : []);
 }
