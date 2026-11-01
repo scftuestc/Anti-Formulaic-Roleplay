@@ -6,7 +6,6 @@ import { applyPersonaUnit } from '../src/deepClean/apply/persona.js';
 import { applyBranchUnit } from '../src/deepClean/apply/chat.js';
 import { resetHostGlobals } from './helpers/host.mjs';
 
-const todo = 'enabled by the PR-6 fix';
 const context = { getRequestHeaders: () => ({ 'Content-Type': 'application/json' }) };
 
 function fakeFetch(sequence) {
@@ -145,13 +144,15 @@ const chatChange = {
     reviewedText: 'new text',
 };
 
-test('Luker chat writes require a live integrity value', { todo }, async () => {
+test('Luker chat writes require a live integrity value', async () => {
     resetHostGlobals();
     globalThis.Luker = { getContext() {} };
+    const chatContext = lukerChatContext({});
+    initAppContext({ getSillyTavernContext: () => chatContext });
     const fetchImpl = fakeFetch([{ ok: true, integrity: 'new-integrity' }]);
     try {
         await assert.rejects(
-            () => applyBranchUnit(fetchImpl, lukerChatContext({}), 'fixture.png', 'fixture-chat', [chatChange]),
+            () => applyBranchUnit(fetchImpl, chatContext, 'fixture.png', 'fixture-chat', [chatChange]),
             /integrity/i,
         );
         assert.equal(fetchImpl.calls.length, 0);

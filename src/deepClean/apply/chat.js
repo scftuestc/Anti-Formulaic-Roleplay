@@ -1,6 +1,7 @@
 // Owns Character Chat Branch persistence and synchronization of the currently open branch. Shujuku protocol transformation remains delegated to the existing Shujuku modules.
 
 import { getSillyTavernContextSnapshot } from '../../host/context.js';
+import { isLukerHost } from '../../integrations/luker.js';
 import { applyCurrentShujukuV2CellChanges } from '../../shujuku/deepClean/replay.js';
 import { prepareLateShujukuV1Migration } from '../../shujuku/deepClean/v1.js';
 import { cloneJson, isRecord, postJson } from './io.js';
@@ -136,6 +137,14 @@ function validateChatHeader(branch, characterKey, chatId) {
     }
 }
 
+function assertLukerChatIntegrity(branch, characterKey, chatId) {
+    if (!isLukerHost()) return;
+    const integrity = String(branch?.[0]?.chat_metadata?.integrity || '').trim();
+    if (!integrity) {
+        throw new Error(`Deep Clean Chat Branch integrity is missing: ${characterKey}/${chatId}`);
+    }
+}
+
 function prepareOrdinaryChatChanges(branch, changes) {
     const actions = [];
     for (const change of changes) {
@@ -185,6 +194,7 @@ export async function applyBranchUnit(fetchImpl, context, characterKey, chatId, 
         `Deep Clean Chat Branch read failed for ${characterKey}/${chatId}`,
     );
     validateChatHeader(branch, characterKey, chatId);
+    assertLukerChatIntegrity(branch, characterKey, chatId);
     const ordinary = changes.filter((change) => change.kind !== 'shujuku-cell');
     const shujuku = changes.filter((change) => change.kind === 'shujuku-cell');
     const v1Shujuku = shujuku.filter((change) => change.storageProtocol === 'v1');
@@ -230,6 +240,7 @@ export async function applyBranchUnit(fetchImpl, context, characterKey, chatId, 
             `Deep Clean migrated Chat Branch reload failed for ${characterKey}/${chatId}`,
         );
         validateChatHeader(migratedBranch, characterKey, chatId);
+        assertLukerChatIntegrity(migratedBranch, characterKey, chatId);
         prepareOrdinaryChatChanges(migratedBranch, ordinary);
         const shujukuMessageIndexes = await applyCurrentShujukuV2CellChanges(migratedBranch, shujuku);
         const mutationResult = await postJson(
