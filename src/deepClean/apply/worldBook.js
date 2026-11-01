@@ -9,31 +9,31 @@ async function readWorldBook(fetchImpl, context, worldBookKey) {
         context,
         '/api/worldinfo/get',
         { name: worldBookKey },
-        `Deep Clean World Book read failed for ${worldBookKey}`,
+        `Deep Clean 世界书读取失败： ${worldBookKey}`,
     );
     if (!isRecord(worldBook) || !isRecord(worldBook.entries)) {
-        throw new Error(`Deep Clean World Book response is invalid for ${worldBookKey}`);
+        throw new Error(`Deep Clean 世界书响应无效： ${worldBookKey}`);
     }
     return worldBook;
 }
 
 export async function applyWorldBookUnit(fetchImpl, context, worldBookKey, changes) {
     const setWorldInfoCache = getAppContext().setWorldInfoCache;
-    if (typeof setWorldInfoCache !== 'function') throw new Error('Deep Clean World Book cache owner is unavailable');
+    if (typeof setWorldInfoCache !== 'function') throw new Error('Deep Clean 世界书缓存不可用');
     const initialWorldBook = await readWorldBook(fetchImpl, context, worldBookKey);
     const initialFingerprint = stableStringify(initialWorldBook);
     const worldBook = cloneJson(initialWorldBook);
     for (const change of changes) {
         const entry = worldBook.entries[change.locator.entryKey];
         if (!isRecord(entry) || entry.content !== change.originalText) {
-            throw new Error(`Deep Clean World Book entry changed after Freeze: ${worldBookKey}/${change.locator.entryKey}`);
+            throw new Error(`Deep Clean 世界书条目在冻结后已变更: ${worldBookKey}/${change.locator.entryKey}`);
         }
         entry.content = change.reviewedText;
     }
 
     const latestWorldBook = await readWorldBook(fetchImpl, context, worldBookKey);
     if (stableStringify(latestWorldBook) !== initialFingerprint) {
-        throw new Error(`Deep Clean World Book document changed during Freeze: ${worldBookKey}`);
+        throw new Error(`Deep Clean 世界书在冻结期间已变更: ${worldBookKey}`);
     }
 
     const saved = await postJson(
@@ -41,8 +41,8 @@ export async function applyWorldBookUnit(fetchImpl, context, worldBookKey, chang
         context,
         '/api/worldinfo/edit',
         { name: worldBookKey, data: worldBook },
-        `Deep Clean World Book save failed for ${worldBookKey}`,
+        `Deep Clean 世界书保存失败： ${worldBookKey}`,
     );
-    if (saved?.ok !== true) throw new Error(`Deep Clean World Book save was not confirmed: ${worldBookKey}`);
+    if (saved?.ok !== true) throw new Error(`Deep Clean 世界书保存未确认: ${worldBookKey}`);
     setWorldInfoCache(worldBookKey, worldBook);
 }

@@ -9,10 +9,10 @@ async function readCharacter(fetchImpl, context, characterKey) {
         context,
         '/api/characters/get',
         { avatar_url: characterKey },
-        `Deep Clean Character read failed for ${characterKey}`,
+        `Deep Clean 角色读取失败： ${characterKey}`,
     );
     if (!isRecord(character) || !isRecord(character.data)) {
-        throw new Error(`Deep Clean Character response is invalid for ${characterKey}`);
+        throw new Error(`Deep Clean 角色响应无效： ${characterKey}`);
     }
     return character;
 }
@@ -43,7 +43,7 @@ function findCharacterLiveMirror(characterKey) {
         ? context.characters.filter((character) => isRecord(character) && character.avatar === characterKey)
         : [];
     if (matches.length !== 1 || !isRecord(matches[0].data)) {
-        throw new Error(`Deep Clean Character live mirror is missing or duplicated: ${characterKey}`);
+        throw new Error(`Deep Clean 角色实时镜像缺失或重复：${characterKey}`);
     }
     return matches[0];
 }
@@ -81,7 +81,7 @@ export async function applyCharacterUnit(fetchImpl, context, characterKey, chang
 
     for (const change of changes) {
         if (characterValue(data, change) !== change.originalText) {
-            throw new Error(`Deep Clean Character Item changed after Freeze: ${characterKey}/${change.kind}`);
+            throw new Error(`Deep Clean 角色内容在冻结后已变更: ${characterKey}/${change.kind}`);
         }
         if (change.kind === 'character-description') update.data.description = change.reviewedText;
         else if (change.kind === 'character-personality') update.data.personality = change.reviewedText;
@@ -93,11 +93,11 @@ export async function applyCharacterUnit(fetchImpl, context, characterKey, chang
             embeddedEntries ??= cloneJson(data.character_book.entries);
             const matches = embeddedEntries.filter((entry) => isRecord(entry) && entry.id === change.locator.entryId);
             if (matches.length !== 1) {
-                throw new Error(`Deep Clean embedded World Book entry is missing or duplicated: ${characterKey}/${change.locator.entryId}`);
+                throw new Error(`Deep Clean 角色内嵌世界书条目缺失或重复: ${characterKey}/${change.locator.entryId}`);
             }
             matches[0].content = change.reviewedText;
         } else {
-            throw new Error(`Deep Clean Character Item kind is unsupported: ${change.kind}`);
+            throw new Error(`Deep Clean 角色内容类型不受支持: ${change.kind}`);
         }
     }
     if (alternateGreetings) update.data.alternate_greetings = alternateGreetings;
@@ -108,12 +108,12 @@ export async function applyCharacterUnit(fetchImpl, context, characterKey, chang
         context,
         '/api/characters/merge-attributes',
         update,
-        `Deep Clean Character save failed for ${characterKey}`,
+        `Deep Clean 角色保存失败： ${characterKey}`,
     );
     const verified = await readCharacter(fetchImpl, context, characterKey);
     for (const change of changes) {
         if (characterValue(verified.data, change) !== change.reviewedText) {
-            throw new Error(`Deep Clean Character post-save verification failed: ${characterKey}/${change.kind}`);
+            throw new Error(`Deep Clean 角色保存后校验失败: ${characterKey}/${change.kind}`);
         }
     }
     syncCharacterLiveMirror(liveCharacter, changes, verified);

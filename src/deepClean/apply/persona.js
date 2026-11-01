@@ -9,31 +9,31 @@ export async function applyPersonaUnit(fetchImpl, context, changes) {
         context,
         '/api/settings/get',
         {},
-        'Deep Clean Persona settings read failed',
+        'Deep Clean 人设设置读取失败',
     );
-    if (typeof response?.settings !== 'string') throw new Error('Deep Clean Persona settings response has no settings JSON');
+    if (typeof response?.settings !== 'string') throw new Error('Deep Clean 人设设置响应缺少 settings JSON');
     let settings;
     try {
         settings = JSON.parse(response.settings);
     } catch {
-        throw new Error('Deep Clean Persona settings JSON is invalid');
+        throw new Error('Deep Clean 人设设置 JSON 无效');
     }
     const powerUser = settings?.power_user;
     const descriptions = powerUser?.persona_descriptions;
     if (!isRecord(settings) || !isRecord(powerUser) || !isRecord(descriptions)) {
-        throw new Error('Deep Clean Persona settings owner is invalid');
+        throw new Error('Deep Clean 人设设置所属者无效');
     }
     const initialSettingsFingerprint = stableStringify(settings);
     const livePowerUser = getSillyTavernContextSnapshot()?.powerUserSettings;
     if (!isRecord(livePowerUser) || !isRecord(livePowerUser.persona_descriptions)) {
-        throw new Error('Deep Clean live Persona owner is unavailable');
+        throw new Error('Deep Clean 当前人设不可用');
     }
 
     for (const change of changes) {
         const personaKey = change.locator.personaKey;
         const descriptor = descriptions[personaKey];
         if (!isRecord(descriptor) || descriptor.description !== change.originalText) {
-            throw new Error(`Deep Clean Persona changed after Freeze: ${personaKey}`);
+            throw new Error(`Deep Clean 人设描述在冻结后已变更: ${personaKey}`);
         }
         descriptor.description = change.reviewedText;
         if (settings.user_avatar === personaKey) powerUser.persona_description = change.reviewedText;
@@ -44,16 +44,16 @@ export async function applyPersonaUnit(fetchImpl, context, changes) {
         context,
         '/api/settings/get',
         {},
-        'Deep Clean Persona settings re-read failed',
+        'Deep Clean 人设设置重新读取失败',
     );
     let latestSettings;
     try {
         latestSettings = JSON.parse(String(latestResponse?.settings || ''));
     } catch {
-        throw new Error('Deep Clean Persona settings JSON changed during Freeze');
+        throw new Error('Deep Clean 人设设置在冻结期间已变更');
     }
     if (stableStringify(latestSettings) !== initialSettingsFingerprint) {
-        throw new Error('Deep Clean Persona settings changed during Freeze');
+        throw new Error('Deep Clean 人设设置在冻结期间已变更');
     }
 
     const saved = await postJson(
@@ -61,9 +61,9 @@ export async function applyPersonaUnit(fetchImpl, context, changes) {
         context,
         '/api/settings/save',
         settings,
-        'Deep Clean Persona settings save failed',
+        'Deep Clean 人设设置保存失败',
     );
-    if (saved?.result !== 'ok') throw new Error('Deep Clean Persona settings save was not confirmed');
+    if (saved?.result !== 'ok') throw new Error('Deep Clean 人设设置保存未确认');
 
     const currentPersonaIdentity = getDeepCleanHostOwnershipSnapshot().currentPersonaIdentity;
     for (const change of changes) {

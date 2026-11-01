@@ -40,7 +40,7 @@ test('world book write rejects a document changed after the first read', async (
     initAppContext({ setWorldInfoCache() {} });
     await assert.rejects(
         () => applyWorldBookUnit(fetchImpl, context, 'fixture-book', [worldBookChange]),
-        /changed after Freeze|changed during/i,
+        /changed after Freeze|changed during|冻结后已变更|冻结期间已变更/i,
     );
     assert.deepEqual(fetchImpl.calls.map((call) => call.path), ['/api/worldinfo/get', '/api/worldinfo/get']);
 });
@@ -97,7 +97,7 @@ test('persona write rejects settings changed after the first read', async () => 
     const fetchImpl = fakeFetch([personaSettings(), personaSettings('concurrent edit')]);
     await assert.rejects(
         () => applyPersonaUnit(fetchImpl, context, [personaChange]),
-        /changed during|changed after Freeze/i,
+        /changed during|changed after Freeze|冻结后已变更|冻结期间已变更/i,
     );
     assert.deepEqual(fetchImpl.calls.map((call) => call.path), ['/api/settings/get', '/api/settings/get']);
 });
