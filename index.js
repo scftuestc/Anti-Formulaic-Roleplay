@@ -27,27 +27,13 @@ import { isLoreFrameInstalled } from './src/integrations/loreFrame.js';
 import { normalizeZhVariantSettings, restoreZhDictionaryPackageFromCache } from './src/zh/dictionary.js';
 import { createDefaultSettings, ensureSettingsShape, maybeCopyLegacySettings, maybeImportModifiedSettingsIntoSharedNamespace, migrateOldData, needsCustomGlobalPromptMigrationConfirmation, resolveCustomGlobalPromptMigration } from './src/settings/migration.js';
 import { syncComposerButtonScript } from './src/aiRewrite/composerButton.js';
-import { readExtensionManifest } from './src/host/extensionManifest.js';
 import { resolveExtensionIdentity } from './src/host/extensionIdentity.js';
-import { collectInstalledEnabledExtensions, getEnabledExtensionExternalIds, sanitizeDiagnosticUrl } from './src/feedback/payload.js';
 import { createBootGuard } from './src/host/bootGuard.js';
 
 const { extension_settings, getContext: getSillyTavernContext } = extensionsModule;
-const { externalId: veridisExternalId, folderName: veridisExtensionFolderName, templateDirectory } = resolveExtensionIdentity(import.meta.url);
+const { templateDirectory } = resolveExtensionIdentity(import.meta.url);
 const bootGuard = createBootGuard();
 let settingsInitialized = false;
-
-function getCoarsePlatform() {
-    const platform = String(globalThis.navigator?.userAgentData?.platform || globalThis.navigator?.platform || '').toLowerCase();
-    if (platform.includes('win')) return 'Windows';
-    if (platform.includes('android')) return 'Android';
-    if (platform.includes('iphone') || platform.includes('ipad') || platform.includes('ios')) return 'iOS';
-    if (platform.includes('mac')) return 'macOS';
-    if (platform.includes('linux')) return 'Linux';
-    return 'Unknown';
-}
-
-const readHostExtensionManifest = (externalId) => readExtensionManifest(externalId, extensionsModule.getExtensionManifest);
 
 initAppContext({
     extension_settings,
@@ -68,42 +54,6 @@ initAppContext({
     getWorldInfoState: () => world_info,
     setWorldInfoCache: (name, data) => worldInfoCache.set(name, data),
     getCurrentPersonaIdentity: () => user_avatar,
-    veridisExternalId,
-    veridisExtensionFolderName,
-    readExtensionManifest: readHostExtensionManifest,
-    getSillyTavernVersion: () => scriptModule.CLIENT_VERSION,
-    getAiRewriteDiagnosticConfig: () => {
-        const aiRewrite = extension_settings[extensionName].aiRewrite;
-        return {
-            baseUrl: sanitizeDiagnosticUrl(aiRewrite.baseUrl),
-            model: aiRewrite.model,
-            temperature: aiRewrite.temperature,
-            topP: aiRewrite.topP,
-            topK: aiRewrite.topK,
-            frequencyPenalty: aiRewrite.frequencyPenalty,
-            presencePenalty: aiRewrite.presencePenalty,
-            repetitionPenalty: aiRewrite.repetitionPenalty,
-            maxTokens: aiRewrite.maxTokens,
-            timeoutMs: aiRewrite.timeoutMs,
-            maxRetries: aiRewrite.maxRetries,
-            maxItemsPerRequest: aiRewrite.maxItemsPerRequest,
-            maxContextChars: aiRewrite.maxContextChars,
-        };
-    },
-    getCoarsePlatform,
-    getInstalledEnabledExtensions: async () => {
-        const externalIds = getEnabledExtensionExternalIds({
-            extensionNames: extensionsModule.extensionNames,
-            extensionTypes: extensionsModule.extensionTypes,
-            disabledExtensions: extension_settings.disabledExtensions,
-            veridisExternalId,
-        });
-        const manifestsByExternalId = Object.fromEntries(await Promise.all(externalIds.map(async (externalId) => [
-            externalId,
-            await readHostExtensionManifest(externalId),
-        ])));
-        return collectInstalledEnabledExtensions({ externalIds, manifestsByExternalId });
-    },
 });
 
 jQuery(() => {

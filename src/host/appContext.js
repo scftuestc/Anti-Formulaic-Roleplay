@@ -12,13 +12,6 @@ const appContext = {
     getWorldInfoState: null,
     setWorldInfoCache: null,
     getCurrentPersonaIdentity: null,
-    veridisExternalId: '',
-    veridisExtensionFolderName: '',
-    readExtensionManifest: null,
-    getSillyTavernVersion: null,
-    getAiRewriteDiagnosticConfig: null,
-    getCoarsePlatform: null,
-    getInstalledEnabledExtensions: null,
     parseYaml: null,
     createEventSourceStream: null,
 };

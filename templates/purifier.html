@@ -406,19 +406,18 @@
 
                                     <section class="blai-tools-section blai-tools-feedback-section" aria-labelledby="blai-tools-feedback-title">
                                         <header class="blai-tools-section-header blai-tools-feedback-header">
-                                            <h2 id="blai-tools-feedback-title">反馈与诊断</h2>
-                                            <p>集中查看本插件的本地诊断信息，并在需要时提交匿名反馈。</p>
+                                            <h2 id="blai-tools-feedback-title">诊断</h2>
+                                            <p>集中查看本插件的本地诊断信息。</p>
                                         </header>
-                                        <div class="blai-tools-feedback-summary" aria-label="反馈与诊断中心包含的功能">
+                                        <div class="blai-tools-feedback-summary" aria-label="诊断中心包含的功能">
                                             <span>运行日志</span>
                                             <span>AI 上下文</span>
                                             <span>Deep Clean 诊断</span>
-                                            <span>提交反馈</span>
                                         </div>
                                         <div class="blai-tools-feedback-entry">
                                             <div class="blai-tools-feedback-copy">
-                                                <strong>反馈与诊断中心</strong>
-                                                <p>查看运行日志、AI 上下文、Deep Clean 诊断，并按需提交反馈。</p>
+                                                <strong>诊断中心</strong>
+                                                <p>查看运行日志、AI 上下文和 Deep Clean 诊断。</p>
                                                 <p class="blai-tools-feedback-privacy">不会自动读取或附加 API Key、聊天内容、提示词、AI 回复、角色卡正文或世界书正文。</p>
                                             </div>
                                             <button id="blai-tools-feedback-open" class="blai-tools-feedback-action" type="button">打开</button>
@@ -606,16 +605,15 @@
             <section id="blai-feedback-workspace" class="blai-feedback-workspace" aria-hidden="true" aria-labelledby="blai-feedback-workspace-title">
                 <header class="blai-feedback-workspace-header">
                     <div>
-                        <span>VERIDIS</span>
-                        <h2 id="blai-feedback-workspace-title">反馈与诊断</h2>
+                        <span>AI八股智能替换</span>
+                        <h2 id="blai-feedback-workspace-title">诊断</h2>
                     </div>
-                    <button id="blai-feedback-close" type="button" aria-label="关闭反馈与诊断"><i class="fas fa-xmark" aria-hidden="true"></i></button>
+                    <button id="blai-feedback-close" type="button" aria-label="关闭诊断"><i class="fas fa-xmark" aria-hidden="true"></i></button>
                 </header>
-                <nav class="blai-feedback-workspace-nav" aria-label="反馈与诊断视图">
+                <nav class="blai-feedback-workspace-nav" aria-label="诊断视图">
                     <button type="button" data-feedback-view="runtime-log" aria-pressed="true">运行日志</button>
                     <button type="button" data-feedback-view="ai-context" aria-pressed="false">AI 上下文</button>
                     <button type="button" data-feedback-view="diagnostics" aria-pressed="false">Deep Clean 诊断</button>
-                    <button type="button" data-feedback-view="submit" aria-pressed="false">提交反馈</button>
                 </nav>
                 <div id="blai-feedback-workspace-content" class="blai-feedback-workspace-content"></div>
             </section>

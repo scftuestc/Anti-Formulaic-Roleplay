@@ -57,7 +57,7 @@ test('saved chat integrity updates only the matching live character chat', () =>
 
 test('TauriTavern adaptation is fully removed', () => {
     assert.equal(existsSync(new URL('../src/integrations/tauriTavern.js', import.meta.url)), false);
-    for (const path of ['../index.js', '../src/aiRewrite/generation.js', '../src/chat/display.js', '../src/chat/persistence.js', '../src/feedback/payload.js', '../README.md']) {
+    for (const path of ['../index.js', '../src/aiRewrite/generation.js', '../src/chat/display.js', '../src/chat/persistence.js', '../src/feedback/view.js', '../README.md']) {
         const source = readFileSync(new URL(path, import.meta.url), 'utf8');
         assert.doesNotMatch(source, /TauriTavern|__TAURITAVERN__|data-tt-mobile-surface/u, path);
     }
