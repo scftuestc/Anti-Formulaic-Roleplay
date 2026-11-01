@@ -8,6 +8,7 @@ import { rulesUiState, markRulesUiDirty } from './state.js';
 import { isRuleActivationWarningEnabled, parseInputToWords } from './model.js';
 import { safeHtml } from '../ui/html.js';
 import { closeModal, openModal } from '../ui/modal.js';
+import { showToast } from '../ui/notifications.js';
 import { cloneJson } from '../util/primitives.js';
 
 function formatReplacementCandidatePreview(value) {
@@ -601,7 +602,7 @@ export function openTransferModal(ruleIndexOrIndexes) {
     const currentPreset = settings?.activePreset || "";
     const targetNames = Object.keys(presets).filter(name => name !== currentPreset);
     if (targetNames.length === 0) {
-        alert('没有可用的目标存档。请先创建至少一个其他存档。');
+        showToast('没有可用的目标存档。请先创建至少一个其他存档。');
         return;
     }
 

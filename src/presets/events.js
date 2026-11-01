@@ -14,7 +14,7 @@ import { getPresetBindingUsage } from './bindings.js';
 import { applyCharacterPresetBinding, applyPresetByName, hasActivePresetUnsavedChanges } from './application.js';
 import { refreshCharacterBindingUI, syncPresetAiRewriteGenerationSettingsUI, updateToolbarUI } from './view.js';
 import { renderTags } from '../rules/view.js';
-import { showRiskConfirmModal, showToast } from '../ui/notifications.js';
+import { confirmAction, showRiskConfirmModal, showToast } from '../ui/notifications.js';
 import { closeModal, openModal } from '../ui/modal.js';
 
 function removeBindingEntriesForPreset(bindingMap, presetName) {
@@ -123,7 +123,7 @@ function closeImportChoiceModal() {
 function openImportChoiceModal(rules, defaultName, aiRewriteSettings = null) {
     const normalizedRules = normalizeImportedRuleList(rules);
     if (normalizedRules.length === 0) {
-        alert('导入失败：未发现有效规则。');
+        showToast('导入失败：未发现有效规则。');
         return;
     }
     const presetName = makeUniquePresetName(defaultName);
@@ -159,12 +159,12 @@ function validateImportPresetName() {
     const settings = extension_settings[extensionName];
     const name = getImportPresetName();
     if (!name) {
-        alert('请填写预设名称。');
+        showToast('请填写预设名称。');
         $('#blai-import-preset-name').trigger('focus');
         return '';
     }
     if (settings.presets?.[name]) {
-        alert('存档名称已存在，请换一个名称。');
+        showToast('存档名称已存在，请换一个名称。');
         $('#blai-import-preset-name').trigger('focus').trigger('select');
         return '';
     }
@@ -384,10 +384,10 @@ export function bindPresetEvents() {
     $(document).off('click', '#blai-preset-rename').on('click', '#blai-preset-rename', function() {
         const settings = extension_settings[extensionName];
         const oldName = settings.activePreset;
-        if (!oldName) { alert('当前为临时规则，请先新建存档。'); return; }
+        if (!oldName) { showToast('当前为临时规则，请先新建存档。'); return; }
         const newName = prompt('输入新存档名称：', oldName);
         if (!newName || newName === oldName) return;
-        if (settings.presets[newName]) { alert('存档名称已存在。'); return; }
+        if (settings.presets[newName]) { showToast('存档名称已存在。'); return; }
         settings.presets[newName] = settings.presets[oldName];
         delete settings.presets[oldName];
         if (settings.defaultPreset === oldName) settings.defaultPreset = newName;
@@ -404,11 +404,11 @@ export function bindPresetEvents() {
         showToast(`已重命名为：${newName}`);
     });
 
-    $(document).off('click', '#blai-preset-delete').on('click', '#blai-preset-delete', function() {
+    $(document).off('click', '#blai-preset-delete').on('click', '#blai-preset-delete', async function() {
         const settings = extension_settings[extensionName];
         const name = settings.activePreset;
         if (!name) { showToast('当前为临时规则，没有可删除的存档'); return; }
-        if (confirm(`确定删除存档 "${name}" 吗？`)) {
+        if (await confirmAction(`确定删除存档 "${name}" 吗？`)) {
             delete settings.presets[name];
             if (settings.defaultPreset === name) settings.defaultPreset = '';
             Object.keys(settings.characterBindings || {}).forEach((key) => {
@@ -431,7 +431,7 @@ export function bindPresetEvents() {
         const settings = extension_settings[extensionName];
         const name = prompt('输入新存档名称：');
         if (!name) return;
-        if (settings.presets[name]) { alert('存档名称已存在。'); return; }
+        if (settings.presets[name]) { showToast('存档名称已存在。'); return; }
         settings.presets[name] = buildCurrentPresetEntry([]);
         settings.activePreset = name;
         settings.rules = [];
@@ -497,7 +497,7 @@ export function bindPresetEvents() {
                     if (!confirmBeforeImportChoiceIfUnsaved()) return;
                     openImportChoiceModal(importedRules, defaultName, importedAiRewriteSettings);
                 } catch (err) {
-                    alert('导入失败：检查文件是否为合法规则数组。');
+                    showToast('导入失败：检查文件是否为合法规则数组。');
                 } finally {
                     cleanupInput();
                 }

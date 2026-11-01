@@ -16,11 +16,44 @@ export function showToast(message, description) {
         $toast.append($content);
     }
     $('body').append($toast);
-    setTimeout(() => $toast.addClass('blai-show'), 10);
-    setTimeout(() => {
+
+    let remaining = hasDescription ? 8000 : 4000;
+    let startedAt = Date.now();
+    let hideTimer = null;
+    let removalTimer = null;
+    let dismissed = false;
+
+    const dismiss = () => {
+        if (dismissed) return;
+        dismissed = true;
+        window.clearTimeout(hideTimer);
+        window.clearTimeout(removalTimer);
         $toast.removeClass('blai-show');
-        setTimeout(() => $toast.remove(), 300);
-    }, hasDescription ? 6000 : 2000);
+        removalTimer = window.setTimeout(() => $toast.remove(), 300);
+    };
+    const startTimer = () => {
+        startedAt = Date.now();
+        hideTimer = window.setTimeout(dismiss, remaining);
+    };
+    const pauseTimer = () => {
+        if (dismissed || hideTimer === null) return;
+        window.clearTimeout(hideTimer);
+        hideTimer = null;
+        remaining = Math.max(500, remaining - (Date.now() - startedAt));
+    };
+    const resumeTimer = () => {
+        if (dismissed || hideTimer !== null) return;
+        startTimer();
+    };
+
+    $toast.on('mouseenter focusin', pauseTimer);
+    $toast.on('mouseleave focusout', resumeTimer);
+    window.setTimeout(() => $toast.addClass('blai-show'), 10);
+    startTimer();
+}
+
+export function confirmAction(message) {
+    return showRiskConfirmModal(message);
 }
 
 export function showRiskConfirmModal(message) {

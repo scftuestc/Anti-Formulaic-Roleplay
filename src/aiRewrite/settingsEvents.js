@@ -6,7 +6,7 @@ import { getAppContext } from '../host/appContext.js';
 import { markRulesDataDirty } from '../rules/state.js';
 import { logger } from '../log.js';
 import { normalizeOptionalXmlTagNameInput, parseScopeTagInput } from '../scope/model.js';
-import { showToast } from '../ui/notifications.js';
+import { confirmAction, showToast } from '../ui/notifications.js';
 import { closeModal, openModal } from '../ui/modal.js';
 import { injectDiffButtons } from '../diff/view.js';
 import { parseAiRequestOptions } from './requestOptions.js';
@@ -389,12 +389,12 @@ export function bindAiSettingsEvents() {
         saveCurrentAiApiPreset();
     });
 
-    $(document).off('click', '#blai-ai-api-preset-delete').on('click', '#blai-ai-api-preset-delete', function(e) {
+    $(document).off('click', '#blai-ai-api-preset-delete').on('click', '#blai-ai-api-preset-delete', async function(e) {
         e.preventDefault();
         const aiSettings = ensureAiRewriteSettings();
         const name = String(aiSettings.activeApiPreset || '');
         if (!name || !aiSettings.apiPresets?.[name]) return;
-        if (!confirm(`确定删除 API 预设“${name}”吗？当前输入的连接配置会保留。`)) return;
+        if (!await confirmAction(`确定删除 API 预设“${name}”吗？当前输入的连接配置会保留。`)) return;
         delete aiSettings.apiPresets[name];
         aiSettings.activeApiPreset = '';
         saveSettingsDebounced();

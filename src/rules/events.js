@@ -11,7 +11,7 @@ import { validateSimpleTargetInputs } from './engine.js';
 import { validateRegexTargetInput } from './regex.js';
 import { getZhVariantCompatOptions, isZhDictionaryReady } from '../zh/dictionary.js';
 import { buildPresetEntry, deepClone, getCurrentPresetAiRewriteSettings, getPresetAiRewriteSettings, getPresetRules } from '../presets/model.js';
-import { showRiskConfirmModal, showRiskInfoModal, showToast } from '../ui/notifications.js';
+import { confirmAction, showRiskConfirmModal, showRiskInfoModal, showToast } from '../ui/notifications.js';
 import { closeModal } from '../ui/modal.js';
 import {
     applyRuleEnabledStateToDom,
@@ -366,7 +366,7 @@ function runRuleTransfer(isMove) {
         .filter((v) => Number.isInteger(v) && v >= 0);
     if (validIndexes.length === 0) return;
     if (!targetPreset) {
-        alert('请选择目标存档。');
+        showToast('请选择目标存档。');
         return;
     }
     if (targetPreset === sourcePreset) {
@@ -515,10 +515,10 @@ export function bindRuleEvents() {
         if (selectedIndexes.length > 0) openTransferModal(selectedIndexes);
     });
 
-    $(document).off('click', '#blai-btn-batch-delete').on('click', '#blai-btn-batch-delete', () => {
+    $(document).off('click', '#blai-btn-batch-delete').on('click', '#blai-btn-batch-delete', async () => {
         const rules = extension_settings[extensionName].rules || [];
         const selectedIndexes = getSelectedIndexesFromState(rules);
-        if (selectedIndexes.length <= 0 || !confirm(`确定要删除选中的 ${selectedIndexes.length} 个规则分组吗？`)) return;
+        if (selectedIndexes.length <= 0 || !await confirmAction(`确定要删除选中的 ${selectedIndexes.length} 个规则分组吗？`)) return;
         if (selectedIndexes.length > 1 ? deleteSelectedRules(rules, selectedIndexes) : deleteSingleRule(rules, selectedIndexes[0])) {
             markRulesDataDirty();
             saveSettingsDebounced();
@@ -597,8 +597,8 @@ export function bindRuleEvents() {
         applyRuleEnabledStateToDom(targetIndexes, targetEnabled);
     });
 
-    $(document).off('click', '.blai-rule-del').on('click', '.blai-rule-del', function() {
-        if (!confirm('确定要删除这个规则分组吗？删除后无法恢复。')) return;
+    $(document).off('click', '.blai-rule-del').on('click', '.blai-rule-del', async function() {
+        if (!await confirmAction('确定要删除这个规则分组吗？删除后无法恢复。')) return;
         const rules = extension_settings[extensionName].rules || [];
         const index = Number($(this).data('index'));
         if (!Number.isInteger(index) || index < 0 || index >= rules.length) return;
@@ -634,10 +634,10 @@ export function bindRuleEvents() {
         renderSubrulesToModal();
     });
 
-    $(document).off('click', '.blai-del-subrule-btn').on('click', '.blai-del-subrule-btn', function() {
+    $(document).off('click', '.blai-del-subrule-btn').on('click', '.blai-del-subrule-btn', async function() {
         const index = Number($(this).data('index'));
         if (!Number.isInteger(index) || index < 0 || index >= rulesUiState.currentEditingSubrules.length) return;
-        if (!confirm('确定要删除该映射规则吗？')) return;
+        if (!await confirmAction('确定要删除该映射规则吗？')) return;
         rulesUiState.currentEditingSubrules.splice(index, 1);
         renderSubrulesToModal();
         showToast('词条删除成功');
