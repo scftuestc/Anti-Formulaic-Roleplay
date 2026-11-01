@@ -1,20 +1,17 @@
 /** Owns each branch's replaceable stage record and text-free revert protection after eviction. */
 import { getMessageDiffBranchKey } from '../chat/messageBranch.js';
 import { extensionName } from '../settings/defaults.js';
+import { isRecord } from '../util/primitives.js';
 
 const branchMetaKey = '__blai_diff_branch_meta';
 const messageProtectionKey = 'message';
 
-function isObject(value) {
-    return !!value && typeof value === 'object' && !Array.isArray(value);
-}
-
 function isProtectionOnly(entry) {
-    return isObject(entry) && entry.reverted === true && Object.keys(entry).length === 1;
+    return isRecord(entry) && entry.reverted === true && Object.keys(entry).length === 1;
 }
 
 function isCanonical(entry) {
-    return isObject(entry)
+    return isRecord(entry)
         && typeof entry.originalMes === 'string'
         && (entry.aiMes === null || typeof entry.aiMes === 'string')
         && typeof entry.programMes === 'string'
@@ -34,12 +31,12 @@ export function getMessageDiffMeta(msg, branchKey = getMessageDiffBranchKey(msg)
 }
 
 function writeBranchMeta(msg, branchKey, next) {
-    if (!isObject(msg) || !branchKey) return false;
+    if (!isRecord(msg) || !branchKey) return false;
     if (!isCanonical(next)) throw new TypeError('Difference requires canonical stage texts and revert state');
     const previous = getMessageDiffMeta(msg, branchKey);
     const clearsMessageProtection = !next.reverted && isProtectionOnly(msg[branchMetaKey]?.[messageProtectionKey]);
     if (!clearsMessageProtection && previous && Object.keys(next).every(key => previous[key] === next[key])) return false;
-    if (!isObject(msg[branchMetaKey])) msg[branchMetaKey] = {};
+    if (!isRecord(msg[branchMetaKey])) msg[branchMetaKey] = {};
     msg[branchMetaKey][branchKey] = next;
     // Explicit recleanse releases the legacy message-wide choice after a successful commit.
     if (clearsMessageProtection) delete msg[branchMetaKey][messageProtectionKey];
@@ -73,7 +70,7 @@ export function pruneChatDiffMetadata(chat, retainedIndices) {
     for (let index = 0; index < chat.length; index++) {
         const msg = chat[index];
         const container = msg?.[branchMetaKey];
-        if (retained.has(index) || msg?.is_user === true || !isObject(container)) continue;
+        if (retained.has(index) || msg?.is_user === true || !isRecord(container)) continue;
         for (const [key, entry] of Object.entries(container)) {
             if (isProtectionOnly(entry)) continue;
             if (entry?.reverted === true) container[key] = { reverted: true };
@@ -90,7 +87,7 @@ export function pruneChatDiffMetadata(chat, retainedIndices) {
 
 export function clearMessageDiffMeta(msg, branchKey = getMessageDiffBranchKey(msg)) {
     const container = msg?.[branchMetaKey];
-    if (!isObject(container) || !Object.hasOwn(container, branchKey)) return false;
+    if (!isRecord(container) || !Object.hasOwn(container, branchKey)) return false;
     delete container[branchKey];
     if (Object.keys(container).length === 0) delete msg[branchMetaKey];
     return true;
@@ -99,7 +96,7 @@ export function clearMessageDiffMeta(msg, branchKey = getMessageDiffBranchKey(ms
 // Called by the existing host deletion listener after the host splices its Swipe arrays.
 export function deleteMessageDiffSwipe(msg, deletedIndex) {
     const container = msg?.[branchMetaKey];
-    if (!isObject(container) || !Number.isInteger(deletedIndex) || deletedIndex < 0) return false;
+    if (!isRecord(container) || !Number.isInteger(deletedIndex) || deletedIndex < 0) return false;
     const keys = Object.keys(container).filter(key => /^swipe:\d+$/.test(key))
         .sort((a, b) => Number(a.slice(6)) - Number(b.slice(6)));
     let changed = false;
@@ -119,13 +116,13 @@ export function deleteMessageDiffSwipe(msg, deletedIndex) {
 export function migrateChatDiffMetadata(chat, chatMetadata) {
     let changed = false;
     for (const msg of Array.isArray(chat) ? chat : []) {
-        if (!isObject(msg)) continue;
+        if (!isRecord(msg)) continue;
         const container = msg[branchMetaKey];
-        if (isObject(container)) {
+        if (isRecord(container)) {
             for (const [key, entry] of Object.entries(container)) {
                 if (isCanonical(entry) || isProtectionOnly(entry)) continue;
                 const hasAi = entry?.hasAiTrace === true;
-                const compatible = isObject(entry)
+                const compatible = isRecord(entry)
                     && (Object.hasOwn(entry, 'hasAiTrace') || Object.hasOwn(entry, 'finalSource'))
                     && typeof entry.originalMes === 'string' && typeof entry.programMes === 'string'
                     && (!hasAi || (entry.finalSource === 'program' && typeof entry.aiMes === 'string'));
@@ -147,7 +144,7 @@ export function migrateChatDiffMetadata(chat, chatMetadata) {
         // The legacy gate applied to the message, across all Swipes, until recleanse.
         // Transfer that scope without requiring or reconstructing comparison texts.
         if (msg.__blai_is_reverted === true) {
-            if (!isObject(msg[branchMetaKey])) msg[branchMetaKey] = {};
+            if (!isRecord(msg[branchMetaKey])) msg[branchMetaKey] = {};
             msg[branchMetaKey][messageProtectionKey] = { reverted: true };
             changed = true;
         }
@@ -162,7 +159,7 @@ export function migrateChatDiffMetadata(chat, chatMetadata) {
         }
     }
     const cacheKey = `${extensionName}_diff_state_v3`;
-    if (isObject(chatMetadata) && Object.hasOwn(chatMetadata, cacheKey)) {
+    if (isRecord(chatMetadata) && Object.hasOwn(chatMetadata, cacheKey)) {
         delete chatMetadata[cacheKey];
         changed = true;
     }

@@ -3,10 +3,7 @@
  * It does not own Diff metadata or persistence.
  */
 import { generationLifecycle } from '../host/generationLifecycle.js';
-
-function isObject(value) {
-    return !!(value && typeof value === 'object');
-}
+import { isRecord } from '../util/primitives.js';
 
 function deleteValue(target, key) {
     if (!Object.prototype.hasOwnProperty.call(target, key)) return false;
@@ -15,11 +12,11 @@ function deleteValue(target, key) {
 }
 
 export function getMessageSwipeIndex(msg) {
-    if (!isObject(msg) || !Array.isArray(msg.swipes)) return -1;
+    if (!isRecord(msg) || !Array.isArray(msg.swipes)) return -1;
     const index = msg.swipe_id;
     if (!Number.isInteger(index) || index < 0 || index >= msg.swipes.length) return -1;
     const swipe = msg.swipes[index];
-    return typeof swipe === 'string' || (isObject(swipe) && typeof swipe.mes === 'string') ? index : -1;
+    return typeof swipe === 'string' || (isRecord(swipe) && typeof swipe.mes === 'string') ? index : -1;
 }
 
 function isMessageReceivedTarget(msg) {
@@ -71,7 +68,7 @@ export function setCurrentSwipeText(msg, text) {
         return true;
     }
 
-    if (isObject(currentSwipe) && typeof currentSwipe.mes === 'string') {
+    if (isRecord(currentSwipe) && typeof currentSwipe.mes === 'string') {
         if (currentSwipe.mes === nextText) return false;
         currentSwipe.mes = nextText;
         return true;
@@ -85,9 +82,9 @@ export function syncCurrentSwipeExtra(msg) {
     if (swipeIndex < 0 || !Array.isArray(msg?.swipe_info)) return false;
 
     const swipeInfo = msg.swipe_info[swipeIndex];
-    if (!isObject(swipeInfo)) return false;
+    if (!isRecord(swipeInfo)) return false;
 
-    swipeInfo.extra = structuredClone(isObject(msg.extra) ? msg.extra : {});
+    swipeInfo.extra = structuredClone(isRecord(msg.extra) ? msg.extra : {});
     return true;
 }
 
@@ -96,7 +93,7 @@ export function syncCurrentSwipeExtra(msg) {
  * 只要消息声明了 swipes，当前槽就必须真实存在；否则不修改任何数据。
  */
 export function commitCurrentMessageText(msg, text, expectedBranchKey = '') {
-    if (!isObject(msg) || typeof msg.mes !== 'string') {
+    if (!isRecord(msg) || typeof msg.mes !== 'string') {
         return { ok: false, changed: false, reason: 'message-text-missing', branchKey: 'main' };
     }
 
@@ -136,6 +133,6 @@ export function commitCurrentMessageText(msg, text, expectedBranchKey = '') {
 }
 
 export function clearMessageDisplayText(msg) {
-    if (!isObject(msg) || !isObject(msg.extra)) return false;
+    if (!isRecord(msg) || !isRecord(msg.extra)) return false;
     return deleteValue(msg.extra, 'display_text');
 }
