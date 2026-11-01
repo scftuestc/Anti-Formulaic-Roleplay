@@ -3,6 +3,7 @@ import { extensionName } from './settings/defaults.js';
 import { getAppContext } from './host/appContext.js';
 import { clearPendingShujukuRewrite } from './shujuku/realtime.js';
 import { showResponsivePage, updateLegacyPurifierWarning } from './ui/shell.js';
+import { motionMs } from './ui/motion.js';
 import { applyPresetByName, hasActivePresetUnsavedChanges } from './presets/application.js';
 import { refreshCharacterBindingUI, updateToolbarUI } from './presets/view.js';
 import { bindPresetEvents } from './presets/events.js';
@@ -33,7 +34,7 @@ export function bindEvents() {
         showResponsivePage('overview');
         renderTags();
         renderScopeTagsModal();
-        $('#blai-purifier-popup').css('display', 'grid').hide().fadeIn(200);
+        $('#blai-purifier-popup').css('display', 'grid').hide().fadeIn(motionMs(200));
         offerMainTourFirstUse();
     };
     bindComposerButtonAiRewriteEvent(eventSource);
@@ -85,7 +86,7 @@ export function bindEvents() {
         updateLegacyPurifierWarning();
         const legacyEntry = document.getElementById('bl-extension-settings-entry') || document.getElementById('bl-wand-btn');
         if (legacyEntry) {
-            $('#blai-purifier-popup').fadeOut(120);
+            $('#blai-purifier-popup').fadeOut(motionMs(120));
             legacyEntry.scrollIntoView({ behavior: 'smooth', block: 'center' });
             legacyEntry.classList.remove('blai-legacy-target-flash');
             void legacyEntry.offsetWidth;
@@ -105,7 +106,7 @@ export function bindEvents() {
         }
         closeRuleSearchModal({ reset: true });
         closeScopeTagsModal({ reset: true });
-        $('#blai-purifier-popup').fadeOut(200);
+        $('#blai-purifier-popup').fadeOut(motionMs(200));
     });
     const settings = extension_settings[extensionName];
     normalizeZhVariantSettings(settings);
