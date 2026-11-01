@@ -1,6 +1,6 @@
 # Regression tests
 
-The tests use Node's built-in runner with synthetic messages, mocked transports, and an in-test SSE parser. They cover rules input/simple syntax, boundary protection/writeback, manual-source rebasing, finalization ownership and streaming final text, request options, isolated proxy streaming and cancellation, incremental chat-save flushing, feedback payload redaction and attachments, Deep Clean state/summary/concurrent-write/integrity handling, semantic version comparison, Luker host detection, font scaling, shared helper consolidation, sentence boundaries, and the read-only version check. They do not install dependencies, call a model API, or require host source fixtures.
+The tests use Node's built-in runner with synthetic messages, mocked transports, and an in-test SSE parser. They cover rules input/simple syntax, boundary protection/writeback, manual-source rebasing, finalization ownership and streaming final text, request options, isolated proxy streaming and cancellation, incremental chat-save flushing, diagnostics redaction, Deep Clean state/summary/concurrent-write/integrity handling, Luker host detection, font scaling, shared helper consolidation, and sentence boundaries. They do not install dependencies, call a model API, or require host source fixtures.
 
 From the repository root, run:
 
