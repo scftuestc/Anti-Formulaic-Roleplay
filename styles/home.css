@@ -1635,7 +1635,7 @@
     display: inline-flex;
     align-items: center;
     color: var(--text-secondary);
-    font-size: calc(10px * var(--blai-ui-font-scale, 1));
+    font-size: calc(11px * var(--blai-ui-font-scale, 1));
     font-weight: 750;
     line-height: 1.2;
 }
@@ -1649,7 +1649,7 @@
 #blai-purifier-popup .blai-home-more-text {
     padding: 3px 0 1px;
     color: var(--text-secondary);
-    font-size: calc(10px * var(--blai-ui-font-scale, 1));
+    font-size: calc(11px * var(--blai-ui-font-scale, 1));
     font-weight: 550;
     text-align: right;
 }

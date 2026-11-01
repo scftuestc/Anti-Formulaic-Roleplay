@@ -821,7 +821,7 @@
 #blai-purifier-popup .blai-clean-danger-content > p {
     margin-top: 6px;
     color: var(--text-secondary);
-    font-size: calc(10px * var(--blai-ui-font-scale, 1));
+    font-size: calc(11px * var(--blai-ui-font-scale, 1));
     line-height: 1.55;
     text-wrap: pretty;
 }
