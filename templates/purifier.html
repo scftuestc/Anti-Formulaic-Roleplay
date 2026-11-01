@@ -638,7 +638,7 @@
                     <h3 id="blai-edit-modal-title" class="blai-edit-modal-title" style="margin: 0; display: flex; align-items: center; gap: 8px;">
                         <i class="fas fa-pen"></i> 编辑规则集
                     </h3>
-                    <button id="blai-edit-cancel-x" class="blai-icon-btn" style="background: transparent !important; border: none !important; box-shadow: none !important; font-size: 20px !important; color: var(--text-secondary); padding: 0 !important; min-width: auto !important; height: auto !important; cursor: pointer;">
+                    <button id="blai-edit-cancel-x" class="blai-icon-btn" style="background: transparent !important; border: none !important; box-shadow: none !important; font-size: calc(20px * var(--blai-ui-font-scale, 1)) !important; color: var(--text-secondary); padding: 0 !important; min-width: auto !important; height: auto !important; cursor: pointer;">
                         <i class="fas fa-times"></i>
                     </button>
                 </div>
@@ -893,7 +893,7 @@
                 <div class="blai-subrule-modal-body">
                     <div class="blai-subrule-field" style="margin-bottom: 12px;">
                         <label class="blai-field-label" style="margin-bottom: 6px; font-weight: 600;">备注说明 (可选)</label>
-                        <input type="text" id="blai-modal-sub-remark" class="blai-input" placeholder="例如：处理特定角色的口头禅" style="background: var(--bg-surface) !important; border: none !important; border-radius: 8px !important; font-size: 14px !important; padding: 10px 14px !important;">
+                        <input type="text" id="blai-modal-sub-remark" class="blai-input" placeholder="例如：处理特定角色的口头禅" style="background: var(--bg-surface) !important; border: none !important; border-radius: 8px !important; font-size: calc(14px * var(--blai-ui-font-scale, 1)) !important; padding: 10px 14px !important;">
                     </div>
 
                     <div class="blai-subrule-field" style="margin-bottom: 12px;">
@@ -907,14 +907,14 @@
 
                     <div id="blai-modal-sub-ai-prompt-field" class="blai-subrule-field" style="margin-bottom: 12px;" hidden>
                         <label class="blai-field-label" style="margin-bottom: 6px; font-weight: 600;">单条改写要求 (可选)</label>
-                        <textarea id="blai-modal-sub-ai-prompt" class="blai-textarea" rows="4" placeholder="只写这条规则命中时的特殊处理。可分情况说明：命中 A 组时只弱化不删除；命中 B 组时保留语气词；留空则只使用 AI 设置里的全局提示词。" style="background: var(--bg-surface) !important; border: none !important; border-radius: 8px !important; font-size: 14px !important; padding: 10px 14px !important;"></textarea>
+                        <textarea id="blai-modal-sub-ai-prompt" class="blai-textarea" rows="4" placeholder="只写这条规则命中时的特殊处理。可分情况说明：命中 A 组时只弱化不删除；命中 B 组时保留语气词；留空则只使用 AI 设置里的全局提示词。" style="background: var(--bg-surface) !important; border: none !important; border-radius: 8px !important; font-size: calc(14px * var(--blai-ui-font-scale, 1)) !important; padding: 10px 14px !important;"></textarea>
                         <div id="blai-modal-sub-ai-prompt-hint" class="blai-subrule-mode-hint" aria-live="polite"></div>
                     </div>
 
                     <div class="blai-subrule-field" style="margin-bottom: 12px;">
                         <label class="blai-field-label" style="margin-bottom: 6px; font-weight: 600;">查找内容</label>
                         <div id="blai-modal-sub-target-error" class="blai-field-error" aria-live="polite"></div>
-                        <textarea id="blai-modal-sub-target" class="blai-textarea" rows="4" style="background: var(--bg-surface) !important; border: none !important; border-radius: 8px !important; font-size: 14px !important; padding: 10px 14px !important;"></textarea>
+                        <textarea id="blai-modal-sub-target" class="blai-textarea" rows="4" style="background: var(--bg-surface) !important; border: none !important; border-radius: 8px !important; font-size: calc(14px * var(--blai-ui-font-scale, 1)) !important; padding: 10px 14px !important;"></textarea>
                     </div>
 
                     <div class="blai-subrule-field" style="margin-bottom: 15px;">
@@ -924,7 +924,7 @@
                                 <button id="blai-modal-sub-regex-recognize" type="button" class="blai-subrule-mini-btn">按行识别</button>
                             </div>
                         </div>
-                        <textarea id="blai-modal-sub-rep" class="blai-textarea" rows="4" style="background: var(--bg-surface) !important; border: none !important; border-radius: 8px !important; font-size: 14px !important; padding: 10px 14px !important;"></textarea>
+                        <textarea id="blai-modal-sub-rep" class="blai-textarea" rows="4" style="background: var(--bg-surface) !important; border: none !important; border-radius: 8px !important; font-size: calc(14px * var(--blai-ui-font-scale, 1)) !important; padding: 10px 14px !important;"></textarea>
                         <div id="blai-modal-sub-regex-list" class="blai-regex-replacement-list" hidden></div>
                     </div>
                 </div>

@@ -44,7 +44,7 @@
 
 #blai-feedback-workspace .blai-feedback-workspace-header h2 {
     margin: 3px 0 0;
-    font-size: clamp(18px, 2.3vw, 27px);
+    font-size: calc(clamp(18px, 2.3vw, 27px) * var(--blai-ui-font-scale, 1));
     line-height: 1.15;
 }
 

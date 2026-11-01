@@ -1,0 +1,64 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
+import { initAppContext } from '../src/host/appContext.js';
+import { extensionName } from '../src/settings/defaults.js';
+import { normalizeUiFontScale, bindUiFontScaleEvents } from '../src/ui/fontScale.js';
+
+test('font scale defaults, rounds and clamps unsupported stored values', () => {
+    for (const [value, expected] of [[undefined, 1], [NaN, 1], ['bad', 1], [Infinity, 1], [0, 1], [0.5, 1], [1, 1], ['1.2', 1.2], [1.35, 1.4], [1.6, 1.6], [9, 1.6]]) {
+        assert.equal(normalizeUiFontScale(value), expected);
+    }
+});
+
+test('UI and diff sizes save independently and missing diff preference starts at standard', () => {
+    let saves = 0;
+    const style = new Map();
+    const select = { value: '1' }, diffSelect = { value: '1' };
+    globalThis.document = {
+        documentElement: { style: { setProperty: (key, value) => style.set(key, value) } },
+        getElementById: id => id === 'blai-ui-font-scale' ? select : diffSelect,
+    };
+    const settings = { rules: [{ enabled: true }], aiRewrite: { temperature: 0.95, promptTemplate: 'Keep' }, presets: { mine: { rules: [] } }, uiFontScale: 1.3 };
+    initAppContext({ extension_settings: { [extensionName]: settings }, saveSettingsDebounced: () => saves++ });
+    const before = structuredClone(settings);
+    bindUiFontScaleEvents();
+    assert.equal(select.value, '1.3');
+    assert.equal(style.get('--blai-ui-font-scale'), '1.3');
+    assert.equal(saves, 0);
+    assert.equal(diffSelect.value, '1');
+    assert.equal(style.get('--blai-diff-font-scale'), '1');
+    assert.deepEqual(settings, before);
+
+    bindUiFontScaleEvents(); select.value = '1.6'; select.onchange();
+    assert.equal(saves, 1); assert.equal(settings.uiFontScale, 1.6);
+    diffSelect.value = '1.2'; diffSelect.onchange();
+    assert.equal(saves, 2); assert.equal(style.get('--blai-diff-font-scale'), '1.2');
+    assert.deepEqual(settings, { ...before, uiFontScale: 1.6, diffFontScale: 1.2 });
+});
+
+test('missing controls still initialize both CSS preferences safely', () => {
+    const style = new Map();
+    globalThis.document = {
+        documentElement: { style: { setProperty: (key, value) => style.set(key, value) } },
+        getElementById: () => null,
+    };
+    initAppContext({ extension_settings: { [extensionName]: { uiFontScale: 'invalid', diffFontScale: Infinity } }, saveSettingsDebounced() {} });
+    bindUiFontScaleEvents();
+    assert.equal(style.get('--blai-ui-font-scale'), '1');
+    assert.equal(style.get('--blai-diff-font-scale'), '1');
+});
+
+test('inline template and rule-view font sizes use the UI scale variable', () => {
+    for (const path of ['../templates/purifier.html', '../src/rules/view.js']) {
+        const source = readFileSync(new URL(path, import.meta.url), 'utf8');
+        assert.doesNotMatch(source, /font-size:\s*\d+(?:\.\d+)?px/u, path);
+    }
+});
+
+test('version status module exposes checks only, never update or branch-switch writes', () => {
+    const source = readFileSync(new URL('../src/update/status.js', import.meta.url), 'utf8');
+    assert.doesNotMatch(source, /api\/extensions\/(?:switch|update|branches)/u);
+    assert.doesNotMatch(source, /location\.reload/u);
+    assert.match(source, /data-update-action="check"/u);
+});
