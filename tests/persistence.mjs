@@ -117,6 +117,42 @@ test('incremental saves record an outcome without chat content', async () => {
     assert.equal(Object.hasOwn(events[0].details, 'chat'), false);
 });
 
+test('incremental saves report unconfirmed when integrity does not change', async () => {
+    await reset();
+    installDocumentStub();
+    clearAiRewriteDebugLog();
+    installFakeHost({
+        chat: [],
+        context: { chatMetadata: { integrity: 'unchanged' } },
+        saveChat: async () => {},
+    });
+    queueIncrementalChatSave();
+    const module = await persistence();
+    await module.flushIncrementalChatSave();
+    const event = getAiRewriteRuntimeLog().find((item) => item.stage === 'incremental-save');
+    assert.equal(event.details.outcome, 'unconfirmed');
+    assert.equal(event.details.integrityChanged, false);
+});
+
+test('incremental saves report failed when both save attempts reject', async () => {
+    await reset();
+    installDocumentStub();
+    clearAiRewriteDebugLog();
+    globalThis.alert = () => {};
+    installFakeHost({
+        chat: [],
+        saveChat: async () => {
+            throw new Error('fixture save failure');
+        },
+    });
+    queueIncrementalChatSave();
+    const module = await persistence();
+    await module.flushIncrementalChatSave();
+    const event = getAiRewriteRuntimeLog().find((item) => item.stage === 'incremental-save');
+    assert.equal(event.details.outcome, 'failed');
+    assert.equal(event.details.integrityChanged, false);
+});
+
 test('unload lifecycle flushes pending incremental saves', () => {
     const source = readFileSync(new URL('../src/host/lifecycleEvents.js', import.meta.url), 'utf8');
     assert.match(source, /pagehide/u);

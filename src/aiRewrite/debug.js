@@ -65,6 +65,8 @@ const debugDisplayLabels = {
     result: '结果',
     hasPending: '有等待目标',
     active: '正在处理',
+    outcome: '存盘结果',
+    integrityChanged: 'Integrity 已变化',
 };
 const debugStageDisplayLabels = {
     'program-commit': '程序净化完成',
@@ -73,6 +75,8 @@ const debugStageDisplayLabels = {
     'shujuku-program-check': 'Shujuku 净化检查',
     'shujuku-pending-armed': 'Shujuku 等待目标已建立',
     'shujuku-callback-received': 'Shujuku 更新回调',
+    'incremental-save': '增量存盘',
+    'v1-migration-applied-mutation-failed': 'V1 迁移后修改保存失败',
 };
 const debugSourceDisplayLabels = {
     'message-cleanse': '普通消息',

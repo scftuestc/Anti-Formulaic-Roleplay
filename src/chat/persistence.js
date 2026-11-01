@@ -79,18 +79,24 @@ async function runQueuedChatSave() {
     chatSavePromise = (async () => {
         try {
             const saved = await runPreferredSaveChat();
+            const integrityAfter = getLiveIntegrity();
+            const integrityChanged = Boolean(integrityBefore) && integrityAfter !== integrityBefore;
+            const outcome = saved === false
+                ? 'unavailable'
+                : (integrityBefore && !integrityChanged ? 'unconfirmed' : 'success');
             recordAiRewriteDebug('incremental-save', {
-                outcome: saved ? 'success' : 'unavailable',
+                outcome,
+                integrityChanged,
                 hasPending: pendingChatSave,
             });
             chatSaveFailureNotified = false;
-            const integrityAfter = getLiveIntegrity();
-            if (integrityBefore && integrityAfter === integrityBefore) {
+            if (outcome === 'unconfirmed') {
                 logger.warn('增量存盘未确认：聊天 integrity 未变化', { integrity: integrityBefore });
             }
         } catch (error) {
             recordAiRewriteDebug('incremental-save', {
                 outcome: 'failed',
+                integrityChanged: false,
                 hasPending: pendingChatSave,
             }, 'warn');
             notifyChatSaveFailure(error);
