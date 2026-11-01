@@ -92,8 +92,7 @@ export function clearAiCommunicationRecords() {
 }
 
 export function isAiCommunicationMonitorMounted(documentRef = globalThis.document) {
-    const workspace = documentRef?.getElementById?.('blai-feedback-workspace');
+    const workspace = documentRef?.getElementById?.('blai-diagnostics-workspace');
     return workspace?.getAttribute?.('aria-hidden') === 'false'
-        && workspace?.dataset?.feedbackView === 'ai-context'
         && Boolean(documentRef.getElementById('blai-ai-monitor-output'));
 }

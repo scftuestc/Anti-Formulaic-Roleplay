@@ -1,4 +1,4 @@
-// Owns top-level Veridis shell/general UI event binding, directly composes feature binders, and retains cross-feature shell toggles/actions; Rules, Scope, Presets, Deep Clean, Feedback, Diff, AI Settings, Theme, Chinese dictionary, and host lifecycle own their feature business implementations.
+// Owns top-level Veridis shell/general UI event binding, directly composes feature binders, and retains cross-feature shell toggles/actions; Rules, Scope, Presets, Deep Clean, Diagnostics, Diff, AI Settings, Theme, Chinese dictionary, and host lifecycle own their feature business implementations.
 import { extensionName } from './settings/defaults.js';
 import { getAppContext } from './host/appContext.js';
 import { clearPendingShujukuRewrite } from './shujuku/realtime.js';
@@ -19,7 +19,7 @@ import { closeScopeTagsModal, renderScopeTagsModal } from './scope/view.js';
 import { bindDiffEvents } from './diff/events.js';
 import { bindDeepCleanEvents } from './deepClean/events.js';
 import { bindComposerButtonAiRewriteEvent, updateComposerButtonSetting } from './aiRewrite/composerButton.js';
-import { bindFeedbackEvents } from './feedback/events.js';
+import { bindDiagnosticsEvents } from './diagnostics/events.js';
 import { bindTourEvents, offerMainTourFirstUse } from './ui/tour.js';
 
 // Top-level bindings are Veridis-owned selectors and are off(selector)-ed before each
@@ -37,7 +37,7 @@ export function bindEvents() {
         offerMainTourFirstUse();
     };
     bindComposerButtonAiRewriteEvent(eventSource);
-    bindFeedbackEvents();
+    bindDiagnosticsEvents();
     bindTourEvents();
 
     $(document).off('click', '#blai-wand-btn, #blai-wand-btn-panel').on('click', '#blai-wand-btn, #blai-wand-btn-panel', openPurifier);

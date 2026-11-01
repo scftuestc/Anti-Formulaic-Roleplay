@@ -310,9 +310,8 @@ function formatDebugDisplayEvents(events) {
 function refreshMountedDebugDisplay(events) {
     try {
         const element = document?.getElementById?.('blai-ai-debug-log');
-        const workspace = element?.closest?.('#blai-feedback-workspace');
-        if (workspace?.getAttribute?.('aria-hidden') === 'false'
-            && workspace?.dataset?.feedbackView === 'runtime-log') {
+        const workspace = element?.closest?.('#blai-diagnostics-workspace');
+        if (workspace?.getAttribute?.('aria-hidden') === 'false') {
             element.textContent = formatDebugDisplayEvents(events);
         }
     } catch {

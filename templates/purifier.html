@@ -404,23 +404,18 @@
                                         </div>
                                     </section>
 
-                                    <section class="blai-tools-section blai-tools-feedback-section" aria-labelledby="blai-tools-feedback-title">
-                                        <header class="blai-tools-section-header blai-tools-feedback-header">
-                                            <h2 id="blai-tools-feedback-title">诊断</h2>
+                                    <section class="blai-tools-section blai-tools-diagnostics-section" aria-labelledby="blai-tools-diagnostics-title">
+                                        <header class="blai-tools-section-header blai-tools-diagnostics-header">
+                                            <h2 id="blai-tools-diagnostics-title">诊断</h2>
                                             <p>集中查看本插件的本地诊断信息。</p>
                                         </header>
-                                        <div class="blai-tools-feedback-summary" aria-label="诊断中心包含的功能">
-                                            <span>运行日志</span>
-                                            <span>AI 上下文</span>
-                                            <span>Deep Clean 诊断</span>
-                                        </div>
-                                        <div class="blai-tools-feedback-entry">
-                                            <div class="blai-tools-feedback-copy">
+                                        <div class="blai-tools-diagnostics-entry">
+                                            <div class="blai-tools-diagnostics-copy">
                                                 <strong>诊断中心</strong>
                                                 <p>查看运行日志、AI 上下文和 Deep Clean 诊断。</p>
-                                                <p class="blai-tools-feedback-privacy">不会自动读取或附加 API Key、聊天内容、提示词、AI 回复、角色卡正文或世界书正文。</p>
+                                                <p class="blai-tools-diagnostics-privacy">不会自动读取或附加 API Key、聊天内容、提示词、AI 回复、角色卡正文或世界书正文。</p>
                                             </div>
-                                            <button id="blai-tools-feedback-open" class="blai-tools-feedback-action" type="button">打开</button>
+                                            <button id="blai-tools-diagnostics-open" class="blai-tools-diagnostics-action" type="button">打开</button>
                                         </div>
                                     </section>
                                 </main>
@@ -602,20 +597,15 @@
                 </div>
             </section>
 
-            <section id="blai-feedback-workspace" class="blai-feedback-workspace" aria-hidden="true" aria-labelledby="blai-feedback-workspace-title">
-                <header class="blai-feedback-workspace-header">
+            <section id="blai-diagnostics-workspace" class="blai-diagnostics-workspace" aria-hidden="true" aria-labelledby="blai-diagnostics-workspace-title">
+                <header class="blai-diagnostics-workspace-header">
                     <div>
                         <span>AI八股智能替换</span>
-                        <h2 id="blai-feedback-workspace-title">诊断</h2>
+                        <h2 id="blai-diagnostics-workspace-title">诊断</h2>
                     </div>
-                    <button id="blai-feedback-close" type="button" aria-label="关闭诊断"><i class="fas fa-xmark" aria-hidden="true"></i></button>
+                    <button id="blai-diagnostics-close" type="button" aria-label="关闭诊断"><i class="fas fa-xmark" aria-hidden="true"></i></button>
                 </header>
-                <nav class="blai-feedback-workspace-nav" aria-label="诊断视图">
-                    <button type="button" data-feedback-view="runtime-log" aria-pressed="true">运行日志</button>
-                    <button type="button" data-feedback-view="ai-context" aria-pressed="false">AI 上下文</button>
-                    <button type="button" data-feedback-view="diagnostics" aria-pressed="false">Deep Clean 诊断</button>
-                </nav>
-                <div id="blai-feedback-workspace-content" class="blai-feedback-workspace-content"></div>
+                <div id="blai-diagnostics-workspace-content" class="blai-diagnostics-workspace-content"></div>
             </section>
 
         </div>
