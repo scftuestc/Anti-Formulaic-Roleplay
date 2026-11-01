@@ -161,20 +161,19 @@ jQuery(() => {
         }
         bindEvents();
         bindUiFontScaleEvents();
-        bindUpdateStatusEvents();
+        bindUpdateStatusEvents(async () => {
+            const versionInfo = await captureVeridisCommit();
+            await initializeUpdateStatus({
+                versionInfo,
+                isGlobal: extensionsModule.extensionTypes[veridisExternalId] === 'global',
+            });
+        });
         syncComposerButtonScript(extension_settings[extensionName].showComposerAiRewriteButton);
         initRealtimeInterceptor();
         updateToolbarUI();
         applyCharacterPresetBinding(true);
         performGlobalChatMaintenance();
         logger.info('[屏蔽词净化助手] 启动初始化完成');
-        void (async () => {
-            const versionInfo = await captureVeridisCommit();
-            await initializeUpdateStatus({
-                versionInfo,
-                isGlobal: extensionsModule.extensionTypes[veridisExternalId] === 'global',
-            });
-        })();
     };
 
     if (typeof eventSource !== 'undefined' && event_types.APP_READY) {
