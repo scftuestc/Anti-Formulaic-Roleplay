@@ -217,7 +217,7 @@ test('live chat write rejects a message edited during apply', async () => {
     assert.equal(fetchImpl.calls.length, 0);
 });
 
-test('Luker chat writes require a live integrity value', async () => {
+test('Luker chat writes explain how to restore a missing integrity value', async () => {
     resetHostGlobals();
     globalThis.Luker = { getContext() {} };
     const chatContext = lukerChatContext({});
@@ -226,7 +226,7 @@ test('Luker chat writes require a live integrity value', async () => {
     try {
         await assert.rejects(
             () => applyBranchUnit(fetchImpl, chatContext, 'fixture.png', 'fixture-chat', [chatChange]),
-            /integrity/i,
+            /版本标识.*保存一次.*重新扫描/u,
         );
         assert.equal(fetchImpl.calls.length, 0);
     } finally {

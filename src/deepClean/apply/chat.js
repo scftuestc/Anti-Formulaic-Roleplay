@@ -257,7 +257,7 @@ function assertLukerChatIntegrity(branch, characterKey, chatId) {
     if (!isLukerHost()) return;
     const integrity = String(branch?.[0]?.chat_metadata?.integrity || '').trim();
     if (!integrity) {
-        throw new Error(`Deep Clean Chat Branch integrity is missing: ${characterKey}/${chatId}`);
+        throw new Error('该聊天缺少 Luker 的版本标识，无法安全写入。请在 Luker 中打开该聊天并保存一次，然后重新扫描。');
     }
 }
 
