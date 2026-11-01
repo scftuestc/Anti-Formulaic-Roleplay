@@ -1,12 +1,7 @@
 // Owns only the local HTTP/JSON primitives shared by Deep Clean Apply writers.
+import { cloneJson, isRecord } from '../../util/primitives.js';
 
-export function isRecord(value) {
-    return !!(value && typeof value === 'object' && !Array.isArray(value));
-}
-
-export function cloneJson(value) {
-    return JSON.parse(JSON.stringify(value));
-}
+export { cloneJson, isRecord };
 
 function normalizeStableValue(value) {
     if (Array.isArray(value)) return value.map(normalizeStableValue);

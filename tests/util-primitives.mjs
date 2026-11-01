@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 const todo = 'enabled by the PR-7 fix';
 
-test('shared JSON primitives clone values and generate unique ids', { todo }, async () => {
+test('shared JSON primitives clone values and generate unique ids', async () => {
     const { cloneJson, createId, isRecord } = await import('../src/util/primitives.js');
     const source = { nested: { value: 1 }, list: [1, 2] };
     const cloned = cloneJson(source);

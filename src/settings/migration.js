@@ -12,15 +12,13 @@ import { buildPresetEntry, getCurrentPresetAiRewriteSettings, getPresetAiRewrite
 import { normalizeRuleActivationSafety } from '../rules/model.js';
 import { mergeScopeTagsWithBuiltins, normalizeOptionalXmlTagNameInput, normalizeScopeTagBuiltinDismissedList, normalizeScopeTagCollapsedGroupList, normalizeScopeTagGroupList } from '../scope/model.js';
 import { normalizeZhVariantSettings, restoreZhDictionaryPackageFromCache } from '../zh/dictionary.js';
+import { cloneJson as clonePlain } from '../util/primitives.js';
 
 const { extension_settings } = extensionsModule;
 
 export let legacySettingsCopiedThisBoot = false;
 export let modifiedSettingsImportedThisBoot = false;
 
-function clonePlain(value) {
-    return JSON.parse(JSON.stringify(value));
-}
 
 export function createDefaultSettings() {
     return clonePlain(defaultSettings);

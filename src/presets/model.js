@@ -1,10 +1,9 @@
 import { aiRewritePromptProtocolVersion, defaultAiRewriteSettings, migrateKnownAiRewritePrompt, normalizeAiSamplingSettings } from '../settings/defaults.js';
+import { cloneJson } from '../util/primitives.js';
 
 // Preset serialization and AI-setting snapshot semantics.
 
-export function deepClone(value) {
-    return JSON.parse(JSON.stringify(value));
-}
+export const deepClone = cloneJson;
 
 function clampNumberSetting(value, min, max, fallback) {
     const parsed = Number(value);

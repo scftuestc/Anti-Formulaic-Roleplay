@@ -1,14 +1,7 @@
 import { getMessageSwipeIndex } from '../chat/messageBranch.js';
+import { cloneJson, isRecord } from '../util/primitives.js';
 import { readCurrentShujukuV2Cells } from '../shujuku/deepClean/replay.js';
 import { readLateShujukuV1Cells } from '../shujuku/deepClean/v1.js';
-
-function cloneJson(value) {
-    return JSON.parse(JSON.stringify(value));
-}
-
-function isRecord(value) {
-    return !!(value && typeof value === 'object' && !Array.isArray(value));
-}
 
 function requestHeaders(context) {
     return typeof context?.getRequestHeaders === 'function'
