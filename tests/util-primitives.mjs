@@ -28,7 +28,7 @@ test('shared regex escaping preserves literal metacharacters', { todo }, async (
     assert.equal(compare.escapeHtml('<&>'), '&lt;&amp;&gt;');
 });
 
-test('shared HTML escaping is used by UI helpers', { todo }, async () => {
+test('shared HTML escaping is used by UI helpers', async () => {
     const { safeHtml } = await import('../src/ui/html.js');
     assert.equal(safeHtml('<a href="x">'), '&lt;a href=&quot;x&quot;&gt;');
 });

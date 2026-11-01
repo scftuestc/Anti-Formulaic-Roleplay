@@ -1,15 +1,9 @@
 /** On-demand Difference document presentation and shared Deep Clean text primitives; no message state. */
 import { splitTextRangeIntoSentences } from '../text/sentences.js';
 import { collectVariableUpdateRanges } from '../text/variableUpdates.js';
+import { safeHtml } from '../ui/html.js';
 
-export function escapeHtml(value = '') {
-    return String(value)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
-}
+export const escapeHtml = safeHtml;
 
 function pushDiffOperation(operations, type, text = '') {
     if (!text) return;

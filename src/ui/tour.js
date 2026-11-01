@@ -1,4 +1,5 @@
 import { showResponsivePage } from './shell.js';
+import { safeHtml as escapeHtml } from './html.js';
 import { getAppContext } from '../host/appContext.js';
 import { extensionName } from '../settings/defaults.js';
 
@@ -25,10 +26,6 @@ function currentMainPage() {
 
 function isPhone() {
     return window.matchMedia?.('(max-width: 600px)').matches === true;
-}
-
-function escapeHtml(value) {
-    return String(value).replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
 }
 
 function activeNavigationTarget() {

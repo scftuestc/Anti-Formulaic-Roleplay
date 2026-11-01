@@ -3,6 +3,7 @@ import { feedbackAreas, feedbackTypes } from './payload.js';
 import { getAiRewriteDebugDisplayText } from '../aiRewrite/debug.js';
 import { formatAiCommunicationRecords } from '../aiRewrite/communicationMonitor.js';
 import { projectFeedbackUpdateWarning } from '../update/status.js';
+import { safeHtml as escapeHtml } from '../ui/html.js';
 
 // Retain the actual editable form, including browser-owned File selections, for this page.
 let feedbackDraftForm = null;
@@ -31,15 +32,6 @@ export function updateFeedbackAreaSummary() {
     const selectedLabels = [...document.querySelectorAll('#blai-feedback-form input[name="feedbackArea"]:checked')]
         .map((input) => feedbackAreaDisplayLabel(input.value));
     summary.textContent = selectedLabels.length ? selectedLabels.join('、') : '选择涉及区域';
-}
-
-function escapeHtml(value) {
-    return String(value ?? '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#039;');
 }
 
 function diagnosticAttachment(label, name, available = true, description = '') {
