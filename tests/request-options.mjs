@@ -1,12 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readFileSync } from 'node:fs';
-import vm from 'node:vm';
 import { parseAiRequestOptions } from '../src/aiRewrite/requestOptions.js';
 import { buildAiRewriteGenerateRawConfig } from '../src/aiRewrite/generation.js';
 import { snapshotAiRewriteTaskSettings } from '../src/aiRewrite/task.js';
 import { initAppContext } from '../src/host/appContext.js';
-import { defaultAiRewriteSettings } from '../src/settings/defaults.js';
+import { defaultAiRewriteSettings, defaultSettings, extensionName } from '../src/settings/defaults.js';
+import { ensureSettingsShape } from '../src/settings/migration.js';
 
 const connection = { enabled: true, baseUrl: 'https://fixture.invalid/v1', apiKey: 'fixture-key', model: 'fixture-model' };
 
@@ -65,15 +64,20 @@ test('task snapshots freeze request options at request creation', () => {
 });
 
 test('old and current API preset snapshots normalize new fields with compatible defaults', () => {
-    const source = readFileSync(new URL('../src/settings/migration.js', import.meta.url), 'utf8');
-    const block = source.slice(source.indexOf('function normalizeAiApiPresetEntry'), source.indexOf('function normalizeAiApiPresets'));
-    const context = vm.createContext({ normalizeAiSamplingSettings: () => ({}), normalizeOptionalXmlTagNameInput: x => x,
-        defaultAiRewriteSettings, fixture: { additionalParameters: '{"reasoning_effort":"none"}', excludedParameters: 'top_k', streamingEnabled: true } });
-    vm.runInContext(block + '\nresult = normalizeAiApiPresetEntry(fixture); old = normalizeAiApiPresetEntry({});', context);
-    assert.equal(context.result.additionalParameters, context.fixture.additionalParameters);
-    assert.equal(context.result.excludedParameters, 'top_k');
-    assert.equal(context.result.streamingEnabled, true);
-    assert.equal(context.old.additionalParameters, '');
-    assert.equal(context.old.excludedParameters, '');
-    assert.equal(context.old.streamingEnabled, false);
+    const settings = structuredClone(defaultSettings);
+    settings.aiRewrite.apiPresets = {
+        fixture: { additionalParameters: '{"reasoning_effort":"none"}', excludedParameters: 'top_k', streamingEnabled: true },
+        old: {},
+    };
+    settings.aiRewrite.activeApiPreset = 'fixture';
+    initAppContext({ extension_settings: { [extensionName]: settings } });
+    ensureSettingsShape();
+    const fixture = settings.aiRewrite.apiPresets.fixture;
+    const old = settings.aiRewrite.apiPresets.old;
+    assert.equal(fixture.additionalParameters, '{"reasoning_effort":"none"}');
+    assert.equal(fixture.excludedParameters, 'top_k');
+    assert.equal(fixture.streamingEnabled, true);
+    assert.equal(old.additionalParameters, '');
+    assert.equal(old.excludedParameters, '');
+    assert.equal(old.streamingEnabled, false);
 });

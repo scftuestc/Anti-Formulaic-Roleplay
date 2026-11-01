@@ -1,8 +1,7 @@
 /**
  * Owns settings import, normalization, and release-to-release data migration.
  */
-import * as extensionsModule from "../../../../../extensions.js";
-import { saveSettingsDebounced } from "../../../../../../script.js";
+import { getAppContext } from '../host/appContext.js';
 
 import { aiRewritePromptProtocolVersion, applyGemini31TemperatureMigration, defaultAiRewriteSettings, defaultSettings, extensionName, modifiedExtensionName, legacyExtensionName, isKnownBuiltInAiRewritePrompt, migrateKnownAiRewritePrompt, needsCustomGlobalPromptMigrationConfirmation, normalizeAiSamplingSettings, normalizeDiffTrackedMessageLimit, normalizeShujukuAutoProgramRewriteEnabled, resolveCustomGlobalPromptMigration } from './defaults.js';
 import { markRulesDataDirty } from '../rules/state.js';
@@ -14,10 +13,19 @@ import { mergeScopeTagsWithBuiltins, normalizeOptionalXmlTagNameInput, normalize
 import { normalizeZhVariantSettings, restoreZhDictionaryPackageFromCache } from '../zh/dictionary.js';
 import { cloneJson as clonePlain } from '../util/primitives.js';
 
-const { extension_settings } = extensionsModule;
-
 export let legacySettingsCopiedThisBoot = false;
 export let modifiedSettingsImportedThisBoot = false;
+
+function getExtensionSettings() {
+    const settings = getAppContext().extension_settings;
+    if (!settings || typeof settings !== 'object') throw new Error('Extension settings are unavailable.');
+    return settings;
+}
+
+function saveSettings() {
+    const save = getAppContext().saveSettingsDebounced;
+    if (typeof save === 'function') save();
+}
 
 
 export function createDefaultSettings() {
@@ -120,20 +128,22 @@ function isSettingsEffectivelyEmpty(settings) {
 }
 
 export function maybeImportModifiedSettingsIntoSharedNamespace() {
-    const sharedSettings = extension_settings[extensionName];
-    const modifiedSettings = extension_settings[modifiedExtensionName];
+    const extensionSettings = getExtensionSettings();
+    const sharedSettings = extensionSettings[extensionName];
+    const modifiedSettings = extensionSettings[modifiedExtensionName];
     if (!sharedSettings || !modifiedSettings || sharedSettings === modifiedSettings) return false;
     if (!isSettingsEffectivelyEmpty(sharedSettings) || isSettingsEffectivelyEmpty(modifiedSettings)) return false;
 
-    extension_settings[extensionName] = clonePlain(modifiedSettings);
+    extensionSettings[extensionName] = clonePlain(modifiedSettings);
     modifiedSettingsImportedThisBoot = true;
     logger.info('[屏蔽词净化助手 AI 改写版] 已将旧改版设置导入共享设置命名空间');
     return true;
 }
 
 export function maybeCopyLegacySettings() {
-    const settings = extension_settings[extensionName];
-    const legacySettings = extension_settings[legacyExtensionName];
+    const extensionSettings = getExtensionSettings();
+    const settings = extensionSettings[extensionName];
+    const legacySettings = extensionSettings[legacyExtensionName];
     if (!settings || settings.legacySettingsCopied === true || !isSettingsEffectivelyEmpty(settings)) return;
     if (!legacySettings || typeof legacySettings !== 'object') return;
 
@@ -173,7 +183,7 @@ export function maybeCopyLegacySettings() {
 }
 
 export function ensureSettingsShape() {
-    const settings = extension_settings[extensionName];
+    const settings = getExtensionSettings()[extensionName];
     if (!settings) return;
     if (!settings.rules) settings.rules = [];
     if (!settings.presets) settings.presets = {};
@@ -274,7 +284,7 @@ function normalizePresetEntriesShape(settings) {
 }
 
 export function migrateOldData() {
-    const settings = extension_settings[extensionName];
+    const settings = getExtensionSettings()[extensionName];
     if (settings && settings.bannedWords) {
         if (settings.bannedWords.length > 0) {
             settings.rules = settings.rules || [];
@@ -300,6 +310,6 @@ export function migrateOldData() {
                 settings.activePreset = "默认存档";
             }
         }
-        saveSettingsDebounced();
+        saveSettings();
     }
 }

@@ -2,9 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 
-const todo = 'enabled by the PR-8 fix';
-
-test('boot guard retries after failure and ignores concurrent or repeated runs', { todo }, async () => {
+test('boot guard retries after failure and ignores concurrent or repeated runs', async () => {
     const { createBootGuard } = await import('../src/host/bootGuard.js');
     const guard = createBootGuard();
     assert.equal(guard.getState(), 'idle');
@@ -29,12 +27,12 @@ test('boot guard retries after failure and ignores concurrent or repeated runs',
     assert.equal(attempts, 2);
 });
 
-test('settings migration imports without host modules', { todo }, async () => {
+test('settings migration imports without host modules', async () => {
     const module = await import('../src/settings/migration.js');
     assert.equal(typeof module.ensureSettingsShape, 'function');
 });
 
-test('index boot path uses the retryable guard', { todo }, () => {
+test('index boot path uses the retryable guard', () => {
     const source = readFileSync(new URL('../index.js', import.meta.url), 'utf8');
     assert.match(source, /createBootGuard/u);
     assert.doesNotMatch(source, /let isBooted/u);
