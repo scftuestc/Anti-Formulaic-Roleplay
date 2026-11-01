@@ -34,7 +34,7 @@ const worldBookChange = {
     reviewedText: 'new a',
 };
 
-test('world book write rejects a document changed after the first read', { todo }, async () => {
+test('world book write rejects a document changed after the first read', async () => {
     const changed = structuredClone(worldBook);
     changed.entries.b.content = 'concurrent edit';
     const fetchImpl = fakeFetch([worldBook, changed]);
@@ -46,7 +46,7 @@ test('world book write rejects a document changed after the first read', { todo 
     assert.deepEqual(fetchImpl.calls.map((call) => call.path), ['/api/worldinfo/get', '/api/worldinfo/get']);
 });
 
-test('world book write saves only after an unchanged re-read', { todo }, async () => {
+test('world book write saves only after an unchanged re-read', async () => {
     const fetchImpl = fakeFetch([worldBook, worldBook, { ok: true }]);
     initAppContext({ setWorldInfoCache() {} });
     await applyWorldBookUnit(fetchImpl, context, 'fixture-book', [worldBookChange]);

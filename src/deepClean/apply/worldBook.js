@@ -1,11 +1,9 @@
 // Owns external World Book entry persistence and World Info cache synchronization.
 
 import { getAppContext } from '../../host/appContext.js';
-import { isRecord, postJson } from './io.js';
+import { cloneJson, isRecord, postJson, stableStringify } from './io.js';
 
-export async function applyWorldBookUnit(fetchImpl, context, worldBookKey, changes) {
-    const setWorldInfoCache = getAppContext().setWorldInfoCache;
-    if (typeof setWorldInfoCache !== 'function') throw new Error('Deep Clean World Book cache owner is unavailable');
+async function readWorldBook(fetchImpl, context, worldBookKey) {
     const worldBook = await postJson(
         fetchImpl,
         context,
@@ -16,6 +14,15 @@ export async function applyWorldBookUnit(fetchImpl, context, worldBookKey, chang
     if (!isRecord(worldBook) || !isRecord(worldBook.entries)) {
         throw new Error(`Deep Clean World Book response is invalid for ${worldBookKey}`);
     }
+    return worldBook;
+}
+
+export async function applyWorldBookUnit(fetchImpl, context, worldBookKey, changes) {
+    const setWorldInfoCache = getAppContext().setWorldInfoCache;
+    if (typeof setWorldInfoCache !== 'function') throw new Error('Deep Clean World Book cache owner is unavailable');
+    const initialWorldBook = await readWorldBook(fetchImpl, context, worldBookKey);
+    const initialFingerprint = stableStringify(initialWorldBook);
+    const worldBook = cloneJson(initialWorldBook);
     for (const change of changes) {
         const entry = worldBook.entries[change.locator.entryKey];
         if (!isRecord(entry) || entry.content !== change.originalText) {
@@ -23,6 +30,12 @@ export async function applyWorldBookUnit(fetchImpl, context, worldBookKey, chang
         }
         entry.content = change.reviewedText;
     }
+
+    const latestWorldBook = await readWorldBook(fetchImpl, context, worldBookKey);
+    if (stableStringify(latestWorldBook) !== initialFingerprint) {
+        throw new Error(`Deep Clean World Book document changed during Freeze: ${worldBookKey}`);
+    }
+
     const saved = await postJson(
         fetchImpl,
         context,

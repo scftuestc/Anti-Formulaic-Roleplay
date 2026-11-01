@@ -8,6 +8,20 @@ export function cloneJson(value) {
     return JSON.parse(JSON.stringify(value));
 }
 
+function normalizeStableValue(value) {
+    if (Array.isArray(value)) return value.map(normalizeStableValue);
+    if (isRecord(value)) {
+        return Object.fromEntries(
+            Object.keys(value).sort().map((key) => [key, normalizeStableValue(value[key])]),
+        );
+    }
+    return value;
+}
+
+export function stableStringify(value) {
+    return JSON.stringify(normalizeStableValue(value));
+}
+
 function requestHeaders(context) {
     return typeof context?.getRequestHeaders === 'function'
         ? context.getRequestHeaders()
