@@ -397,6 +397,8 @@
     position: absolute !important;
     bottom: 6px !important;
     right: 48px !important;
+    /* Move only our icon; keep the host swipe layout and theme transforms intact. */
+    translate: -36px 0;
     z-index: 10 !important;
     display: inline-flex !important;
     align-items: center !important;
@@ -550,3 +552,13 @@
     align-items: center !important;
     justify-content: center !important;
 }}
+
+#blai-diff-modal .blai-diff-legend-item[data-source="unchanged"] i { background: #bc8527; }
+#blai-diff-modal mark.blai-diff-ai-unchanged {
+    background: rgba(188, 133, 39, .22);
+    color: inherit;
+    border-bottom: 2px dotted #bc8527;
+    border-radius: 3px;
+    padding: 0;
+    text-decoration: none;
+}

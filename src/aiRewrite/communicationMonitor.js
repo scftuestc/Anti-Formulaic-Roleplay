@@ -1,7 +1,9 @@
+import { formatLocalLogTime } from './logTime.js';
+
 const maxAiCommunicationRecords = 10;
 const redactedCredentialValue = '[REDACTED]';
 const aiCommunicationRecords = [];
-const recordSeparator = '='.repeat(80);
+const recordSeparator = '━━━━━━━━━━━━━━━━━━━━━━━━';
 
 export function snapshotAiCommunicationRequest(requestConfig) {
     const credentialOwner = requestConfig.custom_api;
@@ -20,18 +22,20 @@ function appendAiCommunicationRecord(record) {
     if (isAiCommunicationMonitorMounted()) renderAiCommunicationMonitor();
 }
 
-export function recordAiCommunicationSuccess({ startedAt, endedAt, requestJson, response }) {
+export function recordAiCommunicationSuccess({ startedAt, endedAt, requestJson, response, endpoint, context }) {
     appendAiCommunicationRecord({
+        ...(context ? { context } : {}),
         timestamp: new Date(startedAt).toISOString(),
         status: 'succeeded',
         durationMs: endedAt - startedAt,
         tokenUsage: 'unavailable',
         requestJson,
+        ...(endpoint ? { endpoint } : {}),
         response,
     });
 }
 
-export function recordAiCommunicationFailure({ startedAt, endedAt, requestJson, error }) {
+export function recordAiCommunicationFailure({ startedAt, endedAt, requestJson, error, endpoint, context }) {
     const errorInfo = {
         name: error?.name,
         message: error?.message,
@@ -39,42 +43,66 @@ export function recordAiCommunicationFailure({ startedAt, endedAt, requestJson, 
     if (error?.status !== undefined) errorInfo.status = error.status;
     if (error?.code !== undefined) errorInfo.code = error.code;
     appendAiCommunicationRecord({
+        ...(context ? { context } : {}),
         timestamp: new Date(startedAt).toISOString(),
         status: 'failed',
         durationMs: endedAt - startedAt,
         tokenUsage: 'unavailable',
         requestJson,
+        ...(endpoint ? { endpoint } : {}),
         error: errorInfo,
     });
 }
 
-export function formatAiCommunicationRecords() {
-    if (aiCommunicationRecords.length === 0) return '暂无通信记录。';
-    return aiCommunicationRecords.map((record) => {
+export function getAiCommunicationRecords() {
+    return aiCommunicationRecords.slice();
+}
+
+export function formatAiCommunicationRecords(records = aiCommunicationRecords) {
+    if (records.length === 0) return '暂无通信记录。';
+    return records.map((record) => {
+        const endpoint = record.endpoint || 'TavernHelper.generateRaw';
         const lines = [
-            `[${record.timestamp}]`,
+            recordSeparator,
+            '【AI 请求记录 · 开始】',
+            `[请求开始：${formatLocalLogTime(record.timestamp)}]`,
             `状态: ${record.status === 'succeeded' ? '成功' : '失败'}`,
             `耗时: ${record.durationMs} ms`,
             '令牌用量: 不可用',
             '',
-            '请求 — 插件 → TavernHelper.generateRaw',
+            `请求 — Veridis → ${endpoint}`,
             record.requestJson,
             '',
         ];
         if (record.status === 'succeeded') {
-            lines.push('返回 — TavernHelper.generateRaw → 插件', record.response);
+            lines.push(`返回 — ${endpoint} → Veridis`, record.response);
         } else {
             lines.push(
-                '错误 — TavernHelper.generateRaw → 插件',
+                `错误 — ${endpoint} → Veridis`,
                 `名称: ${record.error.name ?? '不可用'}`,
                 `消息: ${record.error.message ?? '不可用'}`,
             );
             if (record.error.status !== undefined) lines.push(`状态码: ${record.error.status}`);
             if (record.error.code !== undefined) lines.push(`代码: ${record.error.code}`);
         }
-        lines.push('', recordSeparator);
+        lines.push('', '【本次请求记录 · 结束】', recordSeparator);
         return lines.join('\n');
     }).join('\n\n');
+}
+
+export function getAiCommunicationDisplayGroups() {
+    const groups = new Map();
+    for (const record of aiCommunicationRecords) {
+        const context = record.context;
+        // Legacy records have no task identity: keep each request independently copyable.
+        const key = context?.startedAtMs ? JSON.stringify(context) : record;
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(record);
+    }
+    return [...groups.values()].map(records => ({
+        title: `AI 改写记录 · ${records[0].context?.generationId || '请求'} · ${formatLocalLogTime(records.at(-1).timestamp)}`,
+        text: formatAiCommunicationRecords(records),
+    }));
 }
 
 export function renderAiCommunicationMonitor(documentRef = globalThis.document) {

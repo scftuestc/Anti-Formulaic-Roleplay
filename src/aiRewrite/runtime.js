@@ -403,6 +403,15 @@ function finishAiRewriteApply(task, accepted) {
         notifyAiRewriteStatus('warning', '部分目标未完成清理', `已应用 ${appliedCount} 项；${applyResult.rejectedCount} 项仍有回抄风险，保留原文。`, { timeOut: 8000 });
         return { status: 'partial', applyResult };
     }
+    if (applyResult.unchangedCount > 0) {
+        recordAiRewriteDebug('run-unchanged-targets', {
+            generationId: task.generationId || '',
+            unchangedCount: applyResult.unchangedCount,
+        }, 'warn');
+        notifyAiRewriteStatus('warning', '部分目标未产生修改',
+            `有 ${applyResult.unchangedCount} 项保持原文；请检查是否属于规则例外，不能据此确认清理完成。`, { timeOut: 8000 });
+        return { status: 'unchanged-targets', applyResult };
+    }
     if (appliedCount > 0) {
         recordAiRewriteDebug('run-success', {
             generationId: task.generationId || '',

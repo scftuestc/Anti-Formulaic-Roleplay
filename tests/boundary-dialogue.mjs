@@ -8,6 +8,60 @@ const guard = (source, replacements) => {
     return { ...result, text: result.replacements.slice().sort((a,b)=>b.start-a.start).reduce((text,r)=>text.slice(0,r.start)+r.rewritten+text.slice(r.end),source) };
 };
 
+test('empty predicate after a nominal quoted response is rejected without deleting source',()=>{
+    const prefix='那一声迟疑的“好！”',target='，像一颗石子，落入他的心中。',source=prefix+target;
+    const result=guard(source,[replace(source,target,'')]);
+    assert.equal(result.text,source);
+    assert.equal(result.replacements[0].strategy,'boundary-dialogue-rejected');
+    assert.equal(guard(source,[replace(source,target,'，让他感到安慰。')]).text,prefix+'，让他感到安慰。');
+});
+test('empty standalone descriptions and predicates after complete speech remain allowed',()=>{
+    for(const [prefix,target] of [['','因为用力而泛白。'],['他说“好！”','，像一颗石子。']]) {
+        const source=prefix+target;
+        assert.equal(guard(source,[replace(source,target,'')]).text,prefix);
+    }
+});
+
+test('leading paired terms and narration plus term are removed only from generated prefix',()=>{
+    for (const [before,target,value,kept] of [
+        ['一种用“礼貌”和“沉稳”','精心包裹起来的东西，出现了裂缝。','“礼貌”和“沉稳”的外壳，出现了裂缝。','的外壳，出现了裂缝。'],
+        ['我想确认，“登记”','这个仪式，对他而言，是否依然重要。','我想确认“登记”这个仪式，对他而言是否依然重要。','这个仪式，对他而言是否依然重要。'],
+    ]) {
+        const source=before+target, result=guard(source,[replace(source,target,value)]);
+        assert.equal(result.text,before+kept);
+        assert.equal(trimCopiedBoundaryDialogue(source,result.replacements).removedCount,0);
+        assert.equal(guard(source,[replace(source,target,value),replace(source,before,'其他前文')]).replacements[0].rewritten,value);
+    }
+});
+test('leading context guard preserves different negation and quoted source facts',()=>{
+    const before='我不想确认，“登记”',target='这个仪式是否重要。',source=before+target;
+    const value='我想确认“登记”这个仪式是否重要。';
+    assert.equal(guard(source,[replace(source,target,value)]).replacements[0].rewritten,value);
+    assert.equal(guard(value,[replace(value,value,value)]).text,value);
+});
+
+test('short quoted modifier copies with omitted linker or comma keep external text once',()=>{
+    for (const [target,tail,value,kept] of [
+        ['管理员没有追问来意，也没有表示好奇，只是将安排纳入既有的、名为','“日常”的轨道里。','管理员没有追问来意，也没有表示好奇，只是将安排纳入既有的“日常”轨道里。','管理员没有追问来意，也没有表示好奇，只是将安排纳入既有的'],
+        ['管理员的声音里带着一丝几乎可以称之为','“哄劝”的意味，“请先登记，好吗？”','管理员的声音里带着一丝“哄劝”的意味，','管理员的声音里带着一丝'],
+    ]) {
+        const source=target+tail, result=guard(source,[replace(source,target,value)]);
+        assert.equal(result.text,kept+tail);
+        assert.equal(result.removedCount,1);
+        assert.equal(trimCopiedBoundaryDialogue(source,result.replacements).removedCount,0);
+    }
+});
+
+test('quoted suffix guard preserves changed facts, punctuation, neighbors and source repetitions',()=>{
+    const target='他没有拒绝这项所谓的',tail='“日常”的安排。',source=target+tail;
+    for (const value of ['他没有拒绝“日常”安排！','他没有拒绝“日常”计划。','他没有拒绝“特殊”安排。','“日常”安排。'])
+        assert.equal(guard(source,[replace(source,target,value)]).replacements[0].rewritten,value);
+    const value='他没有拒绝“日常”安排。';
+    assert.equal(guard(source,[replace(source,target,value),replace(source,'的安排。','的计划。')]).replacements[0].rewritten,value);
+    assert.equal(guard(source+tail,[replace(source+tail,target,value)]).text,'他没有拒绝'+tail+tail);
+    assert.equal(guard(value,[replace(value,value,value)]).text,value);
+});
+
 test('synthetic internal copied name rejects only the unsafe replacement without losing its relocated fact',()=>{
     const target='面板上，有一行用激光刻下的、如今已与涂层融为一体的银色花体铭文，';
     const source=target+'“Archive”。';
@@ -230,4 +284,104 @@ test('cross-boundary removal remains conservative for changed neighbors, quoted 
     assert.equal(guard(source,[replace(source,target,'：'+quote)]).removedCount,0);
     const first=guard(source,[replace(source,target,'他回答。'+quote)]);
     assert.deepEqual(trimCopiedBoundaryDialogue(source,first.replacements),{replacements:first.replacements,removedCount:0});
+});
+
+
+test('unquoted paraphrase of a retained named term is rejected for correction',()=>{
+    const target='室内的茶香尚未散尽，构成了一种名为',tail='“日常”的、令人安心的氛围。大家收起杯子。',source=target+tail;
+    const result=guard(source,[replace(source,target,'室内的茶香尚未散尽，构成了一幅令人安心的日常图景。')]);
+    assert.equal(result.replacements[0].strategy,'boundary-dialogue-rejected');
+    assert.equal(result.text,source);
+    assert.equal(guard(source,[replace(source,target,'室内的茶香尚未散尽，形成了')]).text,'室内的茶香尚未散尽，形成了'+tail);
+});
+test('named-term guard preserves original facts and changed neighbors',()=>{
+    const target='日常工作构成了一种名为',source=target+'“日常”的氛围。';
+    assert.equal(guard(source,[replace(source,target,'日常工作形成了')]).replacements[0].strategy,undefined);
+    const t='茶香构成了一种名为',s=t+'“日常”的氛围。';
+    assert.equal(guard(s,[replace(s,t,'茶香构成日常图景。'),replace(s,'“日常”','“生活”')]).replacements[0].strategy,undefined);
+    assert.equal(guard(s,[replace(s,t,'茶香形成了')]).text,'茶香形成了“日常”的氛围。');
+});
+
+test('retained quoted option and complete action tail are trimmed despite a comma change',()=>{
+ const target='他拿起朱笔，不再是询问，而是在',tail='“绿茶”的选项上，画下了一个清晰而有力的圆圈。',source=target+tail;
+ const clean='他拿起朱笔，在';
+ const result=guard(source,[replace(source,target,clean+tail.replace('上，','上'))]);
+ assert.equal(result.text,clean+tail);
+ assert.equal(result.replacements[0].strategy,'boundary-dialogue-trimmed');
+ for(const changed of [tail.replace('一个','两个'),tail.replace('画下','没有画下')]){
+  const response=clean+changed;
+  assert.equal(guard(source,[replace(source,target,response)]).replacements[0].rewritten,response);
+ }
+ assert.equal(guard(source,[replace(source,target,clean+tail),replace(source,tail,'其他事件。')]).removedCount,0);
+});
+
+test('copied exact nominal quote is removed, changed quotes and changed neighboring targets are preserved',()=>{
+ const prefix='那句“不要离开。”',target='像石子落入心中。',source=prefix+target;
+ const clean='让他心中泛起波动。';
+ assert.equal(guard(source,[replace(source,target,prefix+clean)]).text,prefix+clean);
+ const changed='那句“可以离开。”'+clean;
+ assert.equal(guard(source,[replace(source,target,changed)]).text,prefix+changed);
+ const result=guard(source,[{start:0,end:2,rewritten:'这句话'},replace(source,target,prefix+clean)]);
+ assert.equal(result.replacements[1].rewritten,prefix+clean);
+});
+
+test('nominal speech with modifiers and whitespace preserves source and cleaned predicate',()=>{
+ for(const prefix of ['那句带着绝对信赖的“我们是一家人，不是吗？”','这句带着迟疑的 “请留下。”']){
+  const target='，像一颗投入深潭的石子，在他心中激起巨浪。',source='前句。\n'+prefix+target;
+  const clean='让他心中产生了剧烈的震颤。';
+  assert.equal(guard(source,[replace(source,target,prefix+clean)]).text,'前句。\n'+prefix+clean);
+  assert.equal(guard(source,[replace(source,target,prefix)]).text,source);
+ }
+});
+
+
+test('anchored paraphrase projection retains cleanup and every original external byte',()=>{
+ const target='这句话，彻底打破了他建立起来的那套';
+ const tail='“效率”的逻辑。它绕过了所有关于“职责”的思考。\n他没有离开，又检查了两遍。';
+ const value='这句话，打破了他建立起来的那套逻辑。它绕过了关于职责的思考。';
+ const result=guard(target+tail,[replace(target+tail,target,value)]);
+ assert.equal(result.text,'这句话，打破了他建立起来的那套'+tail);
+ assert.notEqual(result.replacements[0].rewritten,target);
+ assert.equal(trimCopiedBoundaryDialogue(target+tail,result.replacements).removedCount,0);
+});
+
+test('anchored projection does not trim moved target facts, changed neighbors or complete sentences',()=>{
+ const target='他确认计划已经取消，准备进入', tail='“登记”流程。', source=target+tail;
+ const moved='他准备进入“登记”流程，原计划已经取消。';
+ assert.equal(guard(source,[replace(source,target,moved)]).replacements[0].rewritten,moved);
+ const copied='他确认计划已经取消，准备进入“登记”流程。';
+ assert.equal(guard(source,[replace(source,target,copied),replace(source,'流程。','房间。')]).replacements[0].rewritten,copied);
+ const complete='他没有进入。';
+ assert.equal(guard(complete+tail,[replace(complete+tail,complete,'他没有进入“登记”流程。')]).replacements[0].rewritten,'他没有进入“登记”流程。');
+});
+
+
+test('external cause projection preserves the original negative fact and completes contrast cleanup',()=>{
+ const target='他不是在哭泣，而是在颤抖。',tail='为这份他从未想象过的、被珍视的感觉。';
+ const value='他因这份从未想象过的、被珍视的感觉而颤抖。';
+ const result=guard(target+tail,[replace(target+tail,target,value)]);
+ assert.equal(result.text,'他在颤抖，没有哭泣。'+tail);
+ assert.equal(result.replacements[0].strategy,'boundary-dialogue-trimmed');
+ assert.equal(trimCopiedBoundaryDialogue(target+tail,result.replacements).removedCount,0);
+ for(const other of ['她因这份从未想象过的、被珍视的感觉而颤抖。','他因这份从未想象过的、被珍视的感觉而哭泣。','他因完全不同的原因与对象而颤抖。'])
+  assert.equal(guard(target+tail,[replace(target+tail,target,other)]).replacements[0].rewritten,other);
+ const changed=guard(target+tail,[replace(target+tail,target,value),replace(target+tail,tail,'为了别的原因。')]);
+ assert.equal(changed.replacements[0].rewritten,value);
+});
+test('quoted object completion with a relocated proven predicate keeps target cleanup', () => {
+    const target='这些词组合在一起，形成了洪流，瞬间冲垮了他心中最后一道名为';
+    const tail='“顾虑”的堤坝。';
+    const value='这些词组合在一起，让他心中最后一道名为“顾虑”的堤坝瞬间冲垮。';
+    const result=guard(target+tail,[replace(target+tail,target,value)]);
+    assert.equal(result.text,'这些词组合在一起，瞬间冲垮了他心中最后一道名为'+tail);
+    assert.doesNotMatch(result.text,/洪流/);
+    assert.equal(result.replacements[0].strategy,'boundary-dialogue-trimmed');
+});
+test('anchored quote plus following explanation permits sentence demonstrative variation only', () => {
+    const target='同伴的存在，非但没有削弱他的地位，反而是在以另一种方式，巩固他作为这个团队';
+    const tail='“负责人”的权力。因为同伴是你通过他，才纳入这个团队的。那是你给予他的、协调成员的权力。';
+    const value='同伴的存在巩固了他作为这个团队“负责人”的权力，因为同伴是你通过他纳入这个团队的，这是你给予他的权力。';
+    const result=guard(target+tail,[replace(target+tail,target,value)]);
+    assert.equal(result.text,'同伴的存在巩固了他作为这个团队'+tail);
+    assert.equal(result.replacements[0].strategy,'boundary-dialogue-trimmed');
 });

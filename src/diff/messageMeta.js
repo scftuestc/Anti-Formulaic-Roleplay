@@ -10,24 +10,45 @@ function isProtectionOnly(entry) {
     return isRecord(entry) && entry.reverted === true && Object.keys(entry).length === 1;
 }
 
+function normalizeAiUnchanged(value, originalMes) {
+    if (!Array.isArray(value)) return [];
+    return value
+        .filter(item => isRecord(item)
+            && Number.isInteger(item.start)
+            && Number.isInteger(item.end)
+            && item.start >= 0
+            && item.end > item.start
+            && item.end <= originalMes.length
+            && (item.reason === 'boundary-risk' || item.reason === 'unchanged'))
+        .map(item => ({ start: item.start, end: item.end, reason: item.reason }));
+}
+
 function isCanonical(entry) {
-    return isRecord(entry)
-        && typeof entry.originalMes === 'string'
-        && (entry.aiMes === null || typeof entry.aiMes === 'string')
-        && typeof entry.programMes === 'string'
-        && typeof entry.reverted === 'boolean'
-        && !Object.hasOwn(entry, 'hasAiTrace') && !Object.hasOwn(entry, 'finalSource');
+    if (!isRecord(entry)
+        || typeof entry.originalMes !== 'string'
+        || (entry.aiMes !== null && typeof entry.aiMes !== 'string')
+        || typeof entry.programMes !== 'string'
+        || typeof entry.reverted !== 'boolean'
+        || Object.hasOwn(entry, 'hasAiTrace')
+        || Object.hasOwn(entry, 'finalSource')) return false;
+    if (entry.aiUnchanged !== undefined
+        && (!Array.isArray(entry.aiUnchanged)
+            || normalizeAiUnchanged(entry.aiUnchanged, entry.originalMes).length !== entry.aiUnchanged.length)) return false;
+    return true;
 }
 
 export function getMessageDiffMeta(msg, branchKey = getMessageDiffBranchKey(msg)) {
     if (!branchKey) return null;
     const entry = msg?.[branchMetaKey]?.[branchKey];
-    return isCanonical(entry) ? {
+    if (!isCanonical(entry)) return null;
+    const aiUnchanged = normalizeAiUnchanged(entry.aiUnchanged, entry.originalMes);
+    return {
         originalMes: entry.originalMes,
         aiMes: entry.aiMes,
         programMes: entry.programMes,
         reverted: entry.reverted,
-    } : null;
+        ...(aiUnchanged.length ? { aiUnchanged } : {}),
+    };
 }
 
 function writeBranchMeta(msg, branchKey, next) {
@@ -35,7 +56,7 @@ function writeBranchMeta(msg, branchKey, next) {
     if (!isCanonical(next)) throw new TypeError('Difference requires canonical stage texts and revert state');
     const previous = getMessageDiffMeta(msg, branchKey);
     const clearsMessageProtection = !next.reverted && isProtectionOnly(msg[branchMetaKey]?.[messageProtectionKey]);
-    if (!clearsMessageProtection && previous && Object.keys(next).every(key => previous[key] === next[key])) return false;
+    if (!clearsMessageProtection && previous && JSON.stringify(previous) === JSON.stringify(next)) return false;
     if (!isRecord(msg[branchMetaKey])) msg[branchMetaKey] = {};
     msg[branchMetaKey][branchKey] = next;
     // Explicit recleanse releases the legacy message-wide choice after a successful commit.
@@ -47,8 +68,14 @@ export function writeMessageDiffProgram(msg, branchKey, originalMes, programMes)
     return writeBranchMeta(msg, branchKey, { originalMes, aiMes: null, programMes, reverted: false });
 }
 
-export function writeMessageDiffAiStage(msg, branchKey, originalMes, aiMes, programMes) {
-    return writeBranchMeta(msg, branchKey, { originalMes, aiMes, programMes, reverted: false });
+export function writeMessageDiffAiStage(msg, branchKey, originalMes, aiMes, programMes, aiUnchanged = []) {
+    return writeBranchMeta(msg, branchKey, {
+        originalMes,
+        aiMes,
+        programMes,
+        reverted: false,
+        ...(aiUnchanged.length ? { aiUnchanged } : {}),
+    });
 }
 
 export function setMessageDiffReverted(msg, reverted, branchKey = getMessageDiffBranchKey(msg)) {

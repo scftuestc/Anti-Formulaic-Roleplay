@@ -926,7 +926,7 @@
 
 #blai-deep-clean-workspace .blai-deep-clean-eyebrow {
     color: var(--accent-color);
-    font: 750 10px/1.2 ui-monospace, SFMono-Regular, Consolas, monospace;
+    font: 750 calc(10px * var(--blai-ui-font-scale, 1))/1.2 ui-monospace, SFMono-Regular, Consolas, monospace;
     letter-spacing: .09em;
 }
 
@@ -2229,7 +2229,7 @@
 
 #blai-deep-clean-workspace .blai-deep-clean-review-navigation strong {
     color: var(--text-main);
-    font: 700 10px/1.2 ui-monospace, SFMono-Regular, Consolas, monospace;
+    font: 700 calc(10px * var(--blai-ui-font-scale, 1))/1.2 ui-monospace, SFMono-Regular, Consolas, monospace;
     font-variant-numeric: tabular-nums;
 }
 
