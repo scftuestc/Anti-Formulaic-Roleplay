@@ -1,0 +1,262 @@
+# 当前架构与领域契约
+
+> 类型：手册 | 状态：current | 最后核对：2026-11-14 | 适用：dev / manifest 3.7.x
+
+本文是当前代码的地图，不是实现说明的替代品。代码和测试是最终事实；模块顶部 `Owns ...` 注释是就近的第一手边界说明。
+
+## 一页系统图
+
+```text
+SillyTavern / Luker
+        │
+        ▼
+index.js（唯一直接导入宿主模块的组合根）
+        │
+        ├── host/appContext、host/context（宿主对象与身份读取）
+        ├── host/generationLifecycle（一次生成的事务身份）
+        ├── host/lifecycleEvents（宿主事件路由）
+        └── host/streaming（宿主流式 processor 补丁）
+                │
+    ┌───────────┼────────────┬──────────────┬───────────────┐
+    ▼           ▼            ▼              ▼               ▼
+ rules/*     aiRewrite/*    chat/*         diff/*        deepClean/*
+ 规则执行     AI 编排/传输   净化/写入/保存  阶段记录/透视   扫描/Review/写入
+    │           │            │              │               │
+    └───────────┴────────────┴──────────────┴───────────────┘
+                                   │
+                    presets / scope / shujuku / diagnostics / ui
+```
+
+核心分层意图：宿主适配 → 纯规则/文本 → AI 编排 → 消息与保存 → 差异展示 → 批量资源处理 → UI 投影。功能层不直接导入宿主模块。
+
+## 模块所有权
+
+### 入口、宿主与启动
+
+| 路径 | 职责 | 关键入口 |
+|---|---|---|
+| `index.js` | 组合根：导入宿主模块、注入 app context、设置迁移、UI、事件、实时拦截、预设绑定、聊天维护 | 无导出；由 manifest 加载 |
+| `src/events.js` | 顶层 UI 事件 binder 的组合根 | `bindEvents` |
+| `src/host/appContext.js` | 宿主引用的单例注入，唯一允许宿主对象进入功能层的入口 | `initAppContext`、`getAppContext`、`getCurrentChatMetadata` |
+| `src/host/context.js` | 读取宿主上下文、聊天/角色/补全预设身份 | `getSillyTavernContextSnapshot`、`getCurrentChatIdentity`、`getCurrentCharacterContext` |
+| `src/host/generationLifecycle.js` | 一次生成的注册表：生成 ID、消息绑定、请求 claim、终稿去重、取消、内部写回确认 | `GenerationLifecycleRegistry`、`startGeneration`、`bindMessage`、`claimRequest`、`markFinalSource` |
+| `src/host/lifecycleEvents.js` | 宿主生成/流式/消息/Swipe/聊天切换/卸载事件路由 | `initRealtimeInterceptor`、`bindHostLifecycleEvents` |
+| `src/host/streaming.js` | 猴子补丁宿主 `streamingProcessor`，只负责流式视觉投影和终稿触发 | `handleStreamingToken`、`injectDiffButtonsStreamingSafe`、内部 processor 补丁 |
+| `src/host/bootGuard.js` | 可重试的 `idle → booting → ready` 启动状态机 | `createBootGuard` |
+| `src/settings/defaults.js` | 设置命名空间、默认值、AI 采样归一、提示词协议版本 | `extensionName`、`defaultSettings`、`defaultAiRewriteSettings` |
+| `src/settings/migration.js` | 启动迁移、旧命名空间导入、形状修复 | `ensureSettingsShape`、`migrateOldData` |
+
+### 规则与文本
+
+| 路径 | 职责 | 关键入口 |
+|---|---|---|
+| `src/rules/engine.js` | Program/流式临时替换的唯一执行器：编译 processor、范围标签、替换候选、追踪范围 | `buildProcessors`、`applyScopedReplacements`、`applyScopedReplacementsWithTrackedRanges`、`applyStreamingProgram` |
+| `src/rules/regex.js` | 正则字面量解析、flags 规范化、空匹配拒绝、简易通配 | `compileRegexTarget`、`validateRegexTargetInput`、`buildSimpleWildcardPattern` |
+| `src/rules/model.js` | 规则输入文案解析、旧字段迁移、启用风险 | `parseInputToWords`、`normalizeRuleActivationSafety` |
+| `src/text/sentences.js` | 唯一句子边界实现，AI 目标选择和 Diff 共用 | `splitTextRangeIntoSentences` |
+| `src/text/variableUpdates.js` | `<UpdateVariable>` 范围收集与剔除 | `collectVariableUpdateRanges`、`omitVariableUpdates` |
+| `src/scope/model.js` | 范围标签解析、内置标签合并、COT/MVU 判定 | `parseScopeTagInput`、`mergeScopeTagsWithBuiltins`、`findNextScopeTagMatch` |
+
+### AI 改写
+
+| 路径 | 职责 | 关键入口 |
+|---|---|---|
+| `src/aiRewrite/index.js` | AI 子系统的公开门面 | runtime/task/debug 的稳定 API |
+| `src/aiRewrite/runtime.js` | 自动/手动编排、任务去重、超时/取消、流式提前请求、终稿所有权、pending apply | `markAiRewriteFinalCleanseReady`、`requestManualAiRewriteForMessage`、`scheduleAiRewriteForMessage`、`cancelAiRewriteTask` |
+| `src/aiRewrite/task.js` | 设置快照、任务身份、内容新鲜度、手动尾部保留 | `snapshotAiRewriteTaskSettings`、`getTaskFreshnessIssue`、`resolveManualProgramTail` |
+| `src/aiRewrite/matching.js` | AI 规则编译、XML 范围、变量/注释/代码保护、命中与句子目标 | `collectAiMatches`、`buildRewriteItems`、`resolveRewriteTrackedRanges` |
+| `src/aiRewrite/planning.js` | Prompt 渲染、上下文窗口、`locked_context`、保护范围 | `groupRewriteItemsByPrompt`、`renderPrompt`、`renderMultiItemPromptPure` |
+| `src/aiRewrite/generation.js` | 传输选择与 TavernHelper 调用 | `getAiRewriteTransport`、`requestAiRewrite` |
+| `src/aiRewrite/isolatedRequest.js` | Luker/规则路由的 quiet chat-completions 代理和 SSE | `buildAiRewriteProxyBody`、`requestAiRewriteViaProxy` |
+| `src/aiRewrite/requestOptions.js` | 附加/排除参数、YAML/JSON、原型污染防护 | `parseAiRequestOptions` |
+| `src/aiRewrite/response.js` | 严格 JSON 响应协议 | `parseAiResponse`、`validateAiRewriteResponse` |
+| `src/aiRewrite/apply.js` | 合成 AI/fallback 文本、重跑 Program、保留手写尾部、边界修剪、元数据与消息原子提交 | `applyAcceptedRewrites`、`applyProgramFallbackRewrites` |
+| `src/aiRewrite/boundaryDialogue.js`、`boundaryCompletion.js`、`narrationCopies.js`、`adjacentContinuation.js`、`boundaryRepair.js` | 回抄边界防护、锚定补全、二次纠正请求 | 各模块 `trim*` / `repair*` 入口 |
+| `src/aiRewrite/debug.js`、`communicationMonitor.js` | 本地诊断、脱敏、分组；AI 通信仅内存保留 | `recordAiRewriteDebug`、`formatAiCommunicationRecords` |
+
+### 聊天、差异与保存
+
+| 路径 | 职责 | 关键入口 |
+|---|---|---|
+| `src/chat/cleanse.js` | 普通消息终稿净化、全局维护、Diff 按钮前置 | `cleanseMessageDataAtIndex`、`performIncrementalCleanse`、`performGlobalChatMaintenance` |
+| `src/chat/messageBranch.js` | 分支 key 解析与消息/Swipe 原子写入 | `getMessageDiffBranchKey`、`commitCurrentMessageText`、`syncCurrentSwipeExtra` |
+| `src/chat/persistence.js` | 增量保存队列、合并、身份守卫、单次重试、integrity 观测、卸载 flush | `queueIncrementalChatSave`、`queueIncrementalChatSaveAfterHostSwipeSlot`、`flushIncrementalChatSave` |
+| `src/chat/display.js` | 宿主消息 DOM 刷新和扩展兼容补偿 | `refreshMessageDisplay` |
+| `src/diff/messageMeta.js` | 每分支阶段记录、canonical 校验、`aiUnchanged`、裁剪、旧元数据迁移 | `getMessageDiffMeta`、`writeMessageDiffProgram`、`writeMessageDiffAiStage`、`pruneChatDiffMetadata` |
+| `src/diff/state.js` | Difference 查看器当前状态和阶段比较结果 | `getDiffComparisonForMessage`、`refreshDiffViewer` |
+| `src/diff/compare.js` | Myers diff、差异渲染、未修改目标投影 | `getTextDiffOperations`、`renderDiffDocument` |
+| `src/diff/retention.js` | 数据变更时应用保留窗口，不负责 DOM | `maintainDiffRetention` |
+| `src/diff/events.js` | Difference 弹窗、撤回、重净化、手动 AI | `bindDiffEvents`、`toggleCurrentDiffRevert` |
+
+### Deep Clean 与 Shujuku
+
+| 路径 | 职责 | 关键入口 |
+|---|---|---|
+| `src/deepClean/lifecycle.js` | Deep Clean 状态机、ownership、分批、Review/Direct、完成汇总 | `startDeepCleanRun`、`runDeepCleanScan`、`runDeepCleanApply`、`deriveDeepCleanCompletionSummary` |
+| `src/deepClean/contentItems.js` | 角色、聊天、人设、世界书、Shujuku 展开为内容项；EJS 标记 | `readDeepCleanContentItems`、`isSuspectedEjsTemplate` |
+| `src/deepClean/scan.js`、`programProcessing.js`、`aiPlanning.js`、`aiProcessing.js` | 扫描、Program 候选、AI 请求规划与执行 | `scanDeepCleanContentItems`、`processDeepCleanProgramCandidates`、`planDeepCleanAiRequests`、`executeDeepCleanAiRequests` |
+| `src/deepClean/review.js` | Review 会话、可编辑比较、等待编辑完成 | `createDeepCleanReviewSession`、`waitForDeepCleanReviewEdits` |
+| `src/deepClean/apply/index.js` | 按资源分组写入单元并聚合结果 | `persistDeepCleanReview`、`persistDeepCleanProposedBatch` |
+| `src/deepClean/apply/chat.js`、`worldBook.js`、`persona.js`、`character.js` | 各资源的实际写入、重读与并发校验 | `applyBranchUnit` 等 |
+| `src/shujuku/realtime.js` | 最新回复的 Shujuku 实时单元格改写 | `markLatestMessageShujukuRewritePending`、`registerShujukuTableUpdateCallback` |
+| `src/shujuku/deepClean/replay.js` | V2 持久日志回放、业务列投影、单元格变更 | `readCurrentShujukuV2Cells`、`applyCurrentShujukuV2CellChanges` |
+| `src/shujuku/deepClean/v1.js` | Late-V1 证据、Guide 解析、迁移到 V2 | `readLateShujukuV1Cells`、`prepareLateShujukuV1Migration` |
+| `src/shujuku/storageEvidence.js` | V1/V2/top-level legacy 证据分类 | `hasShujukuV1TableEvidence`、`hasShujukuV2TableEvidence` |
+
+### 预设、UI、诊断与其他
+
+| 路径 | 职责 | 关键入口 |
+|---|---|---|
+| `src/presets/application.js` | 预设 → 当前规则 + AI 配置；角色/补全预设绑定 | `applyPresetByName`、`applyCharacterPresetBinding` |
+| `src/presets/model.js` | 预设序列化、AI 配置归一、导入格式兼容 | `buildPresetEntry`、`normalizePresetAiRewriteSettings` |
+| `src/ui/modal.js` | 统一 modal 焦点、Esc、背景关闭、滚动锁 | `openModal`、`closeModal`、`closeTopModal` |
+| `src/ui/notifications.js` | 普通 toast 与破坏性确认 | `showToast`、`confirmAction` |
+| `src/ui/html.js`、`motion.js`、`fontScale.js` | HTML 转义、减少动效、双字号 | `safeHtml`、`prefersReducedMotion`、`normalizeUiFontScale` |
+| `src/diagnostics/*` | 本地诊断工作区；数据源在 AI/Deep Clean 模块 | `bindDiagnosticsEvents`、`renderDiagnostics` |
+| `src/zh/*` | OpenCC 词典、简繁变体匹配 | `getZhVariantCompatOptions`、`buildChineseVariantPattern` |
+| `src/util/primitives.js`、`regex.js` | 纯共享工具 | `isRecord`、`cloneJson`、`createId`、`escapeRegExp` |
+
+## 硬边界
+
+这些边界不是风格偏好，而是防止数据损坏和重复实现的结构约束：
+
+1. **宿主导入只在 `index.js`。** `src/**` 通过 `host/appContext` / `host/context` 读取宿主，不直接 import SillyTavern 文件。
+2. **普通聊天正文写入只允许 `chat/messageBranch.js`。** AI 写回、净化、Diff 撤回都调用 `commitCurrentMessageText` 或 `setCurrentSwipeText`。Deep Clean 的冻结分支写入是明确例外。
+3. **普通聊天保存只允许 `chat/persistence.js` 入队。** 其他模块不得直接调用 `saveChat`。Deep Clean 的 `/api/chats/save` 是带 CAS 的独立写入路径。
+4. **Diff 阶段元数据只允许 `diff/messageMeta.js` 写入。** 新字段必须同时更新 canonical 校验、读取、比较、迁移、裁剪和 Swipe 重编号。
+5. **Program 规则只允许 `rules/engine.js` 执行。** AI 匹配、Deep Clean、DOM 预览和流式预览都必须复用同一编译/替换语义。
+6. **AI 请求只允许 `aiRewrite/generation.js` 与 `isolatedRequest.js` 发出。** UI、Deep Clean、诊断不得自行 fetch 模型。
+7. **Deep Clean 资源写入只允许 `deepClean/apply/*` 的 unit。** 不得在扫描、Review 或 UI 中直接写世界书/人设/角色/聊天。
+8. **Shujuku 持久结构只允许 `src/shujuku/**` 解释。** 上层只消费单元格读取/写入结果。
+9. **UI 只投影状态和转发动作，不决定净化/AI/保存策略。**
+10. **诊断不得保存或展示原始提示词、完整响应正文、API Key、Authorization 或含凭据的 URL。**
+
+## 关键数据流
+
+### 1. 启动
+
+`index.js` 导入宿主模块 → `initAppContext` 注入引用 → 设置迁移和形状修复 → `bootGuard` 启动 → `setupUI` 渲染模板 → `bindEvents` → `initRealtimeInterceptor` → 工具栏/预设绑定 → `performGlobalChatMaintenance`。
+
+### 2. Program 终稿净化
+
+宿主消息事件 → `finalizeGenerationMessage`（`host/lifecycleEvents.js`）→ 询问 `markAiRewriteFinalCleanseReady`：
+
+- AI 不拥有终稿：`performIncrementalCleanse` → `applyScopedReplacements` → `commitCurrentMessageText` → 写 Program 阶段元数据 → retention → 一次保存入队。
+- 流式期间的 Program 帧只通过 `applyStreamingProgram` 做视觉预览，不进入最终消息。
+
+### 3. 自动 AI 改写
+
+`GENERATION_STARTED` → `handleAiRewriteGenerationStarted` 清理旧任务 → 流式 token 触发视觉预览 → XML 范围结束时 `maybeNotifyAiRewriteReadyFromStreamingText` 可提前构建任务 → `scheduleAiRewriteForMessage` claim 请求 → `renderPrompt` → `requestAiRewrite` → `parseAiResponse` → 边界检查/必要时二次纠正 → `applyAcceptedRewrites` 或 fallback。
+
+最终写回必须等 `finalCleanse`，并在提交前校验消息引用、分支、当前正文和前一阶段。任何 stale/分支变化/用户编辑都必须放弃写回。
+
+### 4. 手动 AI 改写
+
+输入框按钮或 Difference 弹窗 → `requestManualAiRewriteForMessage` → 根据保留阶段和当前正文决定使用原文还是 `rebaseFromCurrentText` → 请求/解析/边界防护 → `applyRewritePlan` 原子提交。
+
+用户编辑后的手动改写必须保留编辑后的正文事实和宿主追加尾部，不能把旧 `originalMes` 直接写回。
+
+### 5. Difference、撤回与保留
+
+`cleanse`/AI apply 写入 `originalMes → aiMes|null → programMes`。查看器用 `diff/state.js` 生成阶段对，`diff/compare.js` 计算 Myers diff，worker 负责渲染；`diff/retention.js` 只保留最近窗口。撤回只在当前正文等于已记录的 Program 阶段时允许，撤回后普通净化不得再次改写该消息。
+
+### 6. Deep Clean
+
+`startDeepCleanRun` → 选择资源 → 冻结输入 → 读取 content items → 扫描 → Program 处理（可选 AI）→ Review/Direct Apply → 按资源 unit 写入 → 完成/停止/错误汇总。
+
+写入 unit 之间没有全局事务。世界书、人设、聊天在写入前重新读取并比对；部分失败必须如实报告，不能显示“全部完成”。
+
+### 7. Shujuku
+
+读取时从最近 full checkpoint 回放 V2 日志并投影业务列；Late-V1 先严格重建证据，再迁移为 V2 checkpoint。写入按 isolation 分组，追加 revision 链，单元格写入前重新校验 sheet/row/column/原值。实时路径只处理 arm 之后新增的日志。
+
+### 8. 保存
+
+普通聊天修改 → `queueIncrementalChatSave`（或在宿主 Swipe 槽物化前使用延迟版本）→ 合并请求 → 身份校验 → 调用宿主保存 → 比较 integrity 只作为“是否确认变化”的观测 → 失败重试一次 → 页面卸载时 flush。
+
+## 不可破坏的领域契约
+
+| ID | 契约 | 实现 owner | 回归证据 |
+|---|---|---|---|
+| C-01 | 分支 key 只能是 `main`、`swipe:<n>` 或 `null`；`null` 不得被当作可写分支 | `chat/messageBranch.js` | `tests/message-branch.mjs`、`tests/host-order.mjs` |
+| C-02 | 阶段记录必须 canonical；`aiUnchanged` 只接受合法区间和 `boundary-risk`/`unchanged` | `diff/messageMeta.js` | `tests/unchanged-targets.mjs` |
+| C-03 | 阶段来源不可混用；Program 终稿从源文本重算，流式 AI 候选不得落盘 | `chat/cleanse.js`、`aiRewrite/apply.js`、`rules/engine.js` | `tests/streaming-final-text.mjs` |
+| C-04 | 一条消息的终稿只能有一个所有者：AI 或 Program；失败必须交还 Program | `aiRewrite/runtime.js`、`host/lifecycleEvents.js` | `tests/finalization.mjs` |
+| C-05 | 写回前必须校验消息、分支、当前正文和前一阶段；任一不符即 stale | `aiRewrite/apply.js`、`aiRewrite/task.js` | `tests/finalization.mjs`、`tests/boundary-writeback.mjs` |
+| C-06 | 用户编辑后自动任务必须 stale；不能只靠宿主尾部追加判断 | `host/lifecycleEvents.js`、`aiRewrite/runtime.js` | `tests/finalization.mjs` |
+| C-07 | 已撤回消息不得再次净化或 AI 改写；撤回保护在分支级，legacy 消息级保护要保留 | `diff/messageMeta.js`、`chat/cleanse.js` | `tests/unchanged-targets.mjs`、`tests/manual-rebase.mjs` |
+| C-08 | 保存队列必须合并、按聊天身份守卫、失败最多重试一次、卸载 flush | `chat/persistence.js` | `tests/persistence.mjs` |
+| C-09 | Luker 新 Swipe 槽未物化时只能写 `mes`，保存要等宿主填充 | `chat/messageBranch.js`、`chat/persistence.js` | `tests/host-order.mjs` |
+| C-10 | 一次净化/一次 AI apply 只能产生一次保存入队，retention 不得单独再入队 | `chat/cleanse.js`、`aiRewrite/apply.js`、`diff/retention.js` | `tests/incremental-save-count.mjs` |
+| C-11 | EJS 模板内容必须跳过；任意完整 `<% ... %>` 都算模板 | `deepClean/contentItems.js`、`deepClean/programProcessing.js` | `tests/deep-clean-summary.mjs` |
+| C-12 | 简易规则的空匹配、`|` 字面量、未闭合 `{}`、`?` 语义必须由同一编译器保证 | `rules/engine.js`、`rules/regex.js` | `tests/rules-input.mjs` |
+| C-13 | 正则 flags 必须移除 sticky `y`、维持全局匹配；空匹配必须拒绝 | `rules/regex.js` | `tests/rules-input.mjs` |
+| C-14 | AI 响应必须是单个 JSON 对象，id 数量/未知 id/值类型严格校验 | `aiRewrite/response.js` | `tests/boundary-writeback.mjs` |
+| C-15 | Deep Clean 世界书/人设/聊天写入前必须重读并比较完整指纹；Luker 聊天必须有 integrity | `deepClean/apply/*` | `tests/deep-clean-write-safety.mjs` |
+| C-16 | Shujuku V1 迁移保存失败只能重试一次；重试前必须重查 live chat；第二次失败必须提示不要重复迁移 | `deepClean/apply/chat.js`、`shujuku/deepClean/v1.js` | `tests/deep-clean-v1-retry.mjs` |
+| C-17 | Deep Clean 完成计数必须互斥；部分失败不得报“全部完成”；Direct Apply 全失败中止 | `deepClean/lifecycle.js` | `tests/deep-clean-summary.mjs` |
+| C-18 | Deep Clean 阶段写入必须属于当前 run，旧 run 不得覆盖新 run | `deepClean/lifecycle.js` | `tests/deep-clean-summary.mjs` |
+| C-19 | 预设包含规则和该预设的 AI 配置；切换预设应用两者，导出不泄漏连接凭据 | `presets/application.js`、`presets/model.js` | 当前无直接测试，见 `testing.md` |
+| C-20 | 已移除的 TauriTavern、匿名反馈、版本检查、manifest helper 不得重新出现 | 产品边界 | `tests/removed-features.mjs`、`tests/luker-host.mjs` |
+
+## 修改导航
+
+| 要改什么 | 先读什么 | 必跑测试 |
+|---|---|---|
+| 规则语法/替换 | `rules/engine.js`、`rules/regex.js`、`rules/model.js` | `rules-input`、`diff-related-rules` |
+| 句子切分/AI 目标 | `text/sentences.js`、`aiRewrite/matching.js` | `text-sentences`、`manual-rebase`、`boundary-*` |
+| AI Prompt/响应协议 | `aiRewrite/planning.js`、`response.js`、`requestOptions.js` | `request-options`、`boundary-writeback` |
+| AI 回抄/边界 | `aiRewrite/boundary*.js`、`narrationCopies.js`、`adjacentContinuation.js` | `boundary-dialogue`、`boundary-writeback`、`narration-copies`、`adjacent-continuation` |
+| AI 终稿/取消/保存 | `aiRewrite/runtime.js`、`apply.js`、`chat/cleanse.js` | `finalization`、`streaming-final-text`、`incremental-save-count` |
+| 消息/Swipe | `chat/messageBranch.js`、`host/lifecycleEvents.js` | `message-branch`、`host-order`、`manual-rebase` |
+| 聊天保存 | `chat/persistence.js`、`host/lifecycleEvents.js` | `persistence`、`incremental-save-count` |
+| Difference/撤回 | `diff/messageMeta.js`、`diff/state.js`、`compare.js`、`retention.js` | `diff-compare`、`diff-document`、`unchanged-targets` |
+| Deep Clean | `deepClean/lifecycle.js`、`contentItems.js`、`apply/*` | `deep-clean-summary`、`deep-clean-write-safety`、`deep-clean-v1-retry` |
+| Shujuku | `shujuku/storageEvidence.js`、`deepClean/replay.js`、`v1.js`、`realtime.js` | V1 retry；V2 需补测试 |
+| 设置迁移 | `settings/defaults.js`、`migration.js` | `request-options`、`boot-guard` |
+| 预设 | `presets/application.js`、`model.js`、`bindings.js` | 当前无直接测试，需新增 |
+| 诊断/隐私 | `aiRewrite/debug.js`、`communicationMonitor.js`、`deepClean/diagnostics.js` | `privacy`、`log-time` |
+| UI 弹窗/字号/主题 | `ui/modal.js`、`notifications.js`、`fontScale.js`、`styles/*` | `ui-markup`、`ui-contrast`、`ui-motion`、`font-scale` |
+
+## 共享工具与 canonical 入口
+
+| 需求 | 使用 | 不要重复实现 |
+|---|---|---|
+| record 判断/JSON 克隆/ID | `src/util/primitives.js` 的 `isRecord`、`cloneJson`、`createId` | 手写 `typeof === 'object'` 判断或 `JSON.parse(JSON.stringify())` |
+| 正则转义 | `src/util/regex.js` 的 `escapeRegExp` | 复制转义表 |
+| HTML 转义 | `src/ui/html.js` 的 `safeHtml` | 各模块自写 replace 链 |
+| 句子边界 | `src/text/sentences.js` 的 `splitTextRangeIntoSentences` | 另起 `Intl.Segmenter` 或局部切句 |
+| 变量块 | `src/text/variableUpdates.js` | 新写 `<UpdateVariable>` 正则 |
+| 宿主对象 | `src/host/appContext.js`、`context.js` | 直接 import 宿主文件 |
+| 弹窗 | `src/ui/modal.js` | 自己设置 `display:flex`、监听 Esc、锁定滚动 |
+| Toast/确认 | `src/ui/notifications.js` | 裸 `confirm`/`alert`（永久存盘失败提示除外） |
+| 规则执行 | `src/rules/engine.js` | 复制替换循环或自写 simpleregex |
+| 差异算法 | `src/diff/compare.js` | 手写 LCS/HTML diff |
+| 预设序列化 | `src/presets/model.js` | 自写 AI 配置归一 |
+| Deep Clean HTTP/CAS | `src/deepClean/apply/io.js` | 自写 header、stableStringify |
+| Shujuku 证据分类 | `src/shujuku/storageEvidence.js` | 凭字段猜 V1/V2 |
+| 测试宿主 | `tests/helpers/host.mjs` | 每个测试复制一套 fake settings/chat |
+
+### 已知兼容别名和重复
+
+- `src/diff/compare.js` 的 `escapeHtml` 只是 `safeHtml` 的本地别名；新代码用 `ui/html.js`。
+- `src/presets/model.js` 的 `deepClone` 是 `cloneJson` 的兼容别名。
+- `src/aiRewrite/matching.js` 的 `escapeRegExp` 是兼容再导出。
+- `src/deepClean/apply/io.js` 再导出 `isRecord`/`cloneJson`，供 apply 层使用；新代码优先直接从 `util/primitives.js` 导入。
+- `src/deepClean/view.js` 仍有本地 HTML 转义实现；属于已确认重复，改动时优先收敛到 `ui/html.js`。
+- AI runtime 的 sticky 状态条与普通 toast 是两套机制；粘性状态条需要终止按钮和长驻能力，不要强行合并，但新增通知应优先复用 `ui/notifications.js`。
+
+## 风险热点
+
+1. `aiRewrite/boundary*`、`narrationCopies.js`、`adjacentContinuation.js`：启发式密度最高；每次改动必须跑全部边界测试并验证不修改源文本。
+2. `shujuku/deepClean/replay.js`、`realtime.js`：真实数据格式复杂，V2 回放/实时路径缺直接测试；不要把“本地通过”当作真实存档兼容。
+3. `aiRewrite/runtime.js` 的 pendingApply、final cleanse 和取消状态：组合多，失败分支必须交还 Program。
+4. `host/streaming.js`：直接补丁宿主 processor，与宿主版本强耦合；不要在 UI 层重复安装。
+5. `chat/persistence.js`：身份、在途合并、integrity、Swipe 延迟保存互相影响。
+6. `deepClean/apply/*`：写入是逐 unit 的，没有全局回滚；部分失败必须保留真实结果。
+7. `rules/engine.js` 的范围标签、变量块、MVU、代码/注释保护：多个范围系统叠加，缺少直接组合测试。
+8. `presets/application.js`：会用预设覆盖当前 AI 配置，是 dev 的刻意产品语义，当前缺测试。
+9. `events.js` 的顶层 selector 绑定和部分原生 `confirm`/`prompt`：历史遗留，不要在有确认需求的新代码继续扩散。
+10. 用户正则没有 ReDoS 隔离/超时；这是待评估风险，不是已发生事故。
+
+更具体的复发模式和禁止捷径见 [pitfalls.md](pitfalls.md)，测试映射和缺测区见 [testing.md](testing.md)。

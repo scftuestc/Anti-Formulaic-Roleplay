@@ -1,0 +1,194 @@
+# 复发陷阱与防护手册
+
+> 类型：手册/经验库 | 状态：current | 最后核对：2026-11-14 | 适用：dev / manifest 3.7.x
+
+这份文档只记录“如果不知道，很容易再次踩坑”的模式。每条都按同一结构：现象、根因、当前防护、回归测试、禁止捷径、剩余风险。代码和测试仍是最终事实。
+
+## P-01 流式预览被当成终稿写回
+
+- **现象**：AI 规则候选或流式临时替换进入聊天正文，刷新后仍在。
+- **根因**：把 `streamingFrame.programText` 直接当成最终 Program 结果；流式 frame 只是视觉投影，包含临时替换和 AI 候选。
+- **当前防护**：`chat/cleanse.js` 的 `cleanseMessageDataAtIndex` 始终从源文本调用 `applyScopedReplacements`；流式路径在 `host/streaming.js` 只渲染预览。
+- **回归**：`tests/streaming-final-text.mjs`。
+- **禁止**：为了“保持流式视觉一致”直接提交预览帧；在 UI/流式模块里另跑终稿规则。
+- **剩余风险**：宿主 processor 的补丁与宿主版本耦合，仍需真机验证。
+
+## P-02 deferred apply 失败却占有终稿
+
+- **现象**：AI 改写失败/过期/未应用，但普通规则没有接管终稿，消息停在旧内容或被错误标记。
+- **根因**：忽略 `flushPendingAiRewriteApplyForMessageKey` 的返回值，或在 fallback 未应用时无条件 `return true`。
+- **当前防护**：`aiRewrite/runtime.js` 的 `markAiRewriteFinalCleanseReady` 只在 `applied`/`fallback-applied` 时返回 true；失败时 Program 接管。
+- **回归**：`tests/finalization.mjs`。
+- **禁止**：只判断“有任务”而不判断“写回真的发生”；把 pending apply 的失败当作成功。
+- **剩余风险**：`partial`/`unchanged-targets` 与所有终稿状态的组合没有完全覆盖。
+
+## P-03 用户编辑后自动任务继续写回
+
+- **现象**：用户手动编辑正文后，自动 AI 仍按旧快照覆盖编辑。
+- **根因**：自动任务只比较最初文本；如果直接全量比较，又会把宿主正常追加的尾部误判为 stale。
+- **当前防护**：`MESSAGE_EDITED` 标记 `editedMessageKeys`，写回前只在“曾编辑且正文确实变化”时判 stale；`aiRewrite/task.js` 的 `getTaskFreshnessIssue` 统一判定。
+- **回归**：`tests/finalization.mjs` 的“automatic targets become stale after a user edit”。
+- **禁止**：绕过任务身份直接写消息；仅凭文本长度或尾部变化判断安全。
+- **剩余风险**：其他扩展直接改 `mes` 但不触发 `MESSAGE_EDITED` 时无法证明安全。
+
+## P-04 定时任务无法取消或异常后悬挂
+
+- **现象**：用户取消后定时器仍发起请求；回调抛错后任务永久停在 scheduled。
+- **根因**：`setTimeout` 句柄没有保存；回调没有统一 catch。
+- **当前防护**：`aiRewrite/runtime.js` 保存 `scheduledRun.timer`，取消时 clear 并终止请求；调度回调有统一错误处理。
+- **回归**：`tests/finalization.mjs` 的“cancelling a scheduled automatic run prevents it from starting”。
+- **禁止**：使用不可取消的裸 `setTimeout`；在调度任务里吞掉异常。
+- **剩余风险**：底层 fetch/TavernHelper 不响应 abort 时，取消只能丢弃结果，不能保证立即停止上游。
+
+## P-05 切换聊天后存错聊天或关闭页面丢保存
+
+- **现象**：净化后快速切聊天，旧内容被写入新聊天；关闭页面丢失最后一次修改。
+- **根因**：异步保存没有聊天身份校验；`CHAT_CHANGED` 触发时宿主已经切换，不能在事件里补存旧聊天。
+- **当前防护**：`chat/persistence.js` 的队列记录 `pendingChatIdentity`，保存前比较当前身份；`flushIncrementalChatSave` 等待在途/待保存；`host/lifecycleEvents.js` 在 `pagehide`/`beforeunload` flush。
+- **回归**：`tests/persistence.mjs`。
+- **禁止**：在切换事件中保存旧聊天；每个调用点直接 `saveChat`；移除身份守卫。
+- **剩余风险**：`chat` 或 identity 同时为空时守卫可能放行；宿主是否重新赋值 `chat` 数组尚未验证。
+
+## P-06 Luker 新 Swipe 槽尚未物化
+
+- **现象**：非流式或流式生成后，保存的 Swipe 数组中新槽是 `null`，界面或下次加载异常。
+- **根因**：Luker `MESSAGE_RECEIVED` 先扩展 `swipes`，稍后才把 `mes` 复制到槽；此时普通分支 key 解析不到已存在字符串槽。
+- **当前防护**：`chat/messageBranch.js` 的 `hasPendingHostSwipeSlot` 识别绑定目标；`getMessageDiffBranchKey` 返回 `swipe:<id>`；`commitCurrentMessageText` 只写 `msg.mes`；`queueIncrementalChatSaveAfterHostSwipeSlot` 延迟一个 macrotask。
+- **回归**：`tests/host-order.mjs`。
+- **禁止**：直接写未物化的槽；把 pending slot 当成 `null` 分支拒绝；把延迟保存改成同步保存。
+- **剩余风险**：宿主事件顺序变化时测试夹具可能失真，需要真实 Luker 手工验收。
+
+## P-07 retention 与 cleanse 双重入队
+
+- **现象**：每条净化或 AI apply 触发两次完整聊天保存。
+- **根因**：`maintainDiffRetention` 内部入队，调用方又因为文本变化再次入队。
+- **当前防护**：retention 支持不自行入队；`chat/cleanse.js` 和 `aiRewrite/apply.js` 把 retention 变化合并进一次 `queueIncrementalChatSave`。
+- **回归**：`tests/incremental-save-count.mjs`。
+- **禁止**：在 retention、Diff 渲染、UI 投影中顺手保存；在同一个操作链上多次入队。
+- **剩余风险**：新增调用方可能忘记合并 save，测试只覆盖已知 cleanse/apply 路径。
+
+## P-08 把“没有异常”当作保存成功
+
+- **现象**：`saveChat` 返回 undefined 或没有抛错，但 Luker integrity 没变，实际没有确认落盘。
+- **根因**：Luker 的 `saveChatConditional` 可能内部吞错；integrity 是服务端确认信号，不是普通的返回布尔值。
+- **当前防护**：`chat/persistence.js` 保存前后读取 integrity，记录 `success`/`unconfirmed`/`failed`；失败重试一次，不无限循环。
+- **回归**：`tests/persistence.mjs`。
+- **禁止**：只看函数是否抛错；把 integrity 未变化直接认定为失败并反复重试；把诊断结果展示给用户时泄漏聊天正文。
+- **剩余风险**：无 integrity 环境只能报告成功/不可用，无法得到强确认。
+
+## P-09 Deep Clean 只校验目标条目就整文件写回
+
+- **现象**：写入世界书/人设/角色时，其他条目或字段的并发修改被整文件覆盖。
+- **根因**：读→修改→写之间没有重读完整文档并比较指纹；只校验目标 entry 不够。
+- **当前防护**：
+  - 世界书 `deepClean/apply/worldBook.js` 写前重读完整文档并比较 `stableStringify`；
+  - 人设 `persona.js` 写前重读完整 settings；
+  - 聊天 `chat.js` 写前重读分支并比较冻结消息；
+  - 角色 `character.js` 做目标字段保存后校验，但没有整文件指纹。
+- **回归**：`tests/deep-clean-write-safety.mjs`（角色暂无直接并发测试）。
+- **禁止**：为减少请求删除第二次读取；用只校验目标项的指纹替代完整文档校验。
+- **剩余风险**：指纹重读仍不能消除 TOCTOU，只能缩小窗口；角色卡写入仍有缺口。
+
+## P-10 Shujuku V1 迁移后保存失败
+
+- **现象**：V1→V2 迁移已经写入，但后续普通变更保存失败；用户重复扫描可能重复迁移或覆盖编辑。
+- **根因**：迁移和 mutation 是两次聊天保存；磁盘/内存可能不一致。
+- **当前防护**：`deepClean/apply/chat.js` 重新加载迁移后的分支、重放 ordinary changes、重试一次；重试前检查 live chat；第二次失败提示“迁移已写入，不要重复迁移”。
+- **回归**：`tests/deep-clean-v1-retry.mjs`。
+- **禁止**：把“迁移保存成功”当作整个 apply 成功；失败后自动重新迁移；重试前跳过 live chat 比较。
+- **剩余风险**：真实 V1 样本和复杂聊天分支仍需要手工验证。
+
+## P-11 Deep Clean 部分失败却报告“全部完成”
+
+- **现象**：有 unit 失败，但完成页显示全部成功；applied/failed/retained 计数重叠。
+- **根因**：计数集合不互斥；`unprocessed` 被硬编码；Direct Apply 不检查全部失败。
+- **当前防护**：`deepClean/lifecycle.js` 的 `deriveDeepCleanCompletionSummary` 计算互斥计数和 `failedUnits`；`shouldAbortDeepCleanDirectApply` 全部失败时中止；完成页区分 partial/failed。
+- **回归**：`tests/deep-clean-summary.mjs`。
+- **禁止**：为了“好看”把失败归入 retained；只按批次结束就显示完成。
+- **剩余风险**：失败资源列表和重试体验仍可能受真实宿主数据影响。
+
+## P-12 EJS 模板被当作普通正文
+
+- **现象**：Deep Clean 修改了包含单个 `<%= ... %>` 的模板内容。
+- **根因**：旧启发式要求多个标签或代码占比阈值，单标签漏判。
+- **当前防护**：`deepClean/contentItems.js` 的 `isSuspectedEjsTemplate` 对任意完整 `<% ... %>` 跳过；Program 处理也复用该标记。
+- **回归**：`tests/deep-clean-summary.mjs`。
+- **禁止**：用“估计代码占比”代替完整标签检测；只在 UI 层跳过。
+- **剩余风险**：不完整/跨行异常模板的识别边界需按真实样本确认。
+
+## P-13 规则输入的隐藏语义
+
+- **现象**：
+  - 替换候选因分隔符/尾部换行产生空项，意外删除命中内容；
+  - 简易规则里的 `|` 被当正则 alternation；
+  - 未闭合 `{` 报错或行为不一致；
+  - `?` 在旧/新编译器行为不同；
+  - `/a/gy` 只从 `lastIndex` 匹配，静默漏匹配。
+- **根因**：两套简单编译器分叉；空字符串既表示“删除”又表示“解析产物”；保存时没有统一校验；sticky flag 未规范化。
+- **当前防护**：`rules/engine.js` 统一简易编译器；`rules/regex.js` 拒绝空匹配、移除 `y`；保存前 `validateSimpleRule` 校验。
+- **回归**：`tests/rules-input.mjs`。
+- **禁止**：在 `diff/relatedRules.js` 或 UI 预览中另写简易编译器；只修复一条路径。
+- **剩余风险**：范围标签与变量块的组合语义仍缺直接测试。
+
+## P-14 边界回抄启发式越修越激进
+
+- **现象**：为了去掉 AI 抄来的对白/叙述，误删原文事实、否定、相邻目标或引用；或者只修改目标文本却污染 source range。
+- **根因**：模型返回是自然语言，边界不可靠；本地只能做有原文锚点、保留后缀和范围证据的裁剪，不能做通用语义去重。
+- **当前防护**：`boundaryDialogue.js`、`boundaryCompletion.js`、`narrationCopies.js`、`adjacentContinuation.js` 只在证据充分时裁剪/拒绝；`apply.js` 保持源文本；测试覆盖幂等和源范围不变。
+- **回归**：`tests/boundary-dialogue.mjs`、`boundary-writeback.mjs`、`narration-copies.mjs`、`adjacent-continuation.mjs`、`manual-rebase.mjs`。
+- **禁止**：
+  - 用“相似度”或模糊匹配直接删文本；
+  - 在一次修复中同时放宽多个保护条件；
+  - 为了消除一次误判删除负面/事实保护；
+  - 直接改写 `sourceText` 再把偏移用于原正文。
+- **未决点**：dev 当前在每组拒绝项上仍可能发一次 `boundaryRepair` 请求；main fix36 声称移除额外边界/格式纠正请求。两种语义尚未统一，是否继续保留额外模型请求**待确认**。任何调整都要先定策略，再改测试，不能两边混用。
+
+## P-15 Diff 元数据是持久 schema，不是临时对象
+
+- **现象**：新增字段后旧聊天全部无法打开 Difference；保留窗口裁剪丢失撤回保护；Swipe 删除后元数据指向错误分支。
+- **根因**：`messageMeta.js` 是 canonical 校验的唯一入口，字段会写入聊天消息并跨会话保存；旧格式迁移是破坏性的。
+- **当前防护**：`isCanonical`、`normalizeAiUnchanged`、`getMessageDiffMeta`、`writeMessageDiffAiStage`、`pruneChatDiffMetadata`、`migrateChatDiffMetadata`、`deleteMessageDiffSwipe` 必须同步。
+- **回归**：`tests/unchanged-targets.mjs`、`tests/diff-compare.mjs`；旧迁移目前缺专门测试。
+- **禁止**：只往写入对象加字段；在 `diff/events.js` 直接改 `__blai_diff_branch_meta`；扩大保留窗口来“避免丢数据”。
+- **剩余风险**：旧 `hasAiTrace/finalSource` 记录中不可恢复的比较文本会被删除，兼容承诺需在 decisions 中明确。
+
+## P-16 以“恢复上游完整功能”为由复活已删除模块
+
+- **现象**：合并/重构时重新加入 TauriTavern、匿名反馈、版本检查、manifest helper，或把 main 的全局 AI 预设语义带回 dev。
+- **根因**：上游 main 仍包含这些代码；只看文件差异会误以为 dev 缺失。
+- **当前防护**：`tests/removed-features.mjs` 检查模块不存在、工具页无反馈/版本入口；`tests/luker-host.mjs` 检查 Tauri 字符串消失；merge 计划要求逐项取舍。
+- **回归**：上述两文件。
+- **禁止**：整文件采用 main；删除产品边界测试；把已删除模块作为“未使用代码”重新引入。
+- **剩余风险**：上游未来版本可能出现新功能，需要重新判断，不是永久黑名单。
+
+## P-17 Shujuku V2 和真实数据格式风险
+
+- **现象**：本地逻辑通过，但真实存档回放失败、写入到错误 sheet/row/column，或日志 revision 不连续。
+- **根因**：V2 依赖 checkpoint + log 回放、业务列投影、revision 链和真实隔离数据；当前只有 V1 重试的自动测试，V2/realtime 缺直接测试。
+- **当前防护**：`storageEvidence.js` 分类证据；`replay.js` 回放并校验 header/row/column/原值；`realtime.js` 只处理 arm 后新增日志并校验 revision 连续。
+- **回归**：`tests/deep-clean-v1-retry.mjs` 只覆盖 V1 迁移；V2 无直接回归。
+- **禁止**：用“本地 fixture 通过”宣布兼容；简化 revision 校验；直接按 rowIndex 写。
+- **剩余风险**：高。任何 Shujuku 改动都应在真实存档副本上验证，并优先补 V2/realtime 测试。
+
+## P-18 用户正则没有 ReDoS 隔离
+
+- **现象/风险**：用户输入灾难性回溯正则时，主线程可能长时间阻塞。
+- **当前防护**：保存前拒绝空匹配、移除 sticky `y`、校验 flags；没有 worker、超时或复杂度限制。
+- **回归**：无专项测试。
+- **禁止**：声称已有 ReDoS 防护；为了“性能”随意把用户正则放到无界 `exec` 循环。
+- **剩余风险**：这是待评估风险，不是已确认事故。是否引入 worker/超时需单独决策。
+
+## P-19 顶层事件绑定与原生对话框的遗留问题
+
+- **现象**：与其他扩展互相 `.off(selector)`；移动端/无头环境下 `confirm`/`prompt` 不可控。
+- **根因**：`src/events.js` 历史绑定大量使用顶层 selector；部分设置和预设流程仍用原生对话框。
+- **当前防护**：已有注释审计；新的 modal 使用 `ui/modal.js`，破坏性确认使用 `ui/notifications.js`。
+- **回归**：无事件命名空间专项测试。
+- **禁止**：在没有确认冲突范围时整体重写 170+ 个绑定；新增裸 `confirm`/`prompt`。
+- **剩余风险**：已知技术债，暂缓处理。
+
+## 使用这份手册
+
+- 修 bug 前先搜索关键词，判断是否属于已知模式。
+- 如果修复改变了一个防护条件或新增了新的回归测试，更新对应条目的“当前防护/回归”并追加历史节点。
+- 如果发现一个失败模式但尚无修复，记录到 `decisions.md` 的开放问题，不要把推测写成已解决。
