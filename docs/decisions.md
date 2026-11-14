@@ -1,0 +1,223 @@
+# 决策台账
+
+> 类型：记录 | 状态：append-only | 起始：2026-08-06 | 最后核对：2026-11-14
+
+本文采用轻量 ADR 格式：记录背景、决策、后果和证据。决策被推翻时新增编号，并在旧条目写 `superseded by`；不要删除旧理由。
+
+## 决策索引
+
+| ID | 决策 | 状态 |
+|---|---|---|
+| D-001 | dev 是产品分支，main 是上游同步线；普通 merge、逐项吸收 | accepted |
+| D-002 | 只支持 SillyTavern/Luker，删除 TauriTavern | accepted |
+| D-003 | 删除匿名反馈和版本检查，只保留本地诊断 | accepted |
+| D-004 | 每套预设拥有规则和 AI 配置 | accepted |
+| D-005 | 终稿只由 Program 规则从源文本重算 | accepted |
+| D-006 | AI 终稿必须有唯一所有者，失败交还 Program | accepted |
+| D-007 | 聊天保存走增量队列、身份守卫和 integrity 观测 | accepted |
+| D-008 | Deep Clean 写入前重读并校验完整指纹 | accepted |
+| D-009 | Deep Clean 如实报告 partial/failed，不虚报完成 | accepted |
+| D-010 | 零依赖 Node 测试和 Node 20/22 CI | accepted |
+| D-011 | Diff 使用每分支阶段记录、Myers diff 和有界保留 | accepted |
+| D-012 | 产品可改名，内部设置/DOM/消息命名空间保持兼容 | accepted |
+| D-013 | 选择性吸收 main，不恢复已删除功能 | accepted |
+| D-014 | AI 请求/响应正文不做 localStorage 持久化 | accepted |
+
+---
+
+## D-001 dev/main 双分支治理
+
+- **背景**：项目从上游 3.5 分叉后，需要持续吸收上游/外部贡献，同时保护自己的 Luker、保存安全和产品边界。
+- **决策**：`dev` 是产品与默认分支；`main` 是上游/外部贡献同步线。需要吸收时从 `dev` 发起普通 merge，逐项判断“吸收 / dev 已有 / 保留 dev / 不采用”。不 rebase dev，不整提交 cherry-pick，不用 `ours`/`theirs` 一键吞并。
+- **后果**：历史保留真实 merge 节点；main 的代码可以成为祖先，但不代表全部被采用；审查必须按功能而非提交 SHA。
+- **证据**：`16b3154` merge；`8ed5725` main；[history.md](history.md) 阶段 J；[development.md](development.md) 分支模型。
+- **替代方案**：直接在 main 开发、rebase dev、整提交 cherry-pick。均被拒绝。
+
+## D-002 宿主支持矩阵
+
+- **背景**：3.0 引入 TauriTavern 适配；后续产品目标是 SillyTavern/Luker，且 Luker 提供 native quiet proxy。
+- **决策**：删除 TauriTavern；Luker 使用 `integrations/luker.js` 检测和 native chat-completions proxy，普通 SillyTavern 继续使用 TavernHelper。
+- **后果**：减少窗口 surface、dirty mark 和宿主分支；Luker 聊天写入必须依赖 integrity；Tauri 相关字符串由测试防止复活。
+- **证据**：`133d13d` 删除 Tauri；`2f349f3` 加入 Luker；`src/integrations/luker.js`；`src/aiRewrite/generation.js`；`tests/luker-host.mjs`。
+- **替代方案**：同时维护 Tauri/Luker/SillyTavern 三套宿主。维护面过大，未采用。
+
+## D-003 只保留本地诊断
+
+- **背景**：3.0/3.4 曾加入匿名反馈、附件和远程版本检查；这些功能会把本地数据或仓库状态带出插件，并引入独立网络/维护面。
+- **决策**：删除反馈提交、附件 payload、反馈 workspace、远程版本检查和更新入口；保留单一本地诊断工作区。
+- **后果**：诊断只在内存/localStorage 本地显示，不上传；工具页不再出现版本区或反馈入口。
+- **证据**：`5c0bf76`、`6c63f17`、`bb627be`；`tests/removed-features.mjs`；`src/diagnostics/*`。
+- **替代方案**：继续加固匿名反馈、只读版本检查。两者都在 dev 被删除。
+
+## D-004 每套预设拥有规则和 AI 配置
+
+- **背景**：main 选择“切换预设只切规则，AI 参数全局独立”；dev 的产品文档把预设描述为完整净化方案。
+- **决策**：预设保存规则和该预设的 AI 生成配置；切换预设时两者都应用；导出剥离 Base URL/API Key/model 等连接字段。
+- **后果**：切预设会改变 AI 配置，用户需要知道这一点；不能用 main 的全局 AI 语义替换。
+- **证据**：`src/presets/application.js` 的 `applyPresetByName`；`src/presets/model.js` 的 `buildPresetEntry`；README 的预设说明；`16b3154` 保留该语义。
+- **测试缺口**：当前没有直接预设行为测试，见 O-007。
+
+## D-005 终稿只由 Program 规则重算
+
+- **背景**：流式视觉投影可能包含 AI 候选和临时替换，不代表最终已经过普通规则。
+- **决策**：最终提交的文本始终从源文本（或已验证的 AI 阶段）重新执行 Program 规则；流式预览帧不得直接成为终稿。
+- **后果**：流式显示可能与最终正文短暂不同；但不会把候选文本持久化。
+- **证据**：`697f8d7`；`src/chat/cleanse.js` 的 `cleanseMessageDataAtIndex`；`src/aiRewrite/apply.js`；`tests/streaming-final-text.mjs`。
+- **替代方案**：直接提交流式 Program frame。已确认会导致 AI 候选落盘，被删除。
+
+## D-006 AI 终稿唯一所有者
+
+- **背景**：AI 请求可能延迟、失败、被取消或被用户编辑；Program 和 AI 都可能尝试写终稿。
+- **决策**：由 `markAiRewriteFinalCleanseReady` 返回明确的拥有权。只有 pending apply 真正应用、fallback 真正应用或请求仍有效时才交给 AI；否则 Program 接管。写回前校验身份、分支、正文和前一阶段。
+- **后果**：失败路径增加分支；任何“有任务就算成功”的简化都会破坏终稿。
+- **证据**：`a3db361`、`f739ba9`、`b9b9683`、`b6d1994`；`src/aiRewrite/runtime.js`；`tests/finalization.mjs`。
+- **剩余风险**：partial/unchanged 的所有组合未完全覆盖，见 O-009。
+
+## D-007 增量保存队列
+
+- **背景**：净化和 AI 写回都会修改聊天；直接逐次 `saveChat` 容易重复保存、写错聊天或与宿主 Swipe 时序冲突。
+- **决策**：普通聊天保存统一走 `chat/persistence.js`：
+  - 首次入队立即保存，在途请求合并；
+  - 保存前比较聊天身份，切换后丢弃；
+  - 失败最多重试一次；
+  - integrity 前后变化只作为“已确认”观测；
+  - 页面卸载 flush；
+  - Luker Swipe 槽未物化时延迟一个 macrotask。
+- **后果**：保存不再由各业务模块直接控制；单测需要 fake host；integrity 未变化要报告 unconfirmed，而不是反复重试。
+- **证据**：`b4e7f42`、`c5ca283`、`fa65d08`、`41184c1`、`1ac6edd`、`945f814`；`tests/persistence.mjs`、`tests/incremental-save-count.mjs`、`tests/host-order.mjs`。
+- **替代方案**：每条消息直接 `saveChat` 或固定 debounce；会导致丢保存、重复保存和 null Swipe。
+
+## D-008 Deep Clean 写前重读与指纹
+
+- **背景**：Deep Clean 是 freeze → 处理 → apply 的两阶段流程，读和写之间可能被用户或其他扩展并发修改整份资源。
+- **决策**：世界书/人设/聊天写入前重新读取并比较完整指纹；聊天还要检查冻结消息和 Luker integrity；不满足就拒绝写入。V1 迁移失败重试一次，并在重试前重查 live chat。
+- **后果**：多一次读取，但避免整文件覆盖；写入不是全局事务，仍可能部分成功。
+- **证据**：`1895065`、`55ab120`、`2ea4c6c`、`c6c001b`、`8e0a2e8`、`12c3b78`；`tests/deep-clean-write-safety.mjs`、`tests/deep-clean-v1-retry.mjs`。
+- **剩余风险**：指纹重读只能缩小 TOCTOU；角色卡写入仍缺整文件重读，见 O-006。
+
+## D-009 Deep Clean 如实报告结果
+
+- **背景**：批次有多个 unit，部分失败可能仍继续；旧完成页会把批次结束误报为全部成功。
+- **决策**：applied/failed/retained 计数必须互斥；失败 unit 记录到 `failedUnits`；部分失败标 `batch-partial`，全部失败中止 Direct Apply 并报 `batch-failed`；完成页不得宣称全部完成。
+- **后果**：用户会看到“失败/需复核”，但结果真实；没有自动回滚。
+- **证据**：`bb99671`、`549aecb`、`98216aa`；`src/deepClean/lifecycle.js` 的 `deriveDeepCleanCompletionSummary`、`shouldAbortDeepCleanDirectApply`；`tests/deep-clean-summary.mjs`。
+- **替代方案**：把所有失败归入 retained 以显示成功。已拒绝。
+
+## D-010 零依赖 Node 测试
+
+- **背景**：main 使用 Playwright/YAML、Node >=22 和外部宿主源码 fixture；dev 需要能在普通仓库安装和 CI 中直接运行的回归。
+- **决策**：测试使用 Node 内置 `node:test` + `assert/strict`；`npm test = node --test tests/*.mjs`；CI Node 20/22；不安装依赖、不调用真实模型、不依赖宿主源码 fixture。真实宿主行为手工验证。
+- **后果**：测试不是完整集成测试；UI/宿主兼容需 manual matrix；新增浏览器测试应独立评估，不能污染默认测试。
+- **证据**：`893a769`、`c0d81f5`；`package.json`；`.github/workflows/test.yml`；`tests/helpers/host.mjs`。
+- **替代方案**：采用 main 的 Playwright/YAML 栈。未采用。
+
+## D-011 Diff provenance 与保留策略
+
+- **背景**：旧 Difference 用当前规则重算历史，手动编辑会被误当成插件阶段，历史无限增长。
+- **决策**：每个 Swipe 分支保存不可变的 `originalMes`、`aiMes`、`programMes`、`reverted`，可选 `aiUnchanged`；使用精确阶段比较和 Myers diff；渲染移到 worker；只保留最近窗口，窗口外仅保留撤回保护。
+- **后果**：新增字段必须同步 canonical 校验/读取/迁移/裁剪；旧格式迁移是破坏性的；窗口外不能恢复完整比较。
+- **证据**：`46182c6`、`e7c14e3`、`16b3154`；`src/diff/messageMeta.js`、`diff/compare.js`、`diff/retention.js`；`tests/diff-compare.mjs`、`tests/unchanged-targets.mjs`。
+- **剩余风险**：旧元数据迁移和完整窗口组合，见 O-003。
+
+## D-012 产品名与内部命名空间分离
+
+- **背景**：产品从上游 Veridis Rewrite 改名，但已有用户设置、DOM id 和消息元数据都使用旧前缀。
+- **决策**：用户可见名改为“AI八股智能替换”；内部设置命名空间 `ultimate_purifier*`、DOM id `blai-*`、消息 key `__blai_*` 保持兼容，不随改名迁移。
+- **后果**：代码和历史文档中会同时看到旧内部名与新产品名；新代码不应再引入第三套命名空间。
+- **证据**：`df371f6`；`src/settings/defaults.js`；`templates/purifier.html`；manifest 的产品名。
+- **替代方案**：改名同时迁移全部内部命名空间。迁移成本和数据风险高，未采用。
+
+## D-013 选择性吸收 main
+
+- **背景**：main 有一个大型外部贡献提交，包含当前 dev 已删除的产品功能、不同的预设语义和独立测试栈。
+- **决策**：只吸收与 dev 产品边界兼容的修复；明确不恢复 Tauri、反馈、更新检查、`localEdits`、片段编辑、AI 正文持久化、全局预设语义和 Playwright/YAML 栈。
+- **后果**：main 是 dev 的祖先，但两边最终内容不会一致；未来不能按“main 有而 dev 没有”自动判定缺失。
+- **证据**：`16b3154`；[history.md](history.md) 阶段 J 的取舍表；`tests/removed-features.mjs`。
+- **替代方案**：全量 merge 后接受 main 行为。会导致产品回退，未采用。
+
+## D-014 不持久化 AI 正文
+
+- **背景**：main 将 AI 请求/响应写入 localStorage；dev 的诊断只应本地、短期、最小化。
+- **决策**：AI 通信记录只在内存保留最近记录，不持久化完整请求/响应正文；诊断日志继续脱敏，不包含 prompt、response preview、Base URL 凭据或密钥。
+- **后果**：刷新后无法回看上一次完整通信；这是隐私换取的明确取舍。
+- **证据**：`src/aiRewrite/communicationMonitor.js`；`src/aiRewrite/debug.js`；`tests/privacy.mjs`；`16b3154` 未合入持久化。
+- **替代方案**：main 的 localStorage 持久化。未采用。
+
+---
+
+## 开放问题
+
+以下不是已定决策，不得作为实现依据；改动前先补证据并更新相应条目。
+
+### O-001 边界纠正是否保留额外模型请求
+
+- **现状**：dev 的 `aiRewrite/runtime.js` 仍调用 `repairBoundaryCopies`，测试 `boundary-writeback.mjs` 期望有界纠正请求；main fix36 声称移除额外边界/格式纠正调用，main runtime 不引用 `boundaryRepair.js`。
+- **问题**：保留一次模型纠正，还是纯本地裁剪/拒绝优先？
+- **影响**：请求数、延迟、误删风险、测试期望。
+- **下一步**：需要产品决策和真实样本评估；不要同时修改本地防控和额外请求。
+
+### O-002 用户正则的 ReDoS 防护
+
+- **现状**：用户可输入任意正则，主线程执行；只有空匹配/flags 校验，没有 worker、超时或复杂度限制。
+- **问题**：是否隔离到 worker/超时，还是限制规则长度/禁止高危构造？
+- **证据**：`src/rules/engine.js`、`src/rules/regex.js`；没有专项测试。
+- **状态**：未发生明确事故的潜在风险，不是已修复项。
+
+### O-003 Diff 旧元数据迁移的兼容承诺
+
+- **现状**：`migrateChatDiffMetadata` 对不兼容旧记录直接删除，只保留可证明的旧撤回保护。
+- **问题**：是否需要迁移前备份、兼容更多旧格式，或明确“旧比较文本不可恢复”？
+- **证据**：`src/diff/messageMeta.js`；目前缺专门迁移测试。
+- **下一步**：在真实旧聊天副本上验证，再决定是否扩展兼容。
+
+### O-004 Shujuku V2 测试策略
+
+- **现状**：V2 回放/实时/混合证据缺直接测试；只有 V1 迁移重试有自动测试。
+- **问题**：最小 V2 fixture 如何构造？是否需要真实存档脱敏样本？
+- **影响**：任何 replay/realtime 改动目前风险很高。
+- **状态**：高优先级测试缺口。
+
+### O-005 宿主是否重新赋值 chat 数组
+
+- **现状**：`index.js` 把 `chat` 的当前值注入 app context；多数模块通过该引用读写。
+- **问题**：SillyTavern/Luker 是否可能用新数组替换 `chat`，而不是原地修改？
+- **影响**：若会替换，保存、Diff 和消息身份可能持有旧数组。
+- **下一步**：查宿主源码或在真实宿主中记录引用变化，不要凭猜测重构。
+
+### O-006 角色卡写入是否需要整文件指纹
+
+- **现状**：世界书/人设/聊天有写前完整重读；角色卡 `applyCharacterUnit` 主要做目标字段保存后校验。
+- **问题**：是否需要与其它资源同级的整文件/字段指纹？
+- **影响**：并发修改其他角色字段时可能覆盖。
+- **状态**：需要真实 `/api/characters` 行为验证和测试。
+
+### O-007 预设行为缺测试
+
+- **现状**：D-004 的语义由代码和 README 表达，但没有直接预设测试。
+- **问题**：切换、保存、导入、导出、绑定优先级和“未保存修改”检测应如何锁定？
+- **影响**：未来合并 main 时最容易误改。
+- **状态**：建议优先补测试。
+
+### O-008 事件绑定命名空间
+
+- **现状**：`src/events.js` 大量顶层 selector 绑定，存在与其他扩展 `.off` 冲突的已知风险；审计只记录了问题，没有整体重写。
+- **问题**：是否引入统一命名空间，还是只修确认的冲突点？
+- **影响**：宿主共存和多扩展环境。
+- **状态**：已推迟的技术债。
+
+### O-009 终稿 partial/unchanged 状态组合
+
+- **现状**：`finalization.mjs` 覆盖 deferred apply 失败、fallback 不可应用、用户编辑 stale 和调度取消；`partial`、`unchanged-targets` 与 final cleanse 的所有组合没有完整覆盖。
+- **问题**：这些状态是否仍让 AI 占有终稿，还是应立刻交还 Program？
+- **影响**：终稿所有权和用户可见结果。
+- **状态**：需要补测试后再判断。
+
+---
+
+## 维护规则
+
+- 新决策使用下一个 `D-xxx` 编号；不要复用已删除编号。
+- 每条决策尽量包含：背景、决策、后果、证据、替代方案、剩余风险。
+- 证据优先使用 commit SHA、代码路径 + 导出符号、测试文件/测试名，不写行号。
+- 决策被推翻时新增条目并标 `superseded by D-xxx`；旧条目保留。
+- 开放问题解决后，先更新或新增决策，再把问题标记为已解决/已替代，不要静默删除。
