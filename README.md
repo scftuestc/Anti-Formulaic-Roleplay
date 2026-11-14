@@ -99,6 +99,8 @@ node --test tests/*.mjs
 
 测试覆盖规则输入、边界保护、AI 终稿所有权、请求参数、流式代理、增量存盘、诊断脱敏、Deep Clean 状态与写入安全、Luker 检测、字号缩放和工具函数等路径。它们不会调用真实模型，也不依赖宿主源码夹具。
 
+架构、分支、测试映射、已知陷阱与历史决策见 [docs/README.md](docs/README.md)。
+
 ## 来源与署名
 
 本项目基于 Veridis 的 [Veridis Rewrite](https://github.com/The-Veridis-Lion/Veridis-Rewrite) 修改，原作者为 Veridis。修改与再发布请遵守下方许可。

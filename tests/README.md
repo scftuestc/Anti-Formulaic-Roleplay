@@ -13,3 +13,5 @@ node --test tests/*.mjs
 Shared fake-host setup lives in `tests/helpers/host.mjs`; it installs a synthetic chat, settings, and save function without a browser. New tests should prefer it over duplicating host stubs.
 
 The writeback tests mock `TavernHelper.generateRaw`; streaming tests use an in-test SSE parser rather than the host parser. They do not verify compatibility with a live SillyTavern or Luker host. That still requires manual testing on the target installation.
+
+The full testing map, known coverage gaps, and manual acceptance matrix are documented in [docs/testing.md](../docs/testing.md).
