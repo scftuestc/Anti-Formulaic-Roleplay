@@ -1,6 +1,8 @@
 # 测试与验收手册
 
-> 类型：手册 | 状态：current | 最后核对：2026-11-14 | 适用：dev / manifest 3.7.x
+> 类型：手册 | 状态：current | 最后核对：2026-11-30 | 适用：dev / manifest 3.7.x
+
+按 [architecture 的修改导航](architecture.md#修改导航)定位任务要跑的测试；完整 C-xx 契约到回归测试的映射集中在该文档的契约表，本页不重复。
 
 ## 运行方式
 
@@ -83,29 +85,7 @@ node --test tests/persistence.mjs
 | [ui-motion.mjs](../tests/ui-motion.mjs) | `prefers-reduced-motion` |
 | [boot-guard.mjs](../tests/boot-guard.mjs) | 启动失败可重试、迁移可脱离宿主导入、index 使用 guard |
 | [removed-features.mjs](../tests/removed-features.mjs) | 单一诊断入口、无版本检查/反馈、已删除模块保持不存在 |
-| [docs-integrity.mjs](../tests/docs-integrity.mjs) | 文档索引、元信息、相对链接、本机路径泄漏 |
-
-## 关键契约到测试的映射
-
-| 契约 | 主要回归测试 |
-|---|---|
-| 流式预览绝不进入终稿 | `streaming-final-text.mjs` |
-| AI 失败/fallback 不错误占有终稿 | `finalization.mjs` |
-| 用户编辑后自动任务 stale | `finalization.mjs` |
-| 边界复制只做有证据的裁剪，源文本不变 | `boundary-dialogue.mjs`、`adjacent-continuation.mjs`、`narration-copies.mjs` |
-| 手动改写保留宿主尾部并支持编辑后 rebase | `manual-rebase.mjs` |
-| 保存合并、切聊天保护、失败重试、卸载 flush | `persistence.mjs` |
-| 每次净化/apply 只触发一次保存入队 | `incremental-save-count.mjs` |
-| Luker 新 Swipe 槽未物化时延迟保存 | `host-order.mjs` |
-| Deep Clean 世界书/人设/聊天写前重读 | `deep-clean-write-safety.mjs` |
-| Deep Clean V1 迁移失败后的唯一重试 | `deep-clean-v1-retry.mjs` |
-| 部分失败不报“全部完成” | `deep-clean-summary.mjs` |
-| EJS 内容不修改 | `deep-clean-summary.mjs` |
-| 简易规则语法和空匹配拒绝 | `rules-input.mjs` |
-| AI 响应严格 JSON 协议 | `boundary-writeback.mjs` |
-| 诊断脱敏 | `privacy.mjs`、`luker-host.mjs` |
-| 已删除功能不复活 | `removed-features.mjs`、`luker-host.mjs` |
-| UI modal、对比度、字号、减少动效 | `ui-markup.mjs`、`ui-contrast.mjs`、`font-scale.mjs`、`ui-motion.mjs` |
+| [docs-integrity.mjs](../tests/docs-integrity.mjs) | 文档索引、元信息、相对链接、章节锚点、任务路由和本机路径泄漏 |
 
 ## 已知缺测区
 

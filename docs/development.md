@@ -1,159 +1,75 @@
 # 开发、分支与发布手册
 
-> 类型：手册 | 状态：current | 最后核对：2026-11-14 | 适用：dev / manifest 3.7.x
+> 类型：手册 | 状态：current | 最后核对：2026-11-30 | 适用：dev / manifest 3.7.x
+
+本页只维护开发工作流。代码任务先走 [README 的任务路由](README.md#任务路由)，产品硬约束以根目录 AGENTS 和当前代码/测试为准。
 
 ## 项目形态
 
-这是一个 SillyTavern / Luker 浏览器扩展：
-
-- 入口由 `manifest.json` 指向 `index.js` 和 `style.css`。
-- 源码是原生 ES modules，没有打包器、转译器和构建步骤。
-- 没有运行时 npm 依赖；`package.json` 只定义测试脚本。
-- `vendor/` 中的 SQL.js、pinyin-pro 是随仓库携带的本地库，不是 npm 依赖。
-- `style.css` 通过 `@import` 组合 `styles/*.css`。
-- 宿主文件只允许在根目录 `index.js` 中导入；功能层通过 `src/host/appContext.js` 使用宿主能力。
+- SillyTavern / Luker 浏览器扩展；manifest 指向根 `index.js` 和 `style.css`。
+- 原生 ES modules，无打包、转译、构建步骤或运行时 npm 依赖；`package.json` 只定义测试脚本。
+- `vendor/` 是随仓库携带的本地库；`style.css` 通过 `@import` 组合 `styles/*.css`。
+- 宿主文件只在根 `index.js` 导入；功能层经 `src/host/appContext.js` 访问宿主。
 
 ## 分支模型
 
-### `dev`
+- `dev` 是产品、默认和日常开发分支；功能、修复、测试、文档与发布都提交在这里，不为追求线性历史而 rebase 既有历史。
+- `main` 是上游/外部贡献同步线；不直接修改、reset、rebase 或提交。
+- 吸收 main 时从 `dev` 普通 merge，逐项判断“吸收 / dev 已有 / 保留 dev / 不采用”。禁止整提交 cherry-pick、全选 `ours`/`theirs` 或 force-push 共享分支。
+- 原因和既有取舍见 [decisions.md](decisions.md) 的 D-001、D-013；只有合并上游或追查决策时才需要阅读。
 
-- 产品分支、默认分支和日常开发分支。
-- 功能、修复、测试、文档和发布版本都提交在这里。
-- 不要为了“保持线性”而 rebase dev 的既有历史。
+合并上游最低要求：
 
-### `main`
-
-- 上游/外部贡献同步线，不是本项目的日常开发分支。
-- 不直接修改、reset、rebase 或提交到 `main`。
-- 需要吸收上游内容时，从 `dev` 发起普通 merge，逐项审查后只保留符合当前产品的修改。
-- 禁止把整个 main 压缩提交直接 cherry-pick 到 dev，也禁止用 `ours`/`theirs` 一键吞并。
-- 历史决策见 [decisions.md](decisions.md) 的 D-001、D-013。
-
-### 合并上游时的最低要求
-
-1. 先确认当前 `dev`、`main`、共同祖先和工作区状态。
-2. 分别列出 main 独有的提交和两边的最终内容差异。
-3. 按“已吸收 / dev 已有等价实现 / dev 更完整保留 / 明确不采用”逐项记录。
-4. 处理冲突时以 dev 的产品边界和数据安全机制为基线。
-5. 合并后运行全量测试，并在真实 Luker 验证宿主相关路径。
-6. 不把“没有文本冲突”当作功能审查完成。
+1. 核对两边 HEAD、共同祖先、工作区、main 独有提交和最终内容差异。
+2. 以 dev 的产品边界与数据安全机制为基线处理冲突；文本无冲突不等于功能兼容。
+3. 合并后运行全量测试，并在真实 Luker 验证宿主路径。
 
 ## 本地开发
 
-### 环境
+- 建议 Node 20 或 22，与 CI 一致；不需要 `npm install`，测试命令见 [testing.md](testing.md#运行方式)。
+- 将仓库放入宿主第三方扩展目录，或使用本地目录/junction；修改后由宿主重载，本项目不生成 `dist/`。
+- 不修改真实 Luker/SillyTavern 目录中的其他文件来帮助测试。
+- 模板由宿主 `renderExtensionTemplateAsync` 渲染；模板目录由 `src/host/extensionIdentity.js` 推导。
+- 单元测试不证明真实 DOM、事件、Swipe 或保存兼容；未做宿主验收必须写“未实测”。
 
-- 建议使用 Node 20 或 22，与 CI 矩阵一致。
-- 不需要 `npm install`；测试使用 Node 内置 `node:test`。
-- 推荐用 Node 自带的测试运行器直接执行，不引入 Jest/Vitest/Playwright。
+## 代码组织与风格
 
-### 加载到宿主
+- 沿用 `src/<feature>/` 和一个文件一个主要 owner；新文件顶部用 `Owns ...` 说明拥有/不拥有什么。
+- 新行为先补测试；先查 [architecture 的修改导航与共享工具](architecture.md#修改导航)，再新增实现，不跨层写资源。
+- ESM；源码 `.js`、测试 `.mjs`；4 空格、单引号、分号；文件名使用 lowerCamelCase 或 feature 名。
+- 用户可见文案使用中文；技术注释和测试名可用英文，保留已有英文所有权注释。
+- 命名沿用 `get*`、`resolve*`、`build*`、`apply*`、`normalize*`、`validate*`、`bind*`、`render*`、`record*` 的现有语义。
+- 仓库没有 ESLint、Prettier 或 TypeScript 强制配置；保持局部风格，不做无关格式化或批量重排。
 
-- 将仓库目录放入 SillyTavern 的第三方扩展目录，或使用本地目录/junction。
-- 修改后由宿主重新加载扩展；本项目不生成 `dist/`。
-- 不要修改真实 Luker/SillyTavern 目录中的其他文件来“帮助”本仓库测试。
-- 模板由宿主的 `renderExtensionTemplateAsync` 渲染；模板目录通过 `src/host/extensionIdentity.js` 推导。
+## 设置与持久数据兼容
 
-### 基本检查
+- 用户可见名称可以变化；内部设置 `ultimate_purifier*`、DOM id `blai-*`、消息 key `__blai_*` 不随意改名。
+- 默认值集中在 `src/settings/defaults.js`，旧设置迁移和形状修复集中在 `src/settings/migration.js`。
+- 新设置字段必须考虑缺省值、旧预设归一、导出脱敏和 fake settings。
+- Diff 元数据是持久 schema；新增字段必须同步 canonical 校验、读取、比较、迁移、裁剪和 Swipe 重编号。
 
-```sh
-npm test
-git diff --check
-```
+## 产品边界与隐私
 
-需要执行单个测试文件时：
-
-```sh
-node --test tests/persistence.mjs
-```
-
-宿主交互、DOM、Swipe 时序和真实保存行为，测试通过后仍需在目标宿主手工验证。
-
-## 代码组织
-
-- 一个文件一个主要 owner；沿用 `src/<feature>/` 分组。
-- 新文件顶部写 `Owns ...` 或等价注释，说明“拥有什么、不拥有什么”。
-- 先查找共享工具和现有 owner，再新增实现；入口见 [architecture.md](architecture.md) 的“共享工具与 canonical 入口”。
-- 不跨层直接调用宿主或写资源；边界见 architecture 的“硬边界”。
-- 新行为先补测试，再改实现；修复回归时优先用现有 fake host，不要复制一套宿主 stub。
-- 不在本仓库引入运行时依赖或构建产物。确有需要时先记录决策，不要静默改变部署方式。
-
-## 风格约定
-
-实际仓库风格：
-
-- ESM；源码 `.js`，测试 `.mjs`。
-- 4 空格缩进、单引号、分号。
-- 文件名和目录名使用 lowerCamelCase 或 feature 名称。
-- 用户可见文案使用中文；技术注释、测试名可使用英文；已有模块的英文所有权注释保留。
-- 导出命名倾向：`get*` 读取、`resolve*` 推导、`build*` 构造、`apply*` 执行、`normalize*` 归一、`validate*` 校验、`bind*` 绑定、`render*` 投影、`record*` 记录。
-- 没有 ESLint/Prettier/TypeScript 配置；不要声称仓库强制了 lint。
-
-不要模仿少数文件中的单行多语句写法。新代码按主流风格写，并保持改动局部化。
-
-## 设置和数据兼容
-
-- 用户可见名称可变，但内部命名空间 `ultimate_purifier*`、DOM id `blai-*`、消息元数据 `__blai_*` 不应随意改动。
-- 旧设置迁移集中在 `src/settings/migration.js`；默认值集中在该文件的 settings defaults。
-- 新增设置字段必须考虑：
-  - 旧设置缺失时的默认值；
-  - 旧 API 预设/规则预设的归一；
-  - 导出时是否应剥离连接凭据；
-  - 测试中的 fake settings 是否需要更新。
-- Diff 元数据格式是持久数据。新增字段必须同步 canonical 校验、读取、比较、迁移、裁剪和 Swipe 重编号，不能只改写入端。
-
-## 产品边界
-
-以下内容已经删除，并且有测试防止复活：
-
-- TauriTavern 宿主适配；
-- 匿名反馈提交、附件上传和反馈 workspace；
-- 远程版本检查/更新入口；
-- `src/update/status.js`、`src/feedback/client.js`、`src/feedback/payload.js`、`src/host/extensionManifest.js` 等模块。
-
-不要因为上游 main 仍包含它们就恢复。当前产品定位、Luker 路由、本地诊断和零依赖测试见 [decisions.md](decisions.md)。
-
-## 隐私与安全
-
-- 诊断只在本地查看，不上传、不自动提交。
-- 不把完整 AI 请求/响应正文写入 localStorage；当前通信监视器只保留内存中的最近记录。
-- 获取诊断或构造日志时，屏蔽：
-  - API Key、Authorization；
-  - 自定义请求头；
-  - 含凭据/query 的 Base URL；
-  - prompt、response preview 和聊天正文。
-- 不把真实聊天、私有预设、诊断正文或密钥提交进 Git。
-- Deep Clean 的写入使用重读/指纹/CAS；不要为了“少一次请求”删掉并发保护。
+- 不恢复已删除功能，不采用 main 的不同预设语义；具体边界见根 AGENTS，历史原因见 decisions/history。
+- 诊断只在本地查看，不上传；完整 AI 请求/响应正文不持久化，通信监视器只保留内存中的最近记录。
+- 日志和诊断必须屏蔽 API Key、Authorization、自定义请求头、含凭据/query 的 URL、prompt、响应预览和聊天正文。
+- 不提交真实聊天、私有预设、诊断正文或密钥；不得为减少请求而删除 Deep Clean 并发保护。
 
 ## 提交规范
 
-- 使用 Conventional Commits，常用 scope：`fix(chat)`、`fix(ai-rewrite)`、`fix(deep-clean)`、`fix(rules)`、`fix(ui)`、`test(...)`、`docs(...)`、`refactor(...)`、`chore(release)`。
-- 一个提交解决一个主要问题；提交体解释边界条件、失败路径和验证方式。
-- 不伪造测试结果；未在真实 Luker 验证时明确写“未实测”。
-- 发布提交使用 `chore(release): bump version to X`。
-- 不添加无关格式化、批量重排或依赖升级来稀释行为改动。
+- 使用 Conventional Commits 和现有 scope，如 `fix(chat)`、`fix(ai-rewrite)`、`fix(deep-clean)`、`test(...)`、`docs(...)`、`chore(release)`。
+- 一个提交解决一个主要问题；提交体解释边界、失败路径和验证方式。
+- 不伪造测试结果，不混入无关格式化、重排或依赖升级。
 
 ## 发布流程
 
-1. 确认 `dev` 工作区干净，完整测试通过。
+1. 确认 `dev` 工作区干净、完整测试真实通过，并核对需要的手工验收。
 2. 更新 `manifest.json` 的 `version` 和简短 `update_note`。
-3. 更新 [history.md](history.md) 的版本节点，并在需要时更新 [decisions.md](decisions.md)。
-4. 确认 README/文档没有与当前产品矛盾。
-5. 提交 release commit。
-6. 创建 annotated tag；历史做法是 `v3.6`、`v3.7`、`v3.7.1`，较新的 tag 带签名。
-7. 推送分支和 tag，创建 GitHub Release。当前没有自动 release workflow，不能描述为全自动发布。
-8. 用户向的安装/使用信息以根 `README.md` 为准；发布摘要以 `manifest.update_note` 和 GitHub Release 为准。
+3. 追加 [history.md](history.md) 版本节点；有决策变化时追加 [decisions.md](decisions.md)，并检查用户 README 与 current 手册。
+4. 创建 `chore(release): bump version to X` 提交和 annotated tag；现有节点为 `v3.6`、`v3.7`、`v3.7.1`，较新的 tag 带签名。
+5. 在用户明确要求后推送分支和 tag、创建 GitHub Release。当前没有自动 release workflow。
+6. 用户安装说明以根 README 为准，发布摘要以 manifest 和 GitHub Release 为准；不要改写历史或把 main 当发布分支。
 
-不要为了发布而改写历史，不要把 `main` 当作发布分支。
+## 文档维护
 
-## 文档更新
-
-修改代码时检查 [docs/README.md](README.md) 的更新触发表：
-
-- 架构、owner、主流程、持久契约变化 → 更新 [architecture.md](architecture.md)；
-- 分支、命令、发布、风格变化 → 更新本文；
-- 测试或 CI 变化 → 更新 [testing.md](testing.md)；
-- 发现新的回归模式 → 更新 [pitfalls.md](pitfalls.md)；
-- 新版本或阶段完成 → 追加 [history.md](history.md)；
-- 不可逆或跨功能取舍 → 追加 [decisions.md](decisions.md)。
-
-文档中的路径和符号必须能在仓库中找到；不要写本机绝对路径或依赖上下文的聊天记录。
+按 [docs/README 的更新触发表](README.md#更新触发)更新受影响文档。路径和符号必须能在仓库找到；历史/决策只追加，不重写旧记录。
