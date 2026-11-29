@@ -1,87 +1,70 @@
 # 开发文档中心
 
-> 类型：索引 | 状态：current | 最后核对：2026-11-14
+> 类型：索引 | 状态：current | 最后核对：2026-11-30
 
-这里是 AI八股智能替换 的维护者与开发 Agent 文档入口。面向用户的安装和使用说明仍在根目录 [README](../README.md)；测试的局部执行说明仍在 [tests/README](../tests/README.md)。
+这里是维护者与开发 Agent 的文档入口。用户说明见根目录 [README](../README.md)，当前版本以 [manifest.json](../manifest.json) 为准。
+
+## 任务路由
+
+从 [AGENTS.md](../AGENTS.md) 进入后，按下表选择最小阅读集。**不要顺序通读整个 docs；普通修复不读历史和决策全文。**
+
+| 任务 | 只读这些入口，再沿链接定位 |
+|---|---|
+| 局部 bug、小功能、重构 | [architecture「修改导航」](architecture.md#修改导航) → 对应 owner、P-xx 陷阱、C-xx 契约和测试 |
+| 跨模块设计、消息/资源写入 | architecture 的[硬边界](architecture.md#硬边界) → 相关[数据流](architecture.md#关键数据流)与[领域契约](architecture.md#不可破坏的领域契约) |
+| 新增或修改测试 | testing 的[运行方式](testing.md#运行方式) → 对应测试分类 → [新增测试规范](testing.md#新增测试规范) |
+| 评估测试风险、准备手工验收 | testing 的[已知缺测区](testing.md#已知缺测区)与[手工验收矩阵](testing.md#手工验收矩阵) |
+| 分支、提交、发布或本地加载 | development 的对应章节；合并 main 先读[分支模型](development.md#分支模型) |
+| 修复复发问题 | [pitfalls「陷阱索引」](pitfalls.md#陷阱索引) → 指定 P-xx，不通读其他条目 |
+| 合并 main、恢复功能、改变产品边界 | development 分支模型 → decisions 的 D-001/D-013 等相关条目 → history 对应阶段 |
+| 追查设计原因或版本演变 | [decisions「决策索引」](decisions.md#决策索引)或[history「总体时间线」](history.md#总体时间线)，只展开相关条目 |
+| 维护文档 | 本页[维护文档](#维护文档)与[校验](#校验) |
+
+如果导航与代码不符，停止按旧描述修改，先核实代码和测试，再更新导航。
 
 ## 文档地图
 
-| 文档 | 类型 | 状态 | 回答什么问题 | 更新方式 |
-|---|---|---|---|---|
-| [architecture.md](architecture.md) | 手册 | current | 模块谁负责、主流程怎么走、哪些契约不能破坏、应该复用哪些工具 | 架构或写入边界变化时原位置更新 |
-| [development.md](development.md) | 手册 | current | 分支怎么用、如何本地开发、编码/提交/发布规则是什么 | 工作流变化时原位置更新 |
-| [testing.md](testing.md) | 手册 | current | 测试有哪些、某项行为由哪个测试锁定、哪些只能手工验证 | 测试或 CI 变化时原位置更新 |
-| [pitfalls.md](pitfalls.md) | 手册/经验库 | current | 哪些问题修过又复发、根因是什么、不要走哪些捷径 | 发现新回归模式时追加条目或更新现有条目 |
-| [history.md](history.md) | 记录 | append-only | 项目如何演进、关键转折和已放弃方案是什么 | 只在新的开发阶段或版本节点追加 |
-| [decisions.md](decisions.md) | 记录 | append-only | 为什么做这些产品/技术选择、哪些问题仍未决 | 新决策追加；推翻旧决策时新增并标 `supersedes` |
-
-根目录 [AGENTS.md](../AGENTS.md) 是开发 Agent 的短入口；它只放硬约束和阅读顺序，不复制本目录内容。
-
-## 推荐阅读路径
-
-- **第一次接手项目**：`AGENTS.md` → 本页 → `architecture.md` → `development.md` → `testing.md` → `pitfalls.md`。
-- **查某个设计为什么存在**：`decisions.md` → `history.md` → 对应代码和测试。
-- **修 bug**：`pitfalls.md` → `testing.md` 中的契约映射 → `architecture.md` 中对应 owner。
-- **改 AI 改写/保存/Deep Clean**：先读 `architecture.md` 的硬边界和风险热点，再读对应章节与测试，不要从搜索到的单个函数直接改。
-- **准备发布**：`development.md` 的发布流程 → `testing.md` 的验收矩阵 → 更新 `history.md` 和 manifest。
+| 文档 | 类型 | 职责 | 更新方式 |
+|---|---|---|---|
+| [architecture.md](architecture.md) | current 手册 | owner、写入边界、数据流、契约、共享工具和修改导航 | 架构或契约变化时原地更新 |
+| [development.md](development.md) | current 手册 | 无构建开发、分支、兼容、提交和发布 | 工作流变化时原地更新 |
+| [testing.md](testing.md) | current 手册 | 测试清单、缺测区、新增规范和手工验收 | 测试或 CI 变化时原地更新 |
+| [pitfalls.md](pitfalls.md) | current 经验库 | 可复发问题、根因、防护、回归和禁止捷径 | 新失败模式追加；防护变化时更新对应条目 |
+| [history.md](history.md) | append-only 记录 | 阶段、版本节点和退役方案 | 只在新阶段或版本节点追加 |
+| [decisions.md](decisions.md) | append-only 记录 | 产品/技术决策、证据和开放问题 | 新决策追加；推翻时标 `supersedes` |
 
 ## 事实优先级
 
-发生冲突时，按以下顺序判断，不能把旧文档当成事实：
+发生冲突时依次以当前代码、可执行测试与真实宿主结果、current 手册、历史/决策、commit message 等二手线索为准。历史记录描述当时状态，不能覆盖当前行为。
 
-1. 当前运行代码；
-2. 可执行测试和真实宿主验证结果；
-3. 本目录的 current 手册；
-4. `history.md`、`decisions.md` 等历史记录；
-5. commit message、issue、聊天记录等二手线索。
+引用使用“仓库相对路径 + 导出符号/测试名”，不写易过期的行号。完整逐提交事实仍由 `git log --reverse --oneline --decorate`、tag、manifest 和源码 `Owns ...` 注释提供，不在索引复制。
 
-发现文档与代码冲突时，先停止按文档执行，确认实际行为，然后修正文档。历史记录不得为了让过去“看起来正确”而重写。
-
-## 当前基线
-
-- 首次建立文档的基线日期：2026-11-14。
-- `dev` 是产品分支和默认开发分支。
-- 当时 `dev` HEAD 为 `f388cf6`，manifest 版本为 `3.7.1`。
-- `main` 是上游/外部贡献同步线；`8ed5725` 已选择性合入 `dev`，不再处于待合并状态。
-- 建立文档体系前共 129 个提交；当时完整测试为 300 项通过。加入 `tests/docs-integrity.mjs` 后，测试数量以实际运行为准。
-- 这些数字是历史基线，不是永久常量。版本以 [manifest.json](../manifest.json) 为准，测试数量以实际运行结果为准。
-
-## 文档维护规则
+## 维护文档
 
 ### current 手册
 
-- 开头保留“类型 / 状态 / 最后核对”元信息。
-- 修改对应代码、测试或工作流时，在同一提交或同一批提交中更新受影响的手册。
-- 事实引用使用“仓库相对路径 + 导出函数/测试名”，不写行号；行号会迅速过期。
-- 不粘贴整段实现代码。文档负责导航、边界和原因，代码负责细节。
-- 不写本机绝对路径、个人目录、API Key、聊天正文或诊断正文。
+- 保留“类型 / 状态 / 最后核对”元信息；核实内容时更新日期。
+- 与代码、测试或工作流变化在同一批提交中更新。
+- 文档负责导航、边界和原因，不粘贴整段实现，不重复其他手册的完整表格。
+- 不写本机绝对路径、API Key、聊天正文、私有预设或诊断正文。
 
 ### append-only 记录
 
-- `history.md` 以阶段和版本为章节追加，不删除旧章节，不修改已发生的事实。
-- `decisions.md` 的决策用 `D-xxx` 编号；推翻时新增编号并在旧条目写 `superseded by D-xxx`，不要删除旧理由。
-- 新决策必须写“背景、决策、后果、证据”；没有直接证据的动机标“推断/待确认”。
+- `history.md` 不删除旧阶段；纠错时追加“更正”，保留原记录。
+- `decisions.md` 使用稳定 `D-xxx`；推翻旧决策时新增编号，并在旧条目写 `superseded by D-xxx`。
+- 新记录写背景、决定/事实、后果和证据；无直接证据的动机标“推断/待确认”。
 
-### 何时必须更新文档
+### 更新触发
 
-| 变化 | 必须更新 |
+| 变化 | 更新位置 |
 |---|---|
-| 新增/删除顶层 `src/` 目录、模块 owner、消息/保存/Diff 契约 | `architecture.md` |
-| 修改分支模型、测试命令、代码风格、发布步骤 | `development.md` |
-| 增删测试、改变 fake host、发现新的缺测区 | `testing.md` |
-| 修复可复发的 bug、发现新的错误模式 | `pitfalls.md` |
-| 版本发布、阶段完成、方案被放弃 | `history.md` |
-| 产品边界、架构取舍、不可逆兼容决策 | `decisions.md` |
-| 新增或移动文档 | 本页索引，并通过 `tests/docs-integrity.mjs` |
-
-## 文档之外的事实源
-
-- 完整逐提交历史：`git log --reverse --oneline --decorate`。
-- 发布标签：`git tag -n`；当前历史标签包括 `v3.6`、`v3.7`、`v3.7.1`。
-- 模块边界的第一手说明：各源码文件顶部的 `Owns ...` 注释。
-- 行为契约：`tests/*.mjs` 的测试名和断言。
-- 发布摘要：`manifest.json` 的 `version` 与 `update_note`；用户向发布说明以 GitHub Release 为准。
+| owner、写入边界、数据流、持久契约、共享工具 | architecture；必要时同步 pitfall/契约测试 |
+| 分支、命令、代码风格、发布流程 | development |
+| 测试、fake host、CI、缺测区 | testing |
+| 可复发 bug、新错误模式 | pitfalls；重大取舍另记 decisions |
+| 新阶段、版本发布、方案退役 | 追加 history；决策变化追加 decisions |
+| 新增或移动文档 | 本页索引、任务路由和 docs 完整性测试 |
 
 ## 校验
 
-文档结构、相对链接和元信息由 [tests/docs-integrity.mjs](../tests/docs-integrity.mjs) 自动检查，现有 `npm test` 会一并运行。该检查只防止文档结构腐烂，不替代对技术事实的核对。
+[tests/docs-integrity.mjs](../tests/docs-integrity.mjs) 检查文档索引、元信息、相对链接、章节锚点、短入口和本机路径泄漏；现有 `npm test` 会自动运行。它只能防止结构腐烂，不能替代技术事实核对。

@@ -1,10 +1,31 @@
 # 当前架构与领域契约
 
-> 类型：手册 | 状态：current | 最后核对：2026-11-14 | 适用：dev / manifest 3.7.x
+> 类型：手册 | 状态：current | 最后核对：2026-11-30 | 适用：dev / manifest 3.7.x
 
-本文是当前代码的地图，不是实现说明的替代品。代码和测试是最终事实；模块顶部 `Owns ...` 注释是就近的第一手边界说明。
+这是按任务查询的代码地图，不是必读全文。先用下面的导航找到 owner、P-xx 陷阱、C-xx 契约和测试，再读相关源码；代码、测试及模块顶部的 `Owns ...` 注释是最终事实。
 
-## 一页系统图
+## 修改导航
+
+| 要改什么 | owner / 就近说明 | 相关契约与陷阱 | 必跑测试（均在 `tests/`） |
+|---|---|---|---|
+| 规则语法/替换 | `rules/engine.js`、`regex.js`、`model.js` | C-12～C-13；P-13 | `rules-input`、`diff-related-rules` |
+| 句子切分/AI 目标 | `text/sentences.js`、`aiRewrite/matching.js` | C-05；P-14 | `text-sentences`、`manual-rebase`、`boundary-*` |
+| AI Prompt/响应协议 | `aiRewrite/planning.js`、`response.js`、`requestOptions.js` | C-14 | `request-options`、`boundary-writeback` |
+| AI 回抄/边界 | `aiRewrite/boundary*.js`、`narrationCopies.js`、`adjacentContinuation.js` | C-05、C-14；P-14 | `boundary-dialogue`、`boundary-writeback`、`narration-copies`、`adjacent-continuation` |
+| AI 终稿/取消/写回保存 | `aiRewrite/runtime.js`、`apply.js`、`chat/cleanse.js` | C-03～C-06、C-10；P-01～P-04、P-07 | `finalization`、`streaming-final-text`、`incremental-save-count` |
+| 消息/Swipe | `chat/messageBranch.js`、`host/lifecycleEvents.js` | C-01、C-05、C-09；P-03、P-06 | `message-branch`、`host-order`、`manual-rebase` |
+| 聊天保存 | `chat/persistence.js`、`host/lifecycleEvents.js` | C-08～C-10；P-05～P-08 | `persistence`、`incremental-save-count`、`host-order` |
+| Difference/撤回 | `diff/messageMeta.js`、`state.js`、`compare.js`、`retention.js` | C-02、C-07；P-15 | `diff-compare`、`diff-document`、`unchanged-targets` |
+| Deep Clean | `deepClean/lifecycle.js`、`contentItems.js`、`apply/*` | C-11、C-15～C-18；P-09～P-12 | `deep-clean-summary`、`deep-clean-write-safety`、`deep-clean-v1-retry` |
+| Shujuku | `shujuku/storageEvidence.js`、`deepClean/replay.js`、`v1.js`、`realtime.js` | C-16；P-10、P-17 | V1 retry；V2 改动先补测试 |
+| 设置迁移 | `settings/defaults.js`、`migration.js` | 兼容规则见 development | `request-options`、`boot-guard` |
+| 预设 | `presets/application.js`、`model.js`、`bindings.js` | C-19；D-004 | 当前无直接测试，改动先补 |
+| 诊断/隐私 | `aiRewrite/debug.js`、`communicationMonitor.js`、`deepClean/diagnostics.js` | 硬边界第 10 条 | `privacy`、`log-time` |
+| UI 弹窗/字号/主题 | `ui/modal.js`、`notifications.js`、`fontScale.js`、`styles/*` | P-19（仅相关事件时） | `ui-markup`、`ui-contrast`、`ui-motion`、`font-scale` |
+
+规则：P-xx 到 [pitfalls 索引](pitfalls.md#陷阱索引)定位；C-xx 在下方契约表检索；测试前的路径前缀均为 `tests/`。缺直接测试时先补测试，不把间接覆盖当作安全证明。需要理解跨模块原因时，才继续读相关数据流和模块地图。
+
+## 系统分层
 
 ```text
 SillyTavern / Luker
@@ -198,25 +219,6 @@ index.js（唯一直接导入宿主模块的组合根）
 | C-18 | Deep Clean 阶段写入必须属于当前 run，旧 run 不得覆盖新 run | `deepClean/lifecycle.js` | `tests/deep-clean-summary.mjs` |
 | C-19 | 预设包含规则和该预设的 AI 配置；切换预设应用两者，导出不泄漏连接凭据 | `presets/application.js`、`presets/model.js` | 当前无直接测试，见 `testing.md` |
 | C-20 | 已移除的 TauriTavern、匿名反馈、版本检查、manifest helper 不得重新出现 | 产品边界 | `tests/removed-features.mjs`、`tests/luker-host.mjs` |
-
-## 修改导航
-
-| 要改什么 | 先读什么 | 必跑测试 |
-|---|---|---|
-| 规则语法/替换 | `rules/engine.js`、`rules/regex.js`、`rules/model.js` | `rules-input`、`diff-related-rules` |
-| 句子切分/AI 目标 | `text/sentences.js`、`aiRewrite/matching.js` | `text-sentences`、`manual-rebase`、`boundary-*` |
-| AI Prompt/响应协议 | `aiRewrite/planning.js`、`response.js`、`requestOptions.js` | `request-options`、`boundary-writeback` |
-| AI 回抄/边界 | `aiRewrite/boundary*.js`、`narrationCopies.js`、`adjacentContinuation.js` | `boundary-dialogue`、`boundary-writeback`、`narration-copies`、`adjacent-continuation` |
-| AI 终稿/取消/保存 | `aiRewrite/runtime.js`、`apply.js`、`chat/cleanse.js` | `finalization`、`streaming-final-text`、`incremental-save-count` |
-| 消息/Swipe | `chat/messageBranch.js`、`host/lifecycleEvents.js` | `message-branch`、`host-order`、`manual-rebase` |
-| 聊天保存 | `chat/persistence.js`、`host/lifecycleEvents.js` | `persistence`、`incremental-save-count` |
-| Difference/撤回 | `diff/messageMeta.js`、`diff/state.js`、`compare.js`、`retention.js` | `diff-compare`、`diff-document`、`unchanged-targets` |
-| Deep Clean | `deepClean/lifecycle.js`、`contentItems.js`、`apply/*` | `deep-clean-summary`、`deep-clean-write-safety`、`deep-clean-v1-retry` |
-| Shujuku | `shujuku/storageEvidence.js`、`deepClean/replay.js`、`v1.js`、`realtime.js` | V1 retry；V2 需补测试 |
-| 设置迁移 | `settings/defaults.js`、`migration.js` | `request-options`、`boot-guard` |
-| 预设 | `presets/application.js`、`model.js`、`bindings.js` | 当前无直接测试，需新增 |
-| 诊断/隐私 | `aiRewrite/debug.js`、`communicationMonitor.js`、`deepClean/diagnostics.js` | `privacy`、`log-time` |
-| UI 弹窗/字号/主题 | `ui/modal.js`、`notifications.js`、`fontScale.js`、`styles/*` | `ui-markup`、`ui-contrast`、`ui-motion`、`font-scale` |
 
 ## 共享工具与 canonical 入口
 

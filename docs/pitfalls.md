@@ -1,8 +1,34 @@
 # 复发陷阱与防护手册
 
-> 类型：手册/经验库 | 状态：current | 最后核对：2026-11-14 | 适用：dev / manifest 3.7.x
+> 类型：手册/经验库 | 状态：current | 最后核对：2026-11-30 | 适用：dev / manifest 3.7.x
 
-这份文档只记录“如果不知道，很容易再次踩坑”的模式。每条都按同一结构：现象、根因、当前防护、回归测试、禁止捷径、剩余风险。代码和测试仍是最终事实。
+按 architecture 的修改导航或下方索引定位 P-xx，只展开相关条目。每条依次记录现象、根因、防护、回归、禁止捷径和剩余风险；代码和测试是最终事实。
+
+## 陷阱索引
+
+| ID | 一句话问题 | 主要回归 |
+|---|---|---|
+| P-01 | 流式 AI/Program 预览不得落为终稿 | `streaming-final-text` |
+| P-02 | deferred apply 失败必须交还 Program | `finalization` |
+| P-03 | 用户编辑后自动 AI 不得按旧快照覆盖 | `finalization` |
+| P-04 | 定时任务必须可取消、异常不得悬挂 | `finalization` |
+| P-05 | 切聊天不能串写，卸载不能丢保存 | `persistence` |
+| P-06 | Luker 新 Swipe 槽未物化时只写 `mes` 并延迟保存 | `host-order` |
+| P-07 | retention 与 cleanse/apply 不得重复入队 | `incremental-save-count` |
+| P-08 | 无异常不等于保存已确认 | `persistence` |
+| P-09 | Deep Clean 不得用局部校验覆盖整份资源 | `deep-clean-write-safety` |
+| P-10 | Shujuku V1 迁移失败不得重复迁移 | `deep-clean-v1-retry` |
+| P-11 | Deep Clean 部分失败不得报告全部成功 | `deep-clean-summary` |
+| P-12 | 任意完整 EJS 模板必须跳过 | `deep-clean-summary` |
+| P-13 | 简易规则、空候选和 sticky flag 必须统一语义 | `rules-input` |
+| P-14 | 边界回抄只做有证据的裁剪，不能越修越激进 | `boundary-*`、`narration-copies` 等 |
+| P-15 | Diff 是持久 schema，字段和迁移必须全链路同步 | `unchanged-targets` 等 |
+| P-16 | 不得借合并/重构复活已删除功能 | `removed-features`、`luker-host` |
+| P-17 | Shujuku V2/realtime 是高风险缺测区 | 仅 V1 retry；V2 先补测试 |
+| P-18 | 用户正则没有 ReDoS 隔离，不得声称已有防护 | 无专项测试 |
+| P-19 | 顶层事件绑定和原生对话框是已知技术债 | 无事件命名空间专项测试 |
+
+索引中的测试名均位于 `tests/`。正文保留证据和剩余风险；不要仅凭这一行的摘要修改防护条件。
 
 ## P-01 流式预览被当成终稿写回
 
@@ -187,8 +213,8 @@
 - **禁止**：在没有确认冲突范围时整体重写 170+ 个绑定；新增裸 `confirm`/`prompt`。
 - **剩余风险**：已知技术债，暂缓处理。
 
-## 使用这份手册
+## 维护这份手册
 
-- 修 bug 前先搜索关键词，判断是否属于已知模式。
-- 如果修复改变了一个防护条件或新增了新的回归测试，更新对应条目的“当前防护/回归”并追加历史节点。
-- 如果发现一个失败模式但尚无修复，记录到 `decisions.md` 的开放问题，不要把推测写成已解决。
+- 防护条件或回归测试变化时，同步更新对应条目的“当前防护/回归”和上方索引。
+- 发现尚无修复的失败模式时，记录到 decisions 的开放问题；不得把推测写成已解决。
+- 只有形成明确开发阶段或版本节点时才追加 history，不为每次小修复制历史记录。

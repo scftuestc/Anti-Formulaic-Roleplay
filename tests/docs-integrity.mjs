@@ -31,10 +31,23 @@ function relativeLinks(markdown) {
     const withoutInlineCode = withoutFences.replace(/`[^`\n]*`/g, '');
     return [...withoutInlineCode.matchAll(/\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g)]
         .map((match) => match[1])
-        .filter((target) => !target.startsWith('#')
-            && !target.startsWith('http://')
+        .filter((target) => !target.startsWith('http://')
             && !target.startsWith('https://')
             && !target.startsWith('mailto:'));
+}
+
+function githubHeadingAnchor(heading) {
+    return heading
+        .trim()
+        .toLowerCase()
+        .replace(/[!"#$%&'()*+,./:;<=>?@[\\\]^`{|}~]/gu, '')
+        .replace(/\s+/g, '-');
+}
+
+function headingAnchors(markdown) {
+    const withoutFences = markdown.replace(/```[\s\S]*?```/g, '');
+    return new Set([...withoutFences.matchAll(/^#{1,6}\s+(.+?)\s*#*\s*$/gm)]
+        .map((match) => githubHeadingAnchor(match[1])));
 }
 
 test('the documentation set exists and is indexed', () => {
@@ -82,10 +95,19 @@ test('documentation links resolve and do not leak local absolute paths', () => {
         const absoluteFile = path.join(root, relativeFile);
         const content = readFileSync(absoluteFile, 'utf8');
         for (const target of relativeLinks(content)) {
-            const targetPath = decodeURIComponent(target.split('#')[0].split('?')[0]);
-            if (!targetPath) continue;
-            const resolved = path.resolve(path.dirname(absoluteFile), targetPath);
-            assert.equal(existsSync(resolved), true, `${relativeFile} links to missing ${target}`);
+            const [rawTarget, fragment] = target.split('#');
+            const targetPath = decodeURIComponent(rawTarget.split('?')[0]);
+            const resolved = path.resolve(path.dirname(absoluteFile), targetPath || '.');
+            if (targetPath) {
+                assert.equal(existsSync(resolved), true, `${relativeFile} links to missing ${target}`);
+            }
+            if (fragment && (resolved.endsWith('.md') || resolved.endsWith('.markdown'))) {
+                const targetContent = targetPath ? readFileSync(resolved, 'utf8') : content;
+                assert.ok(
+                    headingAnchors(targetContent).has(decodeURIComponent(fragment)),
+                    `${relativeFile} links to missing heading ${target}`,
+                );
+            }
         }
         assert.doesNotMatch(content, /(^|[\s(])([A-Za-z]):[\\/]/m, `${relativeFile} contains a local drive path`);
     }
@@ -93,9 +115,42 @@ test('documentation links resolve and do not leak local absolute paths', () => {
 
 test('agent entry and existing READMEs expose the documentation entry points', () => {
     const agents = read('AGENTS.md');
-    for (const target of ['docs/README.md', 'docs/architecture.md', 'docs/pitfalls.md']) {
-        assert.ok(agents.includes(target), `AGENTS.md must reference ${target}`);
-    }
+    assert.ok(
+        agents.includes('docs/README.md#任务路由'),
+        'AGENTS.md must route through the task index instead of a full reading list',
+    );
+    assert.doesNotMatch(agents, /按顺序阅读/u, 'AGENTS.md must not impose a full-document reading chain');
     assert.match(read('README.md'), /docs\/README\.md/u, 'README.md must link docs/README.md');
     assert.match(read('tests/README.md'), /\.\.\/docs\/testing\.md/u, 'tests/README.md must link docs/testing.md');
+});
+
+test('task routing exposes section-level paths and stable lookup indexes', () => {
+    const index = readDoc('README.md');
+    const architecture = readDoc('architecture.md');
+    const pitfalls = readDoc('pitfalls.md');
+
+    for (const target of [
+        'architecture.md#修改导航',
+        'testing.md#新增测试规范',
+        'development.md#分支模型',
+        'pitfalls.md#陷阱索引',
+        'decisions.md#决策索引',
+        'history.md#总体时间线',
+    ]) {
+        assert.ok(index.includes(target), `task routing must reference ${target}`);
+    }
+    assert.match(index, /普通修复不读历史和决策全文/u, 'cold records must stay out of routine reading');
+
+    const navigation = architecture.split('## 修改导航')[1].split('\n## ')[0];
+    for (const reference of navigation.matchAll(/\bP-(\d{2})\b/g)) {
+        assert.match(pitfalls, new RegExp(`^## P-${reference[1]}\\b`, 'm'), `missing P-${reference[1]}`);
+    }
+    for (const reference of architecture.matchAll(/\bC-(\d{2})\b/g)) {
+        assert.match(architecture, new RegExp(`\\| C-${reference[1]} \\|`), `missing C-${reference[1]}`);
+    }
+    for (let id = 1; id <= 19; id += 1) {
+        const reference = `P-${String(id).padStart(2, '0')}`;
+        const indexEntry = pitfalls.split('## 陷阱索引')[1].split('\n## ')[0];
+        assert.ok(indexEntry.includes(reference), `pitfall index is missing ${reference}`);
+    }
 });
