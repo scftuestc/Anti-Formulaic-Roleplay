@@ -27,6 +27,8 @@
 | P-17 | Shujuku V2 回放是高风险缺测区 | `shujuku-realtime`；V2 回放先补测试 |
 | P-18 | 用户正则没有 ReDoS 隔离，不得声称已有防护 | 无专项测试 |
 | P-19 | 顶层事件绑定和原生对话框是已知技术债 | 无事件命名空间专项测试 |
+| P-20 | 自动预设绑定不得绕过未保存检查 | `presets` |
+| P-21 | Deep Clean 超时必须用预设配置，停止必须用请求 id | `streaming` |
 
 索引中的测试名均位于 `tests/`。正文保留证据和剩余风险；不要仅凭这一行的摘要修改防护条件。
 
@@ -208,10 +210,28 @@
 
 - **现象**：与其他扩展互相 `.off(selector)`；移动端/无头环境下 `confirm`/`prompt` 不可控。
 - **根因**：`src/events.js` 历史绑定大量使用顶层 selector；部分设置和预设流程仍用原生对话框。
-- **当前防护**：已有注释审计；新的 modal 使用 `ui/modal.js`，破坏性确认使用 `ui/notifications.js`。
+- **当前防护**：已有注释审计；新的 modal 使用 `ui/modal.js`，破坏性确认使用 `ui/notifications.js`；自动预设绑定使用 `showRiskConfirmModal`，不再新增裸 `confirm`。
 - **回归**：无事件命名空间专项测试。
 - **禁止**：在没有确认冲突范围时整体重写 170+ 个绑定；新增裸 `confirm`/`prompt`。
 - **剩余风险**：已知技术债，暂缓处理。
+
+## P-20 自动预设绑定绕过未保存检查
+
+- **现象**：切换角色卡或 SillyTavern 对话补全预设时，自动绑定直接替换当前规则和 AI 配置，当前预设里尚未保存的改动被静默丢弃。
+- **根因**：`presets/application.js` 的 `applyCharacterPresetBinding` 只比较目标预设名，没有调用 `hasActivePresetUnsavedChanges`；手动切换有确认，自动路径没有。
+- **当前防护**：自动绑定在切换前检查未保存改动；有改动时用 `showRiskConfirmModal` 询问是否先保存。确认后复核当前预设和绑定目标未变化，再把当前规则和 AI 生成配置写回当前预设并保存，最后应用绑定；取消或确认期间上下文已变化则保留当前规则、跳过本次自动绑定，并更新绑定签名避免同一上下文反复提示。
+- **回归**：`tests/presets.mjs` 覆盖保存后切换、取消保留、确认期间换预设、无改动直接切换和补全预设绑定。
+- **禁止**：静默覆盖未保存改动；在确认前先 `applyPresetByName`；在该路径新增裸 `confirm`。
+- **剩余风险**：确认期间快速连续切换聊天时，绑定按队列串行处理，后一次可能再次询问；真实宿主中模态与聊天切换事件的交互未实测。
+
+## P-21 Deep Clean 超时与停止身份
+
+- **现象**：Deep Clean 请求固定 300 秒超时，用户把 AI 超时调短也不生效；停止 Deep Clean 时用空 `generation_id` 调用 `stopGenerationById`，可能停错生成或停不掉。
+- **根因**：`deepClean/aiProcessing.js` 使用固定常量；`buildAiRewriteGenerateRawConfig` 未传请求 id；`callTavernHelperGenerateRaw` 未判断空 id。
+- **当前防护**：超时取冻结预设的 `timeoutMs`（1–120 秒）；每个 Deep Clean 请求生成独立 `veridis-deep-clean-*` id；helper 传输在 abort 时只在 id 非空时调用 `stopGenerationById`。
+- **回归**：`tests/streaming.mjs` 覆盖预设超时、空 id 不停止、非空 id 精确停止和 Deep Clean 停止。
+- **禁止**：恢复固定 300 秒；用空 id 调 stop；在代理传输里依赖 `stopGenerationById`。
+- **剩余风险**：真实 TavernHelper 是否按 id 精确停止、超时后宿主是否立即中断上游均未实测；代理路径仍只依赖 fetch abort。
 
 ## 维护这份手册
 

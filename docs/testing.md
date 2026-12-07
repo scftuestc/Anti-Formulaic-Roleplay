@@ -54,7 +54,7 @@ node --test tests/persistence.mjs
 | 文件 | 覆盖重点 |
 |---|---|
 | [request-options.mjs](../tests/request-options.mjs) | provider 参数、false/0 保留、排除字段、流式开关、YAML 注入、请求快照 |
-| [streaming.mjs](../tests/streaming.mjs) | SSE 分片/UTF-8/CRLF、DONE、JSON fallback、abort、Deep Clean 超时/停止 |
+| [streaming.mjs](../tests/streaming.mjs) | SSE 分片/UTF-8/CRLF、DONE、JSON fallback、abort、Deep Clean 预设超时/停止/独立 generation_id |
 | [privacy.mjs](../tests/privacy.mjs) | 不保留 raw preview、Base URL/密钥脱敏、宿主 API 错误文本分类 |
 | [luker-host.mjs](../tests/luker-host.mjs) | Luker 检测/传输路由/请求头脱敏/integrity、Tauri 已移除 |
 | [log-time.mjs](../tests/log-time.mjs) | 本地时间显示、UTC 保留、按任务分组 |
@@ -92,6 +92,7 @@ node --test tests/persistence.mjs
 | [removed-features.mjs](../tests/removed-features.mjs) | 单一诊断入口、无版本检查/反馈、已删除模块保持不存在 |
 | [display-notification-identity.mjs](../tests/display-notification-identity.mjs) | 延迟渲染/更新通知的聊天、消息、Swipe、正文、生成身份复核与显示释放 |
 | [diff-button-live.mjs](../tests/diff-button-live.mjs) | 工具栏局部重建后的按钮投影、消息外变更忽略、渲染事件只投影不改正文、编辑后清除 `display_text` 并按 `mes` 重渲染 |
+| [presets.mjs](../tests/presets.mjs) | 旧数组预设迁移/导入继承当前 AI 生成配置；自动角色/补全预设绑定在未保存改动时确认保存或跳过 |
 | [docs-integrity.mjs](../tests/docs-integrity.mjs) | 文档索引、元信息、相对链接、章节锚点、任务路由和本机路径泄漏 |
 
 ## 已知缺测区
@@ -99,7 +100,7 @@ node --test tests/persistence.mjs
 以下是“没有直接测试文件 import 该模块”的风险，不等于完全没有间接覆盖；改动前应先补测试，而不是假设行为已被锁定。
 
 1. **Shujuku V2**：realtime 行更新已有 `tests/shujuku-realtime.mjs`；V2 回放、混合 V1/V2 证据、多 isolation、V1 同 owner 跨 batch 仍缺直接测试。
-2. **预设**：切换预设应用规则 + AI 配置、未保存检测、导入旧格式、导出不泄漏连接字段、角色/补全预设绑定优先级均缺直接测试。
+2. **预设**：旧数组迁移与导入构建的 AI 配置继承、自动绑定未保存检查已有 `tests/presets.mjs`；导出不泄漏连接字段、导入后的完整 UI 编辑器流程、默认预设/角色/补全预设优先级仍缺直接测试。
 3. **范围与保护**：`protect`/`cleanse-inside` 范围标签、未闭合标签、嵌套标签、代码块/注释/变量块/MVU 的交互缺组合测试。
 4. **DOM 保护**：`dom/protection.js`、`dom/observer.js` 的宿主选择器和跳过用户消息行为缺直接测试。
 5. **Deep Clean 编排**：`scan.js`、`programProcessing.js`、`aiPlanning.js`、`review.js`、`apply/index.js` 缺完整流程测试。

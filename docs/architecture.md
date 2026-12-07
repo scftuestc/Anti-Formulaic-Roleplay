@@ -19,7 +19,7 @@
 | Deep Clean | `deepClean/lifecycle.js`、`contentItems.js`、`apply/*` | C-11、C-15～C-18；P-09～P-12 | `deep-clean-summary`、`deep-clean-write-safety`、`deep-clean-v1-retry` |
 | Shujuku | `shujuku/storageEvidence.js`、`deepClean/replay.js`、`v1.js`、`realtime.js` | C-16、C-24；P-10、P-17 | `deep-clean-v1-retry`、`shujuku-realtime`；V2 回放改动先补测试 |
 | 设置迁移 | `settings/defaults.js`、`migration.js` | 兼容规则见 development | `request-options`、`boot-guard` |
-| 预设 | `presets/application.js`、`model.js`、`bindings.js` | C-19；D-004 | 当前无直接测试，改动先补 |
+| 预设 | `presets/application.js`、`model.js`、`bindings.js` | C-19；D-004 | `tests/presets.mjs` |
 | 诊断/隐私 | `aiRewrite/debug.js`、`communicationMonitor.js`、`deepClean/diagnostics.js` | 硬边界第 10 条 | `privacy`、`log-time` |
 | UI 弹窗/字号/主题 | `ui/modal.js`、`notifications.js`、`fontScale.js`、`styles/*` | C-23；P-19（仅相关事件时） | `ui-markup`、`ui-contrast`、`ui-motion`、`font-scale`、`theme-surfaces`、`rules-focus` |
 
@@ -185,7 +185,7 @@ index.js（唯一直接导入宿主模块的组合根）
 
 `startDeepCleanRun` → 选择资源 → 冻结输入 → 读取 content items → 扫描 → Program 处理（可选 AI）→ Review/Direct Apply → 按资源 unit 写入 → 完成/停止/错误汇总。
 
-写入 unit 之间没有全局事务。世界书、人设、聊天在写入前重新读取并比对；部分失败必须如实报告，不能显示“全部完成”。
+AI 请求超时来自冻结预设的 `timeoutMs`；每个请求使用独立 `generation_id`，停止时只作用于该请求。写入 unit 之间没有全局事务。世界书、人设、聊天在写入前重新读取并比对；部分失败必须如实报告，不能显示“全部完成”。
 
 ### 7. Shujuku
 
@@ -217,12 +217,13 @@ index.js（唯一直接导入宿主模块的组合根）
 | C-16 | Shujuku V1 迁移保存失败只能重试一次；重试前必须重查 live chat；第二次失败必须提示不要重复迁移 | `deepClean/apply/chat.js`、`shujuku/deepClean/v1.js` | `tests/deep-clean-v1-retry.mjs` |
 | C-17 | Deep Clean 完成计数必须互斥；部分失败不得报“全部完成”；Direct Apply 全失败中止 | `deepClean/lifecycle.js` | `tests/deep-clean-summary.mjs` |
 | C-18 | Deep Clean 阶段写入必须属于当前 run，旧 run 不得覆盖新 run | `deepClean/lifecycle.js` | `tests/deep-clean-summary.mjs` |
-| C-19 | 预设包含规则和该预设的 AI 配置；切换预设应用两者，导出不泄漏连接凭据 | `presets/application.js`、`presets/model.js` | 当前无直接测试，见 `testing.md` |
+| C-19 | 预设包含规则和该预设的 AI 配置；切换预设应用两者，导出不泄漏连接凭据；旧数组预设迁移或导入时继承当前全局 AI 生成配置；任何覆盖当前规则的自动绑定都必须先检查未保存改动 | `presets/application.js`、`presets/model.js`、`presets/events.js` | `tests/presets.mjs` |
 | C-20 | 已移除的 TauriTavern、匿名反馈、版本检查、manifest helper 不得重新出现 | 产品边界 | `tests/removed-features.mjs`、`tests/luker-host.mjs` |
 | C-21 | Swipe extra 同步只允许镜像或删除 `display_text`，不得覆盖其他扩展的分支字段 | `chat/messageBranch.js` | `tests/message-branch.mjs` |
 | C-22 | 延迟的 `CHARACTER_MESSAGE_RENDERED` / `MESSAGE_UPDATED` 发送前必须复核聊天、消息、Swipe、正文和生成身份；过期只跳过发送，仍完成显示释放 | `chat/display.js` | `tests/display-notification-identity.mjs` |
 | C-23 | 跟随宿主主题时，插件主面板和模态卡必须使用不透明的宿主 tint，不得继承宿主玻璃表面的透明度 | `styles/foundation.css` | `tests/theme-surfaces.mjs` |
 | C-24 | Shujuku 实时回调必须排空处理期间新增的 pending；失败保留待重试；部分写入必须报告 `partial`，不得报 `no-changes` | `shujuku/realtime.js` | `tests/shujuku-realtime.mjs` |
+| C-25 | Deep Clean AI 请求超时必须使用冻结预设的 `timeoutMs`，不得使用固定 300 秒；每个请求必须有独立非空 `generation_id`，空 id 不得调用 `stopGenerationById` | `deepClean/aiProcessing.js`、`aiRewrite/generation.js` | `tests/streaming.mjs` |
 
 ## 共享工具与 canonical 入口
 
@@ -261,7 +262,7 @@ index.js（唯一直接导入宿主模块的组合根）
 5. `chat/persistence.js`：身份、在途合并、integrity、Swipe 延迟保存互相影响。
 6. `deepClean/apply/*`：写入是逐 unit 的，没有全局回滚；部分失败必须保留真实结果。
 7. `rules/engine.js` 的范围标签、变量块、MVU、代码/注释保护：多个范围系统叠加，缺少直接组合测试。
-8. `presets/application.js`：会用预设覆盖当前 AI 配置，是 dev 的刻意产品语义，当前缺测试。
+8. `presets/application.js`：会用预设覆盖当前 AI 配置，是 dev 的刻意产品语义；自动绑定必须先处理未保存改动，回归见 `tests/presets.mjs`。
 9. `events.js` 的顶层 selector 绑定和部分原生 `confirm`/`prompt`：历史遗留，不要在有确认需求的新代码继续扩散。
 10. 用户正则没有 ReDoS 隔离/超时；这是待评估风险，不是已发生事故。
 
