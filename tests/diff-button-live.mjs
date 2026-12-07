@@ -1,0 +1,217 @@
+// Synthetic DOM/lifecycle coverage for live Diff-button projection.
+// It does not use a browser, host source fixtures, or chat writes.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { initAppContext } from '../src/host/appContext.js';
+import { bindHostLifecycleEvents } from '../src/host/lifecycleEvents.js';
+import { initDomObserver } from '../src/dom/observer.js';
+import { streamingRuntimeState } from '../src/host/streamingState.js';
+import { extensionName, defaultSettings } from '../src/settings/defaults.js';
+
+function makeElement(className = '', attributes = {}) {
+    const node = {
+        nodeType: 1,
+        className,
+        attributes: { ...attributes },
+        dataset: {},
+        children: [],
+        parentElement: null,
+        style: {},
+        setAttribute(name, value) { this.attributes[name] = String(value); if (name === 'class') this.className = String(value); },
+        getAttribute(name) { return Object.hasOwn(this.attributes, name) ? this.attributes[name] : null; },
+        removeAttribute(name) { delete this.attributes[name]; },
+        appendChild(child) { child.parentElement = this; this.children.push(child); return child; },
+        insertBefore(child, reference) {
+            child.parentElement = this;
+            const position = this.children.indexOf(reference);
+            if (position < 0) this.children.push(child);
+            else this.children.splice(position, 0, child);
+            return child;
+        },
+        remove() {
+            if (!this.parentElement) return;
+            const position = this.parentElement.children.indexOf(this);
+            if (position >= 0) this.parentElement.children.splice(position, 1);
+            this.parentElement = null;
+        },
+        matches(selector) { return selector === '.mes' && this.className.split(/\s+/).includes('mes'); },
+        closest(selector) { return this.matches(selector) ? this : this.parentElement?.closest?.(selector) || null; },
+        querySelector() { return null; },
+        querySelectorAll() { return []; },
+        addEventListener() {},
+    };
+    Object.defineProperty(node, 'parentNode', { get() { return this.parentElement; } });
+    return node;
+}
+
+function makeChatFixture() {
+    const messageNode = makeElement('mes', { mesid: '0' });
+    const buttonArea = makeElement('mes_buttons');
+    const editButton = makeElement('mes_edit');
+    const swipeBlock = makeElement('swipeRightBlock');
+    const swipeParent = makeElement('swipe_controls');
+    buttonArea.appendChild(editButton);
+    messageNode.appendChild(buttonArea);
+    messageNode.appendChild(swipeBlock);
+    swipeParent.appendChild(swipeBlock);
+
+    buttonArea.querySelector = (selector) => {
+        if (selector === '.mes_edit') return editButton;
+        if (selector === '.extraMesButtons') return null;
+        if (selector === '.blai-diff-btn-top') {
+            return buttonArea.children.find((child) => child.className.includes('blai-diff-btn-top')) || null;
+        }
+        return null;
+    };
+    swipeParent.querySelector = (selector) => {
+        if (selector === '.blai-diff-btn-bottom') {
+            return swipeParent.children.find((child) => child.className.includes('blai-diff-btn-bottom')) || null;
+        }
+        return null;
+    };
+    messageNode.querySelector = (selector) => {
+        if (selector === '.mes_buttons') return buttonArea;
+        if (selector === '.swipeRightBlock') return swipeBlock;
+        return null;
+    };
+
+    const chatEl = makeElement('chat');
+    chatEl.querySelector = (selector) => {
+        if (/^\.mes\[(?:data-)?(?:mesid|messageid|data-message-id)="0"\]$/.test(selector)) return messageNode;
+        return null;
+    };
+    chatEl.querySelectorAll = (selector) => (selector === '.mes' ? [messageNode] : []);
+
+    const documentStub = {
+        getElementById: (id) => (id === 'chat' ? chatEl : null),
+        querySelector: () => null,
+        querySelectorAll: () => [],
+        createElement: () => makeElement(),
+        addEventListener() {},
+        body: makeElement('body'),
+    };
+    return { messageNode, buttonArea, swipeParent, chatEl, document: documentStub };
+}
+
+function withDom(fixture, run) {
+    const previousDocument = globalThis.document;
+    const previousWindow = globalThis.window;
+    const previousRaf = globalThis.requestAnimationFrame;
+    globalThis.document = fixture.document;
+    globalThis.window = { addEventListener() {} };
+    delete globalThis.requestAnimationFrame;
+    return Promise.resolve()
+        .then(run)
+        .finally(() => {
+            if (previousDocument === undefined) delete globalThis.document;
+            else globalThis.document = previousDocument;
+            if (previousWindow === undefined) delete globalThis.window;
+            else globalThis.window = previousWindow;
+            if (previousRaf === undefined) delete globalThis.requestAnimationFrame;
+            else globalThis.requestAnimationFrame = previousRaf;
+            streamingRuntimeState.isStreamingGeneration = false;
+        });
+}
+
+function installChat(message, eventTypes = {}) {
+    const settings = structuredClone(defaultSettings);
+    settings.logLevel = 0;
+    settings.diffTrackedMessageLimit = 20;
+    const listeners = new Map();
+    const host = { chat: [message], chatId: 'fixture-chat', updateMessageBlock() {} };
+    initAppContext({
+        chat: host.chat,
+        extension_settings: { [extensionName]: settings },
+        saveSettingsDebounced() {},
+        saveChat: async () => {},
+        getSillyTavernContext: () => host,
+        eventSource: {
+            on(name, handler) { listeners.set(name, handler); },
+            makeFirst(name, handler) { listeners.set(name, handler); },
+            makeLast(name, handler) { listeners.set(name, handler); },
+            emit(name, payload) { listeners.get(name)?.(payload); },
+        },
+        event_types: eventTypes,
+    });
+    return { host, listeners };
+}
+
+test('observer projects the button after a toolbar-only replacement', async () => {
+    const fixture = makeChatFixture();
+    const message = { is_user: false, mes: 'answer', extra: {} };
+    await withDom(fixture, async () => {
+        const callbacks = [];
+        const previousMutationObserver = globalThis.MutationObserver;
+        const previousSetInterval = globalThis.setInterval;
+        const previousClearInterval = globalThis.clearInterval;
+        globalThis.MutationObserver = class {
+            constructor(callback) { callbacks.push(callback); }
+            observe() {}
+            takeRecords() { return []; }
+        };
+        globalThis.setInterval = () => 0;
+        globalThis.clearInterval = () => {};
+        installChat(message);
+        const injected = [];
+        try {
+            initDomObserver({ injectDiffButtons: (indices) => injected.push(indices) });
+            const toolbarReplacement = { nodeType: 1, parentElement: null };
+            callbacks[0]([{
+                target: fixture.buttonArea,
+                addedNodes: [toolbarReplacement],
+            }]);
+            assert.deepEqual(injected, [[0]]);
+        } finally {
+            if (previousMutationObserver === undefined) delete globalThis.MutationObserver;
+            else globalThis.MutationObserver = previousMutationObserver;
+            globalThis.setInterval = previousSetInterval;
+            globalThis.clearInterval = previousClearInterval;
+        }
+    });
+});
+
+test('observer ignores mutations outside messages', async () => {
+    const fixture = makeChatFixture();
+    const message = { is_user: false, mes: 'answer', extra: {} };
+    await withDom(fixture, async () => {
+        const callbacks = [];
+        const previousMutationObserver = globalThis.MutationObserver;
+        const previousSetInterval = globalThis.setInterval;
+        const previousClearInterval = globalThis.clearInterval;
+        globalThis.MutationObserver = class {
+            constructor(callback) { callbacks.push(callback); }
+            observe() {}
+            takeRecords() { return []; }
+        };
+        globalThis.setInterval = () => 0;
+        globalThis.clearInterval = () => {};
+        installChat(message);
+        const injected = [];
+        try {
+            initDomObserver({ injectDiffButtons: (indices) => injected.push(indices) });
+            const outside = { nodeType: 1, parentElement: null };
+            callbacks[0]([{ target: outside, addedNodes: [outside] }]);
+            assert.deepEqual(injected, []);
+        } finally {
+            if (previousMutationObserver === undefined) delete globalThis.MutationObserver;
+            else globalThis.MutationObserver = previousMutationObserver;
+            globalThis.setInterval = previousSetInterval;
+            globalThis.clearInterval = previousClearInterval;
+        }
+    });
+});
+
+test('CHARACTER_MESSAGE_RENDERED projects the button without rewriting text', async () => {
+    const fixture = makeChatFixture();
+    const message = { is_user: false, mes: 'answer', extra: {} };
+    await withDom(fixture, async () => {
+        const { listeners } = installChat(message, { CHARACTER_MESSAGE_RENDERED: 'rendered' });
+        bindHostLifecycleEvents();
+        assert.equal(typeof listeners.get('rendered'), 'function');
+        listeners.get('rendered')(0);
+        const button = fixture.buttonArea.querySelector('.blai-diff-btn-top');
+        assert.ok(button);
+        assert.equal(button.getAttribute('data-index'), '0');
+        assert.equal(message.mes, 'answer');
+    });
+});

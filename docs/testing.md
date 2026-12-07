@@ -86,6 +86,7 @@ node --test tests/persistence.mjs
 | [boot-guard.mjs](../tests/boot-guard.mjs) | 启动失败可重试、迁移可脱离宿主导入、index 使用 guard |
 | [removed-features.mjs](../tests/removed-features.mjs) | 单一诊断入口、无版本检查/反馈、已删除模块保持不存在 |
 | [display-notification-identity.mjs](../tests/display-notification-identity.mjs) | 延迟渲染/更新通知的聊天、消息、Swipe、正文、生成身份复核与显示释放 |
+| [diff-button-live.mjs](../tests/diff-button-live.mjs) | 工具栏局部重建后的按钮投影、消息外变更忽略、渲染事件只投影不改正文 |
 | [docs-integrity.mjs](../tests/docs-integrity.mjs) | 文档索引、元信息、相对链接、章节锚点、任务路由和本机路径泄漏 |
 
 ## 已知缺测区

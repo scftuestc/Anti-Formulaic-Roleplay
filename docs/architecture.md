@@ -13,7 +13,7 @@
 | AI Prompt/响应协议 | `aiRewrite/planning.js`、`response.js`、`requestOptions.js` | C-14 | `request-options`、`boundary-writeback` |
 | AI 回抄/边界 | `aiRewrite/boundary*.js`、`narrationCopies.js`、`adjacentContinuation.js` | C-05、C-14；P-14 | `boundary-dialogue`、`boundary-writeback`、`narration-copies`、`adjacent-continuation` |
 | AI 终稿/取消/写回保存 | `aiRewrite/runtime.js`、`apply.js`、`chat/cleanse.js` | C-03～C-06、C-10；P-01～P-04、P-07 | `finalization`、`streaming-final-text`、`incremental-save-count` |
-| 消息/Swipe | `chat/messageBranch.js`、`chat/display.js`、`host/lifecycleEvents.js` | C-01、C-05、C-09、C-21、C-22；P-03、P-06 | `message-branch`、`host-order`、`manual-rebase`、`display-notification-identity` |
+| 消息/Swipe | `chat/messageBranch.js`、`chat/display.js`、`host/lifecycleEvents.js` | C-01、C-05、C-09、C-21、C-22；P-03、P-06 | `message-branch`、`host-order`、`manual-rebase`、`display-notification-identity`、`diff-button-live` |
 | 聊天保存 | `chat/persistence.js`、`host/lifecycleEvents.js` | C-08～C-10；P-05～P-08 | `persistence`、`incremental-save-count`、`host-order` |
 | Difference/撤回 | `diff/messageMeta.js`、`state.js`、`compare.js`、`retention.js` | C-02、C-07；P-15 | `diff-compare`、`diff-document`、`unchanged-targets` |
 | Deep Clean | `deepClean/lifecycle.js`、`contentItems.js`、`apply/*` | C-11、C-15～C-18；P-09～P-12 | `deep-clean-summary`、`deep-clean-write-safety`、`deep-clean-v1-retry` |
@@ -61,7 +61,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/host/appContext.js` | 宿主引用的单例注入，唯一允许宿主对象进入功能层的入口 | `initAppContext`、`getAppContext`、`getCurrentChatMetadata` |
 | `src/host/context.js` | 读取宿主上下文、聊天/角色/补全预设身份 | `getSillyTavernContextSnapshot`、`getCurrentChatIdentity`、`getCurrentCharacterContext` |
 | `src/host/generationLifecycle.js` | 一次生成的注册表：生成 ID、消息绑定、请求 claim、终稿去重、取消、内部写回确认 | `GenerationLifecycleRegistry`、`startGeneration`、`bindMessage`、`claimRequest`、`markFinalSource` |
-| `src/host/lifecycleEvents.js` | 宿主生成/流式/消息/Swipe/聊天切换/卸载事件路由 | `initRealtimeInterceptor`、`bindHostLifecycleEvents` |
+| `src/host/lifecycleEvents.js` | 宿主生成/流式/消息/Swipe/渲染/聊天切换/卸载事件路由；渲染后只投影 Diff 按钮，不重跑终稿 | `initRealtimeInterceptor`、`bindHostLifecycleEvents` |
 | `src/host/streaming.js` | 猴子补丁宿主 `streamingProcessor`，只负责流式视觉投影和终稿触发 | `handleStreamingToken`、`injectDiffButtonsStreamingSafe`、内部 processor 补丁 |
 | `src/host/bootGuard.js` | 可重试的 `idle → booting → ready` 启动状态机 | `createBootGuard` |
 | `src/settings/defaults.js` | 设置命名空间、默认值、AI 采样归一、提示词协议版本 | `extensionName`、`defaultSettings`、`defaultAiRewriteSettings` |
