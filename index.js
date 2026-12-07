@@ -78,7 +78,7 @@ jQuery(() => {
                 syncComposerButtonScript(extension_settings[extensionName].showComposerAiRewriteButton);
                 initRealtimeInterceptor();
                 updateToolbarUI();
-                applyCharacterPresetBinding(true);
+                await applyCharacterPresetBinding(true);
                 performGlobalChatMaintenance();
                 logger.info('[AI八股智能替换] 启动初始化完成');
             });

@@ -20,6 +20,7 @@ import { classifyHostGenerationStart, generationLifecycle } from './generationLi
 import { handleStreamingToken, injectDiffButtonsStreamingSafe, resetStreamingProcessorInstallFailureState } from './streaming.js';
 import { initDomObserver, initPersonaProtectionObserver } from '../dom/observer.js';
 import { clearPendingShujukuRewrite, markLatestMessageShujukuRewritePending } from '../shujuku/realtime.js';
+import { logger } from '../log.js';
 
 export function initRealtimeInterceptor() {
     generationLifecycle.configure({
@@ -325,7 +326,8 @@ export function bindHostLifecycleEvents() {
     if (event_types.PRESET_CHANGED) {
         eventSource.on(event_types.PRESET_CHANGED, (payload) => {
             if (payload && payload.apiId && payload.apiId !== 'openai') return;
-            applyCharacterPresetBinding(true);
+            void applyCharacterPresetBinding(true)
+                .catch((error) => logger.warn('自动应用预设绑定失败', error));
         });
     }
     if (event_types.CHAT_CHANGED) {
@@ -341,8 +343,15 @@ export function bindHostLifecycleEvents() {
             resetDiffRuntimeState();
             resetStreamingProcessorInstallFailureState();
             resetIncrementalChatSaveState();
-            applyCharacterPresetBinding(true);
-            performGlobalChatMaintenance();
+            void applyCharacterPresetBinding(true)
+                .catch((error) => logger.warn('切换聊天后应用预设绑定失败', error))
+                .then(() => {
+                    try {
+                        performGlobalChatMaintenance();
+                    } catch (error) {
+                        logger.warn('切换聊天后维护失败', error);
+                    }
+                });
         });
     }
 

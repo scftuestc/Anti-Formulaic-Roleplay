@@ -58,6 +58,12 @@ export function buildPresetEntry(rules = [], aiRewriteSettings = null) {
     return entry;
 }
 
+export function buildImportedPresetEntry(rules = [], aiRewriteSettings = null, currentAiRewriteSettings = null) {
+    const normalizedAiRewrite = normalizePresetAiRewriteSettings(aiRewriteSettings)
+        || normalizePresetAiRewriteSettings(currentAiRewriteSettings);
+    return buildPresetEntry(rules, normalizedAiRewrite);
+}
+
 function isRuleLikeObject(value) {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
     return Array.isArray(value.subRules)

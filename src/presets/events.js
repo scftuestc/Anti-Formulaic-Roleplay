@@ -9,13 +9,14 @@ import { presetsRuntimeState, markPresetsUiDirty } from './state.js';
 import { getCurrentChatCompletionPresetName, getCurrentCharacterContext } from '../host/context.js';
 import { deepClone } from './model.js';
 import { normalizeRuleActivationSafety } from '../rules/model.js';
-import { buildPresetEntry, getCurrentPresetAiRewriteSettings, normalizeImportedRulesPayload, normalizePresetAiRewriteSettings } from './model.js';
+import { buildImportedPresetEntry, buildPresetEntry, getCurrentPresetAiRewriteSettings, normalizeImportedRulesPayload, normalizePresetAiRewriteSettings } from './model.js';
 import { getPresetBindingUsage } from './bindings.js';
 import { applyCharacterPresetBinding, applyPresetByName, hasActivePresetUnsavedChanges } from './application.js';
 import { refreshCharacterBindingUI, syncPresetAiRewriteGenerationSettingsUI, updateToolbarUI } from './view.js';
 import { renderTags } from '../rules/view.js';
 import { confirmAction, showRiskConfirmModal, showToast } from '../ui/notifications.js';
 import { closeModal, openModal } from '../ui/modal.js';
+import { logger } from '../log.js';
 
 function removeBindingEntriesForPreset(bindingMap, presetName) {
     if (!bindingMap || typeof bindingMap !== 'object' || !presetName) return 0;
@@ -215,7 +216,7 @@ function importPresetOnly() {
     const name = validateImportPresetName();
     if (!name) return;
 
-    settings.presets[name] = buildPresetEntry(rules, getImportDraftAiRewriteSettings());
+    settings.presets[name] = buildImportedPresetEntry(rules, getImportDraftAiRewriteSettings(), settings.aiRewrite);
     markPresetsUiDirty(true);
     saveSettingsDebounced();
     updateToolbarUI();
@@ -232,7 +233,7 @@ function importPresetAndSwitch() {
     if (!name) return;
     if (!confirmUnsavedBeforeReplacingCurrentRules('并切换使用导入预设')) return;
 
-    settings.presets[name] = buildPresetEntry(rules, getImportDraftAiRewriteSettings());
+    settings.presets[name] = buildImportedPresetEntry(rules, getImportDraftAiRewriteSettings(), settings.aiRewrite);
     settings.activePreset = name;
     settings.rules = deepClone(rules);
     applyImportDraftAiRewriteSettings();
@@ -372,7 +373,11 @@ export function bindPresetEvents() {
                 return;
             }
             presetsRuntimeState.lastPresetBindingSignature = '';
-            applyCharacterPresetBinding(true);
+            try {
+                await applyCharacterPresetBinding(true);
+            } catch (error) {
+                logger.warn('取消绑定后应用预设失败', error);
+            }
             saveSettingsDebounced();
             refreshCharacterBindingUI();
             $('#blai-bind-menu').prop('hidden', true);
