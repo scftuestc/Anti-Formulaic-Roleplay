@@ -18,6 +18,7 @@ import {
 
 let pendingShujukuRewrite = null;
 let activeShujukuRewritePromise = null;
+let shujukuRewriteDrainRequested = false;
 let shujukuRewriteEpoch = 0;
 
 function readMessageIsolationKey(message) {
@@ -426,12 +427,20 @@ async function rewriteEligibleShujukuCells(api, targets, messageIndex, messageRe
     }
 
     let changes = 0;
+    let attemptedCount = 0;
+    let stoppedReason = '';
     for (const batch of rowBatches) {
-        if (!isCurrent()) break;
+        if (!isCurrent()) {
+            stoppedReason = 'stale';
+            break;
+        }
         const tableData = api.exportTableAsJson();
         const sheet = tableData?.[batch.sheetKey];
         if (!sheet || sheet.name !== batch.tableName || !hasUniqueTableName(tableData, batch.tableName)
-            || !Array.isArray(sheet.content) || !Array.isArray(sheet.content[0])) break;
+            || !Array.isArray(sheet.content) || !Array.isArray(sheet.content[0])) {
+            stoppedReason = 'table-shape-changed';
+            break;
+        }
         const rowIndex = findUniqueRowIndex(sheet.content, batch.rowId);
         const row = sheet.content[rowIndex];
         if (rowIndex < 1 || batch.targets.some(target => (
@@ -439,7 +448,10 @@ async function rewriteEligibleShujukuCells(api, targets, messageIndex, messageRe
             || sheet.content[0].indexOf(target.canonicalHeader) !== target.columnIndex
             || sheet.sourceData?.hiddenPhysicalColumns?.includes(target.canonicalHeader)
             || row[target.columnIndex] !== target.value
-        ))) break;
+        ))) {
+            stoppedReason = 'row-validation-failed';
+            break;
+        }
         // No await separates live identity/value validation from dispatch. Upstream owns the call thereafter.
         const saved = await api.updateRow({
             tableName: batch.tableName,
@@ -448,9 +460,16 @@ async function rewriteEligibleShujukuCells(api, targets, messageIndex, messageRe
             skipNotify: true,
         });
         if (saved !== true) throw new Error('shujuku updateRow 未能保存改写后的行');
+        attemptedCount += 1;
         changes += batch.changedCount;
     }
-    return changes;
+    return {
+        changedCount: changes,
+        attemptedCount,
+        batchCount: rowBatches.length,
+        stopped: Boolean(stoppedReason),
+        reason: stoppedReason,
+    };
 }
 
 export function markLatestMessageShujukuRewritePending(messageIndex, source = 'message-cleanse') {
@@ -479,7 +498,7 @@ export function markLatestMessageShujukuRewritePending(messageIndex, source = 'm
 
 async function processPendingShujukuRewrite() {
     const pending = pendingShujukuRewrite;
-    if (!pending) return;
+    if (!pending) return null;
 
     const message = getCurrentLatestAssistantMessage(
         pending.messageIndex,
@@ -489,55 +508,79 @@ async function processPendingShujukuRewrite() {
     );
     if (!message || readPinnedShujukuActiveIsolationKey() !== pending.targetIsolationKey) {
         if (pendingShujukuRewrite === pending) pendingShujukuRewrite = null;
-        return;
+        return null;
     }
 
     const api = getShujukuApi();
-    if (!api) return;
+    if (!api) return { pending, keepArmed: true };
 
+    const { chat } = getAppContext();
+    let collection;
     try {
-        const { chat } = getAppContext();
-        const { targets, diagnostics, hasPostArmEntries } = collectPostArmShujukuCellTargets(
-            pending,
-            chat,
-            api.exportTableAsJson(),
-        );
-        if (targets.length === 0) {
-            if (hasPostArmEntries && pendingShujukuRewrite === pending) pendingShujukuRewrite = null;
-            recordAiRewriteDebug('shujuku-program-check', {
-                source: 'shujuku-auto',
-                messageId: pending.messageIndex,
-                ...diagnostics,
-                targetCount: 0,
-                changedCount: 0,
-                result: 'no-targets',
-            });
-            return;
-        }
-
-        if (pendingShujukuRewrite === pending) pendingShujukuRewrite = null;
-        const changedCount = await rewriteEligibleShujukuCells(api, targets, pending.messageIndex, message);
-        if (changedCount > 0) {
-            recordAiRewriteDebug('shujuku-program-commit', {
-                source: 'shujuku-auto',
-                messageId: pending.messageIndex,
-                targetCount: targets.length,
-                changedCount,
-            });
-        } else {
-            recordAiRewriteDebug('shujuku-program-check', {
-                source: 'shujuku-auto',
-                messageId: pending.messageIndex,
-                ...diagnostics,
-                targetCount: targets.length,
-                changedCount: 0,
-                result: 'no-changes',
-            });
-        }
+        collection = collectPostArmShujukuCellTargets(pending, chat, api.exportTableAsJson());
     } catch (error) {
         if (pendingShujukuRewrite === pending) pendingShujukuRewrite = null;
         throw error;
     }
+    const { targets, diagnostics, hasPostArmEntries } = collection;
+    if (targets.length === 0) {
+        recordAiRewriteDebug('shujuku-program-check', {
+            source: 'shujuku-auto',
+            messageId: pending.messageIndex,
+            ...diagnostics,
+            targetCount: 0,
+            changedCount: 0,
+            result: 'no-targets',
+        });
+        return { pending, keepArmed: !hasPostArmEntries };
+    }
+
+    const rewriteResult = await rewriteEligibleShujukuCells(api, targets, pending.messageIndex, message);
+    const details = {
+        source: 'shujuku-auto',
+        messageId: pending.messageIndex,
+        ...diagnostics,
+        targetCount: targets.length,
+        changedCount: rewriteResult.changedCount,
+        attemptedCount: rewriteResult.attemptedCount,
+        batchCount: rewriteResult.batchCount,
+        stopped: rewriteResult.stopped,
+        reason: rewriteResult.reason,
+    };
+    if (rewriteResult.stopped) {
+        recordAiRewriteDebug('shujuku-program-check', { ...details, result: 'partial' }, 'warn');
+    } else if (rewriteResult.changedCount > 0) {
+        recordAiRewriteDebug('shujuku-program-commit', details);
+    } else {
+        recordAiRewriteDebug('shujuku-program-check', { ...details, result: 'no-changes' });
+    }
+    return { pending, keepArmed: false };
+}
+
+function startShujukuRewriteDrain() {
+    if (activeShujukuRewritePromise || !pendingShujukuRewrite) return;
+    let processed = null;
+    let failed = false;
+    activeShujukuRewritePromise = processPendingShujukuRewrite()
+        .then((result) => {
+            processed = result;
+        })
+        .catch((error) => {
+            failed = true;
+            logger.warn(`shujuku Program Rewrite 跳过: ${error?.message || error}`);
+        })
+        .finally(() => {
+            activeShujukuRewritePromise = null;
+            const drainRequested = shujukuRewriteDrainRequested;
+            shujukuRewriteDrainRequested = false;
+            if (failed) return;
+            if (drainRequested) {
+                if (pendingShujukuRewrite) startShujukuRewriteDrain();
+                return;
+            }
+            if (!processed || processed.keepArmed) return;
+            if (pendingShujukuRewrite === processed.pending) pendingShujukuRewrite = null;
+        });
 }
 
 function onShujukuTableUpdate() {
@@ -548,15 +591,15 @@ function onShujukuTableUpdate() {
     };
     if (pendingShujukuRewrite) callbackDetails.messageId = pendingShujukuRewrite.messageIndex;
     recordAiRewriteDebug('shujuku-callback-received', callbackDetails);
-    if (!pendingShujukuRewrite || activeShujukuRewritePromise) return;
-
-    activeShujukuRewritePromise = processPendingShujukuRewrite()
-        .catch((error) => {
-            logger.warn(`shujuku Program Rewrite 跳过: ${error?.message || error}`);
-        })
-        .finally(() => {
-            activeShujukuRewritePromise = null;
-        });
+    if (!pendingShujukuRewrite) {
+        shujukuRewriteDrainRequested = false;
+        return;
+    }
+    if (activeShujukuRewritePromise) {
+        shujukuRewriteDrainRequested = true;
+        return;
+    }
+    startShujukuRewriteDrain();
 }
 
 export function registerShujukuTableUpdateCallback() {
@@ -569,5 +612,6 @@ export function registerShujukuTableUpdateCallback() {
 
 export function clearPendingShujukuRewrite() {
     pendingShujukuRewrite = null;
+    shujukuRewriteDrainRequested = false;
     shujukuRewriteEpoch++;
 }

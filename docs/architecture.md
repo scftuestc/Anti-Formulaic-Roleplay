@@ -17,7 +17,7 @@
 | 聊天保存 | `chat/persistence.js`、`host/lifecycleEvents.js` | C-08～C-10；P-05～P-08 | `persistence`、`incremental-save-count`、`host-order` |
 | Difference/撤回 | `diff/messageMeta.js`、`state.js`、`compare.js`、`retention.js` | C-02、C-07；P-15 | `diff-compare`、`diff-document`、`unchanged-targets` |
 | Deep Clean | `deepClean/lifecycle.js`、`contentItems.js`、`apply/*` | C-11、C-15～C-18；P-09～P-12 | `deep-clean-summary`、`deep-clean-write-safety`、`deep-clean-v1-retry` |
-| Shujuku | `shujuku/storageEvidence.js`、`deepClean/replay.js`、`v1.js`、`realtime.js` | C-16；P-10、P-17 | V1 retry；V2 改动先补测试 |
+| Shujuku | `shujuku/storageEvidence.js`、`deepClean/replay.js`、`v1.js`、`realtime.js` | C-16、C-24；P-10、P-17 | `deep-clean-v1-retry`、`shujuku-realtime`；V2 回放改动先补测试 |
 | 设置迁移 | `settings/defaults.js`、`migration.js` | 兼容规则见 development | `request-options`、`boot-guard` |
 | 预设 | `presets/application.js`、`model.js`、`bindings.js` | C-19；D-004 | 当前无直接测试，改动先补 |
 | 诊断/隐私 | `aiRewrite/debug.js`、`communicationMonitor.js`、`deepClean/diagnostics.js` | 硬边界第 10 条 | `privacy`、`log-time` |
@@ -189,7 +189,7 @@ index.js（唯一直接导入宿主模块的组合根）
 
 ### 7. Shujuku
 
-读取时从最近 full checkpoint 回放 V2 日志并投影业务列；Late-V1 先严格重建证据，再迁移为 V2 checkpoint。写入按 isolation 分组，追加 revision 链，单元格写入前重新校验 sheet/row/column/原值。实时路径只处理 arm 之后新增的日志。
+读取时从最近 full checkpoint 回放 V2 日志并投影业务列；Late-V1 先严格重建证据，再迁移为 V2 checkpoint。写入按 isolation 分组，追加 revision 链，单元格写入前重新校验 sheet/row/column/原值。实时路径只处理 arm 之后新增的日志；处理期间到达的 callback 会排空重跑，失败保留 pending 等待下次 callback，部分写入报告 `partial` 而不是 `no-changes`。
 
 ### 8. 保存
 
@@ -222,6 +222,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | C-21 | Swipe extra 同步只允许镜像或删除 `display_text`，不得覆盖其他扩展的分支字段 | `chat/messageBranch.js` | `tests/message-branch.mjs` |
 | C-22 | 延迟的 `CHARACTER_MESSAGE_RENDERED` / `MESSAGE_UPDATED` 发送前必须复核聊天、消息、Swipe、正文和生成身份；过期只跳过发送，仍完成显示释放 | `chat/display.js` | `tests/display-notification-identity.mjs` |
 | C-23 | 跟随宿主主题时，插件主面板和模态卡必须使用不透明的宿主 tint，不得继承宿主玻璃表面的透明度 | `styles/foundation.css` | `tests/theme-surfaces.mjs` |
+| C-24 | Shujuku 实时回调必须排空处理期间新增的 pending；失败保留待重试；部分写入必须报告 `partial`，不得报 `no-changes` | `shujuku/realtime.js` | `tests/shujuku-realtime.mjs` |
 
 ## 共享工具与 canonical 入口
 

@@ -74,6 +74,7 @@ node --test tests/persistence.mjs
 | [deep-clean-summary.mjs](../tests/deep-clean-summary.mjs) | run ownership、计数互斥、部分/全部失败、EJS、完成页文案 |
 | [deep-clean-write-safety.mjs](../tests/deep-clean-write-safety.mjs) | 世界书/人设/聊天写前重读、并发修改拒绝、Luker integrity |
 | [deep-clean-v1-retry.mjs](../tests/deep-clean-v1-retry.mjs) | Shujuku V1 迁移、保存失败重试一次、重试前重查 live chat、WASM 加载 |
+| [shujuku-realtime.mjs](../tests/shujuku-realtime.mjs) | arm 后新增日志、处理中回调排空、`updateRow` 失败保留 pending、partial 报告、切聊天清理 |
 
 ### UI、启动与产品边界
 
@@ -95,7 +96,7 @@ node --test tests/persistence.mjs
 
 以下是“没有直接测试文件 import 该模块”的风险，不等于完全没有间接覆盖；改动前应先补测试，而不是假设行为已被锁定。
 
-1. **Shujuku V2**：V2 回放、realtime 行更新、混合 V1/V2 证据、多 isolation、V1 同 owner 跨 batch 都缺直接测试。
+1. **Shujuku V2**：realtime 行更新已有 `tests/shujuku-realtime.mjs`；V2 回放、混合 V1/V2 证据、多 isolation、V1 同 owner 跨 batch 仍缺直接测试。
 2. **预设**：切换预设应用规则 + AI 配置、未保存检测、导入旧格式、导出不泄漏连接字段、角色/补全预设绑定优先级均缺直接测试。
 3. **范围与保护**：`protect`/`cleanse-inside` 范围标签、未闭合标签、嵌套标签、代码块/注释/变量块/MVU 的交互缺组合测试。
 4. **DOM 保护**：`dom/protection.js`、`dom/observer.js` 的宿主选择器和跳过用户消息行为缺直接测试。
