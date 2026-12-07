@@ -81,6 +81,7 @@ node --test tests/persistence.mjs
 |---|---|
 | [font-scale.mjs](../tests/font-scale.mjs) | 字号归一、UI/Diff 独立、模板无固定 px |
 | [ui-contrast.mjs](../tests/ui-contrast.mjs) | 明暗主题状态色和实心危险按钮对比度 |
+| [theme-surfaces.mjs](../tests/theme-surfaces.mjs) | `auto` 主题不透明宿主 tint、模态卡不继承玻璃透明度 |
 | [ui-markup.mjs](../tests/ui-markup.mjs) | modal ARIA、关闭按钮可访问名、焦点样式 |
 | [ui-motion.mjs](../tests/ui-motion.mjs) | `prefers-reduced-motion` |
 | [boot-guard.mjs](../tests/boot-guard.mjs) | 启动失败可重试、迁移可脱离宿主导入、index 使用 guard |

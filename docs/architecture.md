@@ -21,7 +21,7 @@
 | 设置迁移 | `settings/defaults.js`、`migration.js` | 兼容规则见 development | `request-options`、`boot-guard` |
 | 预设 | `presets/application.js`、`model.js`、`bindings.js` | C-19；D-004 | 当前无直接测试，改动先补 |
 | 诊断/隐私 | `aiRewrite/debug.js`、`communicationMonitor.js`、`deepClean/diagnostics.js` | 硬边界第 10 条 | `privacy`、`log-time` |
-| UI 弹窗/字号/主题 | `ui/modal.js`、`notifications.js`、`fontScale.js`、`styles/*` | P-19（仅相关事件时） | `ui-markup`、`ui-contrast`、`ui-motion`、`font-scale` |
+| UI 弹窗/字号/主题 | `ui/modal.js`、`notifications.js`、`fontScale.js`、`styles/*` | C-23；P-19（仅相关事件时） | `ui-markup`、`ui-contrast`、`ui-motion`、`font-scale`、`theme-surfaces` |
 
 规则：P-xx 到 [pitfalls 索引](pitfalls.md#陷阱索引)定位；C-xx 在下方契约表检索；测试前的路径前缀均为 `tests/`。缺直接测试时先补测试，不把间接覆盖当作安全证明。需要理解跨模块原因时，才继续读相关数据流和模块地图。
 
@@ -221,6 +221,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | C-20 | 已移除的 TauriTavern、匿名反馈、版本检查、manifest helper 不得重新出现 | 产品边界 | `tests/removed-features.mjs`、`tests/luker-host.mjs` |
 | C-21 | Swipe extra 同步只允许镜像或删除 `display_text`，不得覆盖其他扩展的分支字段 | `chat/messageBranch.js` | `tests/message-branch.mjs` |
 | C-22 | 延迟的 `CHARACTER_MESSAGE_RENDERED` / `MESSAGE_UPDATED` 发送前必须复核聊天、消息、Swipe、正文和生成身份；过期只跳过发送，仍完成显示释放 | `chat/display.js` | `tests/display-notification-identity.mjs` |
+| C-23 | 跟随宿主主题时，插件主面板和模态卡必须使用不透明的宿主 tint，不得继承宿主玻璃表面的透明度 | `styles/foundation.css` | `tests/theme-surfaces.mjs` |
 
 ## 共享工具与 canonical 入口
 
