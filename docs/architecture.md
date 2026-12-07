@@ -90,7 +90,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/aiRewrite/generation.js` | 传输选择与 TavernHelper 调用 | `getAiRewriteTransport`、`requestAiRewrite` |
 | `src/aiRewrite/isolatedRequest.js` | Luker/规则路由的 quiet chat-completions 代理和 SSE | `buildAiRewriteProxyBody`、`requestAiRewriteViaProxy` |
 | `src/aiRewrite/requestOptions.js` | 附加/排除参数、YAML/JSON、原型污染防护 | `parseAiRequestOptions` |
-| `src/aiRewrite/response.js` | 严格 JSON 响应协议 | `parseAiResponse`、`validateAiRewriteResponse` |
+| `src/aiRewrite/response.js` | 严格 JSON 响应协议；识别宿主 `[API 错误]` 文本，不把错误当改写结果 | `parseAiResponse`、`validateAiRewriteResponse` |
 | `src/aiRewrite/apply.js` | 合成 AI/fallback 文本、重跑 Program、保留手写尾部、边界修剪、元数据与消息原子提交 | `applyAcceptedRewrites`、`applyProgramFallbackRewrites` |
 | `src/aiRewrite/boundaryDialogue.js`、`boundaryCompletion.js`、`narrationCopies.js`、`adjacentContinuation.js`、`boundaryRepair.js` | 回抄边界防护、锚定补全、二次纠正请求 | 各模块 `trim*` / `repair*` 入口 |
 | `src/aiRewrite/debug.js`、`communicationMonitor.js` | 本地诊断、脱敏、分组；AI 通信仅内存保留 | `recordAiRewriteDebug`、`formatAiCommunicationRecords` |
@@ -212,7 +212,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | C-11 | EJS 模板内容必须跳过；任意完整 `<% ... %>` 都算模板 | `deepClean/contentItems.js`、`deepClean/programProcessing.js` | `tests/deep-clean-summary.mjs` |
 | C-12 | 简易规则的空匹配、`|` 字面量、未闭合 `{}`、`?` 语义必须由同一编译器保证 | `rules/engine.js`、`rules/regex.js` | `tests/rules-input.mjs` |
 | C-13 | 正则 flags 必须移除 sticky `y`、维持全局匹配；空匹配必须拒绝 | `rules/regex.js` | `tests/rules-input.mjs` |
-| C-14 | AI 响应必须是单个 JSON 对象，id 数量/未知 id/值类型严格校验 | `aiRewrite/response.js` | `tests/boundary-writeback.mjs` |
+| C-14 | AI 响应必须是单个 JSON 对象，id 数量/未知 id/值类型严格校验；宿主 `[API 错误]` 文本必须识别为格式错误，不得当作改写结果 | `aiRewrite/response.js` | `tests/boundary-writeback.mjs`、`tests/privacy.mjs` |
 | C-15 | Deep Clean 世界书/人设/聊天写入前必须重读并比较完整指纹；Luker 聊天必须有 integrity | `deepClean/apply/*` | `tests/deep-clean-write-safety.mjs` |
 | C-16 | Shujuku V1 迁移保存失败只能重试一次；重试前必须重查 live chat；第二次失败必须提示不要重复迁移 | `deepClean/apply/chat.js`、`shujuku/deepClean/v1.js` | `tests/deep-clean-v1-retry.mjs` |
 | C-17 | Deep Clean 完成计数必须互斥；部分失败不得报“全部完成”；Direct Apply 全失败中止 | `deepClean/lifecycle.js` | `tests/deep-clean-summary.mjs` |

@@ -16,6 +16,12 @@ export function isAiRewriteResponseFormatError(error) {
 
 export function parseAiRewriteResponseObject(rawText) {
     const candidate = String(rawText || '').trim();
+    if (candidate.startsWith('[API 错误]')) {
+        throw new AiRewriteResponseFormatError('API 服务返回错误，请检查接口配置', null, {
+            reason: 'host-api-error',
+            rawLength: String(rawText || '').length,
+        });
+    }
     if (!/^\{[\s\S]*\}$/.test(candidate)) {
         throw new AiRewriteResponseFormatError('API 返回不是单个 JSON 对象', null, {
             reason: 'not-json-object',

@@ -15,6 +15,22 @@ test('AI parse failures never retain the raw response preview', () => {
     assert.equal(error.diagnostic.rawLength, 'fixture AI reply body with sk-secret'.length);
 });
 
+test('host API error text is classified without retaining the raw body', () => {
+    const raw = '[API 错误] https://user:pass@example.invalid/v1?key=sk-secret';
+    let error;
+    try {
+        parseAiRewriteResponseObject(raw);
+    } catch (caught) {
+        error = caught;
+    }
+    assert.ok(error, 'host API error text should fail to parse');
+    assert.equal(error.name, 'AiRewriteResponseFormatError');
+    assert.equal(error.diagnostic.reason, 'host-api-error');
+    assert.equal(error.diagnostic.rawLength, raw.length);
+    assert.equal(Object.hasOwn(error.diagnostic, 'preview'), false);
+    assert.doesNotMatch(error.message, /sk-secret|user:pass/u);
+});
+
 test('runtime diagnostics redact previews and base URLs', () => {
     clearAiRewriteDebugLog();
     recordAiRewriteDebug('fixture', {
