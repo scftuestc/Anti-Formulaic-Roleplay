@@ -1,6 +1,6 @@
 # 测试与验收手册
 
-> 类型：手册 | 状态：current | 最后核对：2026-11-30 | 适用：dev / manifest 3.7.x
+> 类型：手册 | 状态：current | 最后核对：2026-12-07 | 适用：dev / manifest 3.7.x
 
 按 [architecture 的修改导航](architecture.md#修改导航)定位任务要跑的测试；完整 C-xx 契约到回归测试的映射集中在该文档的契约表，本页不重复。
 
@@ -65,7 +65,7 @@ node --test tests/persistence.mjs
 | [persistence.mjs](../tests/persistence.mjs) | 请求合并、flush、切聊天保护、重试一次、integrity unconfirmed/failed、卸载 flush |
 | [incremental-save-count.mjs](../tests/incremental-save-count.mjs) | 一次净化/一次 AI apply 只入队一次保存，包括 retention 变化 |
 | [host-order.mjs](../tests/host-order.mjs) | 流式/非流式 Swipe 槽顺序、宿主填充前延迟保存 |
-| [message-branch.mjs](../tests/message-branch.mjs) | 非 record 消息拒绝、string/object Swipe 语义 |
+| [message-branch.mjs](../tests/message-branch.mjs) | 非 record 消息拒绝、string/object Swipe 语义、Swipe extra 只镜像 `display_text` 并保留其他分支字段 |
 
 ### Deep Clean
 

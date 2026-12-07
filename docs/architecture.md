@@ -1,6 +1,6 @@
 # 当前架构与领域契约
 
-> 类型：手册 | 状态：current | 最后核对：2026-11-30 | 适用：dev / manifest 3.7.x
+> 类型：手册 | 状态：current | 最后核对：2026-12-07 | 适用：dev / manifest 3.7.x
 
 这是按任务查询的代码地图，不是必读全文。先用下面的导航找到 owner、P-xx 陷阱、C-xx 契约和测试，再读相关源码；代码、测试及模块顶部的 `Owns ...` 注释是最终事实。
 
@@ -13,7 +13,7 @@
 | AI Prompt/响应协议 | `aiRewrite/planning.js`、`response.js`、`requestOptions.js` | C-14 | `request-options`、`boundary-writeback` |
 | AI 回抄/边界 | `aiRewrite/boundary*.js`、`narrationCopies.js`、`adjacentContinuation.js` | C-05、C-14；P-14 | `boundary-dialogue`、`boundary-writeback`、`narration-copies`、`adjacent-continuation` |
 | AI 终稿/取消/写回保存 | `aiRewrite/runtime.js`、`apply.js`、`chat/cleanse.js` | C-03～C-06、C-10；P-01～P-04、P-07 | `finalization`、`streaming-final-text`、`incremental-save-count` |
-| 消息/Swipe | `chat/messageBranch.js`、`host/lifecycleEvents.js` | C-01、C-05、C-09；P-03、P-06 | `message-branch`、`host-order`、`manual-rebase` |
+| 消息/Swipe | `chat/messageBranch.js`、`host/lifecycleEvents.js` | C-01、C-05、C-09、C-21；P-03、P-06 | `message-branch`、`host-order`、`manual-rebase` |
 | 聊天保存 | `chat/persistence.js`、`host/lifecycleEvents.js` | C-08～C-10；P-05～P-08 | `persistence`、`incremental-save-count`、`host-order` |
 | Difference/撤回 | `diff/messageMeta.js`、`state.js`、`compare.js`、`retention.js` | C-02、C-07；P-15 | `diff-compare`、`diff-document`、`unchanged-targets` |
 | Deep Clean | `deepClean/lifecycle.js`、`contentItems.js`、`apply/*` | C-11、C-15～C-18；P-09～P-12 | `deep-clean-summary`、`deep-clean-write-safety`、`deep-clean-v1-retry` |
@@ -100,7 +100,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | 路径 | 职责 | 关键入口 |
 |---|---|---|
 | `src/chat/cleanse.js` | 普通消息终稿净化、全局维护、Diff 按钮前置 | `cleanseMessageDataAtIndex`、`performIncrementalCleanse`、`performGlobalChatMaintenance` |
-| `src/chat/messageBranch.js` | 分支 key 解析与消息/Swipe 原子写入 | `getMessageDiffBranchKey`、`commitCurrentMessageText`、`syncCurrentSwipeExtra` |
+| `src/chat/messageBranch.js` | 分支 key 解析、消息/Swipe 原子写入、Swipe extra 的 `display_text` 镜像 | `getMessageDiffBranchKey`、`commitCurrentMessageText`、`syncCurrentSwipeExtra` |
 | `src/chat/persistence.js` | 增量保存队列、合并、身份守卫、单次重试、integrity 观测、卸载 flush | `queueIncrementalChatSave`、`queueIncrementalChatSaveAfterHostSwipeSlot`、`flushIncrementalChatSave` |
 | `src/chat/display.js` | 宿主消息 DOM 刷新和扩展兼容补偿 | `refreshMessageDisplay` |
 | `src/diff/messageMeta.js` | 每分支阶段记录、canonical 校验、`aiUnchanged`、裁剪、旧元数据迁移 | `getMessageDiffMeta`、`writeMessageDiffProgram`、`writeMessageDiffAiStage`、`pruneChatDiffMetadata` |
@@ -219,6 +219,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | C-18 | Deep Clean 阶段写入必须属于当前 run，旧 run 不得覆盖新 run | `deepClean/lifecycle.js` | `tests/deep-clean-summary.mjs` |
 | C-19 | 预设包含规则和该预设的 AI 配置；切换预设应用两者，导出不泄漏连接凭据 | `presets/application.js`、`presets/model.js` | 当前无直接测试，见 `testing.md` |
 | C-20 | 已移除的 TauriTavern、匿名反馈、版本检查、manifest helper 不得重新出现 | 产品边界 | `tests/removed-features.mjs`、`tests/luker-host.mjs` |
+| C-21 | Swipe extra 同步只允许镜像或删除 `display_text`，不得覆盖其他扩展的分支字段 | `chat/messageBranch.js` | `tests/message-branch.mjs` |
 
 ## 共享工具与 canonical 入口
 

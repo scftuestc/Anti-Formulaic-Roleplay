@@ -44,3 +44,65 @@ test('message branch helpers keep string and object swipe behavior', () => {
     assert.equal(setCurrentSwipeText(objectSwipe, 'new'), true);
     assert.equal(objectSwipe.swipes[0].mes, 'new');
 });
+
+test('swipe extra sync mirrors only display_text and preserves branch fields', () => {
+    const message = {
+        mes: 'body',
+        swipes: ['body'],
+        swipe_id: 0,
+        swipe_info: [{
+            extra: {
+                display_text: '旧显示',
+                qianqianjie: { anchors: [{ id: 'anchor-1', protected: true }] },
+                recallReceipt: 'kept',
+            },
+        }],
+        extra: { display_text: '新显示', unrelated: true },
+    };
+    assert.equal(syncCurrentSwipeExtra(message), true);
+    assert.deepEqual(message.swipe_info[0].extra, {
+        display_text: '新显示',
+        qianqianjie: { anchors: [{ id: 'anchor-1', protected: true }] },
+        recallReceipt: 'kept',
+    });
+    assert.equal(Object.hasOwn(message.swipe_info[0].extra, 'unrelated'), false);
+
+    assert.equal(clearMessageDisplayText(message), true);
+    assert.equal(syncCurrentSwipeExtra(message), true);
+    assert.deepEqual(message.swipe_info[0].extra, {
+        qianqianjie: { anchors: [{ id: 'anchor-1', protected: true }] },
+        recallReceipt: 'kept',
+    });
+});
+
+test('swipe extra sync does not create or replace a non-record branch extra', () => {
+    const missing = {
+        mes: 'body',
+        swipes: ['body'],
+        swipe_id: 0,
+        swipe_info: [{}],
+        extra: { display_text: '显示' },
+    };
+    assert.equal(syncCurrentSwipeExtra(missing), false);
+    assert.equal(Object.hasOwn(missing.swipe_info[0], 'extra'), false);
+
+    const scalar = {
+        mes: 'body',
+        swipes: ['body'],
+        swipe_id: 0,
+        swipe_info: [{ extra: 'keep' }],
+        extra: { display_text: '显示' },
+    };
+    assert.equal(syncCurrentSwipeExtra(scalar), false);
+    assert.equal(scalar.swipe_info[0].extra, 'keep');
+
+    const withoutMessageExtra = {
+        mes: 'body',
+        swipes: ['body'],
+        swipe_id: 0,
+        swipe_info: [{ extra: { display_text: '旧显示', keep: 1 } }],
+        extra: null,
+    };
+    assert.equal(syncCurrentSwipeExtra(withoutMessageExtra), true);
+    assert.deepEqual(withoutMessageExtra.swipe_info[0].extra, { keep: 1 });
+});

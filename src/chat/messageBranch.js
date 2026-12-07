@@ -82,10 +82,15 @@ export function syncCurrentSwipeExtra(msg) {
     if (swipeIndex < 0 || !Array.isArray(msg?.swipe_info)) return false;
 
     const swipeInfo = msg.swipe_info[swipeIndex];
-    if (!isRecord(swipeInfo)) return false;
+    if (!isRecord(swipeInfo) || !isRecord(swipeInfo.extra)) return false;
 
-    swipeInfo.extra = structuredClone(isRecord(msg.extra) ? msg.extra : {});
-    return true;
+    // Only the display override belongs to this text operation. Memory extensions
+    // own per-swipe anchors and receipts that may intentionally differ from msg.extra.
+    if (isRecord(msg.extra) && Object.hasOwn(msg.extra, 'display_text')) {
+        swipeInfo.extra.display_text = structuredClone(msg.extra.display_text);
+        return true;
+    }
+    return deleteValue(swipeInfo.extra, 'display_text');
 }
 
 /**
