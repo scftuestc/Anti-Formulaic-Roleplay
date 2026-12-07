@@ -1,10 +1,17 @@
 import { buildAiRewriteGenerateRawConfig, callTavernHelperGenerateRaw } from '../aiRewrite/generation.js';
 import { parseAiRewriteResponseObject, validateAiRewriteEntries } from '../aiRewrite/response.js';
 import { getPresetAiRewriteSettings } from '../presets/model.js';
+import { defaultAiRewriteSettings } from '../settings/defaults.js';
 import { deepCleanRuntimeState } from './state.js';
 import { renderDeepCleanAiRequest } from './aiPlanning.js';
 
-const deepCleanAiRequestTimeoutMs = 300_000;
+function getDeepCleanAiRequestTimeoutMs(aiSettings) {
+    const parsed = Number(aiSettings?.timeoutMs);
+    if (!Number.isFinite(parsed)) return defaultAiRewriteSettings.timeoutMs;
+    return Math.min(Math.max(Math.round(parsed), 1000), 120000);
+}
+
+let deepCleanGenerationSequence = 0;
 
 async function callDeepCleanGenerateRaw(requestConfig, signal) {
     signal.throwIfAborted();
@@ -111,6 +118,7 @@ function applyPlannedProgramFallback(run, programProposedResults, requestItem) {
 export async function executeDeepCleanAiRequests(run, { onProgress, shouldStop } = {}) {
     const requests = Array.isArray(run.aiRequestPlan?.requests) ? run.aiRequestPlan.requests : [];
     const aiSettings = getFrozenAiSettings(run);
+    const aiRequestTimeoutMs = getDeepCleanAiRequestTimeoutMs(aiSettings);
     const aiProposedResults = [];
     let programProposedResults = Array.isArray(run.programProposedResults) ? [...run.programProposedResults] : [];
     const failedItemIndexes = new Set();
@@ -151,10 +159,11 @@ export async function executeDeepCleanAiRequests(run, { onProgress, shouldStop }
         const timeoutId = setTimeout(() => {
             timedOut = true;
             controller.abort('timeout');
-        }, deepCleanAiRequestTimeoutMs);
+        }, aiRequestTimeoutMs);
         deepCleanRuntimeState.deepCleanAiController = controller;
         try {
-            const requestConfig = buildAiRewriteGenerateRawConfig(reconstructed.prompt, aiSettings);
+            const generationId = `veridis-deep-clean-${Date.now()}-${++deepCleanGenerationSequence}`;
+            const requestConfig = buildAiRewriteGenerateRawConfig(reconstructed.prompt, aiSettings, generationId);
             const response = await callDeepCleanGenerateRaw(requestConfig, controller.signal);
             if (isStopped()) return stoppedResult();
             if (controller.signal.aborted) {

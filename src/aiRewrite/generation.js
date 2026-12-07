@@ -61,8 +61,10 @@ export async function callTavernHelperGenerateRaw(requestConfig, signal, transpo
     if (transport === 'sillytavern-chat-completions-proxy') return requestAiRewriteViaProxy(requestConfig, signal);
     const tavernHelper = getTavernHelperGenerationApi();
     if (!tavernHelper) throw new Error('TavernHelper.generateRaw 不可用');
+    const generationId = String(requestConfig?.generation_id || '');
     const stopGeneration = () => {
-        try { tavernHelper.stopGenerationById?.(requestConfig.generation_id); }
+        if (!generationId) return;
+        try { tavernHelper.stopGenerationById?.(generationId); }
         catch (error) { logger.warn('停止酒馆助手自定义 API 改写请求失败', error); }
     };
     signal?.addEventListener?.('abort', stopGeneration, { once: true });

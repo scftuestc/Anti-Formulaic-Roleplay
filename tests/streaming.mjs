@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test, beforeEach, afterEach } from 'node:test';
 import { initAppContext } from '../src/host/appContext.js';
-import { buildAiRewriteGenerateRawConfig, requestAiRewrite } from '../src/aiRewrite/generation.js';
+import { buildAiRewriteGenerateRawConfig, callTavernHelperGenerateRaw, requestAiRewrite } from '../src/aiRewrite/generation.js';
 import { requestAiRewriteViaProxy } from '../src/aiRewrite/isolatedRequest.js';
 import { snapshotAiRewriteTaskSettings } from '../src/aiRewrite/task.js';
 import { defaultAiRewriteSettings } from '../src/settings/defaults.js';
@@ -122,22 +122,87 @@ test('Deep Clean passes frozen stream options to the proxy', async () => {
     assert.equal(body.stream, true); assert.equal(parserLoads, 1);
 });
 
-test('Deep Clean timeout aborts the request and records a failure, not a stop', async (t) => {
+test('Deep Clean uses the frozen preset timeout instead of a fixed duration', async (t) => {
     t.mock.timers.enable({ apis: ['setTimeout'] });
     let receivedSignal;
     globalThis.fetch = (_url, options) => new Promise((_resolve, reject) => {
         receivedSignal = options.signal;
         receivedSignal.addEventListener('abort', () => reject(receivedSignal.reason), { once: true });
     });
-    const run = { input: { preset: { aiRewrite: {} }, aiConnection: { ...settings, streamingEnabled: false }, processingSemantics: {} },
+    const run = { input: { preset: { aiRewrite: { timeoutMs: 45000 } }, aiConnection: { ...settings, streamingEnabled: false }, processingSemantics: {} },
         contentItems: [], programProposedResults: [], aiRequestPlan: { requests: [{ requestItems: [] }] } };
     const pending = executeDeepCleanAiRequests(run);
     await new Promise(resolve => setImmediate(resolve));
-    t.mock.timers.tick(300_000);
+    t.mock.timers.tick(44_999);
+    assert.equal(receivedSignal.aborted, false);
+    t.mock.timers.tick(1);
     const result = await pending;
     assert.equal(receivedSignal.aborted, true);
     assert.deepEqual(result.aiFailedRequestIndexes, [0]);
     assert.equal(result.stopped, undefined);
+});
+
+test('helper transport only stops a non-empty generation id on abort', async () => {
+    delete globalThis.CultivationRuleRouter;
+    const stopped = [];
+    let resolveRaw;
+    globalThis.TavernHelper = {
+        generateRaw() {
+            return new Promise((resolve) => { resolveRaw = resolve; });
+        },
+        stopGenerationById(id) { stopped.push(id); },
+    };
+
+    const emptyController = new AbortController();
+    const emptyPending = callTavernHelperGenerateRaw(
+        buildAiRewriteGenerateRawConfig('fixture', {}, ''),
+        emptyController.signal,
+    );
+    emptyController.abort();
+    await Promise.resolve();
+    assert.deepEqual(stopped, []);
+    resolveRaw('{}');
+    await assert.rejects(emptyPending, { name: 'AbortError' });
+
+    const idController = new AbortController();
+    const idPending = callTavernHelperGenerateRaw(
+        buildAiRewriteGenerateRawConfig('fixture', {}, 'fixture-generation'),
+        idController.signal,
+    );
+    idController.abort();
+    await Promise.resolve();
+    assert.deepEqual(stopped, ['fixture-generation']);
+    resolveRaw('{}');
+    await assert.rejects(idPending, { name: 'AbortError' });
+});
+
+test('Deep Clean stops its helper request by its own generation id', async () => {
+    delete globalThis.CultivationRuleRouter;
+    const stopped = [];
+    let requestConfig = null;
+    let rejectRaw = null;
+    globalThis.TavernHelper = {
+        generateRaw(config) {
+            requestConfig = config;
+            return new Promise((_resolve, reject) => { rejectRaw = reject; });
+        },
+        stopGenerationById(id) {
+            stopped.push(id);
+            rejectRaw?.(new Error('fixture-stopped'));
+        },
+    };
+    const run = { input: { preset: { aiRewrite: { timeoutMs: 60000 } }, aiConnection: { ...settings, streamingEnabled: false }, processingSemantics: {} },
+        contentItems: [], programProposedResults: [], aiRequestPlan: { requests: [{ requestItems: [] }] } };
+    const pending = executeDeepCleanAiRequests(run);
+    while (!requestConfig) await new Promise(resolve => setTimeout(resolve, 0));
+    assert.equal(typeof requestConfig.generation_id, 'string');
+    assert.notEqual(requestConfig.generation_id, '');
+
+    deepCleanRuntimeState.deepCleanAiController.abort('deep-clean-stopped');
+    const result = await pending;
+
+    assert.deepEqual(stopped, [requestConfig.generation_id]);
+    assert.equal(result.stopped, true);
 });
 
 test('Deep Clean Stop aborts the active request and discards its response', async () => {
