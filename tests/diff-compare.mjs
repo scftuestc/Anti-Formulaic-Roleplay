@@ -49,6 +49,15 @@ test('diff operations reconstruct random old and new strings', () => {
     }
 });
 
+test('disjoint long text uses one delete and one insert', () => {
+    const oldText = '甲'.repeat(4000);
+    const newText = '乙'.repeat(4000);
+    const operations = getTextDiffOperations(oldText, newText);
+    assert.deepEqual(operations.map((operation) => operation.type), ['delete', 'insert']);
+    assert.equal(operations[0].text, oldText);
+    assert.equal(operations[1].text, newText);
+});
+
 test('snippet rendering omits unchanged sentences around a change', () => {
     const html = renderDiffDocument([{
         oldText: '第一句。第二句。第三句。',

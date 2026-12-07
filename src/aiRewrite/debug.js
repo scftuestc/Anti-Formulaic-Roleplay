@@ -134,40 +134,89 @@ function sanitizeDebugValue(value, depth = 0) {
     return String(value);
 }
 
+let storedDebugEventsCache = null;
+let storedCriticalDebugEventsCache = null;
+let debugStorageFlushScheduled = false;
+let debugStorageFlushing = false;
+let debugStorageRevision = 0;
+
 function readStoredDebugEvents() {
+    if (storedDebugEventsCache) return storedDebugEventsCache;
     try {
         const raw = localStorage.getItem(debugLogStorageKey);
         const parsed = JSON.parse(raw || '[]');
-        return Array.isArray(parsed) ? parsed : [];
+        storedDebugEventsCache = Array.isArray(parsed) ? parsed : [];
     } catch {
-        return [];
+        storedDebugEventsCache = [];
     }
+    return storedDebugEventsCache;
 }
 
 function readStoredCriticalDebugEvents() {
+    if (storedCriticalDebugEventsCache) return storedCriticalDebugEventsCache;
     try {
         const raw = localStorage.getItem(criticalDebugLogStorageKey);
         const parsed = JSON.parse(raw || '[]');
-        return Array.isArray(parsed) ? parsed : [];
+        storedCriticalDebugEventsCache = Array.isArray(parsed) ? parsed : [];
     } catch {
-        return [];
+        storedCriticalDebugEventsCache = [];
+    }
+    return storedCriticalDebugEventsCache;
+}
+
+function scheduleDebugStorageFlush() {
+    if (debugStorageFlushScheduled || debugStorageFlushing) return;
+    debugStorageFlushScheduled = true;
+    const revision = debugStorageRevision;
+    const run = () => {
+        if (!debugStorageFlushScheduled) return;
+        debugStorageFlushScheduled = false;
+        if (revision !== debugStorageRevision) return;
+        flushDebugStorage();
+    };
+    if (typeof queueMicrotask === 'function') queueMicrotask(run);
+    else Promise.resolve().then(run);
+}
+
+function flushDebugStorage() {
+    if (debugStorageFlushing) return;
+    debugStorageFlushing = true;
+    try {
+        try {
+            localStorage.setItem(debugLogStorageKey, JSON.stringify((storedDebugEventsCache || []).slice(-debugLogLimit)));
+        } catch {
+            // Ignore storage failures; console/runtime logs still work.
+        }
+        try {
+            localStorage.setItem(
+                criticalDebugLogStorageKey,
+                JSON.stringify((storedCriticalDebugEventsCache || []).slice(-criticalDebugLogLimit)),
+            );
+        } catch {
+            // Ignore storage failures; runtime logs still work.
+        }
+        try {
+            document?.documentElement?.setAttribute?.(
+                debugLogDomAttribute,
+                JSON.stringify(getMergedAiRewriteDebugEvents()),
+            );
+        } catch {
+            // Ignore DOM exposure failures; storage/console logs still work.
+        }
+        refreshMountedDebugDisplay(aiRewriteState.debugEvents);
+    } finally {
+        debugStorageFlushing = false;
     }
 }
 
 function writeStoredDebugEvents(events) {
-    try {
-        localStorage.setItem(debugLogStorageKey, JSON.stringify(events.slice(-debugLogLimit)));
-    } catch {
-        // Ignore storage failures; console/runtime logs still work.
-    }
+    storedDebugEventsCache = events.slice(-debugLogLimit);
+    scheduleDebugStorageFlush();
 }
 
 function writeStoredCriticalDebugEvents(events) {
-    try {
-        localStorage.setItem(criticalDebugLogStorageKey, JSON.stringify(events.slice(-criticalDebugLogLimit)));
-    } catch {
-        // Ignore storage failures; runtime logs still work.
-    }
+    storedCriticalDebugEventsCache = events.slice(-criticalDebugLogLimit);
+    scheduleDebugStorageFlush();
 }
 
 function mergeDebugEvents(...groups) {
@@ -211,15 +260,9 @@ export function recordAiRewriteDebug(stage, details = {}, level = 'info') {
     } catch {
         // Ignore global exposure failures.
     }
-    try {
-        document?.documentElement?.setAttribute?.(debugLogDomAttribute, JSON.stringify(exposedEvents));
-    } catch {
-        // Ignore DOM exposure failures; storage/console logs still work.
-    }
     const stored = readStoredDebugEvents();
     stored.push(event);
     writeStoredDebugEvents(stored);
-    refreshMountedDebugDisplay(aiRewriteState.debugEvents);
     let summary = '';
     try {
         summary = JSON.stringify(sanitizedDetails);
@@ -409,6 +452,11 @@ export function getAiRewriteRuntimeLog() {
 }
 
 export function clearAiRewriteDebugLog() {
+    debugStorageRevision += 1;
+    debugStorageFlushScheduled = false;
+    debugStorageFlushing = false;
+    storedDebugEventsCache = null;
+    storedCriticalDebugEventsCache = null;
     aiRewriteState.debugEvents = [];
     aiRewriteState.criticalDebugEvents = [];
     refreshMountedDebugDisplay([]);

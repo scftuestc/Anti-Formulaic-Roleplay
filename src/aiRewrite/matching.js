@@ -405,10 +405,17 @@ function collectSentenceWrappers(text, range) {
     return wrappers;
 }
 
-function getSentenceSpan(text, match, range, wrappers = []) {
-    const sentences = splitEditableRangeIntoSentences(text, range);
+function getSentenceSpan(text, match, range, wrappers = [], sentenceList = null) {
+    const sentences = sentenceList || splitEditableRangeIntoSentences(text, range);
     const first = sentences.find((sentence) => match.start >= sentence.start && match.start < sentence.end);
-    const last = [...sentences].reverse().find((sentence) => match.end > sentence.start && match.end <= sentence.end);
+    let last = null;
+    for (let index = sentences.length - 1; index >= 0; index -= 1) {
+        const sentence = sentences[index];
+        if (match.end > sentence.start && match.end <= sentence.end) {
+            last = sentence;
+            break;
+        }
+    }
     if (!first || !last) return { start: match.start, end: match.end };
 
     let start = first.start;
@@ -435,15 +442,15 @@ function getSentenceSpan(text, match, range, wrappers = []) {
     return { start, end };
 }
 
-function getTextUnitSentences(text, range) {
-    return splitEditableRangeIntoSentences(text, range)
+function getTextUnitSentences(text, range, sentenceList = null) {
+    return (sentenceList || splitEditableRangeIntoSentences(text, range))
         .filter((sentence) => text.slice(sentence.start, sentence.end)
             .replace(/[“”‘’「」『』（）()*]/gu, '')
             .trim() !== '');
 }
 
-function getRewriteTargetRange(text, match, editableRange) {
-    const wrappers = collectSentenceWrappers(text, editableRange);
+function getRewriteTargetRange(text, match, editableRange, cache = null) {
+    const wrappers = cache?.getWrappers(editableRange) ?? collectSentenceWrappers(text, editableRange);
     const containing = wrappers
         .filter((wrapper) => match.start >= wrapper.interiorStart && match.end <= wrapper.interiorEnd)
         .map((wrapper) => ({
@@ -453,7 +460,11 @@ function getRewriteTargetRange(text, match, editableRange) {
     const multiSentenceWrapper = containing
         .map((entry) => ({
             ...entry,
-            sentenceCount: getTextUnitSentences(text, entry.interiorRange).length,
+            sentenceCount: getTextUnitSentences(
+                text,
+                entry.interiorRange,
+                cache?.getSentences(entry.interiorRange),
+            ).length,
         }))
         .filter((entry) => entry.sentenceCount > 1)
         .sort((left, right) => (left.wrapper.end - left.wrapper.start) - (right.wrapper.end - right.wrapper.start))[0];
@@ -464,7 +475,7 @@ function getRewriteTargetRange(text, match, editableRange) {
         if (wrapper.start >= match.end) targetRange.end = Math.min(targetRange.end, wrapper.start);
     }
 
-    return getSentenceSpan(text, match, targetRange, wrappers);
+    return getSentenceSpan(text, match, targetRange, wrappers, cache?.getSentences(targetRange));
 }
 
 function coalesceOverlappingRewriteTargets(targets) {
@@ -506,12 +517,27 @@ export function buildRewriteItems(text, matches, settings, aiSettings, options =
     if (!Array.isArray(matches) || matches.length === 0) return [];
     const segments = collectAiXmlScopeSegments(source, aiSettings);
     const editableRanges = collectEditableRanges(source, settings, aiSettings);
+    const sentenceCache = new Map();
+    const wrapperCache = new Map();
+    const rangeKey = (range) => `${range.start}:${range.end}`;
+    const rangeCache = {
+        getWrappers(range) {
+            const key = rangeKey(range);
+            if (!wrapperCache.has(key)) wrapperCache.set(key, collectSentenceWrappers(source, range));
+            return wrapperCache.get(key);
+        },
+        getSentences(range) {
+            const key = rangeKey(range);
+            if (!sentenceCache.has(key)) sentenceCache.set(key, splitEditableRangeIntoSentences(source, range));
+            return sentenceCache.get(key);
+        },
+    };
     const targets = [];
 
     for (const match of matches) {
         const editableRange = editableRanges.find((range) => match.start >= range.start && match.end <= range.end);
         if (!editableRange) continue;
-        const target = getRewriteTargetRange(source, match, editableRange);
+        const target = getRewriteTargetRange(source, match, editableRange, rangeCache);
         if (target.start > match.start || target.end < match.end || target.start >= target.end) continue;
         targets.push({ ...target, match });
     }

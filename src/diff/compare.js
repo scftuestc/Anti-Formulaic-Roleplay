@@ -74,6 +74,25 @@ function findMiddleSplit(left, right, a, b, c, d) {
     return null;
 }
 
+function rangesShareCodePoint(left, a, b, right, c, d) {
+    const leftLength = b - a;
+    const rightLength = d - c;
+    if (leftLength <= 0 || rightLength <= 0) return false;
+    const useLeftAsProbe = leftLength <= rightLength;
+    const probe = useLeftAsProbe ? left : right;
+    const probeStart = useLeftAsProbe ? a : c;
+    const probeEnd = useLeftAsProbe ? b : d;
+    const scan = useLeftAsProbe ? right : left;
+    const scanStart = useLeftAsProbe ? c : a;
+    const scanEnd = useLeftAsProbe ? d : b;
+    const seen = new Set();
+    for (let index = probeStart; index < probeEnd; index += 1) seen.add(probe[index]);
+    for (let index = scanStart; index < scanEnd; index += 1) {
+        if (seen.has(scan[index])) return true;
+    }
+    return false;
+}
+
 /** Exact, deterministic pair diff shared with Deep Clean; no provenance or state. */
 export function getTextDiffOperations(oldStr, newStr) {
     const left = Array.from(String(oldStr ?? ''));
@@ -94,7 +113,7 @@ export function getTextDiffOperations(oldStr, newStr) {
         const end = b;
         while (a < b && c < d && left[b - 1] === right[d - 1]) { b--; d--; }
         if (b < end) pending.push({ type: 'equal', text: left.slice(b, end).join('') });
-        if (a === b || c === d) {
+        if (a === b || c === d || !rangesShareCodePoint(left, a, b, right, c, d)) {
             pushDiffOperation(operations, 'delete', left.slice(a, b).join(''));
             pushDiffOperation(operations, 'insert', right.slice(c, d).join(''));
             continue;

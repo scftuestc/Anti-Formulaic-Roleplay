@@ -211,7 +211,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | C-10 | 一次净化/一次 AI apply 只能产生一次保存入队，retention 不得单独再入队 | `chat/cleanse.js`、`aiRewrite/apply.js`、`diff/retention.js` | `tests/incremental-save-count.mjs` |
 | C-11 | EJS 模板内容必须跳过；任意完整 `<% ... %>` 都算模板 | `deepClean/contentItems.js`、`deepClean/programProcessing.js` | `tests/deep-clean-summary.mjs` |
 | C-12 | 简易规则的空匹配、`|` 字面量、未闭合 `{}`、`?` 语义必须由同一编译器保证 | `rules/engine.js`、`rules/regex.js` | `tests/rules-input.mjs` |
-| C-13 | 正则 flags 必须移除 sticky `y`、维持全局匹配；空匹配必须拒绝 | `rules/regex.js` | `tests/rules-input.mjs` |
+| C-13 | 正则 flags 必须移除 sticky `y`、维持全局匹配；空匹配和零宽 lookaround 必须拒绝，运行时替换再次防护 | `rules/regex.js`、`rules/engine.js` | `tests/rules-input.mjs` |
 | C-14 | AI 响应必须是单个 JSON 对象，id 数量/未知 id/值类型严格校验；宿主 `[API 错误]` 文本必须识别为格式错误，不得当作改写结果 | `aiRewrite/response.js` | `tests/boundary-writeback.mjs`、`tests/privacy.mjs` |
 | C-15 | Deep Clean 世界书/人设/聊天写入前必须重读并比较完整指纹；Luker 聊天必须有 integrity | `deepClean/apply/*` | `tests/deep-clean-write-safety.mjs` |
 | C-16 | Shujuku V1 迁移保存失败只能重试一次；重试前必须重查 live chat；第二次失败必须提示不要重复迁移 | `deepClean/apply/chat.js`、`shujuku/deepClean/v1.js` | `tests/deep-clean-v1-retry.mjs` |

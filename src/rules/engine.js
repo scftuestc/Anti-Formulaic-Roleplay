@@ -379,6 +379,7 @@ export function resolveProcessorReplacement(proc, match, args = [], options = {}
 
 function projectTrackedRangesThroughReplacement(ranges, start, end, replacementLength) {
     const delta = replacementLength - (end - start);
+    if (delta === 0 || ranges.length === 0) return ranges;
     return ranges.map((range) => {
         if (range.end <= start) return range;
         if (range.start >= end) return { ...range, start: range.start + delta, end: range.end + delta };
@@ -420,6 +421,10 @@ export function applyCompiledReplacementsWithTrackedRanges(originalText, process
         if (!proc?.regex) return;
         let priorReplacementDelta = 0;
         text = text.replace(proc.regex, (match, ...args) => {
+            if (!match) {
+                valid = false;
+                return match;
+            }
             const sourceStart = getReplaceCallbackOffset(args);
             if (sourceStart < 0) {
                 valid = false;

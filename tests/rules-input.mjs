@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { parseInputToWords } from '../src/rules/model.js';
 import {
     applyCompiledReplacements,
+    applyCompiledReplacementsWithTrackedRanges,
     buildSimpleTargetPattern,
     compileProcessors,
     countProcessorMatches,
@@ -73,4 +74,50 @@ test('sticky regex flags are normalized away before matching', () => {
     }], { warn() {} }).dataProcessors;
     assert.equal(countProcessorMatches('a a', processors), 2);
     assert.equal(applyCompiledReplacements('a a', processors), 'X X');
+});
+
+test('zero-width lookaround targets are rejected', () => {
+    const compiled = compileRegexTarget('/(?=a)/g');
+    assert.equal(compiled.ok, false);
+    assert.match(compiled.error.message, /零宽/u);
+});
+
+test('runtime replacement refuses zero-width matches even without validation', () => {
+    const result = applyCompiledReplacementsWithTrackedRanges('a', [{
+        kind: 'regex',
+        regex: /(?=a)/g,
+        replacements: ['X'],
+    }]);
+    assert.equal(result.text, 'a');
+    assert.equal(result.valid, false);
+});
+
+test('tracked ranges project through replacements with unchanged and changed lengths', () => {
+    const sameLength = compileProcessors([{
+        enabled: true,
+        subRules: [{
+            enabled: true,
+            mode: 'text',
+            rewriteMode: 'program',
+            targets: ['极其'],
+            replacements: ['严肃'],
+        }],
+    }], { warn() {} }).dataProcessors;
+    const sameResult = applyCompiledReplacementsWithTrackedRanges('ab极其cd', sameLength, [{ start: 4, end: 6 }]);
+    assert.equal(sameResult.text, 'ab严肃cd');
+    assert.deepEqual(sameResult.ranges, [{ start: 4, end: 6 }]);
+
+    const shorter = compileProcessors([{
+        enabled: true,
+        subRules: [{
+            enabled: true,
+            mode: 'text',
+            rewriteMode: 'program',
+            targets: ['极其'],
+            replacements: ['X'],
+        }],
+    }], { warn() {} }).dataProcessors;
+    const shorterResult = applyCompiledReplacementsWithTrackedRanges('ab极其cd', shorter, [{ start: 4, end: 6 }]);
+    assert.equal(shorterResult.text, 'abXcd');
+    assert.deepEqual(shorterResult.ranges, [{ start: 3, end: 5 }]);
 });

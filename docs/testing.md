@@ -28,9 +28,9 @@ node --test tests/persistence.mjs
 
 | 文件 | 覆盖重点 |
 |---|---|
-| [rules-input.mjs](../tests/rules-input.mjs) | 替换列表分隔符/空候选、简易规则 `|`、`?`、`{}`、保存前校验、sticky 正则 |
+| [rules-input.mjs](../tests/rules-input.mjs) | 替换列表分隔符/空候选、简易规则 `|`、`?`、`{}`、保存前校验、sticky 正则、零宽 lookaround 拒绝、范围投影 |
 | [text-sentences.mjs](../tests/text-sentences.mjs) | 句末标点、闭合引号/括号、换行和省略号 |
-| [diff-compare.mjs](../tests/diff-compare.mjs) | Myers 操作、随机文本重建、片段投影 |
+| [diff-compare.mjs](../tests/diff-compare.mjs) | Myers 操作、随机文本重建、片段投影、无共同字符快速路径 |
 | [diff-document.mjs](../tests/diff-document.mjs) | 全文阶段展示、未变化阶段省略 |
 | [diff-related-rules.mjs](../tests/diff-related-rules.mjs) | 相关规则评分、简易规则管道字面量、简繁兼容 |
 | [unchanged-targets.mjs](../tests/unchanged-targets.mjs) | `aiUnchanged` 区间、琥珀标记、重载/撤回/裁剪 |
@@ -44,6 +44,7 @@ node --test tests/persistence.mjs
 | [adjacent-continuation.mjs](../tests/adjacent-continuation.mjs) | 相邻句/逗号连接补充的复制裁剪 |
 | [narration-copies.mjs](../tests/narration-copies.mjs) | 叙述复制、引语后缀、源范围不变 |
 | [boundary-writeback.mjs](../tests/boundary-writeback.mjs) | runtime/apply/messageMeta 组合、纠正失败后的局部写回 |
+| [rewrite-targets.mjs](../tests/rewrite-targets.mjs) | 多 XML 内容段的改写目标不跨段、目标缓存结果与原文范围一致 |
 | [finalization.mjs](../tests/finalization.mjs) | 延迟 apply 失败、fallback、用户编辑后 stale、定时任务取消、运行中请求取消后交还 Program |
 | [streaming-final-text.mjs](../tests/streaming-final-text.mjs) | 终稿只跑 Program，不写入流式 AI 候选 |
 | [manual-rebase.mjs](../tests/manual-rebase.mjs) | 手动改写、编辑后 rebase、取消/过期、空正文、三种 Swipe 形态 |
@@ -57,6 +58,7 @@ node --test tests/persistence.mjs
 | [privacy.mjs](../tests/privacy.mjs) | 不保留 raw preview、Base URL/密钥脱敏、宿主 API 错误文本分类 |
 | [luker-host.mjs](../tests/luker-host.mjs) | Luker 检测/传输路由/请求头脱敏/integrity、Tauri 已移除 |
 | [log-time.mjs](../tests/log-time.mjs) | 本地时间显示、UTC 保留、按任务分组 |
+| [diagnostics-throttle.mjs](../tests/diagnostics-throttle.mjs) | 连续诊断事件合并 localStorage 写入、保留最近窗口 |
 
 ### 聊天保存与分支
 

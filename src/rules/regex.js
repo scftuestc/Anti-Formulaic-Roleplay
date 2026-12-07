@@ -4,6 +4,7 @@ import { getChineseCharVariants } from '../zh/conversion.js';
 
 const SIMPLE_WILDCARD_STOP_CHARS = ",，。.!?！？；;\n";
 const REGEX_LITERAL_ALLOWED_FLAGS = new Set(['d', 'g', 'i', 'm', 's', 'u', 'v']);
+const ZERO_WIDTH_PROBE_TEXT = 'aA0 zZ 中。\n';
 
 function findLastUnescapedSlash(text) {
     for (let i = text.length - 1; i > 0; i--) {
@@ -27,6 +28,21 @@ function normalizeRegexLiteralFlags(rawFlags) {
     }
     if (!seen.has('g')) normalizedFlags += 'g';
     return { ok: true, flags: normalizedFlags };
+}
+
+function hasZeroWidthMatch(regex) {
+    regex.lastIndex = 0;
+    try {
+        let match;
+        while ((match = regex.exec(ZERO_WIDTH_PROBE_TEXT)) !== null) {
+            if (match[0].length === 0) return true;
+            if (regex.lastIndex === match.index) regex.lastIndex += 1;
+            if (regex.lastIndex > ZERO_WIDTH_PROBE_TEXT.length) break;
+        }
+        return false;
+    } finally {
+        regex.lastIndex = 0;
+    }
 }
 
 function expandChineseRegexCharacters(pattern, flags, options) {
@@ -94,9 +110,15 @@ export function compileRegexTarget(target, options = {}) {
         const matchesEmptyString = regex.test('');
         regex.lastIndex = 0;
         if (matchesEmptyString) return { ok: false, error: { message: '会匹配空字符串，存在风险，请改写规则。' } };
+        if (hasZeroWidthMatch(regex)) {
+            return { ok: false, error: { message: '会匹配零宽位置，存在插入风险，请改写规则。' } };
+        }
         if (options.useZhVariantCompat === true) {
             pattern = expandChineseRegexCharacters(pattern, flags, options.zhVariantOptions);
             regex = new RegExp(pattern, flags);
+            if (hasZeroWidthMatch(regex)) {
+                return { ok: false, error: { message: '会匹配零宽位置，存在插入风险，请改写规则。' } };
+            }
         }
         return { ok: true, value: { source, pattern, flags, regex } };
     } catch (e) {
