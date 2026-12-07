@@ -4,7 +4,7 @@
     "js": "index.js",
     "css": "style.css",
     "author": "Veridis",
-    "version": "3.7.1",
+    "version": "3.8.0",
     "description": "用规则和 AI 替换八股化、模板化表达，保留原意与正文结构。",
-    "update_note": "3.7.1：合并上游 #14 的引用/谓语回抄补全与边界纠正提示；前文透视以琥珀色标注 AI 未修改片段并区分回抄风险；提示词增加 locked_context 防护；诊断日志显示本地时间并按任务分组；补齐 toast、Deep Clean 与引导页字号缩放；保留 Luker 路由、隐私脱敏、增量存盘、Deep Clean 写入保护与每套预设独立 AI 配置。"
+    "update_note": "3.8.0：新增 AGENTS 与 docs 开发文档体系；预设自动绑定在覆盖未保存改动前先确认，旧数组预设导入继承当前 AI 生成配置；强化跨聊天保存与终稿所有权、Swipe extra/延迟渲染通知和 Shujuku 实时排空；优化长文本 Diff、AI 目标构建与诊断写入，拒绝零宽正则；Deep Clean 使用预设超时和独立 generation_id；保留 Luker 路由、隐私脱敏、增量存盘与写入保护。"
 }
