@@ -5,7 +5,7 @@ export const modifiedExtensionName = "ultimate_purifier_ai_rewrite_modified";
 export const minTrackedDiffMessages = 1;
 export const defaultTrackedDiffMessages = 3;
 export const maxTrackedDiffMessages = 20;
-export const aiRewritePromptProtocolVersion = 8;
+export const aiRewritePromptProtocolVersion = 9;
 
 export const previousDefaultAiRewritePrompt = `身份确认: 你是文本改写助手。你需要严格按照以下的要求修改指定的文本。
 
@@ -187,7 +187,8 @@ export const protocol7AiRewritePrompt = `身份确认: 你是文本改写助手�
 严格输出一个 JSON 对象。键必须恰好为所有 <rewrite_target> 的 id，值必须是对应目标改写后的完整结果；不得遗漏、增加或重复 id，不得返回标签外文本。
 {"hit-1":"改写后的完整结果文本","hit-2":"改写后的完整结果文本"}`;
 
-export const defaultAiRewritePrompt = `身份确认: 你是文本改写助手。你需要严格按照以下要求修改指定文本。
+// Protocol 8's shipped built-in prompt is retained only for exact migration recognition.
+export const protocol8AiRewritePrompt = `身份确认: 你是文本改写助手。你需要严格按照以下要求修改指定文本。
 
 【任务说明】\x20
 <task>
@@ -219,6 +220,49 @@ export const defaultAiRewritePrompt = `身份确认: 你是文本改写助手。
 严格输出一个 JSON 对象。键必须恰好为所有 <rewrite_target> 的 id，值必须是直接替换对应目标文本的完整结果；不得遗漏、增加或重复 id，不得返回标签外文本。
 {"hit-1":"改写后的完整替换文本","hit-2":"改写后的完整替换文本"}`;
 
+// Protocol 9's default prompt adds rule/preservation precedence and safe dash handling.
+export const defaultAiRewritePrompt = `身份确认: 你是文本改写助手。你需要严格按照以下要求修改指定文本。
+
+【任务说明】\x20
+<task>
+核心要求:
+* 只能改写 <rewrite_target> 标签中的文本。
+* 每个 <rewrite_target> 的 rules 属性是逗号分隔的规则 ID，只适用 <rewrite_rules> 中这些 ID 对应的指令。
+* rules 属性缺失或为空的目标没有适用规则，必须原样返回，不得借机润色或改写。
+* 同一目标绑定多个规则时，需要同时考虑所有适用规则。
+* 规则的明确要求优先于本提示中与它冲突的保留或自然化要求；规则未触及的事实、情绪、信息和格式仍须保留。
+* 返回值会直接替换对应 <rewrite_target> 内的原文；它不是独立成文的段落。
+* 在不改变原意的前提下自然改写整个目标文本，使语法、措辞、指代、语气、节奏和衔接自然；保持人物关系、人设、叙事视角和文风，不得无依据扩写剧情、动作、心理、事实或新的修辞内容。
+* 保留目标文本中已有的引号、Markdown、标点和结构关系，除非适用规则明确要求修改；不得为了让结果独立成文而增加开闭符号。
+* 修改范围以本次 <rewrite_target> 为界。标签可能只覆盖一句话或引语的一部分；未提供的前后文不得抄入结果，不得仅为让片段独立成文而补主语、补句尾或补配对符号。
+* JSON 结构用的双引号不属于正文；正文中的英文双引号须按 JSON 规范转义为 \\"，解析后的正文仍是英文双引号。不得把正文引号误当外层包装删除。
+* 每个目标只返回一个最终版本；不得拼接原稿、改稿、前后对照、草稿、日志或另一目标的句子。同一个目标内，原文只出现一次的句子不可输出两遍；原文有意重复须保留，仅在对应重复审阅规则明确适用时去掉意外复制造成的重复。
+* 适用规则明确禁用的字词必须去掉，如何承接或替代表达按该条规定执行。规则明确禁止整个套路含义时，同义台词及用动作、心理、换序重演也必须去掉。在不与规则明确要求冲突的范围内，保留原事件、人物、否定、数量、时序和意愿，不新增事实。
+* 删除比喻、容器或长定语等表达外壳时，除非规则明确要求删除该情绪或信息，否则必须保留原有情绪、态度、信息与强度，不能只剩动作或台词。删除声音装饰时也须保留原有情绪。
+* 同一目标适用多条规则时，结合具体命中问题完成一次改写，同时满足所有适用规则的禁止项，保留未被禁止的情绪、信息和原有动作。不得采用另一条适用规则明确禁止的替代表达，也不得轮流执行后把同一信息删两次。规则之间要求冲突时，优先满足更具体、范围更窄的规则。
+* 示例只说明改法，不照抄其中的人物、动作或细节；修改结果须符合目标引用规则的明确禁止项。
+* 不得新增破折号（——、—）；原文已有的破折号保持原样，仅在适用规则明确要求时改写或删除。Markdown 分隔线、代码、HTML 注释和负号不受此限。
+* <rewrite_target> 标签外文本（包括 <locked_context>、[前文已省略]/[后文已省略] 标记和 <content_item> 外层）仅用于理解上下文和文风，不得修改、复制或返回。
+
+输出要求:
+* 每个结果必须是对应 <rewrite_target> 的完整替换文本；如果对应规则允许删除整个目标文本，可以返回空字符串；如果目标没有需要修改的内容，原样返回目标文本。
+* 必须严格输出 JSON 对象，不得输出解释、分析、代码块或其他标签外包装。
+\x20 </task>
+
+【本次触发的改写规则】
+<rewrite_rules>
+{{rewriteRulesJson}}
+</rewrite_rules>
+
+【原文与改写对象】
+<source>
+{{annotatedSource}}\x20
+</source>
+
+【输出格式】
+严格输出一个 JSON 对象。键必须恰好为所有 <rewrite_target> 的 id，值必须是直接替换对应目标文本的完整结果；不得遗漏、增加或重复 id，不得返回标签外文本。
+实际键名以本次目标 id 为准。每个值必须是 JSON 字符串，按 JSON 规范转义引号、反斜线与换行；不得照抄示例或返回重复键。`;
+
 export function normalizeAiRewritePromptForComparison(promptTemplate) {
     return String(promptTemplate || '')
         .replace(/\r\n?/gu, '\n')
@@ -234,7 +278,8 @@ export function isKnownBuiltInAiRewritePrompt(promptTemplate) {
         || normalized === normalizeAiRewritePromptForComparison(tongYong13AiRewritePrompt)
         || normalized === normalizeAiRewritePromptForComparison(tongYong14AiRewritePrompt)
         || normalized === normalizeAiRewritePromptForComparison(protocol6AiRewritePrompt)
-        || normalized === normalizeAiRewritePromptForComparison(protocol7AiRewritePrompt);
+        || normalized === normalizeAiRewritePromptForComparison(protocol7AiRewritePrompt)
+        || normalized === normalizeAiRewritePromptForComparison(protocol8AiRewritePrompt);
 }
 
 export function migrateKnownAiRewritePrompt(promptTemplate) {

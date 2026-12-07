@@ -1,6 +1,6 @@
 # 开发、分支与发布手册
 
-> 类型：手册 | 状态：current | 最后核对：2026-11-30 | 适用：dev / manifest 3.7.x
+> 类型：手册 | 状态：current | 最后核对：2026-12-07 | 适用：dev / manifest 3.8.x
 
 本页只维护开发工作流。代码任务先走 [README 的任务路由](README.md#任务路由)，产品硬约束以根目录 AGENTS 和当前代码/测试为准。
 
@@ -45,6 +45,7 @@
 
 - 用户可见名称可以变化；内部设置 `ultimate_purifier*`、DOM id `blai-*`、消息 key `__blai_*` 不随意改名。
 - 默认值集中在 `src/settings/defaults.js`，旧设置迁移和形状修复集中在 `src/settings/migration.js`。
+- 内置全局提示词升级必须保留旧内置文本作为精确迁移识别常量，并递增 `aiRewritePromptProtocolVersion`；已知内置提示词迁移到当前默认，未决的自定义提示词只能通过一次性确认迁移，不得静默覆盖。
 - 新设置字段必须考虑缺省值、旧预设归一、导出脱敏和 fake settings。
 - Diff 元数据是持久 schema；新增字段必须同步 canonical 校验、读取、比较、迁移、裁剪和 Swipe 重编号。
 

@@ -1,6 +1,6 @@
 # 当前架构与领域契约
 
-> 类型：手册 | 状态：current | 最后核对：2026-12-07 | 适用：dev / manifest 3.7.x
+> 类型：手册 | 状态：current | 最后核对：2026-12-07 | 适用：dev / manifest 3.8.x
 
 这是按任务查询的代码地图，不是必读全文。先用下面的导航找到 owner、P-xx 陷阱、C-xx 契约和测试，再读相关源码；代码、测试及模块顶部的 `Owns ...` 注释是最终事实。
 
@@ -10,7 +10,7 @@
 |---|---|---|---|
 | 规则语法/替换 | `rules/engine.js`、`regex.js`、`model.js` | C-12～C-13；P-13 | `rules-input`、`diff-related-rules` |
 | 句子切分/AI 目标 | `text/sentences.js`、`aiRewrite/matching.js` | C-05；P-14 | `text-sentences`、`manual-rebase`、`boundary-*` |
-| AI Prompt/响应协议 | `aiRewrite/planning.js`、`response.js`、`requestOptions.js` | C-14 | `request-options`、`boundary-writeback` |
+| AI Prompt/响应协议 | `aiRewrite/planning.js`、`response.js`、`requestOptions.js`；默认全局提示词在 `settings/defaults.js` | C-14、C-26 | `request-options`、`boundary-writeback`、`ai-prompt` |
 | AI 回抄/边界 | `aiRewrite/boundary*.js`、`narrationCopies.js`、`adjacentContinuation.js` | C-05、C-14；P-14 | `boundary-dialogue`、`boundary-writeback`、`narration-copies`、`adjacent-continuation` |
 | AI 终稿/取消/写回保存 | `aiRewrite/runtime.js`、`apply.js`、`chat/cleanse.js` | C-03～C-06、C-10；P-01～P-04、P-07 | `finalization`、`streaming-final-text`、`incremental-save-count` |
 | 消息/Swipe | `chat/messageBranch.js`、`chat/display.js`、`host/lifecycleEvents.js` | C-01、C-05、C-09、C-21、C-22；P-03、P-06 | `message-branch`、`host-order`、`manual-rebase`、`display-notification-identity`、`diff-button-live` |
@@ -64,7 +64,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/host/lifecycleEvents.js` | 宿主生成/流式/消息/Swipe/渲染/聊天切换/卸载事件路由；渲染后只投影 Diff 按钮，不重跑终稿 | `initRealtimeInterceptor`、`bindHostLifecycleEvents` |
 | `src/host/streaming.js` | 猴子补丁宿主 `streamingProcessor`，只负责流式视觉投影和终稿触发 | `handleStreamingToken`、`injectDiffButtonsStreamingSafe`、内部 processor 补丁 |
 | `src/host/bootGuard.js` | 可重试的 `idle → booting → ready` 启动状态机 | `createBootGuard` |
-| `src/settings/defaults.js` | 设置命名空间、默认值、AI 采样归一、提示词协议版本 | `extensionName`、`defaultSettings`、`defaultAiRewriteSettings` |
+| `src/settings/defaults.js` | 设置命名空间、默认值、AI 采样归一、内置提示词迁移识别与协议版本 | `extensionName`、`defaultSettings`、`defaultAiRewriteSettings` |
 | `src/settings/migration.js` | 启动迁移、旧命名空间导入、形状修复 | `ensureSettingsShape`、`migrateOldData` |
 
 ### 规则与文本
@@ -224,6 +224,7 @@ AI 请求超时来自冻结预设的 `timeoutMs`；每个请求使用独立 `gen
 | C-23 | 跟随宿主主题时，插件主面板和模态卡必须使用不透明的宿主 tint，不得继承宿主玻璃表面的透明度 | `styles/foundation.css` | `tests/theme-surfaces.mjs` |
 | C-24 | Shujuku 实时回调必须排空处理期间新增的 pending；失败保留待重试；部分写入必须报告 `partial`，不得报 `no-changes` | `shujuku/realtime.js` | `tests/shujuku-realtime.mjs` |
 | C-25 | Deep Clean AI 请求超时必须使用冻结预设的 `timeoutMs`，不得使用固定 300 秒；每个请求必须有独立非空 `generation_id`，空 id 不得调用 `stopGenerationById` | `deepClean/aiProcessing.js`、`aiRewrite/generation.js` | `tests/streaming.mjs` |
+| C-26 | 内置全局提示词升级必须保留旧内置文本用于精确迁移识别并递增 `aiRewritePromptProtocolVersion`；已知内置提示词迁移到当前默认，未知且未决的自定义提示词只能通过一次性确认迁移，不得静默覆盖 | `settings/defaults.js`、`settings/migration.js`、`presets/model.js` | `tests/ai-prompt.mjs` |
 
 ## 共享工具与 canonical 入口
 
