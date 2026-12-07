@@ -193,7 +193,7 @@ index.js（唯一直接导入宿主模块的组合根）
 
 ### 8. 保存
 
-普通聊天修改 → `queueIncrementalChatSave`（或在宿主 Swipe 槽物化前使用延迟版本）→ 合并请求 → 身份校验 → 调用宿主保存 → 比较 integrity 只作为“是否确认变化”的观测 → 失败重试一次 → 页面卸载时 flush。
+普通聊天修改 → `queueIncrementalChatSave`（或在宿主 Swipe 槽物化前使用延迟版本）→ 按聊天身份合并/派发（不同聊天不合并）→ 调用宿主保存 → 比较 integrity 只作为“是否确认变化”的观测 → 失败重试一次 → 页面卸载时 flush。无法跟随切换的待保存必须记录 `discarded-chat-switch`，不得静默消失。
 
 ## 不可破坏的领域契约
 
@@ -202,11 +202,11 @@ index.js（唯一直接导入宿主模块的组合根）
 | C-01 | 分支 key 只能是 `main`、`swipe:<n>` 或 `null`；`null` 不得被当作可写分支 | `chat/messageBranch.js` | `tests/message-branch.mjs`、`tests/host-order.mjs` |
 | C-02 | 阶段记录必须 canonical；`aiUnchanged` 只接受合法区间和 `boundary-risk`/`unchanged` | `diff/messageMeta.js` | `tests/unchanged-targets.mjs` |
 | C-03 | 阶段来源不可混用；Program 终稿从源文本重算，流式 AI 候选不得落盘 | `chat/cleanse.js`、`aiRewrite/apply.js`、`rules/engine.js` | `tests/streaming-final-text.mjs` |
-| C-04 | 一条消息的终稿只能有一个所有者：AI 或 Program；失败必须交还 Program | `aiRewrite/runtime.js`、`host/lifecycleEvents.js` | `tests/finalization.mjs` |
+| C-04 | 一条消息的终稿只能有一个所有者：AI 或 Program；失败或被取消必须交还 Program，用户已编辑时不得回写 | `aiRewrite/runtime.js`、`host/lifecycleEvents.js` | `tests/finalization.mjs` |
 | C-05 | 写回前必须校验消息、分支、当前正文和前一阶段；任一不符即 stale | `aiRewrite/apply.js`、`aiRewrite/task.js` | `tests/finalization.mjs`、`tests/boundary-writeback.mjs` |
 | C-06 | 用户编辑后自动任务必须 stale；不能只靠宿主尾部追加判断 | `host/lifecycleEvents.js`、`aiRewrite/runtime.js` | `tests/finalization.mjs` |
 | C-07 | 已撤回消息不得再次净化或 AI 改写；撤回保护在分支级，legacy 消息级保护要保留 | `diff/messageMeta.js`、`chat/cleanse.js` | `tests/unchanged-targets.mjs`、`tests/manual-rebase.mjs` |
-| C-08 | 保存队列必须合并、按聊天身份守卫、失败最多重试一次、卸载 flush | `chat/persistence.js` | `tests/persistence.mjs` |
+| C-08 | 保存队列按聊天身份合并与守卫：不同聊天不得互相覆盖或静默丢弃；延迟 Swipe 保存纳入 flush；失败最多重试一次；卸载 flush | `chat/persistence.js` | `tests/persistence.mjs`、`tests/host-order.mjs` |
 | C-09 | Luker 新 Swipe 槽未物化时只能写 `mes`，保存要等宿主填充 | `chat/messageBranch.js`、`chat/persistence.js` | `tests/host-order.mjs` |
 | C-10 | 一次净化/一次 AI apply 只能产生一次保存入队，retention 不得单独再入队 | `chat/cleanse.js`、`aiRewrite/apply.js`、`diff/retention.js` | `tests/incremental-save-count.mjs` |
 | C-11 | EJS 模板内容必须跳过；任意完整 `<% ... %>` 都算模板 | `deepClean/contentItems.js`、`deepClean/programProcessing.js` | `tests/deep-clean-summary.mjs` |

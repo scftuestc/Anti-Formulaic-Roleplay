@@ -61,6 +61,7 @@ export class GenerationLifecycleRegistry {
             requestState: 'idle',
             requestSource: '',
             contentIdentity: null,
+            finalCleanseDeferredToAi: false,
             streamingChoices: [],
             cancelReason: '',
         };

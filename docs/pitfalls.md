@@ -1,6 +1,6 @@
 # 复发陷阱与防护手册
 
-> 类型：手册/经验库 | 状态：current | 最后核对：2026-11-30 | 适用：dev / manifest 3.7.x
+> 类型：手册/经验库 | 状态：current | 最后核对：2026-12-07 | 适用：dev / manifest 3.7.x
 
 按 architecture 的修改导航或下方索引定位 P-xx，只展开相关条目。每条依次记录现象、根因、防护、回归、禁止捷径和剩余风险；代码和测试是最终事实。
 
@@ -43,7 +43,7 @@
 
 - **现象**：AI 改写失败/过期/未应用，但普通规则没有接管终稿，消息停在旧内容或被错误标记。
 - **根因**：忽略 `flushPendingAiRewriteApplyForMessageKey` 的返回值，或在 fallback 未应用时无条件 `return true`。
-- **当前防护**：`aiRewrite/runtime.js` 的 `markAiRewriteFinalCleanseReady` 只在 `applied`/`fallback-applied` 时返回 true；失败时 Program 接管。
+- **当前防护**：`aiRewrite/runtime.js` 的 `markAiRewriteFinalCleanseReady` 只在 `applied`/`fallback-applied` 时返回 true；失败时 Program 接管。运行中的请求在 AI 已占有终稿后被取消时，cancelled 分支会再执行一次 Program fallback；用户已编辑时由 freshness 检查拒绝。
 - **回归**：`tests/finalization.mjs`。
 - **禁止**：只判断“有任务”而不判断“写回真的发生”；把 pending apply 的失败当作成功。
 - **剩余风险**：`partial`/`unchanged-targets` 与所有终稿状态的组合没有完全覆盖。
@@ -70,10 +70,10 @@
 
 - **现象**：净化后快速切聊天，旧内容被写入新聊天；关闭页面丢失最后一次修改。
 - **根因**：异步保存没有聊天身份校验；`CHAT_CHANGED` 触发时宿主已经切换，不能在事件里补存旧聊天。
-- **当前防护**：`chat/persistence.js` 的队列记录 `pendingChatIdentity`，保存前比较当前身份；`flushIncrementalChatSave` 等待在途/待保存；`host/lifecycleEvents.js` 在 `pagehide`/`beforeunload` flush。
-- **回归**：`tests/persistence.mjs`。
-- **禁止**：在切换事件中保存旧聊天；每个调用点直接 `saveChat`；移除身份守卫。
-- **剩余风险**：`chat` 或 identity 同时为空时守卫可能放行；宿主是否重新赋值 `chat` 数组尚未验证。
+- **当前防护**：`chat/persistence.js` 按身份合并和派发保存：不同聊天不合并，新聊天在切换前调用宿主以冻结保存上下文；无法跟随切换的 pending 记录 `discarded-chat-switch`，不再静默失败；`flushIncrementalChatSave` 会把延迟 Swipe 计时器纳入工作并等待在途/待保存；`host/lifecycleEvents.js` 在 `pagehide`/`beforeunload` flush。
+- **回归**：`tests/persistence.mjs`、`tests/host-order.mjs`。
+- **禁止**：在切换事件中保存旧聊天；每个调用点直接 `saveChat`；移除身份守卫；把不同聊天的待保存合并成一条。
+- **剩余风险**：同一聊天在保存途中再次入队、且在保存返回前切换聊天时，仍只能放弃并记录，无法补存；宿主是否在调用时冻结保存上下文需真实 Luker 验证。
 
 ## P-06 Luker 新 Swipe 槽尚未物化
 
@@ -97,10 +97,10 @@
 
 - **现象**：`saveChat` 返回 undefined 或没有抛错，但 Luker integrity 没变，实际没有确认落盘。
 - **根因**：Luker 的 `saveChatConditional` 可能内部吞错；integrity 是服务端确认信号，不是普通的返回布尔值。
-- **当前防护**：`chat/persistence.js` 保存前后读取 integrity，记录 `success`/`unconfirmed`/`failed`；失败重试一次，不无限循环。
+- **当前防护**：`chat/persistence.js` 保存前后读取 integrity；只有 integrity 确实变化才记 `success`，无 integrity 或未变化记 `unconfirmed`，宿主返回 false 记 `unavailable`，两次抛错记 `failed`；失败重试一次，不无限循环。
 - **回归**：`tests/persistence.mjs`。
-- **禁止**：只看函数是否抛错；把 integrity 未变化直接认定为失败并反复重试；把诊断结果展示给用户时泄漏聊天正文。
-- **剩余风险**：无 integrity 环境只能报告成功/不可用，无法得到强确认。
+- **禁止**：只看函数是否抛错；把 `saveChat` 返回 undefined 当作成功；把 integrity 未变化直接认定为失败并反复重试；把诊断结果展示给用户时泄漏聊天正文。
+- **剩余风险**：无 integrity 环境只能报告 `unconfirmed`，无法得到强确认。
 
 ## P-09 Deep Clean 只校验目标条目就整文件写回
 

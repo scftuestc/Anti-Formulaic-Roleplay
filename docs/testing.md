@@ -44,7 +44,7 @@ node --test tests/persistence.mjs
 | [adjacent-continuation.mjs](../tests/adjacent-continuation.mjs) | 相邻句/逗号连接补充的复制裁剪 |
 | [narration-copies.mjs](../tests/narration-copies.mjs) | 叙述复制、引语后缀、源范围不变 |
 | [boundary-writeback.mjs](../tests/boundary-writeback.mjs) | runtime/apply/messageMeta 组合、纠正失败后的局部写回 |
-| [finalization.mjs](../tests/finalization.mjs) | 延迟 apply 失败、fallback、用户编辑后 stale、定时任务取消 |
+| [finalization.mjs](../tests/finalization.mjs) | 延迟 apply 失败、fallback、用户编辑后 stale、定时任务取消、运行中请求取消后交还 Program |
 | [streaming-final-text.mjs](../tests/streaming-final-text.mjs) | 终稿只跑 Program，不写入流式 AI 候选 |
 | [manual-rebase.mjs](../tests/manual-rebase.mjs) | 手动改写、编辑后 rebase、取消/过期、空正文、三种 Swipe 形态 |
 
@@ -62,7 +62,7 @@ node --test tests/persistence.mjs
 
 | 文件 | 覆盖重点 |
 |---|---|
-| [persistence.mjs](../tests/persistence.mjs) | 请求合并、flush、切聊天保护、重试一次、integrity unconfirmed/failed、卸载 flush |
+| [persistence.mjs](../tests/persistence.mjs) | 请求合并、flush、延迟 Swipe 保存、跨聊天派发与 `discarded-chat-switch`、重试一次、integrity success/unconfirmed/failed、卸载 flush |
 | [incremental-save-count.mjs](../tests/incremental-save-count.mjs) | 一次净化/一次 AI apply 只入队一次保存，包括 retention 变化 |
 | [host-order.mjs](../tests/host-order.mjs) | 流式/非流式 Swipe 槽顺序、宿主填充前延迟保存、>0 索引的 pending 槽分支 |
 | [message-branch.mjs](../tests/message-branch.mjs) | 非 record 消息拒绝、string/object Swipe 语义、Swipe extra 只镜像 `display_text` 并保留其他分支字段 |
@@ -88,7 +88,7 @@ node --test tests/persistence.mjs
 | [boot-guard.mjs](../tests/boot-guard.mjs) | 启动失败可重试、迁移可脱离宿主导入、index 使用 guard |
 | [removed-features.mjs](../tests/removed-features.mjs) | 单一诊断入口、无版本检查/反馈、已删除模块保持不存在 |
 | [display-notification-identity.mjs](../tests/display-notification-identity.mjs) | 延迟渲染/更新通知的聊天、消息、Swipe、正文、生成身份复核与显示释放 |
-| [diff-button-live.mjs](../tests/diff-button-live.mjs) | 工具栏局部重建后的按钮投影、消息外变更忽略、渲染事件只投影不改正文 |
+| [diff-button-live.mjs](../tests/diff-button-live.mjs) | 工具栏局部重建后的按钮投影、消息外变更忽略、渲染事件只投影不改正文、编辑后清除 `display_text` 并按 `mes` 重渲染 |
 | [docs-integrity.mjs](../tests/docs-integrity.mjs) | 文档索引、元信息、相对链接、章节锚点、任务路由和本机路径泄漏 |
 
 ## 已知缺测区

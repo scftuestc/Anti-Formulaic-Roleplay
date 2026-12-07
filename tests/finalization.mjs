@@ -10,6 +10,7 @@ import {
     scheduleAiRewriteForMessage,
 } from '../src/aiRewrite/runtime.js';
 import { getTaskFreshnessIssue } from '../src/aiRewrite/task.js';
+import { clearAiRewriteDebugLog, getAiRewriteRuntimeLog } from '../src/aiRewrite/debug.js';
 import { defaultAiRewriteSettings } from '../src/settings/defaults.js';
 import {
     installDocumentStub,
@@ -143,6 +144,65 @@ test('cancelling a scheduled automatic run prevents it from starting', async () 
         assert.equal(counter.calls, 0);
         assert.equal(generationLifecycle.getSession(h.generationId)?.requestState, 'cancelled');
     } finally {
+        restore();
+    }
+});
+
+test('cancelling a running request that owns the final commit returns it to Program', async () => {
+    const h = setup({ ai: { timeoutMs: 1000 } });
+    clearAiRewriteDebugLog();
+    let resolveGenerate;
+    let calls = 0;
+    const restore = installTavernHelper(() => {
+        calls += 1;
+        return new Promise((resolve) => { resolveGenerate = resolve; });
+    });
+    try {
+        h.msg.swipes = [h.msg.mes];
+        h.msg.swipe_id = 0;
+        const task = buildAiRewriteTaskCheck(h.payload).task;
+        assert.ok(task, 'fixture task should build');
+        assert.equal(scheduleAiRewriteForMessage(h.payload, { delayMs: 0, preparedTask: task }), true);
+        await waitFor(() => generationLifecycle.getSession(h.generationId)?.requestState === 'running');
+        assert.equal(generationLifecycle.markFinalSource(h.generationId, 'message-received'), true);
+        assert.equal(markAiRewriteFinalCleanseReady(h.payload), true);
+        cancelAiRewriteTask('user-terminated');
+        resolveGenerate('{}');
+        await waitFor(() => getAiRewriteRuntimeLog().some((event) => event.stage === 'fallback-applied'));
+        assert.equal(calls, 1);
+        assert.equal(h.msg.mes, '他认真认真地检查桌面。');
+    } finally {
+        cancelAiRewriteTask('test-cleanup');
+        resolveGenerate?.('{}');
+        restore();
+    }
+});
+
+test('cancelling after a user edit does not apply the Program fallback', async () => {
+    const h = setup({ ai: { timeoutMs: 1000 } });
+    clearAiRewriteDebugLog();
+    let resolveGenerate;
+    const restore = installTavernHelper(() => new Promise((resolve) => { resolveGenerate = resolve; }));
+    try {
+        h.msg.swipes = [h.msg.mes];
+        h.msg.swipe_id = 0;
+        const task = buildAiRewriteTaskCheck(h.payload).task;
+        assert.ok(task, 'fixture task should build');
+        assert.equal(scheduleAiRewriteForMessage(h.payload, { delayMs: 0, preparedTask: task }), true);
+        await waitFor(() => generationLifecycle.getSession(h.generationId)?.requestState === 'running');
+        assert.equal(generationLifecycle.markFinalSource(h.generationId, 'message-received'), true);
+        assert.equal(markAiRewriteFinalCleanseReady(h.payload), true);
+        const runtime = await import('../src/aiRewrite/runtime.js');
+        runtime.markAiRewriteTargetEdited(0, task.branchKey);
+        h.msg.mes = '用户编辑后的正文。';
+        cancelAiRewriteTask('user-terminated');
+        resolveGenerate('{}');
+        await waitFor(() => getAiRewriteRuntimeLog().some((event) => event.stage === 'run-cancelled'));
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        assert.equal(h.msg.mes, '用户编辑后的正文。');
+    } finally {
+        cancelAiRewriteTask('test-cleanup');
+        resolveGenerate?.('{}');
         restore();
     }
 });

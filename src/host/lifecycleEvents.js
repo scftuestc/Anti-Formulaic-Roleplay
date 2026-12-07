@@ -9,7 +9,8 @@ import {
 } from '../chat/cleanse.js';
 import { diffRuntimeState, refreshDiffViewer, resetDiffRuntimeState } from '../diff/state.js';
 import { isAssistantMessage } from '../diff/tracking.js';
-import { setCurrentSwipeText, getMessageDiffBranchKey } from '../chat/messageBranch.js';
+import { setCurrentSwipeText, syncCurrentSwipeExtra, getMessageDiffBranchKey } from '../chat/messageBranch.js';
+import { refreshMessageDisplay } from '../chat/display.js';
 import { clearMessageDiffMeta, deleteMessageDiffSwipe, isMessageDiffReverted } from '../diff/messageMeta.js';
 import { queueIncrementalChatSave, flushIncrementalChatSave, resetIncrementalChatSaveState } from '../chat/persistence.js';
 import { getCurrentCharacterContext, getCurrentChatIdentity } from './context.js';
@@ -167,10 +168,16 @@ export function bindHostLifecycleEvents() {
             if (!isAssistantMessage(msg) || typeof msg.mes !== 'string') return;
 
             markAiRewriteTargetEdited(index, getMessageDiffBranchKey(msg));
+            let displayTextRemoved = false;
             if (msg.extra && typeof msg.extra === 'object' && Object.prototype.hasOwnProperty.call(msg.extra, 'display_text')) {
                 delete msg.extra.display_text;
+                displayTextRemoved = true;
             }
             setCurrentSwipeText(msg, msg.mes);
+            if (displayTextRemoved) {
+                syncCurrentSwipeExtra(msg);
+                refreshMessageDisplay(index);
+            }
 
             const session = generationLifecycle.getActive();
             if (session?.messageId === index) generationLifecycle.clearStreamingProgram(session.generationId);

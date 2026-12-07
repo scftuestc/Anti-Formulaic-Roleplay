@@ -4,12 +4,11 @@ import { recordAiRewriteDebug } from '../diagnostics/runtimeLog.js';
 import { logger } from '../log.js';
 import { getCurrentChatIdentity, getSillyTavernContextSnapshot } from '../host/context.js';
 
-let chatSaveInFlight = false;
-let chatSavePromise = null;
-let pendingChatSave = false;
-let pendingChatIdentity = '';
-let chatSaveFailureNotified = false;
 let deferredChatSaveTimer = null;
+let chatSaveFailureNotified = false;
+const activeChatSavePromises = new Set();
+const inFlightChatIdentities = new Set();
+const pendingChatSaves = new Set();
 
 function getPreferredSaveChatFunction() {
     const context = getSillyTavernContextSnapshot();
@@ -59,61 +58,86 @@ function notifyChatSaveFailure(error) {
     }
 }
 
-async function runQueuedChatSave() {
-    if (!pendingChatSave || chatSaveInFlight) return;
-    const queuedIdentity = pendingChatIdentity;
-    pendingChatSave = false;
-    pendingChatIdentity = '';
-
+function recordDiscardedChatSave(identity, source) {
     const currentIdentity = getCurrentChatIdentity();
-    if (queuedIdentity && currentIdentity && queuedIdentity !== currentIdentity) {
-        logger.warn('增量存盘跳过：聊天已切换', {
-            queuedIdentity,
-            currentIdentity,
-        });
+    logger.warn('增量存盘跳过：聊天已切换', {
+        queuedIdentity: identity,
+        currentIdentity,
+    });
+    recordAiRewriteDebug('incremental-save', {
+        outcome: 'discarded-chat-switch',
+        queuedIdentity: identity,
+        currentIdentity,
+        source,
+        hasPending: pendingChatSaves.size > 0,
+    }, 'warn');
+}
+
+async function performChatSave(identity) {
+    const currentIdentity = getCurrentChatIdentity();
+    if (identity && currentIdentity && identity !== currentIdentity) {
+        recordDiscardedChatSave(identity, 'before-save');
         return;
     }
 
-    chatSaveInFlight = true;
     const integrityBefore = getLiveIntegrity();
-    chatSavePromise = (async () => {
+    try {
+        const saved = await runPreferredSaveChat();
+        const integrityAfter = getLiveIntegrity();
+        const integrityChanged = Boolean(integrityBefore) && integrityAfter !== integrityBefore;
+        const outcome = saved === false
+            ? 'unavailable'
+            : (integrityBefore && integrityChanged ? 'success' : 'unconfirmed');
+        recordAiRewriteDebug('incremental-save', {
+            outcome,
+            integrityChanged,
+            hasPending: pendingChatSaves.size > 0,
+        });
+        chatSaveFailureNotified = false;
+        if (outcome === 'unconfirmed') {
+            logger.warn('增量存盘未确认：聊天 integrity 未变化或不可用', { integrity: integrityBefore });
+        }
+    } catch (error) {
+        recordAiRewriteDebug('incremental-save', {
+            outcome: 'failed',
+            integrityChanged: false,
+            hasPending: pendingChatSaves.size > 0,
+        }, 'warn');
+        notifyChatSaveFailure(error);
+    }
+}
+
+function startChatSave(identity) {
+    pendingChatSaves.delete(identity);
+    inFlightChatIdentities.add(identity);
+    const savePromise = (async () => {
         try {
-            const saved = await runPreferredSaveChat();
-            const integrityAfter = getLiveIntegrity();
-            const integrityChanged = Boolean(integrityBefore) && integrityAfter !== integrityBefore;
-            const outcome = saved === false
-                ? 'unavailable'
-                : (integrityBefore && !integrityChanged ? 'unconfirmed' : 'success');
-            recordAiRewriteDebug('incremental-save', {
-                outcome,
-                integrityChanged,
-                hasPending: pendingChatSave,
-            });
-            chatSaveFailureNotified = false;
-            if (outcome === 'unconfirmed') {
-                logger.warn('增量存盘未确认：聊天 integrity 未变化', { integrity: integrityBefore });
-            }
-        } catch (error) {
-            recordAiRewriteDebug('incremental-save', {
-                outcome: 'failed',
-                integrityChanged: false,
-                hasPending: pendingChatSave,
-            }, 'warn');
-            notifyChatSaveFailure(error);
+            await performChatSave(identity);
         } finally {
-            chatSaveInFlight = false;
-            chatSavePromise = null;
-            if (pendingChatSave) void runQueuedChatSave();
+            inFlightChatIdentities.delete(identity);
+            activeChatSavePromises.delete(savePromise);
+            if (pendingChatSaves.has(identity)) {
+                if (getCurrentChatIdentity() === identity) {
+                    startChatSave(identity);
+                } else {
+                    pendingChatSaves.delete(identity);
+                    recordDiscardedChatSave(identity, 'pending-after-switch');
+                }
+            }
         }
     })();
-    await chatSavePromise;
+    activeChatSavePromises.add(savePromise);
+    savePromise.catch((error) => logger.warn('增量存盘任务异常结束', error));
+    return savePromise;
 }
 
 export function queueIncrementalChatSave() {
-    pendingChatSave = true;
-    pendingChatIdentity = getCurrentChatIdentity();
-    if (chatSaveInFlight) return;
-    void runQueuedChatSave();
+    const identity = getCurrentChatIdentity();
+    if (inFlightChatIdentities.has(identity)) {
+        pendingChatSaves.add(identity);
+        return;
+    }
+    startChatSave(identity);
 }
 
 export function queueIncrementalChatSaveAfterHostSwipeSlot() {
@@ -125,13 +149,27 @@ export function queueIncrementalChatSaveAfterHostSwipeSlot() {
 }
 
 export async function flushIncrementalChatSave() {
-    const hadWork = pendingChatSave || chatSaveInFlight;
-    while (pendingChatSave || chatSaveInFlight) {
-        if (chatSaveInFlight && chatSavePromise) {
-            await chatSavePromise;
-            continue;
+    if (deferredChatSaveTimer !== null) {
+        clearTimeout(deferredChatSaveTimer);
+        deferredChatSaveTimer = null;
+        const identity = getCurrentChatIdentity();
+        if (inFlightChatIdentities.has(identity)) pendingChatSaves.add(identity);
+        else startChatSave(identity);
+    }
+
+    const hadWork = activeChatSavePromises.size > 0 || pendingChatSaves.size > 0;
+    while (activeChatSavePromises.size > 0 || pendingChatSaves.size > 0) {
+        for (const identity of [...pendingChatSaves]) {
+            if (inFlightChatIdentities.has(identity)) continue;
+            if (getCurrentChatIdentity() === identity) {
+                startChatSave(identity);
+            } else {
+                pendingChatSaves.delete(identity);
+                recordDiscardedChatSave(identity, 'flush-after-switch');
+            }
         }
-        if (pendingChatSave) await runQueuedChatSave();
+        if (activeChatSavePromises.size === 0) break;
+        await Promise.allSettled([...activeChatSavePromises]);
     }
     return hadWork;
 }
@@ -139,7 +177,9 @@ export async function flushIncrementalChatSave() {
 export function resetIncrementalChatSaveState() {
     if (deferredChatSaveTimer !== null) clearTimeout(deferredChatSaveTimer);
     deferredChatSaveTimer = null;
-    pendingChatSave = false;
-    pendingChatIdentity = '';
+    for (const identity of pendingChatSaves) {
+        recordDiscardedChatSave(identity, 'chat-changed');
+    }
+    pendingChatSaves.clear();
     chatSaveFailureNotified = false;
 }

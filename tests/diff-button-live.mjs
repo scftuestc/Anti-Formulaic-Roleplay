@@ -215,3 +215,28 @@ test('CHARACTER_MESSAGE_RENDERED projects the button without rewriting text', as
         assert.equal(message.mes, 'answer');
     });
 });
+
+test('MESSAGE_EDITED drops display_text and re-renders from mes', async () => {
+    const fixture = makeChatFixture();
+    const message = {
+        is_user: false,
+        mes: 'answer',
+        swipes: ['answer'],
+        swipe_id: 0,
+        extra: { display_text: 'translated answer' },
+        swipe_info: [{ extra: { display_text: 'translated answer', keep: 1 } }],
+    };
+    await withDom(fixture, async () => {
+        const { host, listeners } = installChat(message, { MESSAGE_EDITED: 'edited' });
+        const rendered = [];
+        host.updateMessageBlock = (index, msg) => {
+            rendered.push({ index, text: msg.extra?.display_text ?? msg.mes });
+        };
+        bindHostLifecycleEvents();
+        listeners.get('edited')(0, {});
+        assert.equal(Object.hasOwn(message.extra, 'display_text'), false);
+        assert.equal(Object.hasOwn(message.swipe_info[0].extra, 'display_text'), false);
+        assert.equal(message.swipe_info[0].extra.keep, 1);
+        assert.deepEqual(rendered, [{ index: 0, text: 'answer' }]);
+    });
+});

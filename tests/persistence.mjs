@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { queueIncrementalChatSave } from '../src/chat/persistence.js';
 import { clearAiRewriteDebugLog, getAiRewriteRuntimeLog } from '../src/aiRewrite/debug.js';
+import { getCurrentChatIdentity } from '../src/host/context.js';
 import { installDocumentStub, installFakeHost } from './helpers/host.mjs';
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -62,9 +63,47 @@ test('flush waits for in-flight and pending saves', async () => {
     assert.equal(calls, 2);
 });
 
-test('a queued save never writes a different chat after a switch', async () => {
+test('flush drains a deferred host swipe save', async () => {
     await reset();
     installDocumentStub();
+    let calls = 0;
+    installFakeHost({ chat: [], saveChat: async () => { calls += 1; } });
+    const module = await persistence();
+    module.queueIncrementalChatSaveAfterHostSwipeSlot();
+    assert.equal(await module.flushIncrementalChatSave(), true);
+    assert.equal(calls, 1);
+});
+
+test('a save queued for a new chat is dispatched before the previous save settles', async () => {
+    await reset();
+    installDocumentStub();
+    const captures = [];
+    let calls = 0;
+    let releaseFirst;
+    const gate = new Promise((resolve) => { releaseFirst = resolve; });
+    const { host } = installFakeHost({
+        chat: [],
+        saveChat: async () => {
+            calls += 1;
+            captures.push(getCurrentChatIdentity());
+            if (calls === 1) await gate;
+        },
+    });
+    const module = await persistence();
+    queueIncrementalChatSave();
+    await tick();
+    host.chatId = 'chat-b';
+    queueIncrementalChatSave();
+    host.chatId = 'chat-c';
+    releaseFirst();
+    await module.flushIncrementalChatSave();
+    assert.deepEqual(captures, ['host:fixture-chat', 'host:chat-b']);
+});
+
+test('a pending save that cannot follow its chat switch is reported', async () => {
+    await reset();
+    installDocumentStub();
+    clearAiRewriteDebugLog();
     let calls = 0;
     let release;
     const gate = new Promise((resolve) => { release = resolve; });
@@ -83,6 +122,10 @@ test('a queued save never writes a different chat after a switch', async () => {
     const module = await persistence();
     await module.flushIncrementalChatSave();
     assert.equal(calls, 1);
+    const event = getAiRewriteRuntimeLog().find((item) => (
+        item.stage === 'incremental-save' && item.details.outcome === 'discarded-chat-switch'
+    ));
+    assert.ok(event, 'the discarded save must be recorded');
 });
 
 test('a thrown save is retried once before surfacing failure', async () => {
@@ -113,8 +156,26 @@ test('incremental saves record an outcome without chat content', async () => {
     await module.flushIncrementalChatSave();
     const events = getAiRewriteRuntimeLog().filter((event) => event.stage === 'incremental-save');
     assert.equal(events.length, 1);
-    assert.equal(events[0].details.outcome, 'success');
+    assert.equal(events[0].details.outcome, 'unconfirmed');
     assert.equal(Object.hasOwn(events[0].details, 'chat'), false);
+});
+
+test('incremental saves report success when integrity changes', async () => {
+    await reset();
+    installDocumentStub();
+    clearAiRewriteDebugLog();
+    const chatMetadata = { integrity: 'before-save' };
+    installFakeHost({
+        chat: [],
+        context: { chatMetadata },
+        saveChat: async () => { chatMetadata.integrity = 'after-save'; },
+    });
+    queueIncrementalChatSave();
+    const module = await persistence();
+    await module.flushIncrementalChatSave();
+    const event = getAiRewriteRuntimeLog().find((item) => item.stage === 'incremental-save');
+    assert.equal(event.details.outcome, 'success');
+    assert.equal(event.details.integrityChanged, true);
 });
 
 test('incremental saves report unconfirmed when integrity does not change', async () => {

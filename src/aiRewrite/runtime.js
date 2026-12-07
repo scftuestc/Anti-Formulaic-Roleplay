@@ -561,6 +561,7 @@ export function markAiRewriteFinalCleanseReady(payload) {
 
     if (validation.session.requestState !== 'idle') {
         if (['scheduled', 'running', 'succeeded'].includes(validation.session.requestState)) {
+            validation.session.finalCleanseDeferredToAi = true;
             recordAiRewriteDebug('final-cleanse-skip-request', {
                 index,
                 branchKey,
@@ -589,7 +590,9 @@ export function markAiRewriteFinalCleanseReady(payload) {
         });
         return false;
     }
-    return scheduleAiRewriteForMessage(payload, { delayMs: 0, preparedTask: readyTask });
+    const scheduled = scheduleAiRewriteForMessage(payload, { delayMs: 0, preparedTask: readyTask });
+    if (scheduled) validation.session.finalCleanseDeferredToAi = true;
+    return scheduled;
 }
 
 export function markAiRewriteTargetEdited(index, branchKey = 'main') {
@@ -1203,6 +1206,22 @@ async function runAiRewriteForMessage(payload, options = {}) {
                         generationId: task.generationId || '',
                         reason: result.cancelReason || 'request-cancelled',
                     }, 'warn');
+                    const session = generationLifecycle.getSession(task.generationId);
+                    if (task.automatic === true
+                        && session?.phase === 'finalizing'
+                        && session.finalCleanseDeferredToAi === true) {
+                        session.finalCleanseDeferredToAi = false;
+                        const fallbackResult = applyAiProgramFallback(task, result.cancelReason || 'request-cancelled');
+                        if (fallbackResult.applied) {
+                            notifyAiRewriteStatus('warning', 'AI 改写已取消', '已回退到 Program 规则完成终稿净化。', { timeOut: 6000 });
+                        } else {
+                            recordAiRewriteDebug('fallback-skip', {
+                                generationId: task.generationId || '',
+                                index: task.index,
+                                reason: fallbackResult.reason || 'fallback-not-applied',
+                            }, 'warn');
+                        }
+                    }
                     return;
                 }
                 if (result?.stale) {
