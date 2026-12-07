@@ -64,7 +64,7 @@ node --test tests/persistence.mjs
 |---|---|
 | [persistence.mjs](../tests/persistence.mjs) | 请求合并、flush、切聊天保护、重试一次、integrity unconfirmed/failed、卸载 flush |
 | [incremental-save-count.mjs](../tests/incremental-save-count.mjs) | 一次净化/一次 AI apply 只入队一次保存，包括 retention 变化 |
-| [host-order.mjs](../tests/host-order.mjs) | 流式/非流式 Swipe 槽顺序、宿主填充前延迟保存 |
+| [host-order.mjs](../tests/host-order.mjs) | 流式/非流式 Swipe 槽顺序、宿主填充前延迟保存、>0 索引的 pending 槽分支 |
 | [message-branch.mjs](../tests/message-branch.mjs) | 非 record 消息拒绝、string/object Swipe 语义、Swipe extra 只镜像 `display_text` 并保留其他分支字段 |
 
 ### Deep Clean
