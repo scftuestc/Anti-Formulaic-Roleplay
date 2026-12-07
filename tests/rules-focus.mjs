@@ -1,0 +1,116 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
+import { focusLatestRuleCard } from '../src/rules/view.js';
+
+const foundationCss = readFileSync(new URL('../styles/foundation.css', import.meta.url), 'utf8');
+const homeCss = readFileSync(new URL('../styles/home.css', import.meta.url), 'utf8');
+
+function makeCard({ top, bottom, height }) {
+    const added = [];
+    const removed = [];
+    return {
+        added,
+        removed,
+        offsetWidth: 100,
+        classList: {
+            add(name) { added.push(name); },
+            remove(name) { removed.push(name); },
+        },
+        getBoundingClientRect() { return { top, bottom, height }; },
+    };
+}
+
+function installFocusFixture(card, pageOverrides = {}) {
+    const scrolls = [];
+    const page = pageOverrides.missing ? null : {
+        clientHeight: pageOverrides.clientHeight ?? 400,
+        getBoundingClientRect: () => ({ top: 100, bottom: 500 }),
+        scrollBy(options) { scrolls.push(options); },
+    };
+    const container = {
+        querySelectorAll(selector) { return selector === '.blai-home-card' ? [card] : []; },
+        closest(selector) { return selector === '.page-panel.active' ? page : null; },
+    };
+    const previousDocument = globalThis.document;
+    const previousWindow = globalThis.window;
+    globalThis.document = { getElementById: (id) => (id === 'blai-home-rule-grid' ? container : null) };
+    globalThis.window = { setTimeout: () => 0 };
+    return {
+        scrolls,
+        restore() {
+            if (previousDocument === undefined) delete globalThis.document;
+            else globalThis.document = previousDocument;
+            if (previousWindow === undefined) delete globalThis.window;
+            else globalThis.window = previousWindow;
+        },
+    };
+}
+
+test('rule focus scrolls up when the latest card is above the page viewport', () => {
+    const card = makeCard({ top: 50, bottom: 120, height: 70 });
+    const fixture = installFocusFixture(card);
+    try {
+        focusLatestRuleCard();
+        assert.deepEqual(fixture.scrolls, [{ top: -50, behavior: 'smooth' }]);
+        assert.deepEqual(card.added, ['blai-highlight-flash']);
+    } finally {
+        fixture.restore();
+    }
+});
+
+test('rule focus scrolls down when the latest card is below the page viewport', () => {
+    const card = makeCard({ top: 450, bottom: 520, height: 70 });
+    const fixture = installFocusFixture(card);
+    try {
+        focusLatestRuleCard();
+        assert.deepEqual(fixture.scrolls, [{ top: 20, behavior: 'smooth' }]);
+        assert.deepEqual(card.added, ['blai-highlight-flash']);
+    } finally {
+        fixture.restore();
+    }
+});
+
+test('rule focus aligns a card taller than the page viewport', () => {
+    const card = makeCard({ top: 150, bottom: 650, height: 500 });
+    const fixture = installFocusFixture(card);
+    try {
+        focusLatestRuleCard();
+        assert.deepEqual(fixture.scrolls, [{ top: 50, behavior: 'smooth' }]);
+    } finally {
+        fixture.restore();
+    }
+});
+
+test('rule focus leaves a visible card in place but still flashes it', () => {
+    const card = makeCard({ top: 200, bottom: 300, height: 100 });
+    const fixture = installFocusFixture(card);
+    try {
+        focusLatestRuleCard();
+        assert.deepEqual(fixture.scrolls, []);
+        assert.deepEqual(card.added, ['blai-highlight-flash']);
+    } finally {
+        fixture.restore();
+    }
+});
+
+test('rule focus does nothing without an active page panel', () => {
+    const card = makeCard({ top: 450, bottom: 520, height: 70 });
+    const fixture = installFocusFixture(card, { missing: true });
+    try {
+        focusLatestRuleCard();
+        assert.deepEqual(fixture.scrolls, []);
+        assert.deepEqual(card.added, []);
+    } finally {
+        fixture.restore();
+    }
+});
+
+test('rule mapping list exposes its own scrollbar instead of hiding it', () => {
+    assert.doesNotMatch(
+        foundationCss,
+        /#blai-edit-subrules-container::-webkit-scrollbar\s*\{[^}]*display:\s*none/u,
+    );
+    assert.match(homeCss, /#blai-edit-subrules-container\s*\{[\s\S]*?scrollbar-width:\s*thin/u);
+    assert.match(homeCss, /#blai-edit-subrules-container::-webkit-scrollbar\s*\{[\s\S]*?display:\s*block/u);
+});

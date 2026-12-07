@@ -987,7 +987,23 @@
     -webkit-overflow-scrolling: touch !important;
     margin: 10px 0 !important;
     padding-right: 2px !important;
-    scrollbar-width: none !important;
+    scrollbar-width: thin !important;
+    scrollbar-color: color-mix(in srgb, var(--text-main) 24%, transparent) transparent !important;
+    scrollbar-gutter: stable;
+}
+
+#blai-edit-subrules-container::-webkit-scrollbar {
+    display: block;
+    width: 8px;
+}
+
+#blai-edit-subrules-container::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--text-main) 24%, transparent);
+    border-radius: 999px;
+}
+
+#blai-edit-subrules-container::-webkit-scrollbar-track {
+    background: transparent;
 }
 
 #blai-edit-subrules-container .blai-subrule-card {
