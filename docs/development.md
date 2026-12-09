@@ -1,6 +1,6 @@
 # 开发、分支与发布手册
 
-> 类型：手册 | 状态：current | 最后核对：2026-12-07 | 适用：dev / manifest 3.8.x
+> 类型：手册 | 状态：current | 最后核对：2026-12-10 | 适用：dev / manifest 3.8.x
 
 本页只维护开发工作流。代码任务先走 [README 的任务路由](README.md#任务路由)，产品硬约束以根目录 AGENTS 和当前代码/测试为准。
 
@@ -28,6 +28,7 @@
 
 - 建议 Node 20 或 22，与 CI 一致；不需要 `npm install`，测试命令见 [testing.md](testing.md#运行方式)。
 - 将仓库放入宿主第三方扩展目录，或使用本地目录/junction；修改后由宿主重载，本项目不生成 `dist/`。
+- 内置规则集数据由 `node scripts/generate-builtin-rules.mjs` 从 `rule set/Default rule set.json` 生成到 `src/presets/builtinRules.js`；修改 JSON 后重新生成并跑 `tests/builtin-preset.mjs`。这是手动同步，不是构建步骤。
 - 不修改真实 Luker/SillyTavern 目录中的其他文件来帮助测试。
 - 模板由宿主 `renderExtensionTemplateAsync` 渲染；模板目录由 `src/host/extensionIdentity.js` 推导。
 - 单元测试不证明真实 DOM、事件、Swipe 或保存兼容；未做宿主验收必须写“未实测”。

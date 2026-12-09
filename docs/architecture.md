@@ -1,6 +1,6 @@
 # 当前架构与领域契约
 
-> 类型：手册 | 状态：current | 最后核对：2026-12-07 | 适用：dev / manifest 3.8.x
+> 类型：手册 | 状态：current | 最后核对：2026-12-10 | 适用：dev / manifest 3.8.x
 
 这是按任务查询的代码地图，不是必读全文。先用下面的导航找到 owner、P-xx 陷阱、C-xx 契约和测试，再读相关源码；代码、测试及模块顶部的 `Owns ...` 注释是最终事实。
 
@@ -19,7 +19,7 @@
 | Deep Clean | `deepClean/lifecycle.js`、`contentItems.js`、`apply/*` | C-11、C-15～C-18；P-09～P-12 | `deep-clean-summary`、`deep-clean-write-safety`、`deep-clean-v1-retry` |
 | Shujuku | `shujuku/storageEvidence.js`、`deepClean/replay.js`、`v1.js`、`realtime.js` | C-16、C-24；P-10、P-17 | `deep-clean-v1-retry`、`shujuku-realtime`；V2 回放改动先补测试 |
 | 设置迁移 | `settings/defaults.js`、`migration.js` | 兼容规则见 development | `request-options`、`boot-guard` |
-| 预设 | `presets/application.js`、`model.js`、`bindings.js` | C-19；D-004 | `tests/presets.mjs` |
+| 预设 | `presets/application.js`、`model.js`、`bindings.js`、`builtin.js` | C-19、C-27；D-004 | `presets`、`builtin-preset` |
 | 诊断/隐私 | `aiRewrite/debug.js`、`communicationMonitor.js`、`deepClean/diagnostics.js` | 硬边界第 10 条 | `privacy`、`log-time` |
 | UI 弹窗/字号/主题 | `ui/modal.js`、`notifications.js`、`fontScale.js`、`styles/*` | C-23；P-19（仅相关事件时） | `ui-markup`、`ui-contrast`、`ui-motion`、`font-scale`、`theme-surfaces`、`rules-focus` |
 
@@ -73,7 +73,7 @@ index.js（唯一直接导入宿主模块的组合根）
 |---|---|---|
 | `src/rules/engine.js` | Program/流式临时替换的唯一执行器：编译 processor、范围标签、替换候选、追踪范围 | `buildProcessors`、`applyScopedReplacements`、`applyScopedReplacementsWithTrackedRanges`、`applyStreamingProgram` |
 | `src/rules/regex.js` | 正则字面量解析、flags 规范化、空匹配拒绝、简易通配 | `compileRegexTarget`、`validateRegexTargetInput`、`buildSimpleWildcardPattern` |
-| `src/rules/model.js` | 规则输入文案解析、旧字段迁移、启用风险 | `parseInputToWords`、`normalizeRuleActivationSafety` |
+| `src/rules/model.js` | 规则输入文案解析、旧字段迁移、启用风险、启用 AI 子规则计数 | `parseInputToWords`、`normalizeRuleActivationSafety`、`countEnabledAiSubRules` |
 | `src/text/sentences.js` | 唯一句子边界实现，AI 目标选择和 Diff 共用 | `splitTextRangeIntoSentences` |
 | `src/text/variableUpdates.js` | `<UpdateVariable>` 范围收集与剔除 | `collectVariableUpdateRanges`、`omitVariableUpdates` |
 | `src/scope/model.js` | 范围标签解析、内置标签合并、COT/MVU 判定 | `parseScopeTagInput`、`mergeScopeTagsWithBuiltins`、`findNextScopeTagMatch` |
@@ -130,6 +130,8 @@ index.js（唯一直接导入宿主模块的组合根）
 |---|---|---|
 | `src/presets/application.js` | 预设 → 当前规则 + AI 配置；角色/补全预设绑定 | `applyPresetByName`、`applyCharacterPresetBinding` |
 | `src/presets/model.js` | 预设序列化、AI 配置归一、导入格式兼容 | `buildPresetEntry`、`normalizePresetAiRewriteSettings` |
+| `src/presets/builtin.js` | 内置默认预设身份、构造、补建与删除/重命名保护；附加提示词约束 | `builtinPresetName`、`buildBuiltinPresetEntry`、`ensureBuiltinPreset`、`isBuiltinPreset`、`getPresetMutationBlockReason` |
+| `src/presets/builtinRules.js` | 由 `rule set/Default rule set.json` 生成的内置规则与 AI 采样数据，不手改 | `builtinDefaultRules`、`builtinDefaultAiRewrite` |
 | `src/ui/modal.js` | 统一 modal 焦点、Esc、背景关闭、滚动锁 | `openModal`、`closeModal`、`closeTopModal` |
 | `src/ui/notifications.js` | 普通 toast 与破坏性确认 | `showToast`、`confirmAction` |
 | `src/ui/html.js`、`motion.js`、`fontScale.js` | HTML 转义、减少动效、双字号 | `safeHtml`、`prefersReducedMotion`、`normalizeUiFontScale` |
@@ -225,6 +227,7 @@ AI 请求超时来自冻结预设的 `timeoutMs`；每个请求使用独立 `gen
 | C-24 | Shujuku 实时回调必须排空处理期间新增的 pending；失败保留待重试；部分写入必须报告 `partial`，不得报 `no-changes` | `shujuku/realtime.js` | `tests/shujuku-realtime.mjs` |
 | C-25 | Deep Clean AI 请求超时必须使用冻结预设的 `timeoutMs`，不得使用固定 300 秒；每个请求必须有独立非空 `generation_id`，空 id 不得调用 `stopGenerationById` | `deepClean/aiProcessing.js`、`aiRewrite/generation.js` | `tests/streaming.mjs` |
 | C-26 | 内置全局提示词升级必须保留旧内置文本用于精确迁移识别并递增 `aiRewritePromptProtocolVersion`；已知内置提示词迁移到当前默认，未知且未决的自定义提示词只能通过一次性确认迁移，不得静默覆盖 | `settings/defaults.js`、`settings/migration.js`、`presets/model.js` | `tests/ai-prompt.mjs` |
+| C-27 | 内置默认预设固定名为 `默认规则集`；新安装迁移激活它，升级只补建不覆盖用户预设；删除/重命名入口必须拒绝该名称；缺失时补建并在其仍为 active 时恢复规则 | `presets/builtin.js`、`settings/migration.js`、`presets/events.js` | `tests/builtin-preset.mjs` |
 
 ## 共享工具与 canonical 入口
 
