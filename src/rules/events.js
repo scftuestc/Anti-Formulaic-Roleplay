@@ -9,7 +9,6 @@ import { markRulesDataDirty, rulesUiState } from './state.js';
 import { buildRuleActivationConfirmMessage, getRuleActivationWarning, isRuleActivationWarningEnabled, normalizeRuleActivationSafety, parseInputToWords } from './model.js';
 import { validateSimpleTargetInputs } from './engine.js';
 import { validateRegexTargetInput } from './regex.js';
-import { getZhVariantCompatOptions, isZhDictionaryReady } from '../zh/dictionary.js';
 import { buildPresetEntry, deepClone, getCurrentPresetAiRewriteSettings, getPresetAiRewriteSettings, getPresetRules } from '../presets/model.js';
 import { confirmAction, showRiskConfirmModal, showRiskInfoModal, showToast } from '../ui/notifications.js';
 import { closeModal } from '../ui/modal.js';
@@ -292,17 +291,9 @@ function validateRegexTargetField(options = {}) {
     return { ...result, uiMessage };
 }
 
-function getRuleCompileOptions() {
-    const settings = getAppContext().extension_settings?.[extensionName] || {};
-    return {
-        useZhVariantCompat: settings.zhVariantCompatEnabled === true && isZhDictionaryReady(settings),
-        zhVariantOptions: getZhVariantCompatOptions(settings),
-    };
-}
-
 function validateSimpleTargetField(options = {}) {
     const targets = parseInputToWords($('#blai-modal-sub-target').val(), 'simple', { isTarget: true });
-    const result = validateSimpleTargetInputs(targets, getRuleCompileOptions());
+    const result = validateSimpleTargetInputs(targets);
     if (result.ok) {
         clearRegexTargetValidationState();
         return result;

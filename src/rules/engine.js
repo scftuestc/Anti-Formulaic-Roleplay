@@ -5,16 +5,14 @@ import { logger } from '../log.js';
 import { buildSimpleWildcardPattern, compileRegexTarget } from './regex.js';
 import { escapeRegExp } from '../util/regex.js';
 import { collectMvuStatusPlaceholderRanges, findNextScopeTagMatch, mergeScopeTagsWithBuiltins } from '../scope/model.js';
-import { buildChineseVariantPattern, getChineseTextVariantLengths } from '../zh/conversion.js';
-import { getZhVariantCompatOptions, isZhDictionaryReady } from '../zh/dictionary.js';
 
 // Final Program and temporary streaming replacement owner; callers own mutation and persistence.
 
-export function buildTargetLiteralPattern(value = '', useZhVariantCompat = false, zhVariantOptions = {}) {
-    return useZhVariantCompat ? buildChineseVariantPattern(value, zhVariantOptions) : escapeRegExp(value);
+export function buildTargetLiteralPattern(value = '') {
+    return escapeRegExp(value);
 }
 
-export function buildSimpleTargetPattern(target = '', useZhVariantCompat = false, zhVariantOptions = {}) {
+export function buildSimpleTargetPattern(target = '') {
     const source = String(target ?? '');
     let pattern = '';
 
@@ -38,7 +36,7 @@ export function buildSimpleTargetPattern(target = '', useZhVariantCompat = false
                     .split(/[,，]/)
                     .map((item) => item.trim())
                     .filter(Boolean)
-                    .map((item) => buildTargetLiteralPattern(item, useZhVariantCompat, zhVariantOptions));
+                    .map((item) => buildTargetLiteralPattern(item));
                 if (alternatives.length > 0) {
                     pattern += `(?:${alternatives.join('|')})`;
                     index = closeIndex;
@@ -47,19 +45,15 @@ export function buildSimpleTargetPattern(target = '', useZhVariantCompat = false
             }
         }
 
-        pattern += buildTargetLiteralPattern(char, useZhVariantCompat, zhVariantOptions);
+        pattern += buildTargetLiteralPattern(char);
     }
 
     return pattern;
 }
 
-export function compileSimpleTargetPattern(target, options = {}) {
+export function compileSimpleTargetPattern(target) {
     try {
-        const pattern = buildSimpleTargetPattern(
-            target,
-            options.useZhVariantCompat === true,
-            options.zhVariantOptions || {},
-        );
+        const pattern = buildSimpleTargetPattern(target);
         const regex = new RegExp(pattern, 'gmu');
         if (regex.test('')) {
             return { ok: false, error: { message: '会匹配空字符串，存在风险，请改写规则。' } };
@@ -70,12 +64,12 @@ export function compileSimpleTargetPattern(target, options = {}) {
     }
 }
 
-export function validateSimpleTargetInputs(targets, options = {}) {
+export function validateSimpleTargetInputs(targets) {
     const list = Array.isArray(targets) ? targets : [];
     for (let index = 0; index < list.length; index++) {
         const target = String(list[index] ?? '').trim();
         if (!target) continue;
-        const compiled = compileSimpleTargetPattern(target, options);
+        const compiled = compileSimpleTargetPattern(target);
         if (!compiled.ok) {
             return {
                 ok: false,
@@ -84,47 +78,6 @@ export function validateSimpleTargetInputs(targets, options = {}) {
         }
     }
     return { ok: true };
-}
-
-function buildTextTargetEntries(targets, replacementsMap, useZhVariantCompat = false, zhVariantOptions = {}) {
-    return [...new Set(targets)]
-        .sort((a, b) => b.length - a.length)
-        .map((target) => {
-            const pattern = buildTargetLiteralPattern(target, useZhVariantCompat, zhVariantOptions);
-            const entry = {
-                target,
-                replacements: replacementsMap[target] || [],
-                pattern,
-            };
-            if (useZhVariantCompat) {
-                entry.matchRegex = new RegExp(`^(?:${pattern})$`, 'mu');
-                entry.matchLengths = getChineseTextVariantLengths(target, zhVariantOptions);
-            }
-            return entry;
-        });
-}
-
-function groupTextTargetEntriesByLength(entries = []) {
-    const grouped = new Map();
-    entries.forEach((entry) => {
-        const lengths = Array.isArray(entry.matchLengths) && entry.matchLengths.length > 0
-            ? entry.matchLengths
-            : [entry.target.length];
-        lengths.forEach((length) => {
-            const key = Number(length);
-            if (!Number.isFinite(key) || key < 0) return;
-            if (!grouped.has(key)) grouped.set(key, []);
-            grouped.get(key).push(entry);
-        });
-    });
-    return grouped;
-}
-
-function findTextTargetEntryForMatch(processor, match = '') {
-    const candidates = processor?.targetEntriesByLength?.get(String(match).length)
-        || processor?.targetEntries
-        || [];
-    return candidates.find((entry) => entry.matchRegex?.test(match));
 }
 
 function createProcessorBucket() {
@@ -144,21 +97,14 @@ function addProcessorToBucket(bucket, processor) {
     bucket.processors.push(processor);
 }
 
-function finalizeProcessorBucket(bucket, useZhVariantCompat, zhVariantOptions) {
+function finalizeProcessorBucket(bucket) {
     const processors = [...bucket.processors];
     if (bucket.textTargets.length > 0) {
-        const targetEntries = buildTextTargetEntries(
-            bucket.textTargets,
-            bucket.wordToReplacements,
-            useZhVariantCompat,
-            zhVariantOptions,
-        );
-        const textRegex = new RegExp(`(${targetEntries.map((entry) => entry.pattern).join('|')})`, 'gmu');
+        const textTargets = [...new Set(bucket.textTargets)].sort((a, b) => b.length - a.length);
+        const textRegex = new RegExp(`(${textTargets.map((target) => escapeRegExp(target)).join('|')})`, 'gmu');
         processors.unshift({
             regex: textRegex,
             replacerMap: bucket.wordToReplacements,
-            targetEntries: useZhVariantCompat ? targetEntries : undefined,
-            targetEntriesByLength: useZhVariantCompat ? groupTextTargetEntriesByLength(targetEntries) : undefined,
             kind: 'text',
         });
     }
@@ -170,8 +116,6 @@ export function compileProcessors(rules = [], options = {}) {
 }
 
 function compileReplacementProcessors(rules, options, includeAi) {
-    const useZhVariantCompat = options.useZhVariantCompat === true;
-    const zhVariantOptions = options.zhVariantOptions || {};
     const warn = typeof options.warn === 'function' ? options.warn : () => {};
     const dataBucket = createProcessorBucket();
 
@@ -197,7 +141,7 @@ function compileReplacementProcessors(rules, options, includeAi) {
             } else if (mode === 'regex') {
                 for (const t of targets) {
                     if (t) {
-                        const compiled = compileRegexTarget(t, { useZhVariantCompat, zhVariantOptions });
+                        const compiled = compileRegexTarget(t);
                         if (!compiled.ok) {
                             warn(`忽略非法正则表达式: ${t} (${compiled.error.message})`);
                             continue;
@@ -215,7 +159,7 @@ function compileReplacementProcessors(rules, options, includeAi) {
             } else if (mode === 'simple') {
                 for (const t of targets) {
                     if (t) {
-                        const compiled = compileSimpleTargetPattern(t, { useZhVariantCompat, zhVariantOptions });
+                        const compiled = compileSimpleTargetPattern(t);
                         if (!compiled.ok) {
                             warn(`简易规则解析失败: ${t} (${compiled.error.message})`);
                             continue;
@@ -232,7 +176,7 @@ function compileReplacementProcessors(rules, options, includeAi) {
     }
 
     return {
-        dataProcessors: finalizeProcessorBucket(dataBucket, useZhVariantCompat, zhVariantOptions),
+        dataProcessors: finalizeProcessorBucket(dataBucket),
         textTargetCount: dataBucket.textTargets.length,
     };
 }
@@ -244,8 +188,6 @@ export function buildProcessors() {
     const { extension_settings } = getAppContext();
     const settings = extension_settings[extensionName] || {};
     const options = {
-        useZhVariantCompat: settings.zhVariantCompatEnabled === true && isZhDictionaryReady(settings),
-        zhVariantOptions: getZhVariantCompatOptions(settings),
         warn: (message) => logger.warn(message),
     };
     const compiled = compileProcessors(settings.rules || [], options);
@@ -369,9 +311,7 @@ export function resolveProcessorReplacement(proc, match, args = [], options = {}
         return String(rep ?? '');
     }
 
-    const exactReps = proc?.replacerMap?.[match];
-    const targetEntry = exactReps ? null : findTextTargetEntryForMatch(proc, match);
-    const reps = exactReps || targetEntry?.replacements;
+    const reps = proc?.replacerMap?.[match];
     if (!reps || reps.length === 0) return '';
     const rep = pickProgramCandidate(reps, proc, match, options);
     return rep;

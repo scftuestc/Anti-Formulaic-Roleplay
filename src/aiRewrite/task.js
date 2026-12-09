@@ -6,7 +6,6 @@ import { getMessageDiffBranchKey } from '../chat/messageBranch.js';
 import { isMessageDiffReverted } from '../diff/messageMeta.js';
 import { isAssistantMessage } from '../diff/tracking.js';
 import { compileProcessors } from '../rules/engine.js';
-import { getZhVariantCompatOptions, isZhDictionaryReady } from '../zh/dictionary.js';
 import { recordAiRewriteDebug } from './debug.js';
 import { getAiRewriteTransport, getTavernHelperGenerationApi } from './generation.js';
 import { parseAiRequestOptions } from './requestOptions.js';
@@ -47,10 +46,7 @@ export function snapshotAiRewriteTaskSettings(settings, aiSettings) {
             ? [...settings.scopeTagBuiltinDismissed]
             : [],
     };
-    const programProcessors = compileProcessors(settings?.rules || [], {
-        useZhVariantCompat: settings?.zhVariantCompatEnabled === true && isZhDictionaryReady(settings),
-        zhVariantOptions: getZhVariantCompatOptions(settings),
-    }).dataProcessors;
+    const programProcessors = compileProcessors(settings?.rules || []).dataProcessors;
     return {
         settings: frozenSettings,
         programProcessors,

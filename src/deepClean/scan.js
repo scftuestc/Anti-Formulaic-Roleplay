@@ -20,8 +20,6 @@ export function createDeepCleanMatcherSettings(input) {
         scopeTags: semantics.scopeTags || [],
         scopeTagBuiltinDismissed: semantics.scopeTagBuiltinDismissed || [],
         scopeTagMode: semantics.scopeTagMode || 'protect',
-        zhVariantCompatEnabled: semantics.zhVariantCompatEnabled === true,
-        zhVariantCompatOptions: semantics.zhVariantCompatOptions || {},
     };
 }
 
@@ -48,32 +46,23 @@ export function getDeepCleanItemAiScopeSettings(input, item) {
 }
 
 export function collectDeepCleanAiMatches(input, item, compiledSemantics, settings = createDeepCleanMatcherSettings(input)) {
-    const semantics = input.processingSemantics || {};
-    const matcherOptions = {
-        useZhVariantCompat: settings.zhVariantCompatEnabled === true
-            && semantics.zhVariantDictionaryReady === true,
-        zhVariantOptions: settings.zhVariantCompatOptions,
-        compiledMatchers: compiledSemantics.aiMatchers,
-    };
     return collectAiMatches(
         String(item?.originalText || ''),
         settings,
         getDeepCleanItemAiScopeSettings(input, item),
-        { ...matcherOptions, messageScoped: item?.kind === 'user-message' || item?.kind === 'assistant-swipe' },
+        {
+            compiledMatchers: compiledSemantics.aiMatchers,
+            messageScoped: item?.kind === 'user-message' || item?.kind === 'assistant-swipe',
+        },
     );
 }
 
 export async function scanDeepCleanContentItems(input, contentItems, options = {}) {
     const items = Array.isArray(contentItems) ? contentItems : [];
     const settings = createDeepCleanMatcherSettings(input);
-    const matcherOptions = {
-        useZhVariantCompat: settings.zhVariantCompatEnabled === true
-            && input.processingSemantics?.zhVariantDictionaryReady === true,
-        zhVariantOptions: settings.zhVariantCompatOptions,
-    };
     const compiledSemantics = options.compiledSemantics || {
-        programProcessors: compileProcessors(settings.rules, matcherOptions).dataProcessors,
-        aiMatchers: compileAiMatchers(settings, matcherOptions),
+        programProcessors: compileProcessors(settings.rules).dataProcessors,
+        aiMatchers: compileAiMatchers(settings),
     };
     const processors = compiledSemantics.programProcessors;
     const affectedByType = Object.fromEntries(affectedTypeKeys.map((key) => [key, 0]));

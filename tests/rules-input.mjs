@@ -24,26 +24,27 @@ test('target parsing keeps its existing empty-entry filtering', () => {
     assert.deepEqual(parseInputToWords('词1\n词2\n', 'simple', { isTarget: true }), ['词1', '词2']);
 });
 
-test('simple-mode pipes are literal in both compiler paths', () => {
-    for (const useZhVariantCompat of [false, true]) {
-        const pattern = buildSimpleTargetPattern('a|b', useZhVariantCompat);
-        const regex = new RegExp(pattern, 'gmu');
-        assert.equal(regex.test('a|b'), true);
-        regex.lastIndex = 0;
-        assert.equal(regex.test('axb'), false);
-    }
+test('simple-mode pipes are literal', () => {
+    const pattern = buildSimpleTargetPattern('a|b');
+    const regex = new RegExp(pattern, 'gmu');
+    assert.equal(regex.test('a|b'), true);
+    regex.lastIndex = 0;
+    assert.equal(regex.test('axb'), false);
 });
 
-test('simple-mode optional quantifier and unmatched braces compile consistently', () => {
-    for (const target of ['什么?', 'x{y', '{甲，乙}']) {
-        assert.equal(
-            buildSimpleTargetPattern(target, false),
-            buildSimpleTargetPattern(target, true),
-            target,
-        );
-    }
-    const pattern = buildSimpleTargetPattern('x{y', false);
-    assert.equal(new RegExp(pattern, 'gmu').test('x{y'), true);
+test('simple-mode optional quantifier and unmatched braces keep their syntax', () => {
+    const optional = new RegExp(buildSimpleTargetPattern('什么?'), 'gmu');
+    assert.equal(optional.test('什么'), true);
+    optional.lastIndex = 0;
+    assert.equal(optional.test('什'), true);
+
+    const unmatched = new RegExp(buildSimpleTargetPattern('x{y'), 'gmu');
+    assert.equal(unmatched.test('x{y'), true);
+
+    const alternatives = new RegExp(buildSimpleTargetPattern('{甲，乙}'), 'gmu');
+    assert.equal(alternatives.test('甲'), true);
+    alternatives.lastIndex = 0;
+    assert.equal(alternatives.test('乙'), true);
 });
 
 test('simple targets can be validated before saving', async () => {

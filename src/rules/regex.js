@@ -1,7 +1,5 @@
 // Regex parsing/validation semantics.
 
-import { getChineseCharVariants } from '../zh/conversion.js';
-
 const SIMPLE_WILDCARD_STOP_CHARS = ",，。.!?！？；;\n";
 const REGEX_LITERAL_ALLOWED_FLAGS = new Set(['d', 'g', 'i', 'm', 's', 'u', 'v']);
 const ZERO_WIDTH_PROBE_TEXT = 'aA0 zZ 中。\n';
@@ -45,54 +43,7 @@ function hasZeroWidthMatch(regex) {
     }
 }
 
-function expandChineseRegexCharacters(pattern, flags, options) {
-    const unicode = flags.includes('u') || flags.includes('v');
-    let output = '';
-    let classDepth = 0;
-    let previousToken = '';
-
-    for (let index = 0; index < pattern.length;) {
-        const rest = pattern.slice(index);
-        // Escapes and group names are syntax, not Chinese literal atoms.
-        const syntax = rest.match(/^\\(?:[pP]\{[^}]*\}|k<[^>]*>|q\{(?:\\[\s\S]|[^\\}])*\}|u\{[\da-fA-F]+\}|u[\da-fA-F]{4}|x[\da-fA-F]{2}|c[A-Za-z]|[\s\S])/)
-            || (classDepth === 0 && rest.match(/^\(\?<[^=!][^>]*>/));
-        if (syntax) {
-            output += syntax[0];
-            previousToken = syntax[0];
-            index += syntax[0].length;
-            continue;
-        }
-
-        const char = unicode ? String.fromCodePoint(pattern.codePointAt(index)) : pattern[index];
-        if (char === '[' && (classDepth === 0 || flags.includes('v'))) classDepth++;
-        else if (char === ']' && classDepth > 0) classDepth--;
-
-        // A range endpoint defines an interval, rather than a literal member.
-        const rangeEndpoint = classDepth > 0
-            && (previousToken === '-'
-                || (pattern[index + char.length] === '-'
-                    && ![']', '-'].includes(pattern[index + char.length + 1])));
-        const variants = /\p{Script=Han}/u.test(char) && !rangeEndpoint
-            ? getChineseCharVariants(char, options)
-            : [char];
-        if (variants.length === 1) {
-            output += char;
-        } else {
-            const encoded = variants.map((variant) => Array.from(variant).map((value) => {
-                if (unicode) return `\\u{${value.codePointAt(0).toString(16)}}`;
-                return value.split('').map((unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, '0')}`).join('');
-            }).join(''));
-            output += classDepth > 0
-                ? (flags.includes('v') ? `[${encoded.join('')}]` : encoded.join(''))
-                : `(?:${encoded.join('|')})`;
-        }
-        previousToken = char === '-' && ['[', '^', '-', '\\-'].includes(previousToken) ? '\\-' : char;
-        index += char.length;
-    }
-    return output;
-}
-
-export function compileRegexTarget(target, options = {}) {
+export function compileRegexTarget(target) {
     const source = String(target ?? '').trim();
     if (!source) return { ok: false, error: { message: '规则不能为空。' } };
     let pattern = source;
@@ -112,13 +63,6 @@ export function compileRegexTarget(target, options = {}) {
         if (matchesEmptyString) return { ok: false, error: { message: '会匹配空字符串，存在风险，请改写规则。' } };
         if (hasZeroWidthMatch(regex)) {
             return { ok: false, error: { message: '会匹配零宽位置，存在插入风险，请改写规则。' } };
-        }
-        if (options.useZhVariantCompat === true) {
-            pattern = expandChineseRegexCharacters(pattern, flags, options.zhVariantOptions);
-            regex = new RegExp(pattern, flags);
-            if (hasZeroWidthMatch(regex)) {
-                return { ok: false, error: { message: '会匹配零宽位置，存在插入风险，请改写规则。' } };
-            }
         }
         return { ok: true, value: { source, pattern, flags, regex } };
     } catch (e) {

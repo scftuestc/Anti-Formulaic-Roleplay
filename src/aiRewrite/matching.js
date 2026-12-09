@@ -10,7 +10,6 @@ import { logger } from '../log.js';
 import { buildSimpleTargetPattern, buildTargetLiteralPattern, pickReplacement, resolveProcessorReplacement } from '../rules/engine.js';
 import { compileRegexTarget } from '../rules/regex.js';
 import { collectMvuStatusPlaceholderRanges, normalizeOptionalXmlTagNameInput } from '../scope/model.js';
-import { getZhVariantCompatOptions, isZhDictionaryReady } from '../zh/dictionary.js';
 import { collectXmlCommentRanges, maskXmlCommentRanges } from './commentProtection.js';
 import { collectScopeRanges } from './planning.js';
 import { collectVariableUpdateRanges, omitVariableUpdates } from '../text/variableUpdates.js';
@@ -148,12 +147,7 @@ function collectCodeRanges(text) {
     return ranges.sort((a, b) => a.start - b.start);
 }
 
-export function compileAiMatchers(settings, options = {}) {
-    const hasExplicitZhCompatibility = Object.hasOwn(options, 'useZhVariantCompat');
-    const useZhVariantCompat = hasExplicitZhCompatibility
-        ? options.useZhVariantCompat === true
-        : settings.zhVariantCompatEnabled === true && isZhDictionaryReady(settings);
-    const zhVariantOptions = options.zhVariantOptions || getZhVariantCompatOptions(settings);
+export function compileAiMatchers(settings) {
     const matchers = [];
 
     (settings.rules || []).forEach((rule, ruleIndex) => {
@@ -179,7 +173,7 @@ export function compileAiMatchers(settings, options = {}) {
                 if (!normalizedTarget) return;
                 try {
                     if (mode === 'regex') {
-                        const compiled = compileRegexTarget(normalizedTarget, { useZhVariantCompat, zhVariantOptions });
+                        const compiled = compileRegexTarget(normalizedTarget);
                         if (!compiled.ok) {
                             logger.warn(`AI 改写忽略非法正则表达式: ${normalizedTarget} (${compiled.error.message})`);
                             return;
@@ -195,8 +189,8 @@ export function compileAiMatchers(settings, options = {}) {
                     }
 
                     const pattern = mode === 'simple'
-                        ? buildSimpleTargetPattern(normalizedTarget, useZhVariantCompat, zhVariantOptions)
-                        : buildTargetLiteralPattern(normalizedTarget, useZhVariantCompat, zhVariantOptions);
+                        ? buildSimpleTargetPattern(normalizedTarget)
+                        : buildTargetLiteralPattern(normalizedTarget);
                     const regex = new RegExp(pattern, 'gmu');
                     if (regex.test('')) {
                         logger.warn(`AI 改写忽略空匹配规则: ${normalizedTarget}`);
@@ -240,7 +234,7 @@ export function collectAiMatches(text, settings, aiSettings, options = {}) {
 
     const matchers = Array.isArray(options.compiledMatchers)
         ? options.compiledMatchers
-        : compileAiMatchers(settings, options);
+        : compileAiMatchers(settings);
     for (const matcher of matchers) {
         for (const segment of segments) {
             matcher.regex.lastIndex = segment.start;

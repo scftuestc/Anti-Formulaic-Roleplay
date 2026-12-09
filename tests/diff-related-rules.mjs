@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { findRelatedRulesForDiffChange } from '../src/diff/relatedRules.js';
-import { zhRuntimeState } from '../src/zh/state.js';
 
 function rule(mode, targets, replacements = []) {
     return {
@@ -12,10 +11,7 @@ function rule(mode, targets, replacements = []) {
 }
 
 function find(change, mode, targets, options = {}) {
-    return findRelatedRulesForDiffChange(change, [rule(mode, targets)], {
-        useZhVariantCompat: false,
-        ...options,
-    });
+    return findRelatedRulesForDiffChange(change, [rule(mode, targets)], options);
 }
 
 test('simple targets treat pipe as a literal and keep alternatives', () => {
@@ -36,29 +32,6 @@ test('text and regex modes keep their scoring reasons', () => {
     assert.match(regex[0].reasons.join(' '), /正则命中删除文本/u);
 });
 
-test('Chinese variant compatibility can be enabled per lookup', () => {
-    zhRuntimeState.zhVariantDictionary = {
-        ready: true,
-        index: {
-            buckets: {
-                base: {
-                    charVariants: new Map([['后', ['後']]]),
-                    phraseVariants: new Map(),
-                },
-                tw: {},
-                hk: {},
-            },
-            groups: { s2t: [], t2s: [], tw: [], hk: [] },
-        },
-    };
-    try {
-        const enabled = find({ deletedText: '後' }, 'simple', ['后'], { useZhVariantCompat: true });
-        assert.equal(enabled.length, 1);
-        assert.match(enabled[0].reasons.join(' '), /精确命中删除文本/u);
-
-        const disabled = find({ deletedText: '後' }, 'simple', ['后'], { useZhVariantCompat: false });
-        assert.equal(disabled.length, 0);
-    } finally {
-        zhRuntimeState.zhVariantDictionary = null;
-    }
+test('variant characters are no longer expanded during related-rule scoring', () => {
+    assert.equal(find({ deletedText: '後' }, 'simple', ['后']).length, 0);
 });
