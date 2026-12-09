@@ -1,0 +1,251 @@
+import assert from 'node:assert/strict';
+import { test, beforeEach, afterEach } from 'node:test';
+import { readFileSync } from 'node:fs';
+import { initAppContext } from '../src/host/appContext.js';
+import { defaultAiRewriteSettings, defaultSettings, extensionName } from '../src/settings/defaults.js';
+import { migrateOldData } from '../src/settings/migration.js';
+import { compileProcessors } from '../src/rules/engine.js';
+import { countEnabledAiSubRules } from '../src/rules/model.js';
+import { compileRegexTarget } from '../src/rules/regex.js';
+import {
+    buildBuiltinPresetEntry,
+    buildBuiltinPresetPrompt,
+    builtinPresetName,
+    ensureBuiltinPreset,
+    getPresetMutationBlockReason,
+    isBuiltinPreset,
+} from '../src/presets/builtin.js';
+import { builtinDefaultAiRewrite, builtinDefaultRules } from '../src/presets/builtinRules.js';
+
+const presetJson = JSON.parse(readFileSync(
+    new URL('../rule set/Default rule set.json', import.meta.url),
+    'utf8',
+));
+
+function initSettings(settings) {
+    initAppContext({
+        extension_settings: { [extensionName]: settings },
+        saveSettingsDebounced() {},
+        chat: [],
+        getSillyTavernContext: () => ({}),
+    });
+}
+
+function ruleByName(name) {
+    return builtinDefaultRules.find((rule) => rule.name === name);
+}
+
+beforeEach(() => {
+    initSettings(structuredClone(defaultSettings));
+});
+
+afterEach(() => {
+    delete globalThis.$;
+});
+
+test('the built-in rule module mirrors the canonical JSON preset', () => {
+    assert.equal(presetJson.name, builtinPresetName);
+    assert.deepEqual(builtinDefaultRules, presetJson.rules);
+    assert.deepEqual(builtinDefaultAiRewrite, presetJson.aiRewrite);
+});
+
+test('the built-in default enables only the curated core rules', () => {
+    assert.equal(builtinDefaultRules.length, 23);
+    assert.equal(countEnabledAiSubRules(builtinDefaultRules), 53);
+
+    const punctuation = ruleByName('标点｜连续英文点（程序）');
+    assert.equal(punctuation.enabled, true);
+    assert.equal(punctuation.subRules[0].enabled, true);
+    assert.deepEqual(punctuation.subRules[0].replacements, ['……']);
+
+    assert.equal(ruleByName('标点｜重复与误输入（程序）').enabled, true);
+    assert.equal(ruleByName('身体｜反应与感官（AI）').subRules
+        .find((sub) => sub.remark === '身体反应套话').enabled, true);
+    assert.equal(ruleByName('修辞｜比喻与意象（AI）').subRules
+        .find((sub) => sub.remark === '比喻修剪').enabled, false);
+    assert.equal(ruleByName('台词｜套话与声音（AI）').subRules
+        .find((sub) => sub.remark === '禁用｜声音描写').enabled, false);
+    assert.equal(ruleByName('句式｜节奏与重复（AI）').subRules
+        .find((sub) => sub.remark === '状态列举堆叠').enabled, false);
+    assert.equal(ruleByName('标点｜语境处理（AI）').subRules
+        .find((sub) => sub.remark === '破折号语境处理').enabled, false);
+    assert.equal(ruleByName('风格｜古风词形（程序，可选）').enabled, false);
+    assert.equal(ruleByName('风格｜京味词形（程序，可选）').enabled, false);
+});
+
+test('the built-in default names rule groups by category and execution mode', () => {
+    const names = builtinDefaultRules.map((rule) => rule.name);
+    assert.equal(new Set(names).size, names.length);
+    for (const name of names) {
+        assert.match(
+            name,
+            /^(标点|用词|身体|修饰|情绪|修辞|台词|句式|语法|书面腔|叙事|段落|引号|风格)｜.+（(?:程序|AI)(?:，[^）]+)?）/u,
+            `unreadable group name: ${name}`,
+        );
+    }
+});
+
+test('the built-in default keeps risky word-form rules behind a disabled warning group', () => {
+    const safe = ruleByName('用词｜基础词形替换（程序，可选）');
+    const risky = ruleByName('用词｜解剖与修饰删改（程序，高风险）');
+    assert.equal(safe.enabled, false);
+    assert.equal(risky.enabled, false);
+    assert.equal(risky.activationWarningEnabled, true);
+    assert.match(risky.activationWarning, /可能改变原意/u);
+    assert.ok(risky.subRules.some((sub) => sub.remark === '颧骨用词'));
+    assert.ok(risky.subRules.some((sub) => sub.remark === '指定形副词直接删除'));
+});
+
+test('every enabled regex target compiles without warnings or zero-width matches', () => {
+    const warnings = [];
+    compileProcessors(builtinDefaultRules, { warn: (message) => warnings.push(message) });
+    assert.deepEqual(warnings, []);
+
+    for (const rule of builtinDefaultRules) {
+        if (rule.enabled === false) continue;
+        for (const sub of rule.subRules || []) {
+            if (sub.enabled === false || sub.mode !== 'regex') continue;
+            for (const target of sub.targets || []) {
+                const compiled = compileRegexTarget(target);
+                assert.equal(compiled.ok, true, `${rule.name} / ${sub.remark}: ${compiled.error?.message || target}`);
+            }
+        }
+    }
+
+    for (const rule of builtinDefaultRules) {
+        for (const sub of rule.subRules || []) {
+            assert.equal(Object.hasOwn(sub, 'isEditing'), false);
+        }
+    }
+});
+
+test('the built-in preset entry applies conservative AI settings and a guarded prompt', () => {
+    const entry = buildBuiltinPresetEntry();
+    assert.deepEqual(entry.rules, builtinDefaultRules);
+    assert.equal(entry.aiRewrite.temperature, 0.4);
+    assert.equal(entry.aiRewrite.maxItemsPerRequest, 10);
+    assert.equal(entry.aiRewrite.maxContextChars, 12000);
+    assert.equal(entry.aiRewrite.timeoutMs, 120000);
+    assert.equal(entry.aiRewrite.promptProtocolVersion, 9);
+    assert.match(entry.aiRewrite.promptTemplate, /角色台词是人物原话/u);
+    assert.match(entry.aiRewrite.promptTemplate, /这意味着/u);
+    assert.doesNotMatch(entry.aiRewrite.promptTemplate, /绝对禁止输出改写后出现破折号/u);
+
+    const prompt = buildBuiltinPresetPrompt();
+    assert.ok(prompt.indexOf('【内置规则集附加约束】') < prompt.indexOf('【输出格式】'));
+});
+
+test('the built-in preset is identified and cannot be deleted or renamed', () => {
+    assert.equal(isBuiltinPreset(builtinPresetName), true);
+    assert.equal(isBuiltinPreset('自定义预设'), false);
+    assert.match(getPresetMutationBlockReason(builtinPresetName), /不能删除或重命名/u);
+    assert.equal(getPresetMutationBlockReason('自定义预设'), '');
+});
+
+test('preset mutation handlers consult the built-in guard', () => {
+    const eventsSource = readFileSync(new URL('../src/presets/events.js', import.meta.url), 'utf8');
+    assert.match(eventsSource, /getPresetMutationBlockReason\(oldName\)/u);
+    assert.match(eventsSource, /getPresetMutationBlockReason\(name\)/u);
+});
+
+test('ensureBuiltinPreset creates and activates the default for an empty install', () => {
+    const settings = {
+        presets: {},
+        activePreset: '',
+        defaultPreset: '',
+        rules: [],
+        aiRewrite: { ...defaultAiRewriteSettings },
+    };
+
+    const entry = ensureBuiltinPreset(settings, { activate: true });
+
+    assert.equal(settings.activePreset, builtinPresetName);
+    assert.equal(settings.defaultPreset, builtinPresetName);
+    assert.deepEqual(settings.rules, entry.rules);
+    assert.equal(settings.aiRewrite.temperature, 0.4);
+    assert.equal(settings.aiRewrite.globalPromptMigrationDecisionMade, true);
+    assert.match(settings.aiRewrite.promptTemplate, /角色台词是人物原话/u);
+});
+
+test('migration seeds the built-in preset for a new install', () => {
+    const settings = structuredClone(defaultSettings);
+    initSettings(settings);
+
+    migrateOldData();
+
+    assert.ok(settings.presets[builtinPresetName]);
+    assert.equal(settings.activePreset, builtinPresetName);
+    assert.equal(settings.defaultPreset, builtinPresetName);
+    assert.deepEqual(settings.rules, settings.presets[builtinPresetName].rules);
+    assert.equal(settings.aiRewrite.temperature, 0.4);
+    assert.match(settings.aiRewrite.promptTemplate, /角色台词是人物原话/u);
+});
+
+test('migration adds the built-in preset without replacing an existing active preset', () => {
+    const settings = structuredClone(defaultSettings);
+    const customRule = { name: 'Custom', subRules: [] };
+    settings.rules = [customRule];
+    settings.presets = {
+        Custom: {
+            rules: [customRule],
+            aiRewrite: { ...defaultAiRewriteSettings, temperature: 0.9 },
+        },
+    };
+    settings.activePreset = 'Custom';
+    settings.defaultPreset = 'Custom';
+    settings.aiRewrite = { ...defaultAiRewriteSettings, temperature: 0.9 };
+    initSettings(settings);
+
+    migrateOldData();
+
+    assert.deepEqual(Object.keys(settings.presets).sort(), ['Custom', builtinPresetName].sort());
+    assert.equal(settings.activePreset, 'Custom');
+    assert.equal(settings.defaultPreset, 'Custom');
+    assert.equal(settings.rules.length, 1);
+    assert.equal(settings.rules[0].name, 'Custom');
+    assert.equal(settings.aiRewrite.temperature, 0.9);
+});
+
+test('migration preserves the legacy default archive while adding the built-in preset', () => {
+    const settings = structuredClone(defaultSettings);
+    settings.rules = [{ name: 'Legacy', subRules: [] }];
+    settings.presets = {};
+    settings.activePreset = '';
+    settings.defaultPreset = '';
+    initSettings(settings);
+
+    migrateOldData();
+
+    assert.equal(settings.activePreset, '默认存档');
+    assert.ok(settings.presets['默认存档']);
+    assert.equal(settings.presets['默认存档'].rules[0].name, 'Legacy');
+    assert.ok(settings.presets[builtinPresetName]);
+});
+
+test('migration recreates a missing built-in preset without touching other presets', () => {
+    const settings = structuredClone(defaultSettings);
+    initSettings(settings);
+    migrateOldData();
+
+    delete settings.presets[builtinPresetName];
+    settings.activePreset = builtinPresetName;
+    settings.rules = [];
+
+    migrateOldData();
+
+    assert.ok(settings.presets[builtinPresetName]);
+    assert.equal(settings.activePreset, builtinPresetName);
+    assert.equal(settings.rules.length, buildBuiltinPresetEntry().rules.length);
+    assert.equal(settings.defaultPreset, builtinPresetName);
+});
+
+test('countEnabledAiSubRules ignores disabled groups and sub-rules', () => {
+    assert.equal(countEnabledAiSubRules([
+        { enabled: false, subRules: [{ rewriteMode: 'ai', enabled: true }] },
+        { subRules: [
+            { rewriteMode: 'ai', enabled: false },
+            { rewriteMode: 'ai', enabled: true },
+            { rewriteMode: 'program', enabled: true },
+        ] },
+    ]), 1);
+});

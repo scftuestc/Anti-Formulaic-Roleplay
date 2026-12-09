@@ -12,6 +12,7 @@ import { getCurrentCharacterContext, getCurrentChatCompletionPresetName } from '
 import { deepClone } from './model.js';
 import { renderTags } from '../rules/view.js';
 import { buildPresetEntry, getCurrentPresetAiRewriteSettings, getPresetAiRewriteSettings, getPresetRules } from './model.js';
+import { ensureBuiltinPreset } from './builtin.js';
 import { getPresetForCharacter } from './bindings.js';
 import { refreshCharacterBindingUI, syncPresetAiRewriteGenerationSettingsUI, updateToolbarUI } from './view.js';
 import { showRiskConfirmModal } from '../ui/notifications.js';
@@ -49,6 +50,9 @@ function applyPresetAiRewriteSettings(settings, presetEntry) {
         ...(settings.aiRewrite && typeof settings.aiRewrite === 'object' ? settings.aiRewrite : {}),
         ...presetAiRewrite,
     };
+    // A preset with AI settings owns the prompt from this point on; do not ask
+    // again whether to replace the previous global prompt with the built-in one.
+    settings.aiRewrite.globalPromptMigrationDecisionMade = true;
     syncPresetAiRewriteGenerationSettingsUI(settings);
 }
 
@@ -56,6 +60,7 @@ export function applyPresetByName(name, options = {}) {
     const { extension_settings, saveSettingsDebounced } = getAppContext();
     const settings = extension_settings[extensionName];
     const presetName = String(name || '');
+    ensureBuiltinPreset(settings);
     const presetExists = !!(presetName && settings.presets?.[presetName]);
     const presetEntry = presetExists ? settings.presets[presetName] : null;
     settings.activePreset = presetExists ? presetName : '';

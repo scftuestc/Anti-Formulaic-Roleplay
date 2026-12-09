@@ -7,6 +7,8 @@ import { getAppContext } from '../host/appContext.js';
 import { presetsRuntimeState, markPresetsUiDirty } from './state.js';
 import { getCurrentCharacterContext, getCurrentChatCompletionPresetName } from '../host/context.js';
 import { getPresetBindingInspection, getPresetBindingResolution, getPresetBindingUsage } from './bindings.js';
+import { isBuiltinPreset } from './builtin.js';
+import { countEnabledAiSubRules } from '../rules/model.js';
 import { safeHtml } from '../ui/html.js';
 
 function getAiTimeoutSeconds(timeoutMs) {
@@ -189,10 +191,19 @@ export function updateToolbarUI() {
     }
     selects.val(settings.activePreset || '');
     const rules = Array.isArray(settings.rules) ? settings.rules : [];
-    const aiRuleCount = rules.reduce((count, rule) => count + (Array.isArray(rule?.subRules)
-        ? rule.subRules.filter((sub) => sub?.rewriteMode === 'ai').length
-        : 0), 0);
+    const aiRuleCount = countEnabledAiSubRules(rules);
     $('#blai-rule-group-count').text(String(rules.length));
     $('#blai-ai-rule-count').text(String(aiRuleCount));
+
+    const builtinActive = isBuiltinPreset(settings.activePreset);
+    const builtinActionTitle = builtinActive ? '内置规则集不能删除或重命名' : '';
+    $('#blai-preset-delete, #blai-preset-rename')
+        .prop('disabled', builtinActive)
+        .attr('title', builtinActionTitle);
+    $('#blai-purifier-popup [data-blai-click-proxy="#blai-preset-delete"], #blai-purifier-popup [data-blai-click-proxy="#blai-preset-rename"]')
+        .attr('aria-disabled', String(builtinActive))
+        .toggleClass('is-disabled', builtinActive)
+        .attr('title', builtinActionTitle);
+
     refreshCharacterBindingUI();
 }

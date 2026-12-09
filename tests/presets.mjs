@@ -4,7 +4,7 @@ import { initAppContext } from '../src/host/appContext.js';
 import { defaultAiRewriteSettings, defaultSettings, extensionName } from '../src/settings/defaults.js';
 import { migrateOldData } from '../src/settings/migration.js';
 import { buildImportedPresetEntry } from '../src/presets/model.js';
-import { applyCharacterPresetBinding } from '../src/presets/application.js';
+import { applyCharacterPresetBinding, applyPresetByName } from '../src/presets/application.js';
 import { presetsRuntimeState } from '../src/presets/state.js';
 
 function installDocumentStub() {
@@ -127,6 +127,30 @@ test('importing a legacy rule array inherits the current global AI generation se
         current,
     );
     assert.equal(explicit.aiRewrite.temperature, 0.2);
+});
+
+test('applying a preset with AI settings marks the global prompt migration decision made', () => {
+    const settings = structuredClone(defaultSettings);
+    settings.presets = {
+        Custom: {
+            rules: [],
+            aiRewrite: { ...defaultAiRewriteSettings, promptTemplate: 'Custom preset prompt' },
+        },
+    };
+    settings.activePreset = '';
+    settings.rules = [];
+    settings.aiRewrite = {
+        ...defaultAiRewriteSettings,
+        promptTemplate: 'Old custom global prompt',
+        globalPromptMigrationDecisionMade: false,
+    };
+    initSettings(settings);
+
+    applyPresetByName('Custom', { skipRender: true });
+
+    assert.equal(settings.activePreset, 'Custom');
+    assert.equal(settings.aiRewrite.promptTemplate, 'Custom preset prompt');
+    assert.equal(settings.aiRewrite.globalPromptMigrationDecisionMade, true);
 });
 
 test('automatic character binding saves unsaved changes before switching when confirmed', async () => {

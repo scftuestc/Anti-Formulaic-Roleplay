@@ -7,6 +7,7 @@ import { aiRewritePromptProtocolVersion, applyGemini31TemperatureMigration, defa
 import { markRulesDataDirty } from '../rules/state.js';
 import { logger } from '../log.js';
 import { cleanupInvalidPresetBindings } from '../presets/bindings.js';
+import { ensureBuiltinPreset } from '../presets/builtin.js';
 import { buildPresetEntry, getCurrentPresetAiRewriteSettings, getPresetAiRewriteSettings, getPresetRules } from '../presets/model.js';
 import { normalizeRuleActivationSafety } from '../rules/model.js';
 import { mergeScopeTagsWithBuiltins, normalizeOptionalXmlTagNameInput, normalizeScopeTagBuiltinDismissedList, normalizeScopeTagCollapsedGroupList, normalizeScopeTagGroupList } from '../scope/model.js';
@@ -301,6 +302,7 @@ export function migrateOldData() {
     if (settings) {
         ensureSettingsShape();
         normalizePresetEntriesShape(settings);
+        const wasEmpty = isSettingsEffectivelyEmpty(settings);
 
         if (settings.rules && settings.rules.length > 0) {
             normalizeRulesListShape(settings.rules);
@@ -310,6 +312,7 @@ export function migrateOldData() {
                 settings.activePreset = "默认存档";
             }
         }
+        ensureBuiltinPreset(settings, { activate: wasEmpty });
         saveSettings();
     }
 }

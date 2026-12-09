@@ -5,7 +5,7 @@
 import { extensionName } from '../settings/defaults.js';
 import { getAppContext } from '../host/appContext.js';
 import { rulesUiState, markRulesUiDirty } from './state.js';
-import { isRuleActivationWarningEnabled, parseInputToWords } from './model.js';
+import { countEnabledAiSubRules, isRuleActivationWarningEnabled, parseInputToWords } from './model.js';
 import { safeHtml } from '../ui/html.js';
 import { closeModal, openModal } from '../ui/modal.js';
 import { showToast } from '../ui/notifications.js';
@@ -492,9 +492,7 @@ export function renderTags() {
     }).join('');
 
     container.html(html || '<div class="blai-home-empty-state"><i class="fas fa-folder-open" aria-hidden="true"></i><strong>当前没有规则合集</strong><span>点击“添加”创建第一个合集</span></div>');
-    const aiRuleCount = rules.reduce((count, rule) => count + (Array.isArray(rule?.subRules)
-        ? rule.subRules.filter((sub) => sub?.rewriteMode === 'ai').length
-        : 0), 0);
+    const aiRuleCount = countEnabledAiSubRules(rules);
     $('#blai-rule-group-count').text(String(rules.length));
     $('#blai-ai-rule-count').text(String(aiRuleCount));
     markRulesUiDirty(false);

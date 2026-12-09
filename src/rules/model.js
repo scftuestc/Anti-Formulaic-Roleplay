@@ -61,3 +61,13 @@ export function parseInputToWords(text, mode = 'text', options = {}) {
     const words = textWords.map(w => w.trim());
     return isTarget ? words.filter(w => w) : (source.trim() ? words.filter(w => w) : []);
 }
+
+export function countEnabledAiSubRules(rules = []) {
+    return (Array.isArray(rules) ? rules : []).reduce((total, rule) => {
+        if (!rule || rule.enabled === false) return total;
+        const subRules = Array.isArray(rule.subRules) ? rule.subRules : [];
+        return total + subRules.filter((sub) => sub
+            && sub.enabled !== false
+            && sub.rewriteMode === 'ai').length;
+    }, 0);
+}

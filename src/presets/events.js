@@ -10,6 +10,7 @@ import { getCurrentChatCompletionPresetName, getCurrentCharacterContext } from '
 import { deepClone } from './model.js';
 import { normalizeRuleActivationSafety } from '../rules/model.js';
 import { buildImportedPresetEntry, buildPresetEntry, getCurrentPresetAiRewriteSettings, normalizeImportedRulesPayload, normalizePresetAiRewriteSettings } from './model.js';
+import { getPresetMutationBlockReason } from './builtin.js';
 import { getPresetBindingUsage } from './bindings.js';
 import { applyCharacterPresetBinding, applyPresetByName, hasActivePresetUnsavedChanges } from './application.js';
 import { refreshCharacterBindingUI, syncPresetAiRewriteGenerationSettingsUI, updateToolbarUI } from './view.js';
@@ -390,6 +391,8 @@ export function bindPresetEvents() {
         const settings = extension_settings[extensionName];
         const oldName = settings.activePreset;
         if (!oldName) { showToast('当前为临时规则，请先新建存档。'); return; }
+        const mutationBlocked = getPresetMutationBlockReason(oldName);
+        if (mutationBlocked) { showToast(mutationBlocked); return; }
         const newName = prompt('输入新存档名称：', oldName);
         if (!newName || newName === oldName) return;
         if (settings.presets[newName]) { showToast('存档名称已存在。'); return; }
@@ -413,6 +416,8 @@ export function bindPresetEvents() {
         const settings = extension_settings[extensionName];
         const name = settings.activePreset;
         if (!name) { showToast('当前为临时规则，没有可删除的存档'); return; }
+        const mutationBlocked = getPresetMutationBlockReason(name);
+        if (mutationBlocked) { showToast(mutationBlocked); return; }
         if (await confirmAction(`确定删除存档 "${name}" 吗？`)) {
             delete settings.presets[name];
             if (settings.defaultPreset === name) settings.defaultPreset = '';
