@@ -11,7 +11,6 @@ import { ensureBuiltinPreset } from '../presets/builtin.js';
 import { buildPresetEntry, getCurrentPresetAiRewriteSettings, getPresetAiRewriteSettings, getPresetRules } from '../presets/model.js';
 import { normalizeRuleActivationSafety } from '../rules/model.js';
 import { mergeScopeTagsWithBuiltins, normalizeOptionalXmlTagNameInput, normalizeScopeTagBuiltinDismissedList, normalizeScopeTagCollapsedGroupList, normalizeScopeTagGroupList } from '../scope/model.js';
-import { normalizeZhVariantSettings, restoreZhDictionaryPackageFromCache } from '../zh/dictionary.js';
 import { cloneJson as clonePlain } from '../util/primitives.js';
 
 export let legacySettingsCopiedThisBoot = false;
@@ -168,9 +167,6 @@ export function maybeCopyLegacySettings() {
         'themeMode',
         'logLevel',
         'skipUserMessages',
-        'zhVariantCompatEnabled',
-        'zhVariantCompatOptions',
-        'zhVariantDictionary',
         'protectPersonaDescription',
     ].forEach((key) => {
         if (legacySettings[key] !== undefined) settings[key] = clonePlain(legacySettings[key]);
@@ -181,6 +177,32 @@ export function maybeCopyLegacySettings() {
     settings.legacySettingsCopied = true;
     legacySettingsCopiedThisBoot = true;
     logger.info('[AI八股智能替换] 已复制旧版设置到独立命名空间');
+}
+
+const removedZhVariantCachePrefix = `${extensionName}:zh-variant-dictionary:`;
+
+function removeRemovedZhVariantCache() {
+    try {
+        const storage = globalThis.window?.localStorage;
+        if (!storage) return;
+        const keys = [];
+        for (let index = 0; index < storage.length; index += 1) {
+            const key = storage.key(index);
+            if (key && key.startsWith(removedZhVariantCachePrefix)) keys.push(key);
+        }
+        keys.forEach((key) => storage.removeItem(key));
+    } catch (_error) {
+        // Blocked localStorage must not prevent settings migration.
+    }
+}
+
+export function cleanupRemovedZhVariantSettings(settings) {
+    if (!settings || typeof settings !== 'object') return settings;
+    delete settings.zhVariantCompatEnabled;
+    delete settings.zhVariantCompatOptions;
+    delete settings.zhVariantDictionary;
+    removeRemovedZhVariantCache();
+    return settings;
 }
 
 export function ensureSettingsShape() {
@@ -209,10 +231,7 @@ export function ensureSettingsShape() {
     if (settings.skipUserMessages === undefined) settings.skipUserMessages = false;
     settings.showComposerAiRewriteButton = settings.showComposerAiRewriteButton === true;
     settings.shujukuAutoProgramRewriteEnabled = normalizeShujukuAutoProgramRewriteEnabled(settings.shujukuAutoProgramRewriteEnabled);
-    normalizeZhVariantSettings(settings);
-    if (settings.zhVariantCompatEnabled === true && !restoreZhDictionaryPackageFromCache(settings)) {
-        settings.zhVariantCompatEnabled = false;
-    }
+    cleanupRemovedZhVariantSettings(settings);
     if (settings.protectPersonaDescription === undefined) settings.protectPersonaDescription = false;
     if (settings.guidedTourSeen === undefined) settings.guidedTourSeen = { main: true, deepClean: true };
     normalizeAiRewriteSettings(settings);

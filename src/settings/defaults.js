@@ -390,17 +390,6 @@ export const defaultSettings = {
     skipUserMessages: false,
     showComposerAiRewriteButton: false,
     shujukuAutoProgramRewriteEnabled: false,
-    zhVariantCompatEnabled: false,
-    zhVariantCompatOptions: { tw: true, hk: true },
-    zhVariantDictionary: {
-        status: "missing",
-        packageVersion: "",
-        verifiedAt: 0,
-        bytes: 0,
-        entries: 0,
-        fileCount: 0,
-        digest: "",
-    },
     protectPersonaDescription: false,
     guidedTourSeen: {
         main: false,
