@@ -136,7 +136,6 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/ui/notifications.js` | 普通 toast 与破坏性确认 | `showToast`、`confirmAction` |
 | `src/ui/html.js`、`motion.js`、`fontScale.js` | HTML 转义、减少动效、双字号 | `safeHtml`、`prefersReducedMotion`、`normalizeUiFontScale` |
 | `src/diagnostics/*` | 本地诊断工作区；数据源在 AI/Deep Clean 模块 | `bindDiagnosticsEvents`、`renderDiagnostics` |
-| `src/zh/*` | OpenCC 词典、简繁变体匹配 | `getZhVariantCompatOptions`、`buildChineseVariantPattern` |
 | `src/util/primitives.js`、`regex.js` | 纯共享工具 | `isRecord`、`cloneJson`、`createId`、`escapeRegExp` |
 
 ## 硬边界

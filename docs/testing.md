@@ -32,7 +32,7 @@ node --test tests/persistence.mjs
 | [text-sentences.mjs](../tests/text-sentences.mjs) | 句末标点、闭合引号/括号、换行和省略号 |
 | [diff-compare.mjs](../tests/diff-compare.mjs) | Myers 操作、随机文本重建、片段投影、无共同字符快速路径 |
 | [diff-document.mjs](../tests/diff-document.mjs) | 全文阶段展示、未变化阶段省略 |
-| [diff-related-rules.mjs](../tests/diff-related-rules.mjs) | 相关规则评分、简易规则管道字面量、简繁兼容 |
+| [diff-related-rules.mjs](../tests/diff-related-rules.mjs) | 相关规则评分、简易规则管道字面量 |
 | [unchanged-targets.mjs](../tests/unchanged-targets.mjs) | `aiUnchanged` 区间、琥珀标记、重载/撤回/裁剪 |
 | [util-primitives.mjs](../tests/util-primitives.mjs) | 共享 record/JSON/ID/正则/HTML 工具 |
 
@@ -86,7 +86,7 @@ node --test tests/persistence.mjs
 | [ui-contrast.mjs](../tests/ui-contrast.mjs) | 明暗主题状态色和实心危险按钮对比度 |
 | [theme-surfaces.mjs](../tests/theme-surfaces.mjs) | `auto` 主题不透明宿主 tint、模态卡不继承玻璃透明度 |
 | [rules-focus.mjs](../tests/rules-focus.mjs) | 新增规则后滚动当前页面板、卡片高亮、映射列表滚动条 |
-| [ui-markup.mjs](../tests/ui-markup.mjs) | modal ARIA、关闭按钮可访问名、焦点样式 |
+| [ui-markup.mjs](../tests/ui-markup.mjs) | modal ARIA、关闭按钮可访问名、焦点样式、已移除简繁 UI 缺失 |
 | [ui-motion.mjs](../tests/ui-motion.mjs) | `prefers-reduced-motion` |
 | [boot-guard.mjs](../tests/boot-guard.mjs) | 启动失败可重试、迁移可脱离宿主导入、index 使用 guard |
 | [ai-prompt.mjs](../tests/ai-prompt.mjs) | 默认全局提示词内容、协议版本、旧内置提示词迁移、自定义提示词保留 |
@@ -95,6 +95,7 @@ node --test tests/persistence.mjs
 | [diff-button-live.mjs](../tests/diff-button-live.mjs) | 工具栏局部重建后的按钮投影、消息外变更忽略、渲染事件只投影不改正文、编辑后清除 `display_text` 并按 `mes` 重渲染 |
 | [presets.mjs](../tests/presets.mjs) | 旧数组预设迁移/导入继承当前 AI 生成配置；自动角色/补全预设绑定在未保存改动时确认保存或跳过 |
 | [builtin-preset.mjs](../tests/builtin-preset.mjs) | 内置默认规则集数据一致性、核心规则计数、新装/升级/补建迁移、删除与重命名保护 |
+| [settings-cleanup.mjs](../tests/settings-cleanup.mjs) | 已移除的中文变体设置字段和 OpenCC 词典本地缓存的清理 |
 | [docs-integrity.mjs](../tests/docs-integrity.mjs) | 文档索引、元信息、相对链接、章节锚点、任务路由和本机路径泄漏 |
 
 ## 已知缺测区
