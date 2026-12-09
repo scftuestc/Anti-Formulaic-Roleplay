@@ -46,7 +46,7 @@ const responsivePageMetadata = {
     },
     tools: {
         title: '工具',
-        description: '管理预设绑定、简繁转换及其他扩展功能。',
+        description: '管理预设绑定及其他扩展功能。',
     },
 };
 
@@ -76,7 +76,7 @@ export async function setupUI(renderTemplate, templateDirectory) {
     }
     logger.debug('[setupUI] 开始初始化 UI');
     resetModalState();
-    $('#blai-purifier-popup, #blai-rule-edit-modal, #blai-risk-confirm-modal, #blai-risk-info-modal, #blai-deep-clean-workspace, #blai-diagnostics-workspace, #blai-zh-dictionary-modal, #blai-diff-related-modal, #blai-rule-transfer-modal, #blai-preset-import-choice-modal, #blai-rule-search-modal, #blai-scope-tags-modal, #blai-scope-tag-editor-modal, #blai-diff-modal, #blai-subrule-edit-modal, #blai-ai-prompt-modal, #blai-loading-overlay, .blai-toast').remove();
+    $('#blai-purifier-popup, #blai-rule-edit-modal, #blai-risk-confirm-modal, #blai-risk-info-modal, #blai-deep-clean-workspace, #blai-diagnostics-workspace, #blai-diff-related-modal, #blai-rule-transfer-modal, #blai-preset-import-choice-modal, #blai-rule-search-modal, #blai-scope-tags-modal, #blai-scope-tag-editor-modal, #blai-diff-modal, #blai-subrule-edit-modal, #blai-ai-prompt-modal, .blai-toast').remove();
 
     const ensureExtensionPanelEntry = () => {
         if ($('#blai-extension-settings-entry').length || !$('#extensions_settings').length) return;

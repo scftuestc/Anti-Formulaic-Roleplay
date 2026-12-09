@@ -118,7 +118,7 @@ const mainSteps = [
     { page: 'ai', title: '其他生成参数', badge: '高级', body: '这里包含 Top P、Top K、Max Tokens、惩罚参数、重试、超时、单次条目和 Context 等生成与请求参数。\n\n它们分别控制采样范围、输出长度、请求行为和单次处理规模。', target: aiAdvancedGenerationTourTarget },
     { page: 'clean', title: '标签作用范围', badge: '可选', body: '这个设置用于限制 XML 标签内容的净化范围。\n\n「保护特定标签」会排除启用标签中的内容；「净化特定标签」只处理启用标签中的内容。\n\n在「保护特定标签」模式下，如果没有启用任何标签，不会额外限制净化范围，普通内容会照常净化。', target: '#blai-clean-scope-title' },
     { page: 'clean', title: '深度净化', badge: '高级', body: '深度净化批量处理已有的角色、聊天分支、User 设定、世界书和相关数据。\n\n第一次打开深度净化时会显示独立导览。', target: deepCleanLaunchTourTarget },
-    { page: 'tools', title: '工具页', badge: '高级 / 按需', body: '这里包含预设绑定解析、诊断、输入框 AI 改写快捷键、净化结果楼层数、Shujuku 数据库自动净化和简繁转换 (OpenCC) 等附加功能。', target: toolsPageTourTarget },
+    { page: 'tools', title: '工具页', badge: '高级 / 按需', body: '这里包含预设绑定解析、诊断、输入框 AI 改写快捷键、净化结果楼层数和 Shujuku 数据库自动净化等附加功能。', target: toolsPageTourTarget },
     { page: 'tools', title: '净化结果楼层数', badge: '按需', body: '这里设置可以查看多少个最近楼层的插件净化结果。\n\n例如设置为 5 条时，AI八股智能替换 会保留最近 5 个可追踪楼层的净化结果供查看和审查。\n\n这个设置只控制净化结果的保留 / 查看范围，不会改变净化规则本身。', target: 'label[for="blai-diff-limit-input"]' },
     { page: 'tools', title: '诊断', badge: '排查问题', body: '一个入口集中查看运行日志、AI 上下文和 Deep Clean 诊断。\n\n「AI 上下文」会显示本次实际发送给 AI 的内容和返回结果；这些内容只在本地显示，不会自动上传。', target: '.blai-tools-diagnostics-section' },
     { title: 'AI八股智能替换 界面导览完成', body: '首页用于管理规则集和规则；\nAI 页面配置 AI 改写；\n净化页面包含标签作用范围和深度净化；\n工具页面包含附加设置、净化结果、诊断以及第三方集成。', centered: true, finish: '完成导览' },

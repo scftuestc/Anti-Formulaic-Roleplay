@@ -1,4 +1,4 @@
-// Owns top-level Veridis shell/general UI event binding, directly composes feature binders, and retains cross-feature shell toggles/actions; Rules, Scope, Presets, Deep Clean, Diagnostics, Diff, AI Settings, Theme, Chinese dictionary, and host lifecycle own their feature business implementations.
+// Owns top-level Veridis shell/general UI event binding, directly composes feature binders, and retains cross-feature shell toggles/actions; Rules, Scope, Presets, Deep Clean, Diagnostics, Diff, AI Settings, Theme, and host lifecycle own their feature business implementations.
 import { extensionName } from './settings/defaults.js';
 import { getAppContext } from './host/appContext.js';
 import { clearPendingShujukuRewrite } from './shujuku/realtime.js';
@@ -10,11 +10,9 @@ import { bindPresetEvents } from './presets/events.js';
 import { bindRuleEvents } from './rules/events.js';
 import { closeRuleSearchModal, renderTags } from './rules/view.js';
 import { syncPersonaDescriptionProtectionControl } from './ui/personaProtection.js';
-import { normalizeZhVariantSettings } from './zh/dictionary.js';
 import { bindHostLifecycleEvents } from './host/lifecycleEvents.js';
 import { bindAiSettingsEvents } from './aiRewrite/settingsEvents.js';
 import { bindThemeEvents } from './ui/theme.js';
-import { bindZhEvents } from './zh/events.js';
 import { bindScopeEvents } from './scope/events.js';
 import { closeScopeTagsModal, renderScopeTagsModal } from './scope/view.js';
 import { bindDiffEvents } from './diff/events.js';
@@ -109,7 +107,6 @@ export function bindEvents() {
         $('#blai-purifier-popup').fadeOut(motionMs(200));
     });
     const settings = extension_settings[extensionName];
-    normalizeZhVariantSettings(settings);
     const syncSkipUserToggle = () => {
         const enabled = settings.skipUserMessages === true;
         $('#blai-skip-user-toggle')
@@ -175,7 +172,6 @@ export function bindEvents() {
     bindDeepCleanEvents();
     bindDiffEvents();
     bindThemeEvents();
-    bindZhEvents();
     bindAiSettingsEvents();
     bindPresetEvents();
     bindHostLifecycleEvents();

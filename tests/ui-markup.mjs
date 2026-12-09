@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 
 const markup = readFileSync(new URL('../templates/purifier.html', import.meta.url), 'utf8');
 const css = readFileSync(new URL('../styles/foundation.css', import.meta.url), 'utf8');
+const toolsCss = readFileSync(new URL('../styles/tools.css', import.meta.url), 'utf8');
 
 const modals = [
     { id: 'blai-ai-generation-modal', card: 'blai-ai-generation-modal-card', title: 'blai-ai-generation-modal-title' },
@@ -11,7 +12,6 @@ const modals = [
     { id: 'blai-risk-confirm-modal', card: 'blai-risk-confirm-card', title: 'blai-risk-confirm-title' },
     { id: 'blai-risk-info-modal', card: 'blai-risk-info-card', title: 'blai-risk-info-title' },
     { id: 'blai-ai-prompt-modal', card: 'blai-ai-prompt-modal-card', title: 'blai-ai-prompt-modal-title' },
-    { id: 'blai-zh-dictionary-modal', card: 'blai-zh-dict-card', title: 'blai-zh-dict-title' },
     { id: 'blai-rule-transfer-modal', card: 'blai-transfer-content', title: 'blai-transfer-title' },
     { id: 'blai-preset-import-choice-modal', card: 'blai-import-choice-card', title: 'blai-import-choice-title' },
     { id: 'blai-rule-search-modal', card: 'blai-rule-search-card', title: 'blai-rule-search-title' },
@@ -46,7 +46,7 @@ test('icon-only modal controls expose an accessible name', () => {
     assert.match(editClose[0], /blai-modal-close-icon/u);
     assert.doesNotMatch(editClose[0], /style=/u);
 
-    for (const id of ['blai-zh-dict-close', 'blai-import-choice-close', 'blai-diff-related-close']) {
+    for (const id of ['blai-import-choice-close', 'blai-diff-related-close']) {
         const tag = markup.match(new RegExp(`<button id="${id}"[^>]*>`));
         assert.ok(tag, `missing ${id}`);
         assert.match(tag[0], /aria-label="[^"]+"/u, `${id} is missing aria-label`);
@@ -56,4 +56,9 @@ test('icon-only modal controls expose an accessible name', () => {
 test('modal focus styles cover selects and the risk indicator', () => {
     assert.match(css, /\.blai-modal-shell select:focus-visible/u);
     assert.match(css, /body\.blai-modal-open/u);
+});
+
+test('removed Chinese dictionary UI and styles stay absent', () => {
+    assert.doesNotMatch(markup, /blai-zh-|简繁转换|OpenCC/u);
+    assert.doesNotMatch(toolsCss, /blai-zh-|blai-loading-|blai-tools-opencc|blai-tools-primary-button/u);
 });

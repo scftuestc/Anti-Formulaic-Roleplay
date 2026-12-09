@@ -13,7 +13,7 @@
     }
 }
 
-#blai-purifier-popup, .blai-modal-shell, #blai-scope-tag-editor-modal, #blai-rule-transfer-modal, #blai-diff-modal, #blai-rule-search-modal, #blai-preset-import-choice-modal, .blai-toast, #blai-loading-overlay, #blai-tour-layer {
+#blai-purifier-popup, .blai-modal-shell, #blai-scope-tag-editor-modal, #blai-rule-transfer-modal, #blai-diff-modal, #blai-rule-search-modal, #blai-preset-import-choice-modal, .blai-toast, #blai-tour-layer {
     --status-danger: #B6494B;
     --status-success: #5D8A68;
     --status-warning: #8A6A2F;
@@ -23,7 +23,7 @@
     --switch-knob: color-mix(in srgb, var(--text-main) 60%, var(--bg-surface));
 }
 
-#blai-purifier-popup[data-theme="auto"], .blai-modal-shell[data-theme="auto"], #blai-scope-tag-editor-modal[data-theme="auto"], #blai-rule-transfer-modal[data-theme="auto"], #blai-diff-modal[data-theme="auto"], #blai-rule-search-modal[data-theme="auto"], #blai-preset-import-choice-modal[data-theme="auto"], .blai-toast[data-theme="auto"], #blai-loading-overlay[data-theme="auto"], #blai-tour-layer[data-theme="auto"] {
+#blai-purifier-popup[data-theme="auto"], .blai-modal-shell[data-theme="auto"], #blai-scope-tag-editor-modal[data-theme="auto"], #blai-rule-transfer-modal[data-theme="auto"], #blai-diff-modal[data-theme="auto"], #blai-rule-search-modal[data-theme="auto"], #blai-preset-import-choice-modal[data-theme="auto"], .blai-toast[data-theme="auto"], #blai-tour-layer[data-theme="auto"] {
     --bg-base: var(--blai-host-panel-bg);
     --bg-surface: var(--bg-base);
     --accent-color: var(--SmartThemeQuoteColor);
@@ -36,7 +36,7 @@
     --border-color: var(--SmartThemeBorderColor);
 }
 
-#blai-purifier-popup[data-theme="light"], .blai-modal-shell[data-theme="light"], #blai-scope-tag-editor-modal[data-theme="light"], #blai-rule-transfer-modal[data-theme="light"], #blai-diff-modal[data-theme="light"], #blai-rule-search-modal[data-theme="light"], #blai-preset-import-choice-modal[data-theme="light"], .blai-toast[data-theme="light"], #blai-loading-overlay[data-theme="light"], #blai-tour-layer[data-theme="light"] {
+#blai-purifier-popup[data-theme="light"], .blai-modal-shell[data-theme="light"], #blai-scope-tag-editor-modal[data-theme="light"], #blai-rule-transfer-modal[data-theme="light"], #blai-diff-modal[data-theme="light"], #blai-rule-search-modal[data-theme="light"], #blai-preset-import-choice-modal[data-theme="light"], .blai-toast[data-theme="light"], #blai-tour-layer[data-theme="light"] {
     --bg-base: #F5F7F4;
     --bg-surface: #FFFFFF;
     --accent-color: #5C7662;
@@ -51,7 +51,7 @@
     color-scheme: light;
 }
 
-#blai-purifier-popup[data-theme="dark"], .blai-modal-shell[data-theme="dark"], #blai-scope-tag-editor-modal[data-theme="dark"], #blai-rule-transfer-modal[data-theme="dark"], #blai-diff-modal[data-theme="dark"], #blai-rule-search-modal[data-theme="dark"], #blai-preset-import-choice-modal[data-theme="dark"], .blai-toast[data-theme="dark"], #blai-loading-overlay[data-theme="dark"], #blai-tour-layer[data-theme="dark"] {
+#blai-purifier-popup[data-theme="dark"], .blai-modal-shell[data-theme="dark"], #blai-scope-tag-editor-modal[data-theme="dark"], #blai-rule-transfer-modal[data-theme="dark"], #blai-diff-modal[data-theme="dark"], #blai-rule-search-modal[data-theme="dark"], #blai-preset-import-choice-modal[data-theme="dark"], .blai-toast[data-theme="dark"], #blai-tour-layer[data-theme="dark"] {
     --bg-base: #1C1D1A;
     --bg-surface: #252622;
     --accent-color: #D4B872;
