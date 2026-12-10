@@ -227,7 +227,8 @@ test('Difference buttons are native keyboard-operable controls with accessible n
         const bottom = fixture.swipeParent.querySelector('.blai-diff-btn-bottom');
         for (const button of [top, bottom]) {
             assert.equal(button.tagName, 'BUTTON');
-            assert.equal(button.getAttribute('aria-label'), '查看净化前文');
+            assert.equal(button.getAttribute('aria-label'), '净化前文透视');
+            assert.match(button.title, /^净化前文透视/u);
         }
     });
 });

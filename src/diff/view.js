@@ -43,8 +43,8 @@ export function ensureMessageDiffButton(index, messageNode) {
             const button = document.createElement('button');
             button.type = 'button';
             button.className = 'mes_button blai-diff-btn blai-diff-btn-top fa-solid fa-clock-rotate-left interactable';
-            button.title = '溯源净化前文';
-            button.setAttribute('aria-label', '查看净化前文');
+            button.title = '净化前文透视';
+            button.setAttribute('aria-label', '净化前文透视');
             button.setAttribute('data-index', String(index));
 
             if (isTopInExtra && extraMenu) {
@@ -70,8 +70,8 @@ export function ensureMessageDiffButton(index, messageNode) {
             const btnBottom = document.createElement('button');
             btnBottom.type = 'button';
             btnBottom.className = 'blai-diff-btn blai-diff-btn-bottom fa-solid fa-clock-rotate-left interactable';
-            btnBottom.title = '溯源净化前文 (尾部触发)';
-            btnBottom.setAttribute('aria-label', '查看净化前文');
+            btnBottom.title = '净化前文透视 (尾部触发)';
+            btnBottom.setAttribute('aria-label', '净化前文透视');
             btnBottom.setAttribute('data-index', String(index));
             parent.insertBefore(btnBottom, swipeBlock);
         } else if (existingBottom) {
