@@ -223,7 +223,7 @@ AI 请求超时来自冻结预设的 `timeoutMs`；每个请求使用独立 `gen
 | C-20 | 已移除的 TauriTavern、匿名反馈、版本检查、manifest helper 不得重新出现 | 产品边界 | `tests/removed-features.mjs`、`tests/luker-host.mjs` |
 | C-21 | Swipe extra 同步只允许镜像或删除 `display_text`，不得覆盖其他扩展的分支字段 | `chat/messageBranch.js` | `tests/message-branch.mjs` |
 | C-22 | 延迟的 `CHARACTER_MESSAGE_RENDERED` / `MESSAGE_UPDATED` 发送前必须复核聊天、消息、Swipe、正文和生成身份；过期只跳过发送，仍完成显示释放 | `chat/display.js` | `tests/display-notification-identity.mjs` |
-| C-23 | 跟随宿主主题时，插件主面板和模态卡必须使用不透明的宿主 tint，不得继承宿主玻璃表面的透明度 | `styles/foundation.css` | `tests/theme-surfaces.mjs` |
+| C-23 | 跟随宿主主题时，插件主面板和模态卡必须使用不透明的宿主 tint，不得继承宿主玻璃表面的透明度；`auto` 的强调色、辅助文字和状态色必须向宿主正文色/实色背景收敛，不能假定宿主强调色本身可读 | `styles/foundation.css` | `tests/theme-surfaces.mjs`、`tests/ui-contrast.mjs` |
 | C-24 | Shujuku 实时回调必须排空处理期间新增的 pending；失败保留待重试；部分写入必须报告 `partial`，不得报 `no-changes` | `shujuku/realtime.js` | `tests/shujuku-realtime.mjs` |
 | C-25 | Deep Clean AI 请求超时必须使用冻结预设的 `timeoutMs`，不得使用固定 300 秒；每个请求必须有独立非空 `generation_id`，空 id 不得调用 `stopGenerationById` | `deepClean/aiProcessing.js`、`aiRewrite/generation.js` | `tests/streaming.mjs` |
 | C-26 | 内置全局提示词升级必须保留旧内置文本用于精确迁移识别并递增 `aiRewritePromptProtocolVersion`；已知内置提示词迁移到当前默认，未知且未决的自定义提示词只能通过一次性确认迁移，不得静默覆盖 | `settings/defaults.js`、`settings/migration.js`、`presets/model.js` | `tests/ai-prompt.mjs` |

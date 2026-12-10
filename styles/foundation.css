@@ -26,14 +26,17 @@
 #blai-purifier-popup[data-theme="auto"], .blai-modal-shell[data-theme="auto"], #blai-scope-tag-editor-modal[data-theme="auto"], #blai-rule-transfer-modal[data-theme="auto"], #blai-diff-modal[data-theme="auto"], #blai-rule-search-modal[data-theme="auto"], #blai-preset-import-choice-modal[data-theme="auto"], .blai-toast[data-theme="auto"], #blai-tour-layer[data-theme="auto"] {
     --bg-base: var(--blai-host-panel-bg);
     --bg-surface: var(--bg-base);
-    --accent-color: var(--SmartThemeQuoteColor);
+    --accent-color: color-mix(in srgb, var(--SmartThemeQuoteColor) 35%, var(--text-main));
     --text-main: var(--blai-host-panel-text);
     --text-secondary: color-mix(
         in srgb,
-        var(--text-main) 68%,
-        transparent
+        var(--text-main) 82%,
+        var(--bg-surface)
     );
     --border-color: var(--SmartThemeBorderColor);
+    --status-danger: color-mix(in srgb, #B6494B 45%, var(--text-main));
+    --status-success: color-mix(in srgb, #5D8A68 45%, var(--text-main));
+    --status-warning: color-mix(in srgb, #8A6A2F 45%, var(--text-main));
 }
 
 #blai-purifier-popup[data-theme="light"], .blai-modal-shell[data-theme="light"], #blai-scope-tag-editor-modal[data-theme="light"], #blai-rule-transfer-modal[data-theme="light"], #blai-diff-modal[data-theme="light"], #blai-rule-search-modal[data-theme="light"], #blai-preset-import-choice-modal[data-theme="light"], .blai-toast[data-theme="light"], #blai-tour-layer[data-theme="light"] {
