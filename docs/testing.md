@@ -73,7 +73,7 @@ node --test tests/persistence.mjs
 
 | 文件 | 覆盖重点 |
 |---|---|
-| [deep-clean-summary.mjs](../tests/deep-clean-summary.mjs) | run ownership、计数互斥、部分/全部失败、EJS、完成页文案 |
+| [deep-clean-summary.mjs](../tests/deep-clean-summary.mjs) | run ownership、仅初始选择可取消、计数互斥、部分/全部失败、EJS、完成页文案 |
 | [deep-clean-write-safety.mjs](../tests/deep-clean-write-safety.mjs) | 世界书/人设/聊天写前重读、并发修改拒绝、Luker integrity |
 | [deep-clean-v1-retry.mjs](../tests/deep-clean-v1-retry.mjs) | Shujuku V1 迁移、保存失败重试一次、重试前重查 live chat、WASM 加载 |
 | [shujuku-realtime.mjs](../tests/shujuku-realtime.mjs) | arm 后新增日志、处理中回调排空、`updateRow` 失败保留 pending、partial 报告、切聊天清理 |
@@ -86,13 +86,14 @@ node --test tests/persistence.mjs
 | [ui-contrast.mjs](../tests/ui-contrast.mjs) | 明暗主题状态色和实心危险按钮对比度 |
 | [theme-surfaces.mjs](../tests/theme-surfaces.mjs) | `auto` 主题不透明宿主 tint、模态卡不继承玻璃透明度 |
 | [rules-focus.mjs](../tests/rules-focus.mjs) | 新增规则后滚动当前页面板、卡片高亮、映射列表滚动条 |
-| [ui-markup.mjs](../tests/ui-markup.mjs) | modal ARIA、关闭按钮可访问名、焦点样式、已移除简繁 UI 缺失 |
+| [ui-markup.mjs](../tests/ui-markup.mjs) | modal ARIA、关闭按钮与移动端图标按钮可访问名、焦点样式、已移除简繁 UI 缺失 |
+| [ui-flows.mjs](../tests/ui-flows.mjs) | 普通/搜索/Difference 编辑器的取消与 Esc 来源返回、焦点、保存后关闭及主窗口子弹窗清理 |
 | [ui-motion.mjs](../tests/ui-motion.mjs) | `prefers-reduced-motion` |
 | [boot-guard.mjs](../tests/boot-guard.mjs) | 启动失败可重试、迁移可脱离宿主导入、index 使用 guard |
 | [ai-prompt.mjs](../tests/ai-prompt.mjs) | 默认全局提示词内容、协议版本、旧内置提示词迁移、自定义提示词保留 |
 | [removed-features.mjs](../tests/removed-features.mjs) | 单一诊断入口、无版本检查/反馈、已删除模块保持不存在 |
 | [display-notification-identity.mjs](../tests/display-notification-identity.mjs) | 延迟渲染/更新通知的聊天、消息、Swipe、正文、生成身份复核与显示释放 |
-| [diff-button-live.mjs](../tests/diff-button-live.mjs) | 工具栏局部重建后的按钮投影、消息外变更忽略、渲染事件只投影不改正文、编辑后清除 `display_text` 并按 `mes` 重渲染 |
+| [diff-button-live.mjs](../tests/diff-button-live.mjs) | 工具栏局部重建后的按钮投影、原生键盘控件和可访问名、消息外变更忽略、渲染事件只投影不改正文、编辑后清除 `display_text` 并按 `mes` 重渲染 |
 | [presets.mjs](../tests/presets.mjs) | 旧数组预设迁移/导入继承当前 AI 生成配置；自动角色/补全预设绑定在未保存改动时确认保存或跳过 |
 | [builtin-preset.mjs](../tests/builtin-preset.mjs) | 内置默认规则集数据一致性、核心规则计数、新装/升级/补建迁移、删除与重命名保护 |
 | [settings-cleanup.mjs](../tests/settings-cleanup.mjs) | 已移除的中文变体设置字段和 OpenCC 词典本地缓存的清理 |
@@ -144,7 +145,7 @@ node --test tests/persistence.mjs
 | Swipe | 切换、删除、非流式槽位、Difference 元数据重编号 |
 | 聊天保存 | 保存中切聊天、关闭页面、失败重试、integrity 未变化 |
 | Difference | 片段/全文、撤回、重净化、相关规则、`aiUnchanged` 标记 |
-| Deep Clean | 并发修改拒绝、部分失败、Direct Apply 全失败、V1 迁移失败提示 |
+| Deep Clean | 初始选择取消、运行中停止、并发修改拒绝、部分失败、Direct Apply 全失败、V1 迁移失败提示 |
 | Shujuku | V1 样本、V2 追加、行/列/原值变化、arm 后新增日志 |
 | UI | 桌面/移动、明暗主题、双字号、Esc/焦点/滚动锁、减少动效 |
 | 诊断 | 不上传、不含正文/密钥、分组复制、清空 |
