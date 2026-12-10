@@ -76,8 +76,11 @@ function syncGlobalState() {
 }
 
 function requestClose(entry) {
-    if (typeof entry.onClose === 'function') {
-        entry.onClose();
+    const onRequestClose = entry.onRequestClose || entry.onClose;
+    if (typeof onRequestClose === 'function') {
+        entry.onRequestClose = null;
+        entry.onClose = null;
+        onRequestClose();
         return;
     }
     closeModal(entry.element);
@@ -141,6 +144,7 @@ export function openModal(root, options = {}) {
         element,
         previousFocus: document.activeElement instanceof Element ? document.activeElement : null,
         onClose: typeof options.onClose === 'function' ? options.onClose : null,
+        onRequestClose: typeof options.onRequestClose === 'function' ? options.onRequestClose : null,
         closeOnBackdrop: options.closeOnBackdrop !== false,
         focusSelector: options.focusSelector,
         display: options.display || 'flex',
@@ -191,6 +195,12 @@ export function closeTopModal(options = {}) {
     const entry = modalStack[modalStack.length - 1];
     if (!entry) return;
     closeModal(entry.element, options);
+}
+
+export function closeAllModals(options = {}) {
+    while (modalStack.length > 0) {
+        closeModal(modalStack[modalStack.length - 1].element, options);
+    }
 }
 
 export function isModalOpen(root) {

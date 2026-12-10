@@ -3,6 +3,7 @@ import { extensionName } from './settings/defaults.js';
 import { getAppContext } from './host/appContext.js';
 import { clearPendingShujukuRewrite } from './shujuku/realtime.js';
 import { showResponsivePage, updateLegacyPurifierWarning } from './ui/shell.js';
+import { closeAllModals } from './ui/modal.js';
 import { motionMs } from './ui/motion.js';
 import { applyPresetByName, hasActivePresetUnsavedChanges } from './presets/application.js';
 import { refreshCharacterBindingUI, updateToolbarUI } from './presets/view.js';
@@ -102,6 +103,7 @@ export function bindEvents() {
                 applyPresetByName(extension_settings[extensionName].activePreset, { skipRender: true });
             }
         }
+        closeAllModals({ restoreFocus: false });
         closeRuleSearchModal({ reset: true });
         closeScopeTagsModal({ reset: true });
         $('#blai-purifier-popup').fadeOut(motionMs(200));

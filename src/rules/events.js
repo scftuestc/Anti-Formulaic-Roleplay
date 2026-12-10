@@ -15,7 +15,9 @@ import { closeModal } from '../ui/modal.js';
 import {
     applyRuleEnabledStateToDom,
     clearRuleSearchEditFlow,
+    closeEditModal,
     closeRuleSearchModal,
+    closeSingleRuleModal,
     closeTransferModal,
     focusLatestRuleCard,
     getSingleRuleReplacementValues,
@@ -766,23 +768,11 @@ export function bindRuleEvents() {
 
     $(document).off('click', '#blai-modal-sub-cancel').on('click', '#blai-modal-sub-cancel', () => {
         clearRegexTargetValidationState();
-        if (isSearchDirectSubruleFlow() || isRelatedDirectSubruleFlow()) {
-            const shouldReturnSearch = isSearchDirectSubruleFlow();
-            closeModal('#blai-subrule-edit-modal', { restoreFocus: false });
-            closeModal('#blai-rule-edit-modal', { restoreFocus: false });
-            clearRuleSearchEditFlow();
-            if (shouldReturnSearch) openRuleSearchModal();
-            return;
-        }
-        closeModal('#blai-subrule-edit-modal');
+        closeSingleRuleModal();
     });
 
     $(document).off('click', '#blai-edit-cancel-x').on('click', '#blai-edit-cancel-x', () => {
-        closeModal('#blai-rule-edit-modal');
-        if (isSearchGroupEditFlow()) {
-            clearRuleSearchEditFlow();
-            openRuleSearchModal();
-        }
+        closeEditModal();
     });
     $(document).off('click', '#blai-transfer-cancel').on('click', '#blai-transfer-cancel', () => closeTransferModal());
     $(document).off('click', '#blai-transfer-copy').on('click', '#blai-transfer-copy', () => runRuleTransfer(false));

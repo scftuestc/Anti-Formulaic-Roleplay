@@ -564,6 +564,23 @@ export function renderSubrulesToModal() {
     container.html(html);
 }
 
+export function closeSingleRuleModal() {
+    if (!rulesUiState.searchEditFlow.active) {
+        closeModal('#blai-subrule-edit-modal');
+        return;
+    }
+    const returnMode = rulesUiState.searchEditFlow.returnMode;
+    closeModal('#blai-subrule-edit-modal', { restoreFocus: false });
+    if (returnMode === 'subrule' || returnMode === 'related') {
+        closeModal('#blai-rule-edit-modal', { restoreFocus: false });
+        clearRuleSearchEditFlow();
+        if (returnMode === 'subrule') openRuleSearchModal();
+        else $('#blai-diff-modal-close').trigger('focus');
+        return;
+    }
+    closeModal('#blai-rule-edit-modal');
+}
+
 export function openSingleRuleModal(index, options = {}) {
     rulesUiState.currentSubruleEditIndex = index;
     let mode = 'simple';
@@ -593,7 +610,10 @@ export function openSingleRuleModal(index, options = {}) {
     $('#blai-modal-sub-mode').trigger('change');
     $('#blai-modal-sub-rewrite-mode').trigger('change');
     if (options.hideEditModal === true) closeModal('#blai-rule-edit-modal', { restoreFocus: false });
-    openModal('#blai-subrule-edit-modal', { focusSelector: '#blai-modal-sub-target' });
+    openModal('#blai-subrule-edit-modal', {
+        focusSelector: '#blai-modal-sub-target',
+        onRequestClose: () => closeSingleRuleModal(),
+    });
 }
 
 export function openTransferModal(ruleIndexOrIndexes) {
@@ -622,6 +642,16 @@ export function openTransferModal(ruleIndexOrIndexes) {
 export function closeTransferModal() {
     rulesUiState.currentTransferRuleIndexes = [];
     closeModal('#blai-rule-transfer-modal');
+}
+
+export function closeEditModal() {
+    const shouldReturnToSearch = rulesUiState.searchEditFlow.active
+        && rulesUiState.searchEditFlow.returnMode === 'group';
+    closeModal('#blai-rule-edit-modal', { restoreFocus: !shouldReturnToSearch });
+    if (shouldReturnToSearch) {
+        clearRuleSearchEditFlow();
+        openRuleSearchModal();
+    }
 }
 
 export function openEditModal(index = -1, options = {}) {
@@ -655,5 +685,5 @@ export function openEditModal(index = -1, options = {}) {
     }
 
     renderSubrulesToModal();
-    openModal(modal, { focusSelector: '#blai-edit-name' });
+    openModal(modal, { focusSelector: '#blai-edit-name', onRequestClose: () => closeEditModal() });
 }
