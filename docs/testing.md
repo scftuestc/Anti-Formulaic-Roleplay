@@ -74,6 +74,7 @@ node --test tests/persistence.mjs
 | 文件 | 覆盖重点 |
 |---|---|
 | [deep-clean-summary.mjs](../tests/deep-clean-summary.mjs) | run ownership、仅初始选择可取消、计数互斥、部分/全部失败、EJS、完成页文案 |
+| [deep-clean-view.mjs](../tests/deep-clean-view.mjs) | 资源选择/搜索的局部列表更新、计数与选中顺序、输入节点复用 |
 | [deep-clean-write-safety.mjs](../tests/deep-clean-write-safety.mjs) | 世界书/人设/聊天写前重读、并发修改拒绝、Luker integrity |
 | [deep-clean-v1-retry.mjs](../tests/deep-clean-v1-retry.mjs) | Shujuku V1 迁移、保存失败重试一次、重试前重查 live chat、WASM 加载 |
 | [shujuku-realtime.mjs](../tests/shujuku-realtime.mjs) | arm 后新增日志、处理中回调排空、`updateRow` 失败保留 pending、partial 报告、切聊天清理 |

@@ -41,15 +41,73 @@ function renderDeepCleanChoice({ value, checked, title, detail, kind, source }) 
     `;
 }
 
+function renderDeepCleanResourceList({ items, selectionKeys, keyName, detailFor, kind, source }) {
+    const selectedKeys = new Set(selectionKeys);
+    const orderedItems = source === 'specified' ? items : [
+        ...items.filter((item) => selectedKeys.has(item[keyName])),
+        ...items.filter((item) => !selectedKeys.has(item[keyName])),
+    ];
+    return orderedItems.length
+        ? orderedItems.map((item) => renderDeepCleanChoice({
+            value: item[keyName],
+            checked: selectedKeys.has(item[keyName]),
+            title: item.displayLabel,
+            detail: detailFor(item),
+            kind,
+            source,
+        })).join('')
+        : '<p class="blai-deep-clean-empty">没有匹配的资源。</p>';
+}
+
+function renderDeepCleanSpecifiedCharacters(selection, query = deepCleanSearchValue('specified-characters')) {
+    return renderDeepCleanResourceList({
+        items: selection.inventory.characters.filter((character) => deepCleanMatchesSearch(character, query)),
+        selectionKeys: selection.specifiedCharacterKeys,
+        keyName: 'characterKey',
+        detailFor: (character) => (character.hasEmbeddedWorldBook ? '包含角色内嵌世界书' : character.characterKey),
+        kind: 'character',
+        source: 'specified',
+    });
+}
+
+const deepCleanResourceTabs = ['character', 'chat', 'persona', 'world-book'];
+
+function deepCleanActiveResourceTab() {
+    const requestedTab = String($('#blai-deep-clean-workspace').attr('data-deep-clean-active-resource') || 'character');
+    return deepCleanResourceTabs.includes(requestedTab) ? requestedTab : 'character';
+}
+
+function deepCleanResourcePanelOptions(selection, kind) {
+    const characterNames = new Map(selection.inventory.characters.map((character) => [character.characterKey, character.displayLabel]));
+    return {
+        character: {
+            title: '角色', items: selection.inventory.characters, selectionKeys: selection.characterKeys,
+            keyName: 'characterKey', searchName: 'characters',
+            detailFor: (character) => (character.hasEmbeddedWorldBook ? '角色内嵌世界书随角色处理' : character.characterKey),
+        },
+        chat: {
+            title: '聊天分支', items: selection.inventory.chats, selectionKeys: selection.chatKeys,
+            keyName: 'key', searchName: 'chats', hasCurrentSearchSelectionActions: true,
+            detailFor: (chat) => `${characterNames.get(chat.characterKey) || chat.characterKey} · ${chat.chatId}`,
+        },
+        persona: {
+            title: 'User 设定', items: selection.inventory.personas, selectionKeys: selection.personaKeys,
+            keyName: 'personaKey', searchName: 'personas', hasCurrentSearchSelectionActions: true,
+            detailFor: (persona) => persona.personaKey,
+        },
+        'world-book': {
+            title: '外部世界书', items: selection.inventory.worldBooks, selectionKeys: selection.worldBookKeys,
+            keyName: 'worldBookKey', searchName: 'world-books', hasCurrentSearchSelectionActions: true,
+            detailFor: (worldBook) => worldBook.worldBookKey,
+        },
+    }[kind];
+}
+
 function renderDeepCleanResourcePanel({ kind, title, items, selectionKeys, keyName, searchName, detailFor, hasCurrentSearchSelectionActions = false }) {
     const query = deepCleanSearchValue(searchName);
     const visibleItems = items.filter((item) => deepCleanMatchesSearch(item, query));
-    const orderedItems = [
-        ...visibleItems.filter((item) => selectionKeys.includes(item[keyName])),
-        ...visibleItems.filter((item) => !selectionKeys.includes(item[keyName])),
-    ];
     return `
-        <section id="blai-deep-clean-${kind}-panel" class="blai-deep-clean-resource-panel" role="tabpanel" aria-labelledby="blai-deep-clean-${kind}-tab">
+        <section id="blai-deep-clean-${kind}-panel" class="blai-deep-clean-resource-panel" data-deep-clean-resource-panel="${kind}" role="tabpanel" aria-labelledby="blai-deep-clean-${kind}-tab">
             <div class="blai-deep-clean-resource-toolbar">
                 <div class="blai-deep-clean-search-field">
                     <i class="fas fa-magnifying-glass" aria-hidden="true"></i>
@@ -66,20 +124,43 @@ function renderDeepCleanResourcePanel({ kind, title, items, selectionKeys, keyNa
                 </div>
             </div>
             <div class="blai-deep-clean-resource-list" aria-label="${title}最终选择">
-                ${orderedItems.length
-        ? orderedItems.map((item) => renderDeepCleanChoice({
-            value: item[keyName],
-            checked: selectionKeys.includes(item[keyName]),
-            title: item.displayLabel,
-            detail: detailFor(item),
-            kind,
-            source: 'resource',
-        })).join('')
-        : '<p class="blai-deep-clean-empty">没有匹配的资源。</p>'}
+                ${renderDeepCleanResourceList({ items: visibleItems, selectionKeys, keyName, detailFor, kind, source: 'resource' })}
             </div>
         </section>
     `;
 }
+
+export function updateDeepCleanSelectionProjection(selection, { kind, searchName = null, specified = false } = {}) {
+    if (!selection) return;
+    if (specified) {
+        $('.blai-deep-clean-specified-list').html(renderDeepCleanSpecifiedCharacters(selection));
+        return;
+    }
+    const panel = $(`#blai-deep-clean-${kind}-panel`);
+    if (!panel.length) return;
+    const options = deepCleanResourcePanelOptions(selection, kind);
+    const focusedValue = document.activeElement?.getAttribute('data-deep-clean-value');
+    const focusedSource = document.activeElement?.getAttribute('data-deep-clean-resource');
+    const query = deepCleanSearchValue(options.searchName);
+    panel.find('.blai-deep-clean-resource-list').html(renderDeepCleanResourceList({
+        ...options,
+        items: options.items.filter((item) => deepCleanMatchesSearch(item, query)),
+        kind,
+        source: 'resource',
+    }));
+    if (focusedSource === kind && focusedValue !== null) {
+        panel.find(`[data-deep-clean-value="${focusedValue}"]`).trigger('focus');
+    }
+    if (searchName) return;
+    panel.find('.blai-deep-clean-resource-summary > span').html(`已选择 <strong>${options.selectionKeys.length}</strong> 项 · 共 ${options.items.length} 项`);
+    const totalSelected = deepCleanResourceTabs.reduce((total, tab) => total + selection[`${tab === 'world-book' ? 'worldBook' : tab}Keys`].length, 0);
+    $('#blai-deep-clean-final-title').next('p').html(`共选择 <strong>${totalSelected}</strong> 项`);
+    for (const tab of deepCleanResourceTabs) {
+        const count = selection[`${tab === 'world-book' ? 'worldBook' : tab}Keys`].length;
+        $(`#blai-deep-clean-${tab}-tab span`).text(count);
+    }
+}
+
 export function openDeepCleanInitialSelection(options = {}) {
     openModal('#blai-deep-clean-workspace', {
         display: 'grid',
@@ -675,18 +756,12 @@ export function renderDeepCleanInitialSelection(selection, presets = {}) {
     if (!selection) return;
     const { inventory } = selection;
     const specifiedSearch = deepCleanSearchValue('specified-characters');
-    const specifiedCharacters = inventory.characters.filter((character) => deepCleanMatchesSearch(character, specifiedSearch));
     const presetNames = Object.keys(presets);
     const currentChatUnavailable = inventory.current.groupChat || !inventory.current.chatKey;
     const currentCharacterUnavailable = inventory.current.groupChat || !inventory.current.characterKey;
-    const characterNames = inventory.characters.reduce((names, character) => {
-        names[character.characterKey] = character.displayLabel;
-        return names;
-    }, {});
     const isSpecified = selection.quickSelection === 'specified-characters';
     const workspace = $('#blai-deep-clean-workspace');
-    const requestedTab = String(workspace.attr('data-deep-clean-active-resource') || 'character');
-    const activeTab = ['character', 'chat', 'persona', 'world-book'].includes(requestedTab) ? requestedTab : 'character';
+    const activeTab = deepCleanActiveResourceTab();
     const controlsOpen = $('#blai-deep-clean-controls').prop('open') !== false;
     const totalSelected = selection.characterKeys.length + selection.chatKeys.length + selection.personaKeys.length + selection.worldBookKeys.length;
     const programModeSelected = selection.processingMode === 'program';
@@ -720,16 +795,7 @@ export function renderDeepCleanInitialSelection(selection, presets = {}) {
                                     <input class="blai-deep-clean-input" type="search" data-deep-clean-search="specified-characters" value="${deepCleanSafeHtml(specifiedSearch)}" placeholder="搜索角色" aria-label="搜索指定角色">
                                 </div>
                                 <div class="blai-deep-clean-specified-list" aria-label="指定角色">
-                                    ${specifiedCharacters.length
-        ? specifiedCharacters.map((character) => renderDeepCleanChoice({
-            value: character.characterKey,
-            checked: selection.specifiedCharacterKeys.includes(character.characterKey),
-            title: character.displayLabel,
-            detail: character.hasEmbeddedWorldBook ? '包含角色内嵌世界书' : character.characterKey,
-            kind: 'character',
-            source: 'specified',
-        })).join('')
-        : '<p class="blai-deep-clean-empty">没有匹配的角色。</p>'}
+                                    ${renderDeepCleanSpecifiedCharacters(selection, specifiedSearch)}
                                 </div>
                             </div>
                         </details>
@@ -781,45 +847,7 @@ export function renderDeepCleanInitialSelection(selection, presets = {}) {
                     </div>
                 </header>
                 <div class="blai-deep-clean-resource-workspace">
-                        ${activeTab === 'character' ? renderDeepCleanResourcePanel({
-        kind: 'character',
-        title: '角色',
-        items: inventory.characters,
-        selectionKeys: selection.characterKeys,
-        keyName: 'characterKey',
-        searchName: 'characters',
-        detailFor: (character) => (character.hasEmbeddedWorldBook ? '角色内嵌世界书随角色处理' : character.characterKey),
-    }) : ''}
-                        ${activeTab === 'chat' ? renderDeepCleanResourcePanel({
-        kind: 'chat',
-        title: '聊天分支',
-        items: inventory.chats,
-        selectionKeys: selection.chatKeys,
-        keyName: 'key',
-        searchName: 'chats',
-        detailFor: (chat) => `${characterNames[chat.characterKey] || chat.characterKey} · ${chat.chatId}`,
-        hasCurrentSearchSelectionActions: true,
-    }) : ''}
-                        ${activeTab === 'persona' ? renderDeepCleanResourcePanel({
-        kind: 'persona',
-        title: 'User 设定',
-        items: inventory.personas,
-        selectionKeys: selection.personaKeys,
-        keyName: 'personaKey',
-        searchName: 'personas',
-        detailFor: (persona) => persona.personaKey,
-        hasCurrentSearchSelectionActions: true,
-    }) : ''}
-                        ${activeTab === 'world-book' ? renderDeepCleanResourcePanel({
-        kind: 'world-book',
-        title: '外部世界书',
-        items: inventory.worldBooks,
-        selectionKeys: selection.worldBookKeys,
-        keyName: 'worldBookKey',
-        searchName: 'world-books',
-        detailFor: (worldBook) => worldBook.worldBookKey,
-        hasCurrentSearchSelectionActions: true,
-    }) : ''}
+                        ${renderDeepCleanResourcePanel({ ...deepCleanResourcePanelOptions(selection, activeTab), kind: activeTab })}
                     <p class="blai-deep-clean-shujuku-note">Shujuku 跟随所选聊天分支，不单独建立处理范围或单元格选择；冻结时只读回放 Shujuku V1 / V2 数据并读取有效业务单元格。</p>
                 </div>
                 <footer class="blai-deep-clean-selection-actions">
