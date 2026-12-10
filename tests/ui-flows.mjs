@@ -201,6 +201,29 @@ test('successful saves close editors without invoking their cancellation flow', 
     } finally { fixture.restore(); }
 });
 
+test('user cancellation is single-shot while programmatic close preserves onClose semantics', () => {
+    const fixture = installFixture();
+    try {
+        let cancellations = 0;
+        openModal('#blai-diff-modal', {
+            onClose: () => closeModal('#blai-diff-modal'),
+            onRequestClose: () => {
+                cancellations++;
+                closeModal('#blai-diff-modal');
+                openModal('#blai-rule-search-modal');
+            },
+        });
+        fixture.escape();
+        assert.equal(cancellations, 1);
+        assert.equal(isModalOpen('#blai-rule-search-modal'), true);
+        closeModal('#blai-rule-search-modal');
+        let legacyCloseCallbacks = 0;
+        openModal('#blai-diff-modal', { onClose: () => legacyCloseCallbacks++ });
+        closeModal('#blai-diff-modal');
+        assert.equal(legacyCloseCallbacks, 0);
+    } finally { fixture.restore(); }
+});
+
 test('closing the main window dismisses all registered child dialogs', () => {
     const fixture = installFixture();
     try {
