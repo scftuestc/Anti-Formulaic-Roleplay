@@ -1,5 +1,6 @@
 // Owns Deep Clean DOM projection only; it reads session and review state without owning lifecycle transitions or resource persistence.
 import { deepCleanRuntimeState } from './state.js';
+import { closeModal, openModal } from '../ui/modal.js';
 import { renderFullTextDiffBlocks } from '../diff/compare.js';
 import { resolveDeepCleanFinalProposedText } from './aiProcessing.js';
 import { getDeepCleanReviewEntry, resolveDeepCleanReviewedText, resolveDeepCleanReviewRunsText } from './review.js';
@@ -80,7 +81,12 @@ function renderDeepCleanResourcePanel({ kind, title, items, selectionKeys, keyNa
     `;
 }
 export function openDeepCleanInitialSelection(options = {}) {
-    $('#blai-deep-clean-workspace').addClass('blai-is-open').attr('aria-hidden', 'false');
+    openModal('#blai-deep-clean-workspace', {
+        display: 'grid',
+        closeOnBackdrop: false,
+        focusSelector: '#blai-deep-clean-close, #blai-deep-clean-stop, [data-deep-clean-resource-tab], #blai-deep-clean-workspace',
+        onRequestClose: options.onRequestClose,
+    });
     if (options.preserveContent === true) return;
     setDeepCleanWorkspaceHeader('', '深度净化', '初始选择');
     $('#blai-deep-clean-content').html(`
@@ -92,9 +98,11 @@ export function openDeepCleanInitialSelection(options = {}) {
     `);
 }
 
-export function closeDeepCleanInitialSelection() {
-    $('#blai-deep-clean-workspace').removeClass('blai-is-open').attr('aria-hidden', 'true');
+export function closeDeepCleanWorkspace() {
+    closeModal('#blai-deep-clean-workspace');
 }
+
+export const closeDeepCleanInitialSelection = closeDeepCleanWorkspace;
 
 export function showDeepCleanInitialSelectionError(error) {
     setDeepCleanWorkspaceHeader('深度净化 · 错误', '深度净化无法完成', '请查看错误信息后结束当前工作区。');

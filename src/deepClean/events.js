@@ -27,7 +27,7 @@ import {
     waitForDeepCleanReviewEdits,
 } from './review.js';
 import {
-    closeDeepCleanInitialSelection,
+    closeDeepCleanWorkspace,
     openDeepCleanInitialSelection,
     renderDeepCleanInitialSelection,
     renderDeepCleanScanProgress,
@@ -77,7 +77,13 @@ const updateDeepCleanFinalSelection = (kind, value, checked) => {
 $(document).off('click', '#blai-deep-clean-btn').on('click', '#blai-deep-clean-btn', async () => {
     const activeSession = getDeepCleanReviewSession();
     const activePhase = ['frozen', 'scan-result', 'batch-processing', 'review', 'apply', 'stopping'].includes(deepCleanRuntimeState.deepCleanPhase);
-    openDeepCleanInitialSelection({ preserveContent: activePhase || deepCleanRuntimeState.deepCleanPhase === 'initial-selection' });
+    openDeepCleanInitialSelection({
+        preserveContent: activePhase || deepCleanRuntimeState.deepCleanPhase === 'initial-selection',
+        onRequestClose: () => {
+            cancelDeepCleanInitialSelection();
+            closeDeepCleanWorkspace();
+        },
+    });
     if (activeSession) {
         await withReadyReview(session => renderDeepCleanReview(session, getDeepCleanLookaheadProgress()));
         return;
@@ -97,7 +103,7 @@ $(document).off('click', '#blai-deep-clean-btn').on('click', '#blai-deep-clean-b
 
 $(document).off('click', '#blai-deep-clean-close').on('click', '#blai-deep-clean-close', () => {
     cancelDeepCleanInitialSelection();
-    closeDeepCleanInitialSelection();
+    closeDeepCleanWorkspace();
 });
 
 $(document).off('click', '#blai-deep-clean-scan').on('click', '#blai-deep-clean-scan', async () => {

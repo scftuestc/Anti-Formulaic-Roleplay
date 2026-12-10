@@ -1,4 +1,4 @@
-// Owns modal focus management, Escape/backdrop dismissal and background scroll locking.
+// Owns modal/workspace focus management, Escape/backdrop dismissal and background scroll locking.
 const focusableSelector = [
     'a[href]',
     'button:not([disabled])',
@@ -107,7 +107,12 @@ function handleGlobalKeydown(event) {
     const active = document.activeElement;
     if (!entry.element.contains(active)) {
         event.preventDefault();
-        focusElement(first);
+        focusElement(event.shiftKey ? last : first);
+        return;
+    }
+    if (!focusables.includes(active)) {
+        event.preventDefault();
+        focusElement(event.shiftKey ? last : first);
         return;
     }
     if (event.shiftKey && active === first) {

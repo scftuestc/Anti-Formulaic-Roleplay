@@ -2,6 +2,7 @@
 import { getAiRewriteDebugDisplayText } from './runtimeLog.js';
 import { formatAiCommunicationRecords } from '../aiRewrite/communicationMonitor.js';
 import { safeHtml as escapeHtml } from '../ui/html.js';
+import { closeModal, openModal } from '../ui/modal.js';
 
 function runtimeLogPanel() {
     return `
@@ -101,11 +102,16 @@ export function renderDiagnostics(slots = {}) {
 }
 
 export function openDiagnosticsWorkspace() {
-    document.getElementById('blai-diagnostics-workspace')?.setAttribute('aria-hidden', 'false');
+    openModal('#blai-diagnostics-workspace', {
+        display: 'grid',
+        closeOnBackdrop: false,
+        focusSelector: '#blai-diagnostics-close',
+        onRequestClose: () => closeDiagnosticsWorkspace(),
+    });
 }
 
 export function closeDiagnosticsWorkspace() {
-    document.getElementById('blai-diagnostics-workspace')?.setAttribute('aria-hidden', 'true');
+    closeModal('#blai-diagnostics-workspace');
 }
 
 export function showDeepCleanDiagnosticJson(slot, record, expanded) {

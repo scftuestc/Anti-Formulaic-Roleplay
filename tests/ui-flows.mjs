@@ -3,6 +3,10 @@ import { test } from 'node:test';
 import { initAppContext } from '../src/host/appContext.js';
 import { extensionName } from '../src/settings/defaults.js';
 import { rulesUiState } from '../src/rules/state.js';
+import { deepCleanRuntimeState } from '../src/deepClean/state.js';
+import { closeDeepCleanWorkspace, openDeepCleanInitialSelection } from '../src/deepClean/view.js';
+import { cancelDeepCleanInitialSelection } from '../src/deepClean/lifecycle.js';
+import { closeDiagnosticsWorkspace, openDiagnosticsWorkspace } from '../src/diagnostics/view.js';
 import { closeAllModals, closeModal, isModalOpen, openModal, resetModalState } from '../src/ui/modal.js';
 import {
     clearRuleSearchEditFlow,
@@ -31,15 +35,30 @@ class FakeElement {
     setAttribute(name, value) { this.attributes[name] = String(value); }
     getClientRects() { return this.style.display === 'none' && !this.classes.has('blai-is-open') ? [] : [{}]; }
     querySelector(selector) {
-        return selector.startsWith('#blai-') ? elements[selector.slice(1)] || null : null;
+        for (const part of selector.split(',')) {
+            const candidate = part.trim().match(/#([A-Za-z0-9_-]+)/u)?.[1];
+            if (candidate && elements[candidate]?.getClientRects().length) return elements[candidate];
+            if (part.trim() === `[data-deep-clean-resource-tab]`) return null;
+            if (candidate === this.id) return this;
+        }
+        return null;
     }
     querySelectorAll() {
+        if (this.id === 'blai-diagnostics-workspace') {
+            return [elements['blai-diagnostics-close'], elements['blai-diagnostics-clear-deep-clean']];
+        }
+        if (this.id === 'blai-deep-clean-workspace') {
+            return elements['blai-deep-clean-close'].getClientRects().length ? [elements['blai-deep-clean-close']] : [];
+        }
         const focus = elements[focusIds[this.id]];
         return focus ? [focus] : [];
     }
     addEventListener() {}
     removeEventListener() {}
-    contains(element) { return element === elements[focusIds[this.id]]; }
+    contains(element) {
+        return element === this || element === elements[focusIds[this.id]]
+            || (this.id === 'blai-diagnostics-workspace' && element === elements['blai-diagnostics-clear-deep-clean']);
+    }
     focus() { document.activeElement = this; }
 }
 
@@ -48,12 +67,21 @@ function getElement(id) {
     if (!Object.hasOwn(elements, id)) elements[id] = new FakeElement(id);
     return elements[id];
 }
-const modalIds = ['blai-rule-edit-modal', 'blai-subrule-edit-modal', 'blai-rule-search-modal', 'blai-diff-modal'];
+const modalIds = [
+    'blai-rule-edit-modal', 'blai-subrule-edit-modal', 'blai-rule-search-modal', 'blai-diff-modal',
+    'blai-deep-clean-workspace', 'blai-diagnostics-workspace', 'blai-risk-confirm-modal',
+    'blai-deep-clean-content', 'blai-deep-clean-header-actions', 'blai-deep-clean-eyebrow',
+    'blai-deep-clean-title', 'blai-deep-clean-description', 'blai-deep-clean-live',
+    'blai-diagnostics-clear-deep-clean',
+];
 const focusIds = {
     'blai-rule-edit-modal': 'blai-edit-name',
     'blai-subrule-edit-modal': 'blai-modal-sub-target',
     'blai-rule-search-modal': 'blai-rule-search-input',
     'blai-diff-modal': 'blai-diff-modal-close',
+    'blai-diagnostics-workspace': 'blai-diagnostics-close',
+    'blai-deep-clean-workspace': 'blai-deep-clean-close',
+    'blai-risk-confirm-modal': 'blai-risk-confirm-cancel',
 };
 for (const id of [
     ...modalIds,
@@ -70,7 +98,7 @@ for (const id of Object.values(focusIds)) elements[id].getClientRects = () => [{
 function jquery(selector) {
     const root = selector?.[0] instanceof FakeElement
         ? selector[0]
-        : typeof selector === 'string' ? elements[selector.replace(/^#/, '')] : selector;
+        : typeof selector === 'string' ? getElement(selector.match(/[.#]([A-Za-z0-9_-]+)\s*$/u)?.[1] || selector.replace(/^#/, '')) : selector;
     const element = root?.classes?.has('blai-modal-shell') ? root : elements[root?.id];
     const api = {
         0: element,
@@ -92,20 +120,19 @@ function jquery(selector) {
 function installFixture() {
     for (const [id, element] of Object.entries(elements)) {
         elements[id] = new FakeElement(id);
-        if (Object.values(focusIds).includes(id)) elements[id].getClientRects = () => [{}];
+        if (Object.values(focusIds).includes(id) || id === 'blai-diagnostics-clear-deep-clean') elements[id].getClientRects = () => [{}];
+        if (id === 'blai-deep-clean-close') {
+            elements[id].getClientRects = () => elements['blai-deep-clean-content'].html?.includes('blai-deep-clean-close') ? [{}] : [];
+        }
+        if (id.includes('-workspace')) {
+            elements[id].tabIndex = -1;
+            elements[id].getClientRects = () => elements[id].attributes['aria-hidden'] === 'false' ? [{}] : [];
+        }
     }
     const keydownListeners = new Set();
     const previous = { document: globalThis.document, window: globalThis.window, Element: globalThis.Element, $: globalThis.$ };
     globalThis.Element = FakeElement;
     globalThis.$ = jquery;
-    globalThis.document = {
-        activeElement: null,
-        body: { classList: { add() {}, remove() {} } },
-        querySelector: selector => elements[selector.replace(/^#/, '')] || null,
-        getElementById: id => elements[id] || null,
-        addEventListener(type, listener) { if (type === 'keydown') keydownListeners.add(listener); },
-        removeEventListener(type, listener) { keydownListeners.delete(listener); },
-    };
     globalThis.document = {
         activeElement: null,
         body: { classList: { add() {}, remove() {} } },
@@ -121,6 +148,9 @@ function installFixture() {
     return {
         escape() {
             for (const listener of [...keydownListeners]) listener({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
+        },
+        tab(shiftKey = false) {
+            for (const listener of [...keydownListeners]) listener({ key: 'Tab', shiftKey, preventDefault() {}, stopPropagation() {} });
         },
         restore() {
             resetModalState();
@@ -222,6 +252,75 @@ test('user cancellation is single-shot while programmatic close preserves onClos
         closeModal('#blai-diff-modal');
         assert.equal(legacyCloseCallbacks, 0);
     } finally { fixture.restore(); }
+});
+
+test('diagnostics traps Tab and restores the opener after Escape', () => {
+    const fixture = installFixture();
+    try {
+        const opener = getElement('blai-tools-diagnostics-open');
+        opener.focus();
+        openDiagnosticsWorkspace();
+        assert.equal(isModalOpen('#blai-diagnostics-workspace'), true);
+        assert.equal(document.activeElement.id, 'blai-diagnostics-close');
+        const last = getElement('blai-diagnostics-clear-deep-clean');
+        last.focus();
+        fixture.tab();
+        assert.equal(document.activeElement.id, 'blai-diagnostics-close');
+        fixture.tab(true);
+        assert.equal(last, document.activeElement);
+        getElement('blai-diagnostics-workspace').focus();
+        fixture.tab();
+        assert.equal(document.activeElement.id, 'blai-diagnostics-close');
+        fixture.tab(true);
+        assert.equal(last, document.activeElement);
+        fixture.escape();
+        assert.equal(isModalOpen('#blai-diagnostics-workspace'), false);
+        assert.equal(opener, document.activeElement);
+    } finally { fixture.restore(); }
+});
+
+test('workspace Escape dismisses only the top dialog and keeps the source focused', () => {
+    const fixture = installFixture();
+    try {
+        openDiagnosticsWorkspace();
+        openModal('#blai-risk-confirm-modal', { focusSelector: '#blai-risk-confirm-cancel' });
+        fixture.escape();
+        assert.equal(isModalOpen('#blai-risk-confirm-modal'), false);
+        assert.equal(isModalOpen('#blai-diagnostics-workspace'), true);
+        assert.equal(document.activeElement.id, 'blai-diagnostics-close');
+        closeDiagnosticsWorkspace();
+    } finally { fixture.restore(); }
+});
+
+test('Deep Clean Escape clears initial selection but never stops a frozen run', () => {
+    const fixture = installFixture();
+    try {
+        deepCleanRuntimeState.deepCleanPhase = 'initial-selection';
+        deepCleanRuntimeState.deepCleanSelection = { quickSelection: 'current-chat' };
+        openDeepCleanInitialSelection({ onRequestClose: () => { cancelDeepCleanInitialSelection(); closeDeepCleanWorkspace(); } });
+        assert.equal(document.activeElement.id, 'blai-deep-clean-workspace');
+        for (const shiftKey of [false, true]) {
+            fixture.tab(shiftKey);
+            assert.equal(document.activeElement.id, 'blai-deep-clean-workspace');
+        }
+        fixture.escape();
+        assert.equal(isModalOpen('#blai-deep-clean-workspace'), false);
+        assert.equal(deepCleanRuntimeState.deepCleanPhase, null);
+        for (const phase of ['frozen', 'scan-result', 'batch-processing', 'review', 'apply', 'stopping']) {
+            const selection = { run: { contentItems: [] } };
+            deepCleanRuntimeState.deepCleanPhase = phase;
+            deepCleanRuntimeState.deepCleanSelection = selection;
+            openDeepCleanInitialSelection({ onRequestClose: () => { cancelDeepCleanInitialSelection(); closeDeepCleanWorkspace(); } });
+            fixture.escape();
+            assert.equal(isModalOpen('#blai-deep-clean-workspace'), false);
+            assert.equal(deepCleanRuntimeState.deepCleanPhase, phase);
+            assert.equal(deepCleanRuntimeState.deepCleanSelection, selection);
+        }
+    } finally {
+        deepCleanRuntimeState.deepCleanPhase = null;
+        deepCleanRuntimeState.deepCleanSelection = null;
+        fixture.restore();
+    }
 });
 
 test('closing the main window dismisses all registered child dialogs', () => {

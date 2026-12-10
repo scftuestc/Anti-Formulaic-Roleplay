@@ -132,7 +132,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/presets/model.js` | 预设序列化、AI 配置归一、导入格式兼容 | `buildPresetEntry`、`normalizePresetAiRewriteSettings` |
 | `src/presets/builtin.js` | 内置默认预设身份、构造、补建与删除/重命名保护；附加提示词约束 | `builtinPresetName`、`buildBuiltinPresetEntry`、`ensureBuiltinPreset`、`isBuiltinPreset`、`getPresetMutationBlockReason` |
 | `src/presets/builtinRules.js` | 由 `rule set/Default rule set.json` 生成的内置规则与 AI 采样数据，不手改 | `builtinDefaultRules`、`builtinDefaultAiRewrite` |
-| `src/ui/modal.js` | 统一 modal 焦点、Esc/背景的用户取消、程序关闭和滚动锁；`onRequestClose` 处理来源返回，`onClose` 保持既有关闭回调语义 | `openModal`、`closeModal`、`closeAllModals`、`closeTopModal` |
+| `src/ui/modal.js` | 统一 modal/全屏工作区焦点、Esc/背景的用户取消、程序关闭和滚动锁；`onRequestClose` 处理来源返回，`onClose` 保持既有关闭回调语义；工作区不启用背景点击关闭 | `openModal`、`closeModal`、`closeAllModals`、`closeTopModal` |
 | `src/ui/notifications.js` | 普通 toast 与破坏性确认 | `showToast`、`confirmAction` |
 | `src/ui/html.js`、`motion.js`、`fontScale.js` | HTML 转义、减少动效、双字号 | `safeHtml`、`prefersReducedMotion`、`normalizeUiFontScale` |
 | `src/diagnostics/*` | 本地诊断工作区；数据源在 AI/Deep Clean 模块 | `bindDiagnosticsEvents`、`renderDiagnostics` |
