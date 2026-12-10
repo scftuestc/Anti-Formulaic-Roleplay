@@ -1,6 +1,6 @@
 # 复发陷阱与防护手册
 
-> 类型：手册/经验库 | 状态：current | 最后核对：2026-12-07 | 适用：dev / manifest 3.8.x
+> 类型：手册/经验库 | 状态：current | 最后核对：2026-12-10 | 适用：dev / manifest 3.8.x
 
 按 architecture 的修改导航或下方索引定位 P-xx，只展开相关条目。每条依次记录现象、根因、防护、回归、禁止捷径和剩余风险；代码和测试是最终事实。
 
@@ -99,8 +99,8 @@
 
 - **现象**：`saveChat` 返回 undefined 或没有抛错，但 Luker integrity 没变，实际没有确认落盘。
 - **根因**：Luker 的 `saveChatConditional` 可能内部吞错；integrity 是服务端确认信号，不是普通的返回布尔值。
-- **当前防护**：`chat/persistence.js` 保存前后读取 integrity；只有 integrity 确实变化才记 `success`，无 integrity 或未变化记 `unconfirmed`，宿主返回 false 记 `unavailable`，两次抛错记 `failed`；失败重试一次，不无限循环。
-- **回归**：`tests/persistence.mjs`。
+- **当前防护**：`chat/persistence.js` 保存前后读取 integrity；只有 integrity 确实变化才记 `success`，无 integrity 或未变化记 `unconfirmed`。没有可用保存函数记 `unavailable`；返回 `false` 或抛错会重试一次，第二次仍未确认记 `failed`，不无限循环。
+- **回归**：`tests/persistence.mjs` 覆盖保存函数缺失、返回 `false`、抛错重试和 integrity 观测。
 - **禁止**：只看函数是否抛错；把 `saveChat` 返回 undefined 当作成功；把 integrity 未变化直接认定为失败并反复重试；把诊断结果展示给用户时泄漏聊天正文。
 - **剩余风险**：无 integrity 环境只能报告 `unconfirmed`，无法得到强确认。
 
@@ -211,7 +211,7 @@
 - **现象**：与其他扩展互相 `.off(selector)`；移动端/无头环境下 `confirm`/`prompt` 不可控。
 - **根因**：`src/events.js` 历史绑定大量使用顶层 selector；部分设置和预设流程仍用原生对话框。
 - **当前防护**：已有注释审计；新的 modal 使用 `ui/modal.js`，破坏性确认使用 `ui/notifications.js`；自动预设绑定使用 `showRiskConfirmModal`，不再新增裸 `confirm`。
-- **回归**：`tests/event-bindings.mjs` 只静态锁定已移除绑定和保留键盘/重置路径；无事件命名空间或真实传播顺序专项测试。
+- **回归**：`tests/event-bindings.mjs` 静态锁定已移除绑定和保留键盘/重置路径；`tests/guided-tour.mjs` 用合成 DOM 组合导览与 modal 的 Escape 监听。真实事件顺序、事件命名空间冲突仍无专项测试。
 - **禁止**：在没有确认冲突范围时整体重写 170+ 个绑定；新增裸 `confirm`/`prompt`。
 - **剩余风险**：已知技术债，暂缓处理。
 

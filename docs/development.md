@@ -54,7 +54,7 @@
 
 - 不恢复已删除功能，不采用 main 的不同预设语义；具体边界见根 AGENTS，历史原因见 decisions/history。
 - 诊断只在本地查看，不上传；完整 AI 请求/响应正文不持久化，通信监视器只保留内存中的最近记录。
-- 日志和诊断必须屏蔽 API Key、Authorization、自定义请求头、含凭据/query 的 URL、prompt、响应预览和聊天正文。
+- 运行日志、错误诊断和 Deep Clean 持久诊断必须屏蔽 API Key、Authorization、自定义请求头、含凭据/query 的 URL、prompt、响应预览和聊天正文。用户主动查看的“AI 上下文”仅内存保留最近实际请求/响应供本地显示，请求快照遮蔽 API Key 和自定义请求头等凭据；不自动上传、不持久化，不把这些正文复制到其他诊断通道。
 - 不提交真实聊天、私有预设、诊断正文或密钥；不得为减少请求而删除 Deep Clean 并发保护。
 
 ## 提交规范
@@ -68,7 +68,7 @@
 1. 确认 `dev` 工作区干净、完整测试真实通过，并核对需要的手工验收。
 2. 更新 `manifest.json` 的 `version` 和简短 `update_note`。
 3. 追加 [history.md](history.md) 版本节点；有决策变化时追加 [decisions.md](decisions.md)，并检查用户 README 与 current 手册。
-4. 创建 `chore(release): bump version to X` 提交和 annotated tag；现有节点为 `v3.6`、`v3.7`、`v3.7.1`，较新的 tag 带签名。
+4. 创建 `chore(release): bump version to X` 提交和与 manifest 版本一致的 annotated tag；沿用当前签名配置。
 5. 在用户明确要求后推送分支和 tag、创建 GitHub Release。当前没有自动 release workflow。
 6. 用户安装说明以根 README 为准，发布摘要以 manifest 和 GitHub Release 为准；不要改写历史或把 main 当发布分支。
 

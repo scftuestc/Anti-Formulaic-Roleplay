@@ -17,10 +17,9 @@ node --test tests/persistence.mjs
 
 - 使用 Node 内置 `node:test` 和 `node:assert/strict`。
 - 不安装依赖、不访问网络、不调用真实模型、不要求宿主源码夹具。
-- CI 在 Ubuntu 上使用 Node 20 和 22，只运行 `npm test`。
-- 建立文档体系前是 32 个测试文件、300 项通过；加入 `tests/docs-integrity.mjs` 后为 33 个测试文件。测试数量会增长，实际总数以运行结果为准，不要把它当作永久常量。
+- CI 在 Ubuntu 上使用 Node 20 和 22，只运行 `npm test`。测试数量会增长，实际总数以运行结果为准，不要把它当作永久常量。
 
-测试文件清单和局部说明见 [tests/README.md](../tests/README.md)。测试通过不等于真实 SillyTavern/Luker 兼容；宿主行为必须手工验证。
+完整逐文件清单见下文分类；运行方式和共享 fake host 入口见 [tests/README.md](../tests/README.md)。测试通过不等于真实 SillyTavern/Luker 兼容；宿主行为必须手工验证。
 
 ## 测试分类
 
@@ -83,7 +82,7 @@ node --test tests/persistence.mjs
 
 | 文件 | 覆盖重点 |
 |---|---|
-| [font-scale.mjs](../tests/font-scale.mjs) | 字号归一、UI/Diff 独立单次缩放、片段基准字号、模板无固定 px、全样式表文字基准不小于 12px |
+| [font-scale.mjs](../tests/font-scale.mjs) | 字号归一、UI/Diff 独立单次缩放、片段基准字号、模板无固定 px、样式表无 10/11px 文字基准 |
 | [ui-contrast.mjs](../tests/ui-contrast.mjs) | 明暗主题状态色和实心危险按钮对比度；`auto` 在代表性浅/深宿主配色下的强调色、辅助文字和状态色对比度 |
 | [theme-surfaces.mjs](../tests/theme-surfaces.mjs) | `auto` 主题不透明宿主 tint、模态卡不继承玻璃透明度 |
 | [theme.mjs](../tests/theme.mjs) | 主题非法值归一、现有 surface 投影、切换循环与保存次数、迁移确认前的启动主题应用 |
@@ -91,6 +90,7 @@ node --test tests/persistence.mjs
 | [ui-markup.mjs](../tests/ui-markup.mjs) | modal/工作区 ARIA、关闭按钮与移动端图标按钮可访问名、焦点样式、无引用 AI 组件样式与已移除简繁 UI 缺失 |
 | [ui-layers.mjs](../tests/ui-layers.mjs) | 搜索/编辑器、Difference/相关规则、共享风险确认与 toast 的层级关系；响应式规则不得分散覆盖根节点层级，失效内联/open-class 残留保持移除 |
 | [ui-flows.mjs](../tests/ui-flows.mjs) | 编辑器取消与来源返回、工作区焦点循环/恢复、嵌套 Esc、Deep Clean 关闭不停止活动运行、主窗口子弹窗清理 |
+| [guided-tour.mjs](../tests/guided-tour.mjs) | 内置规则集/保存/透视入口文案；导览与底层工作区的 Escape 协调、首次欢迎和错误层关闭后的焦点恢复；合成 DOM 不替代真实传播验收 |
 | [event-bindings.mjs](../tests/event-bindings.mjs) | 静态锁定废弃 Escape/Scope 绑定的移除，以及提示词保存、Enter 导入、Difference Escape 和主窗口重置等保留路径；不替代真实事件传播验收 |
 | [ui-motion.mjs](../tests/ui-motion.mjs) | `prefers-reduced-motion` |
 | [boot-guard.mjs](../tests/boot-guard.mjs) | 启动失败可重试、迁移可脱离宿主导入、index 使用 guard |
@@ -106,18 +106,18 @@ node --test tests/persistence.mjs
 
 ## 已知缺测区
 
-以下是“没有直接测试文件 import 该模块”的风险，不等于完全没有间接覆盖；改动前应先补测试，而不是假设行为已被锁定。
+以下指所列行为缺少直接回归，不等同于模块未被 import 或完全无间接覆盖；改动前应先补测试，而不是假设行为已被锁定。
 
 1. **Shujuku V2**：realtime 行更新已有 `tests/shujuku-realtime.mjs`；V2 回放、混合 V1/V2 证据、多 isolation、V1 同 owner 跨 batch 仍缺直接测试。
 2. **预设**：旧数组迁移与导入构建的 AI 配置继承、自动绑定未保存检查已有 `tests/presets.mjs`；内置默认规则集的补建、激活和删除/重命名保护已有 `tests/builtin-preset.mjs`；导出不泄漏连接字段、导入后的完整 UI 编辑器流程、全局默认与角色/补全预设的优先级仍缺直接测试。
 3. **范围与保护**：`protect`/`cleanse-inside` 范围标签、未闭合标签、嵌套标签、代码块/注释/变量块/MVU 的交互缺组合测试。
-4. **DOM 保护**：`dom/protection.js`、`dom/observer.js` 的宿主选择器和跳过用户消息行为缺直接测试。
+4. **DOM 保护**：`dom/observer.js` 已测 Diff 按钮投影和消息外 mutation；宿主输入重写、theater/Shadow DOM 观察与卸载清理仍缺直接测试。`dom/protection.js` 的宿主选择器和跳过用户消息行为也缺直接测试。
 5. **Deep Clean 编排**：`scan.js`、`programProcessing.js`、`aiPlanning.js`、`review.js`、`apply/index.js` 缺完整流程测试。
 6. **角色卡写入**：`deepClean/apply/character.js` 的目标字段并发修改/合并行为缺直接测试，不同于世界书/人设/聊天已有测试。
 7. **Deep Clean Review 编辑**：可编辑比较的取消、竞争和等待编辑完成缺测试。
 8. **终稿组合**：`partial`、`unchanged-targets` 等所有 pending apply 结果与 final cleanse 的组合未完全覆盖。
 9. **Diff 元数据迁移**：旧 `hasAiTrace/finalSource` 到 canonical 的破坏性迁移缺专门测试。
-10. **事件绑定**：废弃绑定与保留键盘路径已有 `tests/event-bindings.mjs` 静态回归；顶层 `.off(selector)` 的幂等性、与其它扩展 selector 冲突和真实传播顺序仍缺测试。
+10. **事件绑定**：废弃绑定与保留键盘路径已有 `tests/event-bindings.mjs` 静态回归；导览与 modal 的 Escape 组合已有 `tests/guided-tour.mjs`；顶层 `.off(selector)` 的幂等性、与其它扩展 selector 冲突和真实传播顺序仍缺测试。
 11. **真实宿主**：没有自动测试能证明 SillyTavern/Luker 的 DOM、事件顺序和保存行为。
 
 ## 新增测试规范
@@ -152,7 +152,8 @@ node --test tests/persistence.mjs
 | Difference | 片段/全文、撤回、重净化、相关规则、`aiUnchanged` 标记 |
 | Deep Clean | 初始选择取消、运行中停止、并发修改拒绝、部分失败、Direct Apply 全失败、V1 迁移失败提示 |
 | Shujuku | V1 样本、V2 追加、行/列/原值变化、arm 后新增日志 |
-| UI | 桌面/移动、明暗主题、双字号、Esc/焦点/滚动锁、减少动效 |
-| 诊断 | 不上传、不含正文/密钥、分组复制、清空 |
+| UI | 桌面/移动、auto/明/暗主题与不透明弹层、嵌套风险确认/toast 遮挡、双字号、真实 Esc/焦点恢复/滚动锁、减少动效 |
+| 导览 | 主界面与 Deep Clean 动态目标、手机端可见性、正常/首次/错误层 Esc 只关闭导览并恢复入口焦点，不启动处理 |
+| 诊断 | 安全日志和 Deep Clean 诊断不含正文/密钥；AI 上下文仅内存显示请求凭据已遮蔽的请求/响应正文；分组复制、清空、不自动上传 |
 
 未在目标宿主执行的项目必须写“未实测”，不能以单元测试代替宿主验收。

@@ -9,19 +9,20 @@
 | 要改什么 | owner / 就近说明 | 相关契约与陷阱 | 必跑测试（均在 `tests/`） |
 |---|---|---|---|
 | 规则语法/替换 | `rules/engine.js`、`regex.js`、`model.js` | C-12～C-13；P-13 | `rules-input`、`diff-related-rules` |
-| 句子切分/AI 目标 | `text/sentences.js`、`aiRewrite/matching.js` | C-05；P-14 | `text-sentences`、`manual-rebase`、`boundary-*` |
+| 句子切分/AI 目标 | `text/sentences.js`、`aiRewrite/matching.js` | C-05；P-14 | `text-sentences`、`manual-rebase`、`rewrite-targets`、`boundary-*` |
 | AI Prompt/响应协议 | `aiRewrite/planning.js`、`response.js`、`requestOptions.js`；默认全局提示词在 `settings/defaults.js` | C-14、C-26 | `request-options`、`boundary-writeback`、`ai-prompt` |
 | AI 回抄/边界 | `aiRewrite/boundary*.js`、`narrationCopies.js`、`adjacentContinuation.js` | C-05、C-14；P-14 | `boundary-dialogue`、`boundary-writeback`、`narration-copies`、`adjacent-continuation` |
 | AI 终稿/取消/写回保存 | `aiRewrite/runtime.js`、`apply.js`、`chat/cleanse.js` | C-03～C-06、C-10；P-01～P-04、P-07 | `finalization`、`streaming-final-text`、`incremental-save-count` |
 | 消息/Swipe | `chat/messageBranch.js`、`chat/display.js`、`host/lifecycleEvents.js` | C-01、C-05、C-09、C-21、C-22；P-03、P-06 | `message-branch`、`host-order`、`manual-rebase`、`display-notification-identity`、`diff-button-live` |
 | 聊天保存 | `chat/persistence.js`、`host/lifecycleEvents.js` | C-08～C-10；P-05～P-08 | `persistence`、`incremental-save-count`、`host-order` |
 | Difference/撤回 | `diff/messageMeta.js`、`state.js`、`compare.js`、`retention.js` | C-02、C-07；P-15 | `diff-compare`、`diff-document`、`unchanged-targets` |
-| Deep Clean | `deepClean/lifecycle.js`、`contentItems.js`、`apply/*` | C-11、C-15～C-18；P-09～P-12 | `deep-clean-summary`、`deep-clean-write-safety`、`deep-clean-v1-retry` |
+| Deep Clean | `deepClean/lifecycle.js`、`contentItems.js`、`view.js`、`aiProcessing.js`、`apply/*` | C-11、C-15～C-18、C-25；P-09～P-12、P-21 | `deep-clean-summary`、`deep-clean-view`、`deep-clean-write-safety`、`deep-clean-v1-retry`、`streaming` |
 | Shujuku | `shujuku/storageEvidence.js`、`deepClean/replay.js`、`v1.js`、`realtime.js` | C-16、C-24；P-10、P-17 | `deep-clean-v1-retry`、`shujuku-realtime`；V2 回放改动先补测试 |
 | 设置迁移 | `settings/defaults.js`、`migration.js` | 兼容规则见 development | `request-options`、`boot-guard` |
-| 预设 | `presets/application.js`、`model.js`、`bindings.js`、`builtin.js` | C-19、C-27；D-004 | `presets`、`builtin-preset` |
-| 诊断/隐私 | `aiRewrite/debug.js`、`communicationMonitor.js`、`deepClean/diagnostics.js` | 硬边界第 10 条 | `privacy`、`log-time` |
-| UI 弹窗/字号/主题 | `ui/modal.js`、`notifications.js`、`fontScale.js`、`styles/*`；弹层根节点层级集中在 `styles/foundation.css` | C-23；P-19（仅相关事件时） | `ui-markup`、`ui-layers`、`ui-flows`、`event-bindings`、`ui-contrast`、`ui-motion`、`font-scale`、`theme-surfaces`、`rules-focus` |
+| 预设 | `presets/application.js`、`model.js`、`bindings.js`、`builtin.js`、`view.js` | C-19、C-27；D-004 | `presets`、`builtin-preset`、`preset-save-state` |
+| 诊断/隐私 | `aiRewrite/debug.js`、`communicationMonitor.js`、`deepClean/diagnostics.js` | 硬边界第 10 条 | `privacy`、`log-time`、`luker-host` |
+| UI 弹窗/字号/主题 | `ui/modal.js`、`notifications.js`、`theme.js`、`fontScale.js`、`styles/*`；弹层根节点层级集中在 `styles/foundation.css` | C-23；P-19（仅相关事件时） | `ui-markup`、`ui-layers`、`ui-flows`、`event-bindings`、`ui-contrast`、`ui-motion`、`font-scale`、`theme-surfaces`、`theme`、`rules-focus` |
+| 界面导览 | `ui/tour.js`、`ui/shell.js`、Deep Clean 动态视图 | C-23；P-19（仅相关事件时） | `guided-tour`、`ui-flows`、`ui-layers`、`theme` |
 
 规则：P-xx 到 [pitfalls 索引](pitfalls.md#陷阱索引)定位；C-xx 在下方契约表检索；测试前的路径前缀均为 `tests/`。缺直接测试时先补测试，不把间接覆盖当作安全证明。需要理解跨模块原因时，才继续读相关数据流和模块地图。
 
@@ -93,7 +94,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/aiRewrite/response.js` | 严格 JSON 响应协议；识别宿主 `[API 错误]` 文本，不把错误当改写结果 | `parseAiResponse`、`validateAiRewriteResponse` |
 | `src/aiRewrite/apply.js` | 合成 AI/fallback 文本、重跑 Program、保留手写尾部、边界修剪、元数据与消息原子提交 | `applyAcceptedRewrites`、`applyProgramFallbackRewrites` |
 | `src/aiRewrite/boundaryDialogue.js`、`boundaryCompletion.js`、`narrationCopies.js`、`adjacentContinuation.js`、`boundaryRepair.js` | 回抄边界防护、锚定补全、二次纠正请求 | 各模块 `trim*` / `repair*` 入口 |
-| `src/aiRewrite/debug.js`、`communicationMonitor.js` | 本地诊断、脱敏、分组；AI 通信仅内存保留 | `recordAiRewriteDebug`、`formatAiCommunicationRecords` |
+| `src/aiRewrite/debug.js`、`communicationMonitor.js` | 运行日志脱敏与本地分组；AI 上下文保留最近内存请求/响应供用户查看，请求遮蔽凭据且不持久化 | `recordAiRewriteDebug`、`formatAiCommunicationRecords` |
 
 ### 聊天、差异与保存
 
@@ -134,8 +135,9 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/presets/view.js` | 规则集选择、绑定和未保存状态的 DOM 投影；状态比较复用 model，不拥有保存或切换决策 | `syncPresetSaveStateUI`、`updateToolbarUI`、`refreshCharacterBindingUI` |
 | `src/presets/builtin.js` | 内置默认预设身份、构造、补建与删除/重命名保护；附加提示词约束 | `builtinPresetName`、`buildBuiltinPresetEntry`、`ensureBuiltinPreset`、`isBuiltinPreset`、`getPresetMutationBlockReason` |
 | `src/presets/builtinRules.js` | 由 `rule set/Default rule set.json` 生成的内置规则与 AI 采样数据，不手改 | `builtinDefaultRules`、`builtinDefaultAiRewrite` |
-| `src/ui/modal.js` | 统一 modal/全屏工作区焦点、Esc/背景的用户取消、程序关闭和滚动锁；`onRequestClose` 处理来源返回，`onClose` 保持既有关闭回调语义；工作区不启用背景点击关闭 | `openModal`、`closeModal`、`closeAllModals`、`closeTopModal` |
+| `src/ui/modal.js` | 统一 modal/全屏工作区焦点、Esc/背景的用户取消、程序关闭和滚动锁；`onRequestClose` 处理来源返回，`onClose` 保持既有关闭回调语义；工作区不启用背景点击关闭；导览显示时将 Esc 让给导览 | `openModal`、`closeModal`、`closeAllModals`、`closeTopModal` |
 | `src/ui/notifications.js` | 普通 toast 与破坏性确认 | `showToast`、`confirmAction` |
+| `src/ui/tour.js` | 主界面与 Deep Clean 导览的步骤、动态目标、教学预览和独立图层；消费自身 Esc、恢复入口焦点，不启动真实处理 | `offerMainTourFirstUse`、`offerDeepCleanTourFirstUse`、`bindTourEvents`、`closeGuidedTour` |
 | `src/ui/theme.js` | 统一应用 `auto`/`light`/`dark` 到主界面、modal shell、非 shell 弹层和 toast；启动确认前与主题切换共用同一入口 | `applyThemeMode`、`bindThemeEvents` |
 | `src/ui/html.js`、`motion.js`、`fontScale.js` | HTML 转义、减少动效、双字号 | `safeHtml`、`prefersReducedMotion`、`normalizeUiFontScale` |
 | `src/diagnostics/*` | 本地诊断工作区；数据源在 AI/Deep Clean 模块 | `bindDiagnosticsEvents`、`renderDiagnostics` |
@@ -154,13 +156,13 @@ index.js（唯一直接导入宿主模块的组合根）
 7. **Deep Clean 资源写入只允许 `deepClean/apply/*` 的 unit。** 不得在扫描、Review 或 UI 中直接写世界书/人设/角色/聊天。
 8. **Shujuku 持久结构只允许 `src/shujuku/**` 解释。** 上层只消费单元格读取/写入结果。
 9. **UI 只投影状态和转发动作，不决定净化/AI/保存策略。**
-10. **诊断不得保存或展示原始提示词、完整响应正文、API Key、Authorization 或含凭据的 URL。**
+10. **运行日志、错误诊断和 Deep Clean 持久诊断不得保存或展示原始提示词、完整响应正文、API Key、Authorization 或含凭据的 URL。** 用户主动查看的“AI 上下文”是独立的最近内存记录，可展示实际请求/响应正文；请求快照不得泄露 API Key 或自定义请求头等凭据，不自动上传、不持久化，也不得把正文写入运行日志或持久诊断。
 
 ## 关键数据流
 
 ### 1. 启动
 
-`index.js` 导入宿主模块 → `initAppContext` 注入引用 → 设置迁移和形状修复 → `bootGuard` 启动 → `setupUI` 渲染模板 → `bindEvents` → `initRealtimeInterceptor` → 工具栏/预设绑定 → `performGlobalChatMaintenance`。
+`index.js` 导入宿主模块 → `initAppContext` 注入引用 → 设置迁移和形状修复 → `bootGuard` 启动 → `setupUI` 渲染模板 → `applyThemeMode` 应用持久化主题 → 自定义全局提示词迁移确认 → `bindEvents` → `initRealtimeInterceptor` → 工具栏/预设绑定 → `performGlobalChatMaintenance`。
 
 ### 2. Program 终稿净化
 
@@ -241,7 +243,7 @@ AI 请求超时来自冻结预设的 `timeoutMs`；每个请求使用独立 `gen
 | 句子边界 | `src/text/sentences.js` 的 `splitTextRangeIntoSentences` | 另起 `Intl.Segmenter` 或局部切句 |
 | 变量块 | `src/text/variableUpdates.js` | 新写 `<UpdateVariable>` 正则 |
 | 宿主对象 | `src/host/appContext.js`、`context.js` | 直接 import 宿主文件 |
-| 弹窗 | `src/ui/modal.js` | 自己设置 `display:flex`、监听 Esc、锁定滚动 |
+| 弹窗 | `src/ui/modal.js` | 自己设置 `display:flex`、监听 Esc、锁定滚动；独立导览图层沿用 `ui/tour.js` 的 Escape 协调，不重复接管 |
 | 弹层根节点视觉层级 | `styles/foundation.css` 的 overlay-root 规则 | 在功能样式或移动端媒体查询中覆盖根节点 `z-index`；工作区内部层级仍可局部管理 |
 | Toast/确认 | `src/ui/notifications.js` | 裸 `confirm`/`alert`（永久存盘失败提示除外） |
 | 规则执行 | `src/rules/engine.js` | 复制替换循环或自写 simpleregex |
