@@ -46,6 +46,7 @@
                                         <span class="blai-visually-hidden">当前规则集</span>
                                         <select id="blai-preset-select" class="blai-home-preset-select" aria-label="当前规则集"></select>
                                     </label>
+                                    <span id="blai-preset-save-state" class="blai-home-preset-save-state" role="status" aria-live="polite" hidden>未保存</span>
                                     <div class="blai-home-metrics" aria-label="规则集统计">
                                         <span class="blai-home-metric"><b id="blai-rule-group-count">0</b> 规则组</span>
                                         <span class="blai-home-metric"><b id="blai-ai-rule-count">0</b> AI 项</span>
@@ -125,7 +126,7 @@
                                                 <span class="blai-ai-compound-control">
                                                     <select id="blai-ai-api-preset" class="blai-select-box" aria-label="API 预设"></select>
                                                     <span class="blai-ai-api-preset-actions">
-                                                        <button type="button" id="blai-ai-api-preset-new" class="blai-ai-icon-button" title="将当前 API 配置另存为新预设" aria-label="将当前 API 配置另存为新预设"><i class="fas fa-plus" aria-hidden="true"></i></button>
+                                                        <button type="button" id="blai-ai-api-preset-new" class="blai-ai-icon-button" title="将当前 API 配置另存为新 API 预设" aria-label="将当前 API 配置另存为新 API 预设"><i class="fas fa-plus" aria-hidden="true"></i></button>
                                                         <button type="button" id="blai-ai-api-preset-save" class="blai-ai-icon-button" title="保存当前 API 配置" aria-label="保存当前 API 配置"><i class="fas fa-save" aria-hidden="true"></i></button>
                                                         <button type="button" id="blai-ai-api-preset-edit" class="blai-ai-icon-button" title="重命名当前 API 预设" aria-label="重命名当前 API 预设"><i class="fas fa-pen" aria-hidden="true"></i></button>
                                                         <button type="button" id="blai-ai-api-preset-delete" class="blai-ai-icon-button" title="删除当前 API 预设" aria-label="删除当前 API 预设"><i class="fas fa-trash" aria-hidden="true"></i></button>
@@ -354,21 +355,21 @@
                                     <section class="blai-tools-section" aria-labelledby="blai-tools-binding-title">
                                         <header class="blai-tools-section-header blai-tools-binding-header">
                                             <div>
-                                                <h2 id="blai-tools-binding-title">预设绑定解析</h2>
+                                                <h2 id="blai-tools-binding-title">规则集绑定</h2>
                                                 <div class="blai-tools-header-description">
-                                                    <p>配置当前预设的生效层级。</p>
+                                                    <p>配置角色或对话补全预设使用的规则集。</p>
                                                     <span class="blai-tools-warning-badge"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i>角色与补全互斥</span>
                                                 </div>
                                             </div>
                                         </header>
 
-                                        <div class="blai-tools-binding-list" aria-label="预设绑定层级">
+                                        <div class="blai-tools-binding-list" aria-label="规则集绑定层级">
                                             <div class="blai-tools-binding-item">
                                                 <div class="blai-tools-binding-row">
                                                     <button type="button" class="blai-tools-binding-main-action blai-proxy-field" data-blai-click-proxy="#blai-default-toggle">
                                                         <span class="blai-tools-binding-copy">
-                                                            <span class="blai-tools-binding-title"><span class="blai-tools-binding-icon" aria-hidden="true"><i class="fas fa-globe"></i></span><strong>全局预设</strong></span>
-                                                            <span class="blai-tools-binding-value"><span class="blai-tools-binding-description">作为未命中角色或补全绑定时的默认预设。</span><span class="blai-tools-binding-current-value">当前设置：<strong id="blai-tools-global-preset">无</strong></span></span>
+                                                            <span class="blai-tools-binding-title"><span class="blai-tools-binding-icon" aria-hidden="true"><i class="fas fa-globe"></i></span><strong>全局默认规则集</strong></span>
+                                                            <span class="blai-tools-binding-value"><span class="blai-tools-binding-description">作为未命中角色或补全绑定时的默认规则集。</span><span class="blai-tools-binding-current-value">当前设置：<strong id="blai-tools-global-preset">无</strong></span></span>
                                                         </span>
                                                     </button>
                                                 </div>
@@ -514,7 +515,7 @@
                 <button id="blai-preset-delete" type="button">删除</button>
                 <button id="blai-preset-import" type="button">导入</button>
                 <button id="blai-preset-export" type="button">导出</button>
-                <button id="blai-default-toggle" type="button" title="设为全局默认净化预设" aria-hidden="true" tabindex="-1"></button>
+                <button id="blai-default-toggle" type="button" title="设为全局默认规则集" aria-hidden="true" tabindex="-1"></button>
                 <button id="blai-character-bind-toggle" type="button" class="blai-hidden-real-button" title="绑定管理" aria-hidden="true" tabindex="-1"></button>
 
         <div id="blai-bind-menu" class="blai-bind-menu" role="menu" hidden>
@@ -522,7 +523,7 @@
                 <i class="fas fa-user-tag"></i>
                 <span class="blai-bind-menu-copy">
                     <span class="blai-bind-menu-label">绑定当前角色</span>
-                    <span class="blai-bind-menu-note">使用当前净化预设</span>
+                    <span class="blai-bind-menu-note">使用当前规则集</span>
                 </span>
             </button>
             <button type="button" id="blai-bind-current-chat-preset" class="blai-bind-menu-item" data-bind-action="chat-preset" role="menuitem">
@@ -664,8 +665,8 @@
                 <h3 id="blai-transfer-title" class="blai-edit-modal-title blai-transfer-title"><i class="fas fa-copy"></i> 复制 / 转移规则集</h3>
                 <select id="blai-transfer-target" class="blai-input blai-transfer-target"></select>
                 <div class="blai-transfer-actions">
-                    <button id="blai-transfer-copy" class="blai-transfer-btn blai-transfer-copy">复制到该存档</button>
-                    <button id="blai-transfer-move" class="blai-transfer-btn blai-transfer-move">转移到该存档</button>
+                    <button id="blai-transfer-copy" class="blai-transfer-btn blai-transfer-copy">复制到该规则集</button>
+                    <button id="blai-transfer-move" class="blai-transfer-btn blai-transfer-move">转移到该规则集</button>
                     <button id="blai-transfer-cancel" class="blai-transfer-btn">取消</button>
                 </div>
             </div>
@@ -675,18 +676,18 @@
         <div id="blai-preset-import-choice-modal" class="blai-modal-shell">
             <div class="blai-modal-card blai-import-choice-card" role="dialog" aria-modal="true" aria-labelledby="blai-import-choice-title">
                 <div class="blai-import-choice-header">
-                    <h3 id="blai-import-choice-title" class="blai-edit-modal-title"><i class="fas fa-file-import"></i> 导入预设</h3>
-                    <button id="blai-import-choice-close" type="button" class="blai-icon-btn" title="关闭" aria-label="关闭导入预设"><i class="fas fa-times"></i></button>
+                    <h3 id="blai-import-choice-title" class="blai-edit-modal-title"><i class="fas fa-file-import"></i> 导入规则集</h3>
+                    <button id="blai-import-choice-close" type="button" class="blai-icon-btn" title="关闭" aria-label="关闭导入规则集"><i class="fas fa-times"></i></button>
                 </div>
                 <div class="blai-edit-field">
-                    <label class="blai-field-label" for="blai-import-preset-name">预设名称</label>
-                    <input type="text" id="blai-import-preset-name" class="blai-input" placeholder="导入预设名称">
+                    <label class="blai-field-label" for="blai-import-preset-name">规则集名称</label>
+                    <input type="text" id="blai-import-preset-name" class="blai-input" placeholder="导入规则集名称">
                 </div>
                 <div id="blai-import-choice-summary" class="blai-import-choice-summary"></div>
                 <div class="blai-import-choice-actions">
                     <button id="blai-import-only" type="button" class="blai-secondary-btn blai-import-choice-btn">
                         <i class="fas fa-box-archive"></i>
-                        <span>只导入为新预设</span>
+                        <span>只导入为新规则集</span>
                     </button>
                     <button id="blai-import-switch" type="button" class="blai-primary-btn blai-import-choice-btn">
                         <i class="fas fa-right-left"></i>

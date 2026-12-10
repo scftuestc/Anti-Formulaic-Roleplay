@@ -880,7 +880,7 @@ export function renderDeepCleanInitialSelection(selection, presets = {}) {
                     <h3 id="blai-deep-clean-options-title">运行设置</h3>
                     <p>这些选项只属于当前运行，不会改变全局插件设置。</p>
                     <div class="blai-deep-clean-options">
-                        <label class="blai-deep-clean-option"><span>深度净化预设</span><select class="blai-deep-clean-select" data-deep-clean-option="presetName" aria-label="深度净化预设">${presetNames.map((name) => `<option value="${deepCleanSafeHtml(name)}" ${name === selection.presetName ? 'selected' : ''}>${deepCleanSafeHtml(name)}</option>`).join('')}</select></label>
+                        <label class="blai-deep-clean-option"><span>深度净化规则集</span><select class="blai-deep-clean-select" data-deep-clean-option="presetName" aria-label="深度净化规则集">${presetNames.map((name) => `<option value="${deepCleanSafeHtml(name)}" ${name === selection.presetName ? 'selected' : ''}>${deepCleanSafeHtml(name)}</option>`).join('')}</select></label>
                         <fieldset class="blai-deep-clean-option">
                             <legend>处理模式</legend>
                             <div class="blai-deep-clean-mode-options" aria-label="深度净化处理模式">

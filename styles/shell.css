@@ -240,6 +240,10 @@
     color: var(--accent-color);
 }
 
+#blai-purifier-popup #blai-preset-save.blai-has-unsaved-changes {
+    color: var(--status-warning);
+}
+
 #blai-purifier-popup[data-theme="dark"] .blai-global-header {
     border-color: color-mix(in srgb, var(--bg-base) 12%, transparent);
     background: var(--bg-surface);

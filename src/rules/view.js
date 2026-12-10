@@ -6,6 +6,7 @@ import { extensionName } from '../settings/defaults.js';
 import { getAppContext } from '../host/appContext.js';
 import { rulesUiState, markRulesUiDirty } from './state.js';
 import { countEnabledAiSubRules, isRuleActivationWarningEnabled, parseInputToWords } from './model.js';
+import { syncPresetSaveStateUI } from '../presets/view.js';
 import { safeHtml } from '../ui/html.js';
 import { closeModal, openModal } from '../ui/modal.js';
 import { showToast } from '../ui/notifications.js';
@@ -406,6 +407,7 @@ export function applyRuleEnabledStateToDom(indexes, enabled) {
         const input = card.querySelector('.blai-rule-toggle');
         if (input) input.checked = enabled;
     });
+    syncPresetSaveStateUI();
 }
 
 export function renderTags() {
@@ -495,6 +497,7 @@ export function renderTags() {
     const aiRuleCount = countEnabledAiSubRules(rules);
     $('#blai-rule-group-count').text(String(rules.length));
     $('#blai-ai-rule-count').text(String(aiRuleCount));
+    syncPresetSaveStateUI();
     markRulesUiDirty(false);
 }
 
@@ -623,7 +626,7 @@ export function openTransferModal(ruleIndexOrIndexes) {
     const currentPreset = settings?.activePreset || "";
     const targetNames = Object.keys(presets).filter(name => name !== currentPreset);
     if (targetNames.length === 0) {
-        showToast('没有可用的目标存档。请先创建至少一个其他存档。');
+        showToast('没有可用的目标规则集。请先创建至少一个其他规则集。');
         return;
     }
 

@@ -1170,6 +1170,24 @@
     flex: 0 1 clamp(240px, 26vw, 320px);
 }
 
+#blai-purifier-popup .blai-home-preset-save-state {
+    flex: 0 0 auto;
+    align-self: center;
+    padding: 3px 7px;
+    border: 1px solid color-mix(in srgb, var(--status-warning) 48%, var(--border-color));
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--status-warning) 12%, var(--bg-surface));
+    color: var(--text-main);
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
+    font-weight: 750;
+    line-height: 1.2;
+    white-space: nowrap;
+}
+
+#blai-purifier-popup .blai-home-preset-save-state[hidden] {
+    display: none;
+}
+
 #blai-purifier-popup .blai-home-preset-field::after {
     content: "";
     position: absolute;
@@ -1765,6 +1783,7 @@
 
 @media (max-width: 600px) {#blai-purifier-popup .blai-home-dataset-summary {
     flex-direction: row;
+    flex-wrap: wrap;
     align-items: center;
     gap: 8px;
 }}

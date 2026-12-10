@@ -11,28 +11,11 @@ import { logger } from '../log.js';
 import { getCurrentCharacterContext, getCurrentChatCompletionPresetName } from '../host/context.js';
 import { deepClone } from './model.js';
 import { renderTags } from '../rules/view.js';
-import { buildPresetEntry, getCurrentPresetAiRewriteSettings, getPresetAiRewriteSettings, getPresetRules } from './model.js';
+import { buildPresetEntry, getCurrentPresetAiRewriteSettings, getPresetAiRewriteSettings, getPresetRules, hasPresetContentChanges } from './model.js';
 import { ensureBuiltinPreset } from './builtin.js';
 import { getPresetForCharacter } from './bindings.js';
 import { refreshCharacterBindingUI, syncPresetAiRewriteGenerationSettingsUI, updateToolbarUI } from './view.js';
 import { showRiskConfirmModal } from '../ui/notifications.js';
-
-function normalizeRulesForPresetComparison(rules) {
-    return (Array.isArray(rules) ? rules : []).map((rule) => {
-        const normalized = deepClone(rule || {});
-        return normalized;
-    });
-}
-
-function hasPresetContentChanges(currentRules, savedPresetEntry, currentAiRewrite) {
-    const rulesChanged = JSON.stringify(normalizeRulesForPresetComparison(currentRules))
-        !== JSON.stringify(normalizeRulesForPresetComparison(getPresetRules(savedPresetEntry)));
-    if (rulesChanged) return true;
-
-    const savedAiRewrite = getPresetAiRewriteSettings(savedPresetEntry);
-    if (!savedAiRewrite) return false;
-    return JSON.stringify(getCurrentPresetAiRewriteSettings(currentAiRewrite)) !== JSON.stringify(savedAiRewrite);
-}
 
 export function hasActivePresetUnsavedChanges() {
     const { extension_settings } = getAppContext();
@@ -68,7 +51,7 @@ export function applyPresetByName(name, options = {}) {
     if (presetExists) applyPresetAiRewriteSettings(settings, presetEntry);
     markRulesDataDirty();
     saveSettingsDebounced();
-    logger.info(`切换预设: ${presetName || '(临时规则)'}, 存在=${presetExists}`);
+    logger.info(`切换规则集: ${presetName || '(临时规则)'}, 存在=${presetExists}`);
     if (!options.skipRender) {
         updateToolbarUI();
         renderTags();
@@ -105,15 +88,15 @@ async function applyCharacterPresetBindingNow(force, options) {
             let shouldSave = false;
             try {
                 shouldSave = await confirmUnsaved(
-                    `当前预设 "${activePreset}" 有未保存的规则或 AI 生成限制改动。\n\n`
-                    + `是否先保存当前预设，再自动切换到绑定预设 "${presetName}"？\n`
+                    `当前规则集 "${activePreset}" 有未保存的规则或 AI 生成设置改动。\n\n`
+                    + `是否先保存当前规则集，再自动切换到绑定规则集 "${presetName}"？\n`
                     + '点击“确定”保存并切换；点击“取消”保留当前规则并跳过这次自动切换。'
                 );
             } catch (error) {
-                logger.warn('自动预设绑定确认失败，已保留当前规则', error);
+                logger.warn('自动规则集绑定确认失败，已保留当前规则', error);
             }
             if (!shouldSave) {
-                logger.info(`自动绑定跳过：当前预设 ${activePreset} 有未保存改动，目标=${presetName}`);
+                logger.info(`自动绑定跳过：当前规则集 ${activePreset} 有未保存改动，目标=${presetName}`);
                 refreshCharacterBindingUI();
                 return;
             }
@@ -123,7 +106,7 @@ async function applyCharacterPresetBindingNow(force, options) {
                 chatCompletionPresetName: currentChatCompletionPresetName,
             });
             if (String(settings.activePreset || '') !== activePreset || currentTargetPreset !== presetName) {
-                logger.info('自动绑定跳过：确认期间当前预设或绑定目标已变化');
+                logger.info('自动绑定跳过：确认期间当前规则集或绑定目标已变化');
                 refreshCharacterBindingUI();
                 return;
             }

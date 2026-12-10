@@ -9,6 +9,7 @@ import { getCurrentCharacterContext, getCurrentChatCompletionPresetName } from '
 import { getPresetBindingInspection, getPresetBindingResolution, getPresetBindingUsage } from './bindings.js';
 import { isBuiltinPreset } from './builtin.js';
 import { countEnabledAiSubRules } from '../rules/model.js';
+import { hasPresetContentChanges } from './model.js';
 import { safeHtml } from '../ui/html.js';
 
 function getAiTimeoutSeconds(timeoutMs) {
@@ -71,7 +72,7 @@ export function refreshCharacterBindingUI() {
         $defaultBtn.toggleClass('blai-bind-active', isDefaultActive);
         $defaultBtn.prop('disabled', !activePreset);
         $defaultBtn.attr('aria-pressed', String(isDefaultActive));
-        $defaultBtn.attr('title', activePreset ? (isDefaultActive ? `已设为全局默认：${activePreset}（点击取消）` : `将当前净化预设设为全局默认：${activePreset}`) : '请先选择一个净化预设');
+        $defaultBtn.attr('title', activePreset ? (isDefaultActive ? `已设为全局默认：${activePreset}（点击取消）` : `将当前规则集设为全局默认：${activePreset}`) : '请先选择一个规则集');
 
         const isCharacterBound = !!(context.key && activePreset && currentBound === activePreset);
         const isChatPresetBound = !!(chatCompletionPresetName && activePreset && currentChatBound === activePreset);
@@ -118,21 +119,21 @@ export function refreshCharacterBindingUI() {
             .toggleClass('is-active', isCharacterBound);
         $bindCurrentItem.find('.blai-bind-menu-label').text(isCharacterBound ? '已绑定当前角色' : '绑定当前角色');
         $bindCurrentItem.find('.blai-bind-menu-note').text(!activePreset
-            ? '请先选择净化预设'
+            ? '请先选择规则集'
             : !context.key
                 ? '未检测到角色'
                 : roleBindingWillSwitchFromChatPreset
                     ? `切换为角色绑定，会移除：${formatBindingList(activeUsage.chatCompletionPresetNames)}`
                     : currentBound && currentBound !== activePreset
                         ? `当前角色已绑定 ${currentBound}，点击改绑`
-                        : `使用净化预设：${activePreset}`);
+                        : `使用规则集：${activePreset}`);
 
         $bindChatPresetItem
             .prop('disabled', !activePreset || !chatCompletionPresetName || isChatPresetBound)
             .toggleClass('is-active', isChatPresetBound);
         $bindChatPresetItem.find('.blai-bind-menu-label').text(isChatPresetBound ? '已绑定当前对话补全预设' : '绑定当前对话补全预设');
         $bindChatPresetItem.find('.blai-bind-menu-note').text(!activePreset
-            ? '请先选择净化预设'
+            ? '请先选择规则集'
             : !chatCompletionPresetName
                 ? '未检测到 ST 对话补全预设'
                 : chatPresetBindingWillSwitchFromRole
@@ -175,15 +176,37 @@ export function refreshCharacterBindingUI() {
     }
 }
 
+export function syncPresetSaveStateUI() {
+    const { extension_settings } = getAppContext();
+    const settings = extension_settings[extensionName];
+    const activePreset = String(settings.activePreset || '');
+    const hasUnsavedChanges = !!(activePreset && hasPresetContentChanges(
+        settings.rules || [],
+        settings.presets?.[activePreset] || [],
+        settings.aiRewrite,
+    ));
+    const actionLabel = hasUnsavedChanges ? '保存当前规则集（有未保存改动）' : '保存当前规则集';
+    $('#blai-preset-save-state')
+        .text(hasUnsavedChanges ? '未保存' : '')
+        .prop('hidden', !hasUnsavedChanges);
+    $('#blai-preset-save')
+        .toggleClass('blai-has-unsaved-changes', hasUnsavedChanges)
+        .attr('title', hasUnsavedChanges
+            ? '当前规则集有未保存的规则或 AI 生成设置改动；点击保存'
+            : actionLabel)
+        .attr('aria-label', actionLabel);
+}
+
 export function updateToolbarUI() {
     const { extension_settings } = getAppContext();
     const settings = extension_settings[extensionName];
+    syncPresetSaveStateUI();
     const selects = $('#blai-preset-select, #blai-tools-preset-select');
     if (!selects.length) return;
 
     if (presetsRuntimeState.presetsUiDirty || selects.filter((_, element) => element.children.length === 0).length > 0) {
         const presetNames = settings.presets ? Object.keys(settings.presets) : [];
-        const optionsHtml = ['<option value="">-- 临时规则 (未绑定存档) --</option>']
+        const optionsHtml = ['<option value="">-- 临时规则（未保存为规则集） --</option>']
             .concat(presetNames.map((name) => `<option value="${safeHtml(name)}">${safeHtml(name)}</option>`))
             .join('');
         selects.html(optionsHtml);

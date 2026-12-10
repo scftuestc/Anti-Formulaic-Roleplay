@@ -46,7 +46,7 @@ const responsivePageMetadata = {
     },
     tools: {
         title: '工具',
-        description: '管理预设绑定及其他扩展功能。',
+        description: '管理规则集绑定及其他扩展功能。',
     },
 };
 

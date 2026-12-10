@@ -130,7 +130,8 @@ index.js（唯一直接导入宿主模块的组合根）
 | 路径 | 职责 | 关键入口 |
 |---|---|---|
 | `src/presets/application.js` | 预设 → 当前规则 + AI 配置；角色/补全预设绑定 | `applyPresetByName`、`applyCharacterPresetBinding` |
-| `src/presets/model.js` | 预设序列化、AI 配置归一、导入格式兼容 | `buildPresetEntry`、`normalizePresetAiRewriteSettings` |
+| `src/presets/model.js` | 预设序列化、AI 配置归一、规则/AI 快照比较、导入格式兼容 | `buildPresetEntry`、`hasPresetContentChanges`、`normalizePresetAiRewriteSettings` |
+| `src/presets/view.js` | 规则集选择、绑定和未保存状态的 DOM 投影；状态比较复用 model，不拥有保存或切换决策 | `syncPresetSaveStateUI`、`updateToolbarUI`、`refreshCharacterBindingUI` |
 | `src/presets/builtin.js` | 内置默认预设身份、构造、补建与删除/重命名保护；附加提示词约束 | `builtinPresetName`、`buildBuiltinPresetEntry`、`ensureBuiltinPreset`、`isBuiltinPreset`、`getPresetMutationBlockReason` |
 | `src/presets/builtinRules.js` | 由 `rule set/Default rule set.json` 生成的内置规则与 AI 采样数据，不手改 | `builtinDefaultRules`、`builtinDefaultAiRewrite` |
 | `src/ui/modal.js` | 统一 modal/全屏工作区焦点、Esc/背景的用户取消、程序关闭和滚动锁；`onRequestClose` 处理来源返回，`onClose` 保持既有关闭回调语义；工作区不启用背景点击关闭 | `openModal`、`closeModal`、`closeAllModals`、`closeTopModal` |
@@ -219,7 +220,7 @@ AI 请求超时来自冻结预设的 `timeoutMs`；每个请求使用独立 `gen
 | C-16 | Shujuku V1 迁移保存失败只能重试一次；重试前必须重查 live chat；第二次失败必须提示不要重复迁移 | `deepClean/apply/chat.js`、`shujuku/deepClean/v1.js` | `tests/deep-clean-v1-retry.mjs` |
 | C-17 | Deep Clean 完成计数必须互斥；部分失败不得报“全部完成”；Direct Apply 全失败中止 | `deepClean/lifecycle.js` | `tests/deep-clean-summary.mjs` |
 | C-18 | Deep Clean 阶段写入必须属于当前 run，旧 run 不得覆盖新 run | `deepClean/lifecycle.js` | `tests/deep-clean-summary.mjs` |
-| C-19 | 预设包含规则和该预设的 AI 配置；切换预设应用两者，导出不泄漏连接凭据；旧数组预设迁移或导入时继承当前全局 AI 生成配置；任何覆盖当前规则的自动绑定都必须先检查未保存改动 | `presets/application.js`、`presets/model.js`、`presets/events.js` | `tests/presets.mjs` |
+| C-19 | 预设包含规则和该预设的 AI 配置；切换预设应用两者，导出不泄漏连接凭据；旧数组预设迁移或导入时继承当前全局 AI 生成配置；任何覆盖当前规则的自动绑定都必须先检查未保存改动；规则或预设所属 AI 设置与已保存快照不同时，当前规则集必须显示未保存状态，手动保存后复位 | `presets/application.js`、`presets/model.js`、`presets/view.js`、`presets/events.js` | `tests/presets.mjs`、`tests/preset-save-state.mjs` |
 | C-20 | 已移除的 TauriTavern、匿名反馈、版本检查、manifest helper 不得重新出现 | 产品边界 | `tests/removed-features.mjs`、`tests/luker-host.mjs` |
 | C-21 | Swipe extra 同步只允许镜像或删除 `display_text`，不得覆盖其他扩展的分支字段 | `chat/messageBranch.js` | `tests/message-branch.mjs` |
 | C-22 | 延迟的 `CHARACTER_MESSAGE_RENDERED` / `MESSAGE_UPDATED` 发送前必须复核聊天、消息、Swipe、正文和生成身份；过期只跳过发送，仍完成显示释放 | `chat/display.js` | `tests/display-notification-identity.mjs` |

@@ -13,7 +13,7 @@ import { buildImportedPresetEntry, buildPresetEntry, getCurrentPresetAiRewriteSe
 import { getPresetMutationBlockReason } from './builtin.js';
 import { getPresetBindingUsage } from './bindings.js';
 import { applyCharacterPresetBinding, applyPresetByName, hasActivePresetUnsavedChanges } from './application.js';
-import { refreshCharacterBindingUI, syncPresetAiRewriteGenerationSettingsUI, updateToolbarUI } from './view.js';
+import { refreshCharacterBindingUI, syncPresetAiRewriteGenerationSettingsUI, syncPresetSaveStateUI, updateToolbarUI } from './view.js';
 import { renderTags } from '../rules/view.js';
 import { confirmAction, showRiskConfirmModal, showToast } from '../ui/notifications.js';
 import { closeModal, openModal } from '../ui/modal.js';
@@ -106,7 +106,7 @@ function buildPresetExportPayload(settings) {
 function makeUniquePresetName(baseName) {
     const { extension_settings } = getAppContext();
     const settings = extension_settings[extensionName];
-    const base = String(baseName || '').trim() || '导入预设';
+    const base = String(baseName || '').trim() || '导入规则集';
     if (!settings.presets?.[base]) return base;
     let counter = 2;
     while (settings.presets?.[`${base} (${counter})`]) counter++;
@@ -135,7 +135,7 @@ function openImportChoiceModal(rules, defaultName, aiRewriteSettings = null) {
         aiRewrite: normalizePresetAiRewriteSettings(aiRewriteSettings),
     };
     $('#blai-import-preset-name').val(presetName);
-    const aiSummary = presetsRuntimeState.importPresetDraft.aiRewrite ? '，包含 AI 生成限制' : '';
+    const aiSummary = presetsRuntimeState.importPresetDraft.aiRewrite ? '，包含 AI 生成设置' : '';
     $('#blai-import-choice-summary').text(`已读取 ${normalizedRules.length} 个规则分组${aiSummary}。只导入不会修改当前规则；切换使用和临时预览会替换当前规则并重新净化。`);
     const $modal = $('#blai-preset-import-choice-modal');
     $modal.detach().appendTo(document.body);
@@ -153,7 +153,7 @@ function confirmBeforeImportChoiceIfUnsaved() {
     const settings = extension_settings[extensionName];
     const active = settings.activePreset;
     if (!active || !hasActivePresetUnsavedChanges()) return true;
-    return confirm(`当前预设 "${active}" 有未保存的改动。\n\n只导入为新预设不会修改当前规则；导入并切换或临时预览会在执行前再次确认保存。\n\n是否继续选择导入方式？`);
+    return confirm(`当前规则集 "${active}" 有未保存的改动。\n\n只导入为新规则集不会修改当前规则；导入并切换或临时预览会在执行前再次确认保存。\n\n是否继续选择导入方式？`);
 }
 
 function validateImportPresetName() {
@@ -161,12 +161,12 @@ function validateImportPresetName() {
     const settings = extension_settings[extensionName];
     const name = getImportPresetName();
     if (!name) {
-        showToast('请填写预设名称。');
+        showToast('请填写规则集名称。');
         $('#blai-import-preset-name').trigger('focus');
         return '';
     }
     if (settings.presets?.[name]) {
-        showToast('存档名称已存在，请换一个名称。');
+        showToast('规则集名称已存在，请换一个名称。');
         $('#blai-import-preset-name').trigger('focus').trigger('select');
         return '';
     }
@@ -178,7 +178,7 @@ function confirmUnsavedBeforeReplacingCurrentRules(actionLabel) {
     const settings = extension_settings[extensionName];
     const active = settings.activePreset;
     if (!active || !hasActivePresetUnsavedChanges()) return true;
-    const shouldSave = confirm(`当前预设 "${active}" 有未保存的改动。\n\n点击“确定”先保存并继续${actionLabel}。\n点击“取消”将取消本次导入操作。`);
+    const shouldSave = confirm(`当前规则集 "${active}" 有未保存的改动。\n\n点击“确定”先保存并继续${actionLabel}。\n点击“取消”将取消本次导入操作。`);
     if (!shouldSave) return false;
     settings.presets[active] = buildCurrentPresetEntry(settings.rules || []);
     saveSettingsDebounced();
@@ -222,7 +222,7 @@ function importPresetOnly() {
     saveSettingsDebounced();
     updateToolbarUI();
     closeImportChoiceModal();
-    showToast(`已导入预设：${name}`);
+    showToast(`已导入规则集：${name}`);
 }
 
 function importPresetAndSwitch() {
@@ -232,7 +232,7 @@ function importPresetAndSwitch() {
     if (!rules) return;
     const name = validateImportPresetName();
     if (!name) return;
-    if (!confirmUnsavedBeforeReplacingCurrentRules('并切换使用导入预设')) return;
+    if (!confirmUnsavedBeforeReplacingCurrentRules('并切换使用导入规则集')) return;
 
     settings.presets[name] = buildImportedPresetEntry(rules, getImportDraftAiRewriteSettings(), settings.aiRewrite);
     settings.activePreset = name;
@@ -251,7 +251,7 @@ function importPresetAsTemporaryPreview() {
     const settings = extension_settings[extensionName];
     const rules = getImportDraftRules();
     if (!rules) return;
-    if (!confirm('仅临时预览会立刻替换当前规则，但不会保存为预设。\n确定继续吗？')) return;
+    if (!confirm('仅临时预览会立刻替换当前规则，但不会保存为规则集。\n确定继续吗？')) return;
     if (!confirmUnsavedBeforeReplacingCurrentRules('并进入临时预览')) return;
 
     settings.rules = rules;
@@ -279,7 +279,7 @@ export function bindPresetEvents() {
         const newPreset = $(this).val();
 
         if (oldPreset && newPreset !== oldPreset && hasActivePresetUnsavedChanges()) {
-            if (confirm(`预设 "${oldPreset}" 有未保存的规则或 AI 生成限制改动，是否在切换前保存？\n点击【确定】保存，点击【取消】放弃改动。`)) {
+            if (confirm(`规则集 "${oldPreset}" 有未保存的规则或 AI 生成设置改动，是否在切换前保存？\n点击【确定】保存，点击【取消】放弃改动。`)) {
                 settings.presets[oldPreset] = buildCurrentPresetEntry(settings.rules);
                 saveSettingsDebounced();
             }
@@ -325,7 +325,7 @@ export function bindPresetEvents() {
         if (action === 'character') {
             if (!activePreset || !context.key) { refreshCharacterBindingUI(); return; }
             if (activeUsage.hasChatCompletionPresetBindings && settings.characterBindings?.[context.key] !== activePreset) {
-                const shouldSwitch = await showRiskConfirmModal(`净化预设「${activePreset}」当前已绑定到预设，不能同时绑定到角色卡。是否取消原绑定并切换？`);
+                const shouldSwitch = await showRiskConfirmModal(`规则集「${activePreset}」当前已绑定到对话补全预设，不能同时绑定到角色卡。是否取消原绑定并切换？`);
                 if (!shouldSwitch) {
                     refreshCharacterBindingUI();
                     return;
@@ -345,7 +345,7 @@ export function bindPresetEvents() {
         if (action === 'chat-preset') {
             if (!activePreset || !chatCompletionPresetName) { refreshCharacterBindingUI(); return; }
             if (activeUsage.hasCharacterBindings && settings.chatCompletionPresetBindings?.[chatCompletionPresetName] !== activePreset) {
-                const shouldSwitch = await showRiskConfirmModal(`净化预设「${activePreset}」当前已绑定到角色卡，不能同时绑定到预设。是否取消原绑定并切换？`);
+                const shouldSwitch = await showRiskConfirmModal(`规则集「${activePreset}」当前已绑定到角色卡，不能同时绑定到对话补全预设。是否取消原绑定并切换？`);
                 if (!shouldSwitch) {
                     refreshCharacterBindingUI();
                     return;
@@ -377,7 +377,7 @@ export function bindPresetEvents() {
             try {
                 await applyCharacterPresetBinding(true);
             } catch (error) {
-                logger.warn('取消绑定后应用预设失败', error);
+                logger.warn('取消绑定后应用规则集失败', error);
             }
             saveSettingsDebounced();
             refreshCharacterBindingUI();
@@ -390,12 +390,12 @@ export function bindPresetEvents() {
     $(document).off('click', '#blai-preset-rename').on('click', '#blai-preset-rename', function() {
         const settings = extension_settings[extensionName];
         const oldName = settings.activePreset;
-        if (!oldName) { showToast('当前为临时规则，请先新建存档。'); return; }
+        if (!oldName) { showToast('当前为临时规则，请先新建规则集。'); return; }
         const mutationBlocked = getPresetMutationBlockReason(oldName);
         if (mutationBlocked) { showToast(mutationBlocked); return; }
-        const newName = prompt('输入新存档名称：', oldName);
+        const newName = prompt('输入新规则集名称：', oldName);
         if (!newName || newName === oldName) return;
-        if (settings.presets[newName]) { showToast('存档名称已存在。'); return; }
+        if (settings.presets[newName]) { showToast('规则集名称已存在。'); return; }
         settings.presets[newName] = settings.presets[oldName];
         delete settings.presets[oldName];
         if (settings.defaultPreset === oldName) settings.defaultPreset = newName;
@@ -415,10 +415,10 @@ export function bindPresetEvents() {
     $(document).off('click', '#blai-preset-delete').on('click', '#blai-preset-delete', async function() {
         const settings = extension_settings[extensionName];
         const name = settings.activePreset;
-        if (!name) { showToast('当前为临时规则，没有可删除的存档'); return; }
+        if (!name) { showToast('当前为临时规则，没有可删除的规则集'); return; }
         const mutationBlocked = getPresetMutationBlockReason(name);
         if (mutationBlocked) { showToast(mutationBlocked); return; }
-        if (await confirmAction(`确定删除存档 "${name}" 吗？`)) {
+        if (await confirmAction(`确定删除规则集 "${name}" 吗？`)) {
             delete settings.presets[name];
             if (settings.defaultPreset === name) settings.defaultPreset = '';
             Object.keys(settings.characterBindings || {}).forEach((key) => {
@@ -439,9 +439,9 @@ export function bindPresetEvents() {
 
     $(document).off('click', '#blai-preset-new').on('click', '#blai-preset-new', function() {
         const settings = extension_settings[extensionName];
-        const name = prompt('输入新存档名称：');
+        const name = prompt('输入新规则集名称：');
         if (!name) return;
-        if (settings.presets[name]) { showToast('存档名称已存在。'); return; }
+        if (settings.presets[name]) { showToast('规则集名称已存在。'); return; }
         settings.presets[name] = buildCurrentPresetEntry([]);
         settings.activePreset = name;
         settings.rules = [];
@@ -449,14 +449,15 @@ export function bindPresetEvents() {
         saveSettingsDebounced();
         updateToolbarUI();
         renderTags(); // 必须重新渲染以清空列表
-        showToast(`已新建存档：${name}`);
+        showToast(`已新建规则集：${name}`);
     });
 
     $(document).off('click', '#blai-preset-save').on('click', '#blai-preset-save', function() {
         const settings = extension_settings[extensionName];
-        if (!settings.activePreset) { showToast('当前为临时规则，请点击“新建”保存为新存档。'); return; }
+        if (!settings.activePreset) { showToast('当前为临时规则，请点击“新建”保存为新规则集。'); return; }
         settings.presets[settings.activePreset] = buildCurrentPresetEntry(settings.rules);
         saveSettingsDebounced();
+        syncPresetSaveStateUI();
         showToast('保存成功');
     });
 

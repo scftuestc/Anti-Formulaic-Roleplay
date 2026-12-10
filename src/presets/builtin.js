@@ -29,7 +29,7 @@ export function isBuiltinPreset(name) {
 
 export function getPresetMutationBlockReason(name) {
     return isBuiltinPreset(name)
-        ? `“${builtinPresetName}”是插件内置预设，不能删除或重命名。`
+        ? `“${builtinPresetName}”是插件内置规则集，不能删除或重命名。`
         : '';
 }
 

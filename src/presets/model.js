@@ -49,6 +49,20 @@ export function getPresetAiRewriteSettings(presetEntry) {
     return normalizePresetAiRewriteSettings(presetEntry.aiRewrite);
 }
 
+function normalizeRulesForPresetComparison(rules) {
+    return (Array.isArray(rules) ? rules : []).map((rule) => deepClone(rule || {}));
+}
+
+export function hasPresetContentChanges(currentRules, savedPresetEntry, currentAiRewrite) {
+    const rulesChanged = JSON.stringify(normalizeRulesForPresetComparison(currentRules))
+        !== JSON.stringify(normalizeRulesForPresetComparison(getPresetRules(savedPresetEntry)));
+    if (rulesChanged) return true;
+
+    const savedAiRewrite = getPresetAiRewriteSettings(savedPresetEntry);
+    if (!savedAiRewrite) return false;
+    return JSON.stringify(getCurrentPresetAiRewriteSettings(currentAiRewrite)) !== JSON.stringify(savedAiRewrite);
+}
+
 export function buildPresetEntry(rules = [], aiRewriteSettings = null) {
     const entry = {
         rules: deepClone(Array.isArray(rules) ? rules : []),

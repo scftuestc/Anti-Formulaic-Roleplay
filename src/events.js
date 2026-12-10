@@ -96,7 +96,7 @@ export function bindEvents() {
 
     $(document).off('click', '#blai-close-btn').on('click', '#blai-close-btn', () => {
         if (hasActivePresetUnsavedChanges()) {
-            if (confirm(`预设 "${extension_settings[extensionName].activePreset}" 有未保存的规则或 AI 生成限制改动，是否保存？\n点击【确定】保存，点击【取消】直接关闭放弃改动。`)) {
+            if (confirm(`规则集 "${extension_settings[extensionName].activePreset}" 有未保存的规则或 AI 生成设置改动，是否保存？\n点击【确定】保存，点击【取消】直接关闭放弃改动。`)) {
                 $('#blai-preset-save').click();
             } else {
                 // 放弃保存时回滚到已保存状态，避免脏数据残留。

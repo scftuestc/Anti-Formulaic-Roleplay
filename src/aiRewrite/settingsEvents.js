@@ -9,6 +9,7 @@ import { normalizeOptionalXmlTagNameInput, parseScopeTagInput } from '../scope/m
 import { confirmAction, showToast } from '../ui/notifications.js';
 import { closeModal, openModal } from '../ui/modal.js';
 import { injectDiffButtons } from '../diff/view.js';
+import { syncPresetSaveStateUI } from '../presets/view.js';
 import { parseAiRequestOptions } from './requestOptions.js';
 let aiApiCheckSequence = 0;
 
@@ -281,6 +282,7 @@ export function bindAiSettingsEvents() {
         $('#blai-ai-enabled-status').text(aiSettings.enabled === true ? 'AI 启用中' : 'AI 关闭中');
         if (aiSettings.enabled !== true) setAiApiCheckState('disabled', 'AI 改写未启用，开启后再拉取模型列表。');
         $('#blai-ai-http-warning').prop('hidden', isLocalHttpUrl(aiSettings.baseUrl));
+        syncPresetSaveStateUI();
     };
     const updateAiRewriteSetting = (key, value, options = {}) => {
         const aiSettings = ensureAiRewriteSettings();
