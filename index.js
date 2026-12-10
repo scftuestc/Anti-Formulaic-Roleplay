@@ -12,6 +12,7 @@ import { logger } from './src/log.js';
 import { bindEvents } from './src/events.js';
 import { initRealtimeInterceptor } from './src/host/lifecycleEvents.js';
 import { setupUI } from './src/ui/shell.js';
+import { applyThemeMode } from './src/ui/theme.js';
 import { bindUiFontScaleEvents } from './src/ui/fontScale.js';
 import { updateToolbarUI } from './src/presets/view.js';
 import { applyCharacterPresetBinding } from './src/presets/application.js';
@@ -67,6 +68,7 @@ jQuery(() => {
                 if (isBaiBaiToolkitInstalled()) logger.info('[AI八股智能替换] 已启用柏宝箱兼容层');
                 if (isLoreFrameInstalled()) logger.info('[AI八股智能替换] 已启用 LoreFrame 兼容层');
                 await setupUI(extensionsModule.renderExtensionTemplateAsync, templateDirectory);
+                applyThemeMode(extension_settings[extensionName].themeMode || 'auto');
                 const aiRewrite = extension_settings[extensionName].aiRewrite;
                 if (needsCustomGlobalPromptMigrationConfirmation(aiRewrite)) {
                     const accepted = await showRiskConfirmModal('【AI八股智能替换】的全局提示词写法已经更新。检测到你当前使用的是自定义提示词，是否应用新版默认全局提示词？');
