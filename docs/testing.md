@@ -1,6 +1,6 @@
 # 测试与验收手册
 
-> 类型：手册 | 状态：current | 最后核对：2026-12-10 | 适用：dev / manifest 3.8.x
+> 类型：手册 | 状态：current | 最后核对：2026-12-10 | 适用：dev / manifest 3.9.x
 
 按 [architecture 的修改导航](architecture.md#修改导航)定位任务要跑的测试；完整 C-xx 契约到回归测试的映射集中在该文档的契约表，本页不重复。
 

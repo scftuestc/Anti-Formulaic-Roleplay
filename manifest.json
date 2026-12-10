@@ -4,7 +4,7 @@
     "js": "index.js",
     "css": "style.css",
     "author": "Veridis",
-    "version": "3.8.0",
+    "version": "3.9.0",
     "description": "用规则和 AI 替换八股化、模板化表达，保留原意与正文结构。",
-    "update_note": "3.8.0：新增 AGENTS 与 docs 开发文档体系；预设自动绑定在覆盖未保存改动前先确认，旧数组预设导入继承当前 AI 生成配置；强化跨聊天保存与终稿所有权、Swipe extra/延迟渲染通知和 Shujuku 实时排空；优化长文本 Diff、AI 目标构建与诊断写入，拒绝零宽正则；Deep Clean 使用预设超时和独立 generation_id；保留 Luker 路由、隐私脱敏、增量存盘与写入保护。"
+    "update_note": "3.9.0：新增内置默认规则集并升级默认全局提示词，移除简繁转换功能；完善编辑器取消、键盘操作、焦点与弹层层级，优化自动主题、规则集未保存状态和内置导览；Deep Clean 改进资源列表与进度投影，同时保留 Luker 路由、增量保存和写入保护。"
 }
