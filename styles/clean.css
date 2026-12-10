@@ -196,7 +196,7 @@
 }}
 
 @media (max-width: 600px) {#blai-scope-tag-editor-modal .blai-scope-tag-field-help {
-    font-size: calc(10px * var(--blai-ui-font-scale, 1)) !important;
+    font-size: calc(12px * var(--blai-ui-font-scale, 1)) !important;
 }}
 
 @media (max-width: 600px) {#blai-scope-tag-editor-modal .blai-scope-tag-editor-actions {
@@ -257,7 +257,7 @@
 #blai-purifier-popup .blai-clean-section-header p {
     margin-top: 4px;
     color: var(--text-secondary);
-    font-size: calc(11px * var(--blai-ui-font-scale, 1));
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
     line-height: 1.5;
     text-wrap: pretty;
 }
@@ -344,7 +344,7 @@
 
 #blai-purifier-popup .blai-clean-mode-copy > span {
     color: var(--text-secondary);
-    font-size: calc(11px * var(--blai-ui-font-scale, 1));
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
     line-height: 1.55;
     text-wrap: pretty;
 }
@@ -353,7 +353,7 @@
     min-height: 18px;
     margin-top: 10px;
     color: var(--text-secondary);
-    font-size: calc(11px * var(--blai-ui-font-scale, 1));
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
     line-height: 1.5;
 }
 
@@ -390,7 +390,7 @@
     background: var(--bg-surface);
     color: var(--text-secondary);
     font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-    font-size: calc(10px * var(--blai-ui-font-scale, 1));
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
     font-weight: 700;
     font-variant-numeric: tabular-nums;
 }
@@ -405,7 +405,7 @@
     background: transparent;
     color: var(--text-secondary);
     font: inherit;
-    font-size: calc(11px * var(--blai-ui-font-scale, 1));
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
     font-weight: 680;
     box-shadow: none;
 }
@@ -696,7 +696,7 @@
     box-shadow: none !important;
     color: var(--text-secondary) !important;
     font-family: ui-monospace, SFMono-Regular, Consolas, monospace !important;
-    font-size: calc(10px * var(--blai-ui-font-scale, 1)) !important;
+    font-size: calc(12px * var(--blai-ui-font-scale, 1)) !important;
     line-height: 1.35 !important;
     white-space: nowrap !important;
     overflow: hidden !important;
@@ -748,14 +748,14 @@
     background: transparent;
     color: var(--text-main);
     font-family: inherit;
-    font-size: calc(11px * var(--blai-ui-font-scale, 1));
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
     font-weight: 680;
 }
 
 #blai-purifier-popup .blai-clean-group-empty {
     padding: 14px 12px;
     color: var(--text-secondary);
-    font-size: calc(11px * var(--blai-ui-font-scale, 1));
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
     text-align: center;
 }
 
@@ -790,7 +790,7 @@
 #blai-purifier-popup .blai-clean-setting-row p {
     margin-top: 4px;
     color: var(--text-secondary);
-    font-size: calc(10px * var(--blai-ui-font-scale, 1));
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
     line-height: 1.5;
     text-wrap: pretty;
 }
@@ -821,7 +821,7 @@
 #blai-purifier-popup .blai-clean-danger-content > p {
     margin-top: 6px;
     color: var(--text-secondary);
-    font-size: calc(11px * var(--blai-ui-font-scale, 1));
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
     line-height: 1.55;
     text-wrap: pretty;
 }
@@ -837,7 +837,7 @@
     border-radius: 7px;
     background: color-mix(in srgb, var(--accent-color) 9%, transparent);
     color: var(--accent-color);
-    font-size: calc(10px * var(--blai-ui-font-scale, 1));
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
     line-height: 1.5;
 }
 
@@ -860,7 +860,7 @@
     background: color-mix(in srgb, var(--status-warning) 14%, var(--bg-surface));
     color: var(--text-main);
     font: inherit;
-    font-size: calc(11px * var(--blai-ui-font-scale, 1));
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
     font-weight: 740;
     box-shadow: none;
     transition: filter .18s ease;
@@ -939,7 +939,7 @@
 
 #blai-deep-clean-workspace .blai-deep-clean-header #blai-deep-clean-description {
     color: var(--text-secondary);
-    font-size: calc(11px * var(--blai-ui-font-scale, 1));
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
     line-height: 1.35;
 }
 
@@ -957,7 +957,7 @@
     background: transparent;
     color: var(--text-secondary);
     font: inherit;
-    font-size: calc(11px * var(--blai-ui-font-scale, 1));
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
     font-weight: 700;
     box-shadow: none;
 }
@@ -988,7 +988,7 @@
     background: var(--bg-surface);
     color: var(--text-main);
     font: inherit;
-    font-size: calc(11px * var(--blai-ui-font-scale, 1));
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
     font-weight: 720;
     box-shadow: none;
 }
@@ -1052,7 +1052,7 @@
 #blai-deep-clean-workspace .blai-deep-clean-section > p {
     margin-top: 5px;
     color: var(--text-secondary);
-    font-size: calc(10px * var(--blai-ui-font-scale, 1));
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
     line-height: 1.5;
 }
 
@@ -1092,7 +1092,7 @@
     background: transparent;
     color: var(--text-main);
     font: inherit;
-    font-size: calc(11px * var(--blai-ui-font-scale, 1));
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
     font-weight: 680;
     text-align: left;
     box-shadow: none;
@@ -1128,7 +1128,7 @@
     background: transparent;
     color: var(--text-secondary);
     font: inherit;
-    font-size: calc(10px * var(--blai-ui-font-scale, 1));
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
     text-decoration: underline;
     box-shadow: none;
 }
@@ -1156,7 +1156,7 @@
     background: var(--bg-base) !important;
     color: var(--text-main);
     font: inherit;
-    font-size: calc(11px * var(--blai-ui-font-scale, 1));
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
 }
 
 #blai-deep-clean-workspace .blai-deep-clean-specified-list {
@@ -1183,7 +1183,7 @@
 #blai-deep-clean-workspace .blai-deep-clean-option > span, #blai-deep-clean-workspace .blai-deep-clean-option > legend {
     padding: 0;
     color: var(--text-main);
-    font-size: calc(10px * var(--blai-ui-font-scale, 1));
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
     font-weight: 700;
 }
 
@@ -1227,7 +1227,7 @@
 }
 
 #blai-deep-clean-workspace .blai-deep-clean-mode-copy strong {
-    font-size: calc(10px * var(--blai-ui-font-scale, 1));
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
     font-weight: 700;
 }
 
@@ -1267,7 +1267,7 @@
     background: var(--bg-surface);
     color: var(--text-secondary);
     font: inherit;
-    font-size: calc(10px * var(--blai-ui-font-scale, 1));
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
     font-weight: 700;
     box-shadow: none;
 }
@@ -1311,7 +1311,7 @@
 
 #blai-deep-clean-workspace .blai-deep-clean-resource-header p {
     color: var(--text-secondary);
-    font-size: calc(11px * var(--blai-ui-font-scale, 1));
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
 }
 
 #blai-deep-clean-workspace .blai-deep-clean-resource-header p strong {
@@ -1342,7 +1342,7 @@
     background: transparent;
     color: var(--text-secondary);
     font: inherit;
-    font-size: calc(11px * var(--blai-ui-font-scale, 1));
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
     font-weight: 700;
     white-space: nowrap;
     box-shadow: none;
@@ -1412,7 +1412,7 @@
     grid-column: 1;
     justify-self: center;
     color: var(--text-secondary);
-    font-size: calc(10px * var(--blai-ui-font-scale, 1));
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
     pointer-events: none;
 }
 
@@ -1434,7 +1434,7 @@
     justify-content: flex-end;
     gap: 13px;
     color: var(--text-secondary);
-    font-size: calc(10px * var(--blai-ui-font-scale, 1));
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
     white-space: nowrap;
 }
 
@@ -1454,7 +1454,7 @@
     background: transparent;
     color: var(--accent-color);
     font: inherit;
-    font-size: calc(10px * var(--blai-ui-font-scale, 1));
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
     text-decoration: underline;
     box-shadow: none;
 }
@@ -1504,7 +1504,7 @@
 
 #blai-deep-clean-workspace .blai-deep-clean-choice-title {
     color: var(--text-main);
-    font-size: calc(11px * var(--blai-ui-font-scale, 1));
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
     font-weight: 680;
 }
 
@@ -1563,7 +1563,7 @@
 #blai-deep-clean-workspace .blai-deep-clean-processing-intro p {
     margin-top: 7px;
     color: var(--text-secondary);
-    font-size: calc(11px * var(--blai-ui-font-scale, 1));
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
     line-height: 1.5;
 }
 
@@ -1748,7 +1748,7 @@
     gap: 9px;
     border-block: 1px solid var(--border-color);
     color: var(--text-main);
-    font-size: calc(11px * var(--blai-ui-font-scale, 1));
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
     font-weight: 680;
     line-height: 1.45;
 }
@@ -1786,7 +1786,7 @@
     padding: 8px 0 8px 12px;
     border-bottom: 1px solid color-mix(in srgb, var(--border-color) 62%, transparent);
     color: var(--text-secondary);
-    font-size: calc(10px * var(--blai-ui-font-scale, 1));
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
     line-height: 1.45;
     overflow-wrap: anywhere;
 }
@@ -1805,7 +1805,7 @@
 #blai-deep-clean-workspace .blai-deep-clean-batch-empty {
     padding: 18px 0;
     color: var(--text-secondary);
-    font-size: calc(10px * var(--blai-ui-font-scale, 1));
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
     line-height: 1.5;
 }
 
@@ -1829,7 +1829,7 @@
 #blai-deep-clean-workspace .blai-deep-clean-result > header p {
     margin-top: 6px;
     color: var(--text-secondary);
-    font-size: calc(11px * var(--blai-ui-font-scale, 1));
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
 }
 
 #blai-deep-clean-workspace .blai-deep-clean-scan-metrics, #blai-deep-clean-workspace .blai-deep-clean-scan-categories {
@@ -1845,7 +1845,7 @@
 #blai-deep-clean-workspace .blai-deep-clean-scan-categories h3 {
     grid-column: 1 / -1;
     padding: 0 0 2px;
-    font-size: calc(11px * var(--blai-ui-font-scale, 1));
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
 }
 
 #blai-deep-clean-workspace .blai-deep-clean-scan-metrics > div, #blai-deep-clean-workspace .blai-deep-clean-scan-categories > div {
@@ -1896,7 +1896,7 @@
 
 #blai-deep-clean-workspace .blai-deep-clean-state p {
     color: var(--text-secondary);
-    font-size: calc(11px * var(--blai-ui-font-scale, 1));
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
     line-height: 1.55;
 }
 
@@ -2058,7 +2058,7 @@
     background: var(--bg-surface);
     color: var(--text-secondary);
     font: inherit;
-    font-size: calc(10px * var(--blai-ui-font-scale, 1));
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
     font-weight: 700;
     box-shadow: none;
 }
@@ -2076,7 +2076,7 @@
     display: inline-block;
     margin-top: 6px;
     color: var(--text-secondary);
-    font-size: calc(10px * var(--blai-ui-font-scale, 1));
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
     font-weight: 650;
 }
 
@@ -2213,7 +2213,7 @@
     background: transparent;
     color: var(--text-secondary);
     font: inherit;
-    font-size: calc(10px * var(--blai-ui-font-scale, 1));
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
     font-weight: 700;
     box-shadow: none;
 }
@@ -2249,7 +2249,7 @@
     align-items: center;
     gap: 7px;
     color: var(--text-secondary);
-    font-size: calc(10px * var(--blai-ui-font-scale, 1));
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
 }
 
 #blai-deep-clean-workspace .blai-deep-clean-review-apply strong {
@@ -2281,7 +2281,7 @@
     justify-content: space-between;
     gap: 12px;
     color: var(--text-main);
-    font-size: calc(11px * var(--blai-ui-font-scale, 1));
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
     font-weight: 720;
     list-style: none;
     cursor: pointer;
@@ -2560,7 +2560,7 @@
 }}
 
 @media (max-width: 700px) {#blai-purifier-popup .blai-clean-mode-copy > span {
-    font-size: calc(10px * var(--blai-ui-font-scale, 1));
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
     line-height: 1.4;
 }}
 

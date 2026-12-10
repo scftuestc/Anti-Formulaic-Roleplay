@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { initAppContext } from '../src/host/appContext.js';
 import { extensionName } from '../src/settings/defaults.js';
 import { normalizeUiFontScale, bindUiFontScaleEvents } from '../src/ui/fontScale.js';
@@ -63,5 +63,14 @@ test('inline template and rule-view font sizes use the UI scale variable', () =>
     for (const path of ['../templates/purifier.html', '../src/rules/view.js']) {
         const source = readFileSync(new URL(path, import.meta.url), 'utf8');
         assert.doesNotMatch(source, /font-size:\s*\d+(?:\.\d+)?px/u, path);
+    }
+});
+
+test('UI text uses a readable base of at least 12px before user scaling', () => {
+    const stylesUrl = new URL('../styles/', import.meta.url);
+    for (const file of readdirSync(stylesUrl).filter((name) => name.endsWith('.css'))) {
+        const source = readFileSync(new URL(file, stylesUrl), 'utf8');
+        assert.doesNotMatch(source, /font-size:\s*(?:10|11)px/u, file);
+        assert.doesNotMatch(source, /font-size:\s*calc\(\s*(?:10|11)px\s*\*\s*var\(--blai-ui-font-scale/u, file);
     }
 });

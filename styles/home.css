@@ -713,7 +713,7 @@
 
 @media screen and (max-width: 600px) {.blai-subrule-mini-btn {
     padding: 5px 8px !important;
-    font-size: calc(11px * var(--blai-ui-font-scale, 1)) !important;
+    font-size: calc(12px * var(--blai-ui-font-scale, 1)) !important;
 }}
 
 @media screen and (max-width: 600px) {.blai-regex-replacement-chip-main {
@@ -1352,7 +1352,7 @@
     justify-content: space-between;
     gap: 12px;
     color: var(--text-main);
-    font-size: calc(11px * var(--blai-ui-font-scale, 1));
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
     line-height: 1.2;
 }
 
@@ -1504,7 +1504,7 @@
     border-radius: 7px;
     background: var(--bg-surface);
     color: var(--accent-color);
-    font-size: calc(10px * var(--blai-ui-font-scale, 1));
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
     font-weight: 800;
     line-height: 1.2;
 }
@@ -1592,7 +1592,7 @@
     align-items: center;
     background: var(--bg-surface);
     color: var(--accent-color);
-    font-size: calc(10px * var(--blai-ui-font-scale, 1));
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
     font-weight: 800;
     line-height: 1.2;
 }
@@ -1651,21 +1651,21 @@
     display: inline-flex;
     align-items: center;
     color: var(--text-secondary);
-    font-size: calc(11px * var(--blai-ui-font-scale, 1));
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
     font-weight: 750;
     line-height: 1.2;
 }
 
 #blai-purifier-popup .blai-home-rule-arrow {
     color: var(--text-main);
-    font-size: calc(11px * var(--blai-ui-font-scale, 1));
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
     text-align: center;
 }
 
 #blai-purifier-popup .blai-home-more-text {
     padding: 3px 0 1px;
     color: var(--text-secondary);
-    font-size: calc(11px * var(--blai-ui-font-scale, 1));
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
     font-weight: 550;
     text-align: right;
 }
@@ -1676,7 +1676,7 @@
     display: grid;
     place-items: center;
     color: var(--text-secondary);
-    font-size: calc(11px * var(--blai-ui-font-scale, 1));
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
 }
 
 #blai-purifier-popup .blai-home-empty-state {
@@ -1703,7 +1703,7 @@
 }
 
 #blai-purifier-popup .blai-home-empty-state span {
-    font-size: calc(11px * var(--blai-ui-font-scale, 1));
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
 }
 
 @media (max-width: 1120px) {#blai-purifier-popup .blai-home-dataset-row {
@@ -1778,7 +1778,7 @@
 @media (max-width: 600px) {#blai-purifier-popup .blai-home-preset-select {
     height: 38px;
     padding: 0 24px 0 9px !important;
-    font-size: calc(11px * var(--blai-ui-font-scale, 1));
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
 }}
 
 @media (max-width: 600px) {#blai-purifier-popup .blai-home-metrics {
@@ -1787,11 +1787,11 @@
     flex: 1 1 auto;
     justify-content: flex-end;
     gap: 8px;
-    font-size: calc(10px * var(--blai-ui-font-scale, 1));
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
 }}
 
 @media (max-width: 600px) {#blai-purifier-popup .blai-home-metric b {
-    font-size: calc(11px * var(--blai-ui-font-scale, 1));
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
 }}
 
 @media (max-width: 600px) {#blai-purifier-popup .blai-home-dataset-actions {
@@ -1805,7 +1805,7 @@
     min-height: 30px;
     padding-inline: 3px;
     gap: 3px;
-    font-size: calc(10px * var(--blai-ui-font-scale, 1));
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
 }}
 
 @media (max-width: 600px) {#blai-purifier-popup .blai-home-toolbar-actions {
@@ -1816,7 +1816,7 @@
     min-height: 30px;
     padding-inline: 6px;
     gap: 4px;
-    font-size: calc(10px * var(--blai-ui-font-scale, 1));
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
 }}
 
 @media (max-width: 600px) {#blai-purifier-popup .blai-home-batch-actions {
@@ -1840,7 +1840,7 @@
     min-height: 30px;
     padding: 0 4px;
     gap: 3px;
-    font-size: calc(10px * var(--blai-ui-font-scale, 1));
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
 }}
 
 @media (max-width: 600px) {#blai-purifier-popup .blai-home-card {

@@ -107,7 +107,7 @@
     display: grid;
     place-items: center;
     gap: 2px;
-    font-size: calc(10px * var(--blai-ui-font-scale, 1));
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
     font-weight: 900;
 }
 
@@ -526,7 +526,7 @@
     padding: 6px 3px !important;
     gap: 4px !important;
     border-radius: 11px !important;
-    font-size: calc(10px * var(--blai-ui-font-scale, 1)) !important;
+    font-size: calc(12px * var(--blai-ui-font-scale, 1)) !important;
 }}
 
 @media (min-width: 601px) {#blai-purifier-popup.blai-app-shell .rail-btn:first-of-type {

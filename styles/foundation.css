@@ -160,7 +160,7 @@
 #blai-purifier-popup .field small {
     min-width: 0;
     color: var(--text-secondary);
-    font-size: calc(10px * var(--blai-ui-font-scale, 1));
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
     font-weight: 850;
     white-space: nowrap;
     overflow: hidden;
@@ -176,7 +176,7 @@
     color: var(--text-main);
     background: transparent;
     border: 1px solid var(--border-color);
-    font-size: calc(11px * var(--blai-ui-font-scale, 1));
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
     font-weight: 900;
     white-space: nowrap;
     box-shadow: none !important;
@@ -252,7 +252,7 @@
     width: 72px !important;
     min-height: 24px !important;
     padding: 0 8px !important;
-    font-size: calc(11px * var(--blai-ui-font-scale, 1)) !important;
+    font-size: calc(12px * var(--blai-ui-font-scale, 1)) !important;
     line-height: 1 !important;
     font-weight: 900 !important;
     text-align: right;
@@ -260,7 +260,7 @@
 
 #blai-purifier-popup .setting-unit {
     color: var(--text-secondary);
-    font-size: calc(10px * var(--blai-ui-font-scale, 1));
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
     font-weight: 850;
     white-space: nowrap;
 }
@@ -276,7 +276,7 @@
 #blai-purifier-popup .clean-row p {
     margin: 0;
     color: var(--text-secondary);
-    font-size: calc(10px * var(--blai-ui-font-scale, 1));
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
     line-height: 1.45;
     font-weight: 700;
 }
@@ -444,7 +444,7 @@
 }
 
 .blai-badge-compact {
-    font-size: calc(10px * var(--blai-ui-font-scale, 1)) !important;
+    font-size: calc(12px * var(--blai-ui-font-scale, 1)) !important;
     padding: 2px 5px !important;
     min-width: auto !important;
     margin-right: 6px !important;
@@ -518,7 +518,7 @@
 
 .blai-bind-menu-note {
     color: var(--text-secondary) !important;
-    font-size: calc(11px * var(--blai-ui-font-scale, 1)) !important;
+    font-size: calc(12px * var(--blai-ui-font-scale, 1)) !important;
     font-weight: 620 !important;
 }
 
@@ -589,7 +589,7 @@
     font-family: 'Font Awesome 6 Free';
     font-weight: 900;
     color: var(--bg-surface);
-    font-size: calc(10px * var(--blai-ui-font-scale, 1));
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
     display: flex;
     align-items: center;
     justify-content: center;
@@ -600,7 +600,7 @@
     color: var(--bg-surface);
     padding: 2px 6px;
     border-radius: 10px;
-    font-size: calc(10px * var(--blai-ui-font-scale, 1));
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
     white-space: nowrap;
     display: inline-flex;
     align-items: center;
@@ -1041,7 +1041,7 @@ body.blai-modal-open {
 }}
 
 @media (max-width: 600px) {.blai-modal-shell small, .blai-modal-shell p, .blai-modal-shell .blai-subrule-mode-hint, .blai-modal-shell .blai-field-error {
-    font-size: calc(10px * var(--blai-ui-font-scale, 1)) !important;
+    font-size: calc(12px * var(--blai-ui-font-scale, 1)) !important;
     line-height: 1.4 !important;
 }}
 

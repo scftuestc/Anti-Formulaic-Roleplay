@@ -320,7 +320,7 @@
 }
 
 .blai-diff-related-candidate-reason {
-    font-size: calc(11px * var(--blai-ui-font-scale, 1)) !important;
+    font-size: calc(12px * var(--blai-ui-font-scale, 1)) !important;
     color: var(--text-secondary) !important;
 }
 
