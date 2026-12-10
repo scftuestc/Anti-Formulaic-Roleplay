@@ -635,7 +635,6 @@
     height: 100dvh !important;
     padding: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)) !important;
     box-sizing: border-box !important;
-    z-index: 10000000 !important;
     flex-direction: column !important;
     font-family: inherit !important;
     align-items: center !important;
@@ -650,6 +649,31 @@
 
 .blai-modal-shell.blai-is-open {
     display: flex !important;
+}
+
+/* Own overlay-root stacking here so responsive feature rules cannot flatten nesting. */
+.blai-modal-shell, #blai-rule-transfer-modal, #blai-diff-modal {
+    z-index: 10000000 !important;
+}
+
+#blai-rule-search-modal, #blai-diff-related-modal {
+    z-index: 10000004 !important;
+}
+
+#blai-rule-edit-modal {
+    z-index: 10000005 !important;
+}
+
+#blai-subrule-edit-modal, #blai-ai-prompt-modal, .blai-scope-tag-editor-modal {
+    z-index: 10000006 !important;
+}
+
+#blai-preset-import-choice-modal {
+    z-index: 10000008 !important;
+}
+
+#blai-risk-confirm-modal, #blai-risk-info-modal {
+    z-index: 10000009 !important;
 }
 
 body.blai-modal-open {

@@ -88,6 +88,7 @@ node --test tests/persistence.mjs
 | [theme-surfaces.mjs](../tests/theme-surfaces.mjs) | `auto` 主题不透明宿主 tint、模态卡不继承玻璃透明度 |
 | [rules-focus.mjs](../tests/rules-focus.mjs) | 新增规则后滚动当前页面板、卡片高亮、映射列表滚动条 |
 | [ui-markup.mjs](../tests/ui-markup.mjs) | modal/工作区 ARIA、关闭按钮与移动端图标按钮可访问名、焦点样式、无引用 AI 组件样式与已移除简繁 UI 缺失 |
+| [ui-layers.mjs](../tests/ui-layers.mjs) | 搜索/编辑器、Difference/相关规则、共享风险确认与 toast 的层级关系；响应式规则不得分散覆盖根节点层级，失效内联/open-class 残留保持移除 |
 | [ui-flows.mjs](../tests/ui-flows.mjs) | 编辑器取消与来源返回、工作区焦点循环/恢复、嵌套 Esc、Deep Clean 关闭不停止活动运行、主窗口子弹窗清理 |
 | [ui-motion.mjs](../tests/ui-motion.mjs) | `prefers-reduced-motion` |
 | [boot-guard.mjs](../tests/boot-guard.mjs) | 启动失败可重试、迁移可脱离宿主导入、index 使用 guard |

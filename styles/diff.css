@@ -14,7 +14,6 @@
     --blai-diff-source-manual-background: color-mix(in srgb, var(--blai-diff-source-manual-color) 16%, transparent);
     position: fixed !important;
     inset: 0 !important;
-    z-index: 10000000 !important;
     background: color-mix(in srgb, var(--bg-base) 58%, transparent) !important;
     display: none;
     align-items: center;
@@ -220,10 +219,6 @@
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-color) 18%, transparent) !important;
 }
 
-#blai-diff-related-modal {
-    z-index: 10000004 !important;
-}
-
 .blai-diff-related-card {
     width: min(520px, 94vw) !important;
     max-height: min(78vh, 720px) !important;
@@ -426,7 +421,6 @@
     padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom)) !important;
     margin: 0 !important;
     box-sizing: border-box !important;
-    z-index: 10000005 !important;
 }}
 
 @media screen and (max-width: 600px) {#blai-diff-related-modal > .blai-diff-related-card, .blai-diff-modal-card {

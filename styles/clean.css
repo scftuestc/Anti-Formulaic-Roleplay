@@ -1,9 +1,5 @@
 /* Clean/Scope/Deep Clean presentation, including Deep Clean responsive layout. */
 
-.blai-scope-tag-editor-modal {
-    z-index: 10000006 !important;
-}
-
 .blai-scope-tag-editor-card {
     width: 100% !important;
     max-width: 520px !important;
@@ -888,10 +884,6 @@
     background: var(--bg-surface);
     color: var(--text-main);
     box-sizing: border-box;
-}
-
-#blai-deep-clean-workspace.blai-is-open {
-    display: grid;
 }
 
 #blai-deep-clean-workspace *, #blai-deep-clean-workspace *::before, #blai-deep-clean-workspace *::after {
