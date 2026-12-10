@@ -254,13 +254,14 @@ export function bindDiffEvents() {
         const revertTitle = isReverted ? '重新净化文本' : '撤回净化并保护原文';
         $('#blai-diff-revert-icon').attr('class', isReverted ? 'fas fa-wand-magic-sparkles' : 'fas fa-rotate-left');
         $('#blai-diff-revert-text').text(isReverted ? '重新净化' : '撤回净化');
-        $('#blai-diff-revert-toggle').attr('title', revertTitle).prop('disabled', !isReverted && (!meta || msg.mes !== meta.programMes));
+        $('#blai-diff-revert-toggle').attr('title', revertTitle).attr('aria-label', revertTitle).prop('disabled', !isReverted && (!meta || msg.mes !== meta.programMes));
         $('#blai-diff-mode-toggle').toggle(!isReverted);
     };
 
     const syncDiffAiRewriteButtonState = (msg) => {
         const isReverted = isMessageDiffReverted(msg);
-        $('#blai-diff-ai-rewrite').attr('title', isReverted ? '请先重新净化文本' : '对当前消息手动执行 AI 改写');
+        const rewriteTitle = isReverted ? '请先重新净化文本' : '对当前消息手动执行 AI 改写';
+        $('#blai-diff-ai-rewrite').attr('title', rewriteTitle).attr('aria-label', rewriteTitle);
     };
 
     const refreshMessageAfterRevertToggle = (index, msg) => {

@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { initAppContext } from '../src/host/appContext.js';
 import { bindHostLifecycleEvents } from '../src/host/lifecycleEvents.js';
 import { initDomObserver } from '../src/dom/observer.js';
+import { ensureMessageDiffButton } from '../src/diff/view.js';
 import { streamingRuntimeState } from '../src/host/streamingState.js';
 import { extensionName, defaultSettings } from '../src/settings/defaults.js';
 
@@ -86,7 +87,7 @@ function makeChatFixture() {
         getElementById: (id) => (id === 'chat' ? chatEl : null),
         querySelector: () => null,
         querySelectorAll: () => [],
-        createElement: () => makeElement(),
+        createElement: (tagName) => ({ ...makeElement(), tagName: String(tagName).toUpperCase() }),
         addEventListener() {},
         body: makeElement('body'),
     };
@@ -213,6 +214,21 @@ test('CHARACTER_MESSAGE_RENDERED projects the button without rewriting text', as
         assert.ok(button);
         assert.equal(button.getAttribute('data-index'), '0');
         assert.equal(message.mes, 'answer');
+    });
+});
+
+test('Difference buttons are native keyboard-operable controls with accessible names', async () => {
+    const fixture = makeChatFixture();
+    const message = { is_user: false, mes: 'answer', extra: {} };
+    await withDom(fixture, async () => {
+        installChat(message);
+        ensureMessageDiffButton(0, fixture.messageNode);
+        const top = fixture.buttonArea.querySelector('.blai-diff-btn-top');
+        const bottom = fixture.swipeParent.querySelector('.blai-diff-btn-bottom');
+        for (const button of [top, bottom]) {
+            assert.equal(button.tagName, 'BUTTON');
+            assert.equal(button.getAttribute('aria-label'), '查看净化前文');
+        }
     });
 });
 

@@ -40,12 +40,12 @@ export function ensureMessageDiffButton(index, messageNode) {
         if (!shouldShow) {
             if (existing) existing.remove();
         } else if (!existing) {
-            const button = document.createElement('div');
+            const button = document.createElement('button');
+            button.type = 'button';
             button.className = 'mes_button blai-diff-btn blai-diff-btn-top fa-solid fa-clock-rotate-left interactable';
             button.title = '溯源净化前文';
+            button.setAttribute('aria-label', '查看净化前文');
             button.setAttribute('data-index', String(index));
-            button.setAttribute('tabindex', '0');
-            button.setAttribute('role', 'button');
 
             if (isTopInExtra && extraMenu) {
                 extraMenu.appendChild(button);
@@ -67,12 +67,12 @@ export function ensureMessageDiffButton(index, messageNode) {
         if (!shouldShow || !showBottomButton) {
             if (existingBottom) existingBottom.remove();
         } else if (!existingBottom && parent) {
-            const btnBottom = document.createElement('div');
+            const btnBottom = document.createElement('button');
+            btnBottom.type = 'button';
             btnBottom.className = 'blai-diff-btn blai-diff-btn-bottom fa-solid fa-clock-rotate-left interactable';
             btnBottom.title = '溯源净化前文 (尾部触发)';
+            btnBottom.setAttribute('aria-label', '查看净化前文');
             btnBottom.setAttribute('data-index', String(index));
-            btnBottom.setAttribute('tabindex', '0');
-            btnBottom.setAttribute('role', 'button');
             parent.insertBefore(btnBottom, swipeBlock);
         } else if (existingBottom) {
             existingBottom.setAttribute('data-index', String(index));

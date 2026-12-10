@@ -46,7 +46,11 @@ test('icon-only modal controls expose an accessible name', () => {
     assert.match(editClose[0], /blai-modal-close-icon/u);
     assert.doesNotMatch(editClose[0], /style=/u);
 
-    for (const id of ['blai-import-choice-close', 'blai-diff-related-close']) {
+    for (const id of [
+        'blai-import-choice-close', 'blai-diff-related-close', 'blai-diff-revert-toggle',
+        'blai-diff-ai-rewrite', 'blai-diff-mode-toggle', 'blai-rule-search-back',
+        'blai-rule-search-clear', 'blai-modal-sub-cancel',
+    ]) {
         const tag = markup.match(new RegExp(`<button id="${id}"[^>]*>`));
         assert.ok(tag, `missing ${id}`);
         assert.match(tag[0], /aria-label="[^"]+"/u, `${id} is missing aria-label`);
