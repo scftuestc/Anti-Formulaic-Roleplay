@@ -49,6 +49,16 @@ test('missing controls still initialize both CSS preferences safely', () => {
     assert.equal(style.get('--blai-diff-font-scale'), '1');
 });
 
+test('Difference text uses one independent scale instead of multiplying the parent font', () => {
+    const source = readFileSync(new URL('../styles/diff.css', import.meta.url), 'utf8');
+    const content = source.match(/\.blai-diff-modal-content\s*\{(?<body>[^}]*)\}/u)?.groups.body || '';
+    const snippet = source.match(/\.blai-diff-snippet\s*\{(?<body>[^}]*)\}/u)?.groups.body || '';
+    assert.match(source, /#blai-diff-modal\s*\{[^}]*--blai-ui-font-scale:\s*var\(--blai-diff-font-scale, 1\)/u);
+    assert.doesNotMatch(content, /font-size:\s*calc\(\s*1em\s*\*\s*var\(--blai-diff-font-scale/u);
+    assert.match(snippet, /font-size:\s*calc\(14px \* var\(--blai-ui-font-scale, 1\)\) !important/u);
+    assert.doesNotMatch(source, /font-size:[^;]*calc\([^;]*var\(--blai-(?:ui|diff)-font-scale[^;]*var\(--blai-(?:ui|diff)-font-scale/u);
+});
+
 test('inline template and rule-view font sizes use the UI scale variable', () => {
     for (const path of ['../templates/purifier.html', '../src/rules/view.js']) {
         const source = readFileSync(new URL(path, import.meta.url), 'utf8');

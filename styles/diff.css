@@ -74,7 +74,7 @@
 }
 
 .blai-diff-modal-content {
-    font-size: calc(1em * var(--blai-diff-font-scale, 1));
+    font-size: calc(14px * var(--blai-ui-font-scale, 1));
     padding: 12px 16px 16px;
     overflow-y: auto;
     max-height: min(70vh, 760px);
@@ -341,6 +341,7 @@
 
 .blai-diff-snippet {
     display: block !important;
+    font-size: calc(14px * var(--blai-ui-font-scale, 1)) !important;
     line-height: 1.8 !important;
     white-space: pre-wrap !important;
     word-break: break-word !important;
