@@ -132,6 +132,13 @@ export function getDeepCleanInitialSelection() {
         : null;
 }
 
+export function cancelDeepCleanInitialSelection() {
+    if (deepCleanRuntimeState.deepCleanPhase !== 'initial-selection') return false;
+    deepCleanRuntimeState.deepCleanSelection = null;
+    deepCleanRuntimeState.deepCleanPhase = null;
+    return true;
+}
+
 export function chooseDeepCleanQuickSelection(quickSelection) {
     const selection = getDeepCleanInitialSelection();
     if (!selection) return null;

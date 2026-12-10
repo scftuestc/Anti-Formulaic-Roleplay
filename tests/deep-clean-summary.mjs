@@ -34,6 +34,28 @@ test('phase writes belong to the current Deep Clean run', async () => {
     }
 });
 
+test('initial-selection cancellation discards only unfrozen UI state', async () => {
+    const module = await import('../src/deepClean/lifecycle.js');
+    try {
+        for (const phase of ['frozen', 'scan-result', 'batch-processing', 'review', 'apply', 'stopping']) {
+            const selection = lifecycleFixture();
+            deepCleanRuntimeState.deepCleanSelection = selection;
+            deepCleanRuntimeState.deepCleanPhase = phase;
+            assert.equal(module.cancelDeepCleanInitialSelection(), false);
+            assert.equal(deepCleanRuntimeState.deepCleanSelection, selection);
+            assert.equal(deepCleanRuntimeState.deepCleanPhase, phase);
+        }
+        deepCleanRuntimeState.deepCleanSelection = lifecycleFixture();
+        deepCleanRuntimeState.deepCleanPhase = 'initial-selection';
+        assert.equal(module.cancelDeepCleanInitialSelection(), true);
+        assert.equal(deepCleanRuntimeState.deepCleanSelection, null);
+        assert.equal(deepCleanRuntimeState.deepCleanPhase, null);
+    } finally {
+        deepCleanRuntimeState.deepCleanSelection = null;
+        deepCleanRuntimeState.deepCleanPhase = null;
+    }
+});
+
 test('completion counts are mutually exclusive and list failed units', async () => {
     const module = await import('../src/deepClean/lifecycle.js');
     const lifecycle = lifecycleFixture({

@@ -5,6 +5,7 @@ import { deepCleanRuntimeState } from './state.js';
 import { logger } from '../log.js';
 import {
     chooseDeepCleanQuickSelection,
+    cancelDeepCleanInitialSelection,
     getDeepCleanInitialSelection,
     getDeepCleanLookaheadProgress,
     getDeepCleanReviewSession,
@@ -95,6 +96,7 @@ $(document).off('click', '#blai-deep-clean-btn').on('click', '#blai-deep-clean-b
 });
 
 $(document).off('click', '#blai-deep-clean-close').on('click', '#blai-deep-clean-close', () => {
+    cancelDeepCleanInitialSelection();
     closeDeepCleanInitialSelection();
 });
 
