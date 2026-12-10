@@ -1,0 +1,249 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
+import { bindTourEvents, closeGuidedTour, offerDeepCleanTourFirstUse } from '../src/ui/tour.js';
+import { isModalOpen, openModal, resetModalState } from '../src/ui/modal.js';
+import { initAppContext } from '../src/host/appContext.js';
+import { extensionName } from '../src/settings/defaults.js';
+
+class FakeElement {
+    constructor(tagName = 'div', id = '') {
+        this.tagName = tagName.toUpperCase();
+        this.id = id;
+        this.attributes = {};
+        this.children = [];
+        this.parentElement = null;
+        this.isConnected = true;
+        this.listeners = new Map();
+        this.classes = new Set();
+        this.style = { setProperty: (name, value) => { this.style[name] = value; } };
+        this.classList = {
+            contains: name => this.classes.has(name),
+            add: name => this.classes.add(name),
+            remove: name => this.classes.delete(name),
+            toggle: (name, force) => {
+                if (force) this.classes.add(name);
+                else this.classes.delete(name);
+            },
+        };
+    }
+
+    set className(value) { this.classes = new Set(String(value).split(/\s+/u).filter(Boolean)); }
+    get className() { return [...this.classes].join(' '); }
+    get id() { return this.elementId; }
+    set id(value) { this.elementId = value; }
+    setAttribute(name, value) { this.attributes[name] = String(value); }
+    getAttribute(name) { return this.attributes[name] ?? null; }
+    addEventListener(type, listener) { this.listeners.set(type, listener); }
+    removeEventListener(type) { this.listeners.delete(type); }
+    getClientRects() { return this.style.display === 'none' && !this.classes.has('blai-is-open') ? [] : [{}]; }
+    getBoundingClientRect() { return { left: 400, top: 180, right: 700, bottom: 360, width: 300, height: 180 }; }
+    scrollIntoView() {}
+    focus() { document.activeElement = this; }
+    querySelectorAll() { return []; }
+    append(child) { child.parentElement = this; this.children.push(child); elements.set(child.id, child); }
+    remove() {
+        this.isConnected = false;
+        if (this.id) elements.delete(this.id);
+        if (this.parentElement) this.parentElement.children = this.parentElement.children.filter(child => child !== this);
+    }
+    closest() { return null; }
+    querySelector(selector) {
+        if (this.id === 'blai-tour-layer') {
+            if (selector === '.blai-tour-card') return this.card;
+            if (selector === '.blai-tour-spotlight') return this.spotlight;
+        }
+        if (this === this.cardOwner && selector.includes('[data-tour-action="next"]')) return this.nextButton;
+        return null;
+    }
+    set innerHTML(value) {
+        this.html = value;
+        if (!value.includes('blai-tour-card')) return;
+        this.spotlight = new FakeElement();
+        this.card = new FakeElement('section');
+        this.card.cardOwner = this.card;
+        this.card.nextButton = new FakeElement('button');
+        this.card.nextButton.action = value.match(/data-tour-action="(start|next)"/u)?.[1] || '';
+        this.card.nextButton.setAttribute('data-tour-action', this.card.nextButton.action);
+        this.card.nextButton.closest = selector => selector === '[data-tour-action]' ? this.card.nextButton : null;
+        this.card.querySelector = selector => selector === 'button' || selector.includes('[data-tour-action="next"]') || selector.includes('[data-tour-action="finish"]') ? this.card.nextButton : null;
+        this.card.spotlight = this.spotlight;
+    }
+    get innerHTML() { return this.html || ''; }
+}
+
+const elements = new Map();
+let documentListeners = [];
+let delegatedHandlers;
+let documentStub;
+
+function installFixture({ firstUse = false } = {}) {
+    elements.clear();
+    documentListeners = [];
+    delegatedHandlers = new Map();
+    const previous = {
+        document: globalThis.document,
+        window: globalThis.window,
+        Element: globalThis.Element,
+        $: globalThis.$,
+    };
+    const main = new FakeElement('div', 'blai-purifier-popup');
+    main.setAttribute('data-theme', 'auto');
+    elements.set(main.id, main);
+    const workspace = new FakeElement('section', 'blai-deep-clean-workspace');
+    workspace.className = 'blai-modal-shell';
+    elements.set(workspace.id, workspace);
+    const controls = new FakeElement('details', 'blai-deep-clean-controls');
+    controls.open = false;
+    elements.set(controls.id, controls);
+    const presetTarget = new FakeElement('select', 'deep-clean-preset');
+    presetTarget.closest = () => controls;
+    elements.set(presetTarget.id, presetTarget);
+    const quickTarget = new FakeElement('h3', 'blai-deep-clean-quick-title');
+    elements.set(quickTarget.id, quickTarget);
+    const navigation = new FakeElement('nav');
+    const launcher = new FakeElement('button', 'blai-deep-clean-tour-help');
+    elements.set(launcher.id, launcher);
+    documentStub = {
+        activeElement: launcher,
+        body: new FakeElement('body'),
+        getElementById: id => elements.get(id) || null,
+        querySelector: selector => {
+            if (selector === '#blai-deep-clean-workspace') return workspace;
+            if (selector === '#blai-purifier-popup .rail') return navigation.isConnected ? navigation : null;
+            if (selector === '[data-deep-clean-option="presetName"]') {
+                const target = elements.get('deep-clean-preset');
+                return target?.isConnected ? target : null;
+            }
+            if (selector === '#blai-deep-clean-quick-title') return quickTarget.isConnected ? quickTarget : null;
+            if (selector === '#blai-deep-clean-final-title') return { closest: () => new FakeElement() };
+            if (selector === '#blai-deep-clean-options-title') return { closest: () => new FakeElement() };
+            if (selector === '#blai-deep-clean-scan') return new FakeElement();
+            return null;
+        },
+        createElement: tag => {
+            const element = new FakeElement(tag);
+            const setAttribute = element.setAttribute.bind(element);
+            element.setAttribute = (name, value) => {
+                setAttribute(name, value);
+                if (name === 'id') elements.set(element.id, element);
+            };
+            return element;
+        },
+        addEventListener(type, listener, capture) {
+            if (type === 'keydown' && capture) documentListeners.push(listener);
+        },
+        removeEventListener(type, listener, capture) {
+            if (type === 'keydown' && capture) documentListeners = documentListeners.filter(item => item !== listener);
+        },
+    };
+    globalThis.Element = FakeElement;
+    globalThis.document = documentStub;
+    globalThis.window = {
+        innerWidth: 1280,
+        innerHeight: 800,
+        matchMedia: () => ({ matches: false }),
+        setTimeout: callback => { callback(); return 0; },
+        addEventListener() {},
+        removeEventListener() {},
+    };
+    globalThis.$ = selector => {
+        assert.equal(selector, documentStub);
+        return {
+            length: 0,
+            off() { return this; },
+            on(type, target, handler) { delegatedHandlers.set(`${type}:${target}`, handler); return this; },
+        };
+    };
+    const settings = { guidedTourSeen: { main: false, deepClean: !firstUse } };
+    initAppContext({ extension_settings: { [extensionName]: settings }, saveSettingsDebounced() {} });
+    resetModalState();
+    openModal('#blai-deep-clean-workspace');
+    bindTourEvents();
+    return {
+        elements,
+        launcher,
+        startTour() {
+            const handler = delegatedHandlers.get('click:#blai-deep-clean-tour-help');
+            assert.equal(typeof handler, 'function');
+            handler.call(launcher);
+            assert.ok(elements.has('blai-tour-layer'));
+        },
+        offerFirstUse() {
+            offerDeepCleanTourFirstUse();
+            assert.equal(elements.has('blai-tour-layer'), firstUse);
+        },
+        escape() {
+            const listenersAtDispatch = [...documentListeners];
+            const event = {
+                key: 'Escape',
+                stopped: false,
+                preventDefault() {},
+                stopPropagation() {},
+                stopImmediatePropagation() { this.stopped = true; },
+            };
+            for (const listener of listenersAtDispatch) {
+                if (!documentListeners.includes(listener)) continue;
+                listener(event);
+                if (event.stopped) break;
+            }
+        },
+        removeMissingTarget() { quickTarget.remove(); },
+        advanceTour() {
+            const layer = elements.get('blai-tour-layer');
+            layer.listeners.get('click')({ target: layer.card.nextButton });
+        },
+        restore() {
+            closeGuidedTour({ restore: false });
+            resetModalState();
+            for (const [key, value] of Object.entries(previous)) {
+                if (value === undefined) delete globalThis[key];
+                else globalThis[key] = value;
+            }
+        },
+    };
+}
+
+test('guided tour copy explains the built-in ruleset, save scope and Difference entry', () => {
+    const source = readFileSync(new URL('../src/ui/tour.js', import.meta.url), 'utf8');
+    assert.match(source, /默认规则集/u);
+    assert.match(source, /不能删除或重命名/u);
+    assert.match(source, /未保存/u);
+    assert.match(source, /净化前文透视/u);
+    assert.doesNotMatch(source, /帖子内已提供/u);
+});
+
+test('Escape dismisses only the Deep Clean tour and restores its launcher', () => {
+    const fixture = installFixture();
+    try {
+        fixture.startTour();
+        fixture.escape();
+        assert.equal(fixture.elements.has('blai-tour-layer'), false);
+        assert.equal(isModalOpen('#blai-deep-clean-workspace'), true);
+        assert.equal(document.activeElement, fixture.launcher);
+    } finally { fixture.restore(); }
+});
+
+test('Escape dismisses the first-use welcome without closing its workspace', () => {
+    const fixture = installFixture({ firstUse: true });
+    try {
+        fixture.offerFirstUse();
+        fixture.escape();
+        assert.equal(fixture.elements.has('blai-tour-layer'), false);
+        assert.equal(isModalOpen('#blai-deep-clean-workspace'), true);
+    } finally { fixture.restore(); }
+});
+
+test('a tour target error retains Escape handling and launcher focus', () => {
+    const fixture = installFixture();
+    try {
+        fixture.removeMissingTarget();
+        fixture.startTour();
+        fixture.advanceTour();
+        assert.match(fixture.elements.get('blai-tour-layer').innerHTML, /导览无法继续/u);
+        fixture.escape();
+        assert.equal(fixture.elements.has('blai-tour-layer'), false);
+        assert.equal(isModalOpen('#blai-deep-clean-workspace'), true);
+        assert.equal(document.activeElement, fixture.launcher);
+    } finally { fixture.restore(); }
+});

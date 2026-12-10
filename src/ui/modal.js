@@ -90,6 +90,7 @@ function handleGlobalKeydown(event) {
     const entry = modalStack[modalStack.length - 1];
     if (!entry) return;
     if (event.key === 'Escape') {
+        if (document.getElementById('blai-tour-layer')) return;
         event.preventDefault();
         event.stopPropagation();
         requestClose(entry);
