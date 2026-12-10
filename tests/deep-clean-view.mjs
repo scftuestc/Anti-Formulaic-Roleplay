@@ -151,6 +151,7 @@ test('resource selection updates only the active list and preserves search', () 
         assert.equal(queryNode(fixture, '#blai-deep-clean-character-search'), search);
         assert.equal(list.htmlWrites, 1);
         assert.match(list.html, /data-deep-clean-value="char%26b" checked/u);
+        assert.ok(list.html.indexOf('Beta') < list.html.indexOf('Alpha'), 'selected resources stay before unselected resources');
         assert.match(dom.summary.html, /已选择 <strong>1<\/strong>/u);
         assert.match(dom.total.html, /共选择 <strong>1<\/strong>/u);
         assert.equal(elementsText(fixture, '#blai-deep-clean-character-tab span'), '1');

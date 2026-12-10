@@ -66,7 +66,7 @@ test('inline template and rule-view font sizes use the UI scale variable', () =>
     }
 });
 
-test('UI text uses a readable base of at least 12px before user scaling', () => {
+test('UI text styles reject 10px and 11px bases before user scaling', () => {
     const stylesUrl = new URL('../styles/', import.meta.url);
     for (const file of readdirSync(stylesUrl).filter((name) => name.endsWith('.css'))) {
         const source = readFileSync(new URL(file, stylesUrl), 'utf8');

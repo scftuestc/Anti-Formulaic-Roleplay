@@ -178,6 +178,41 @@ test('incremental saves report success when integrity changes', async () => {
     assert.equal(event.details.integrityChanged, true);
 });
 
+test('incremental saves report failed after a false result is retried once', async () => {
+    await reset();
+    installDocumentStub();
+    clearAiRewriteDebugLog();
+    globalThis.alert = () => {};
+    let calls = 0;
+    installFakeHost({
+        chat: [],
+        saveChat: () => {
+            calls += 1;
+            return false;
+        },
+    });
+    queueIncrementalChatSave();
+    const module = await persistence();
+    await module.flushIncrementalChatSave();
+    assert.equal(calls, 2);
+    const event = getAiRewriteRuntimeLog().find((item) => item.stage === 'incremental-save');
+    assert.equal(event.details.outcome, 'failed');
+    assert.equal(event.details.integrityChanged, false);
+});
+
+test('incremental saves report unavailable when no host save function exists', async () => {
+    await reset();
+    installDocumentStub();
+    clearAiRewriteDebugLog();
+    installFakeHost({ chat: [], saveChat: null });
+    queueIncrementalChatSave();
+    const module = await persistence();
+    await module.flushIncrementalChatSave();
+    const event = getAiRewriteRuntimeLog().find((item) => item.stage === 'incremental-save');
+    assert.equal(event.details.outcome, 'unavailable');
+    assert.equal(event.details.integrityChanged, false);
+});
+
 test('incremental saves report unconfirmed when integrity does not change', async () => {
     await reset();
     installDocumentStub();

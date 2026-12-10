@@ -148,9 +148,10 @@ test('task routing exposes section-level paths and stable lookup indexes', () =>
     for (const reference of architecture.matchAll(/\bC-(\d{2})\b/g)) {
         assert.match(architecture, new RegExp(`\\| C-${reference[1]} \\|`), `missing C-${reference[1]}`);
     }
-    for (let id = 1; id <= 19; id += 1) {
-        const reference = `P-${String(id).padStart(2, '0')}`;
-        const indexEntry = pitfalls.split('## 陷阱索引')[1].split('\n## ')[0];
+    const indexEntry = pitfalls.split('## 陷阱索引')[1].split('\n## ')[0];
+    const pitfallsBody = pitfalls.split('## 陷阱索引')[1];
+    for (const match of pitfallsBody.matchAll(/^## P-(\d{2})\b/gm)) {
+        const reference = `P-${match[1]}`;
         assert.ok(indexEntry.includes(reference), `pitfall index is missing ${reference}`);
     }
 });
