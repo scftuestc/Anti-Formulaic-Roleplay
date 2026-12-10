@@ -490,8 +490,6 @@ export function bindAiSettingsEvents() {
         closeAiGenerationEditor();
     });
 
-    $(document).off('keydown.blaiAiGenerationModal');
-
     $(document).off('click', '#blai-ai-prompt-modal-close, #blai-ai-prompt-modal-cancel').on('click', '#blai-ai-prompt-modal-close, #blai-ai-prompt-modal-cancel', function(e) {
         e.preventDefault();
         closeAiPromptEditor();
@@ -503,11 +501,6 @@ export function bindAiSettingsEvents() {
     });
 
     $(document).off('keydown', '#blai-ai-prompt-expanded').on('keydown', '#blai-ai-prompt-expanded', function(e) {
-        if (e.key === 'Escape') {
-            e.preventDefault();
-            closeAiPromptEditor();
-            return;
-        }
         if ((e.ctrlKey || e.metaKey) && String(e.key || '').toLowerCase() === 's') {
             e.preventDefault();
             applyAiPromptEditor();

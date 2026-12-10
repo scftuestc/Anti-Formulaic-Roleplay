@@ -91,6 +91,7 @@ node --test tests/persistence.mjs
 | [ui-markup.mjs](../tests/ui-markup.mjs) | modal/工作区 ARIA、关闭按钮与移动端图标按钮可访问名、焦点样式、无引用 AI 组件样式与已移除简繁 UI 缺失 |
 | [ui-layers.mjs](../tests/ui-layers.mjs) | 搜索/编辑器、Difference/相关规则、共享风险确认与 toast 的层级关系；响应式规则不得分散覆盖根节点层级，失效内联/open-class 残留保持移除 |
 | [ui-flows.mjs](../tests/ui-flows.mjs) | 编辑器取消与来源返回、工作区焦点循环/恢复、嵌套 Esc、Deep Clean 关闭不停止活动运行、主窗口子弹窗清理 |
+| [event-bindings.mjs](../tests/event-bindings.mjs) | 静态锁定废弃 Escape/Scope 绑定的移除，以及提示词保存、Enter 导入、Difference Escape 和主窗口重置等保留路径；不替代真实事件传播验收 |
 | [ui-motion.mjs](../tests/ui-motion.mjs) | `prefers-reduced-motion` |
 | [boot-guard.mjs](../tests/boot-guard.mjs) | 启动失败可重试、迁移可脱离宿主导入、index 使用 guard |
 | [ai-prompt.mjs](../tests/ai-prompt.mjs) | 默认全局提示词内容、协议版本、旧内置提示词迁移、自定义提示词保留 |
@@ -116,7 +117,7 @@ node --test tests/persistence.mjs
 7. **Deep Clean Review 编辑**：可编辑比较的取消、竞争和等待编辑完成缺测试。
 8. **终稿组合**：`partial`、`unchanged-targets` 等所有 pending apply 结果与 final cleanse 的组合未完全覆盖。
 9. **Diff 元数据迁移**：旧 `hasAiTrace/finalSource` 到 canonical 的破坏性迁移缺专门测试。
-10. **事件绑定**：顶层 `.off(selector)` 的幂等性、与其它扩展 selector 冲突缺测试。
+10. **事件绑定**：废弃绑定与保留键盘路径已有 `tests/event-bindings.mjs` 静态回归；顶层 `.off(selector)` 的幂等性、与其它扩展 selector 冲突和真实传播顺序仍缺测试。
 11. **真实宿主**：没有自动测试能证明 SillyTavern/Luker 的 DOM、事件顺序和保存行为。
 
 ## 新增测试规范

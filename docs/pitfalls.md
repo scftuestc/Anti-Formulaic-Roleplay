@@ -211,7 +211,7 @@
 - **现象**：与其他扩展互相 `.off(selector)`；移动端/无头环境下 `confirm`/`prompt` 不可控。
 - **根因**：`src/events.js` 历史绑定大量使用顶层 selector；部分设置和预设流程仍用原生对话框。
 - **当前防护**：已有注释审计；新的 modal 使用 `ui/modal.js`，破坏性确认使用 `ui/notifications.js`；自动预设绑定使用 `showRiskConfirmModal`，不再新增裸 `confirm`。
-- **回归**：无事件命名空间专项测试。
+- **回归**：`tests/event-bindings.mjs` 只静态锁定已移除绑定和保留键盘/重置路径；无事件命名空间或真实传播顺序专项测试。
 - **禁止**：在没有确认冲突范围时整体重写 170+ 个绑定；新增裸 `confirm`/`prompt`。
 - **剩余风险**：已知技术债，暂缓处理。
 

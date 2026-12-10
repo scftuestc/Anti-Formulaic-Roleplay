@@ -528,9 +528,6 @@ export function bindPresetEvents() {
         if (e.key === 'Enter') {
             e.preventDefault();
             importPresetOnly();
-        } else if (e.key === 'Escape') {
-            e.preventDefault();
-            closeImportChoiceModal();
         }
     });
 }

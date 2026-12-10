@@ -21,7 +21,7 @@
 | 设置迁移 | `settings/defaults.js`、`migration.js` | 兼容规则见 development | `request-options`、`boot-guard` |
 | 预设 | `presets/application.js`、`model.js`、`bindings.js`、`builtin.js` | C-19、C-27；D-004 | `presets`、`builtin-preset` |
 | 诊断/隐私 | `aiRewrite/debug.js`、`communicationMonitor.js`、`deepClean/diagnostics.js` | 硬边界第 10 条 | `privacy`、`log-time` |
-| UI 弹窗/字号/主题 | `ui/modal.js`、`notifications.js`、`fontScale.js`、`styles/*`；弹层根节点层级集中在 `styles/foundation.css` | C-23；P-19（仅相关事件时） | `ui-markup`、`ui-layers`、`ui-contrast`、`ui-motion`、`font-scale`、`theme-surfaces`、`rules-focus` |
+| UI 弹窗/字号/主题 | `ui/modal.js`、`notifications.js`、`fontScale.js`、`styles/*`；弹层根节点层级集中在 `styles/foundation.css` | C-23；P-19（仅相关事件时） | `ui-markup`、`ui-layers`、`ui-flows`、`event-bindings`、`ui-contrast`、`ui-motion`、`font-scale`、`theme-surfaces`、`rules-focus` |
 
 规则：P-xx 到 [pitfalls 索引](pitfalls.md#陷阱索引)定位；C-xx 在下方契约表检索；测试前的路径前缀均为 `tests/`。缺直接测试时先补测试，不把间接覆盖当作安全证明。需要理解跨模块原因时，才继续读相关数据流和模块地图。
 
