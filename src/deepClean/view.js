@@ -170,7 +170,7 @@ export function openDeepCleanInitialSelection(options = {}) {
     });
     if (options.preserveContent === true) return;
     setDeepCleanWorkspaceHeader('', '深度净化', '初始选择');
-    $('#blai-deep-clean-content').html(`
+    $('#blai-deep-clean-content').removeAttr('data-deep-clean-progress-key').html(`
         <section class="blai-deep-clean-state blai-deep-clean-loading-state" aria-label="正在读取可选资源" role="status" aria-live="polite">
             <i class="fas fa-spinner fa-spin" aria-hidden="true"></i>
             <h3>正在读取可选资源</h3>
@@ -187,7 +187,7 @@ export const closeDeepCleanInitialSelection = closeDeepCleanWorkspace;
 
 export function showDeepCleanInitialSelectionError(error) {
     setDeepCleanWorkspaceHeader('深度净化 · 错误', '深度净化无法完成', '请查看错误信息后结束当前工作区。');
-    $('#blai-deep-clean-content').html(`
+    $('#blai-deep-clean-content').removeAttr('data-deep-clean-progress-key').html(`
         <section class="blai-deep-clean-state blai-deep-clean-error-state" aria-label="深度净化错误">
             <i class="fas fa-triangle-exclamation" aria-hidden="true"></i>
             <p class="blai-deep-clean-error">${deepCleanSafeHtml(error?.message || error)}</p>
@@ -214,10 +214,47 @@ const deepCleanScanStageLabels = {
 };
 
 function deepCleanMeasuredProgress(progress = {}) {
-    const current = Number(progress.current);
-    const total = Number(progress.total);
+    const current = Number(progress.current ?? progress.completed);
+    const total = Number(progress.total ?? progress.planned);
     if (!Number.isFinite(current) || !Number.isFinite(total) || current < 0 || total <= 0 || current > total) return null;
     return { current, total, percent: Math.round((current / total) * 100) };
+}
+
+function patchDeepCleanProgressView(key, { detail, stageDetail = detail, progress, batchIndexes = [] }) {
+    const content = $('#blai-deep-clean-content');
+    if (content.attr('data-deep-clean-progress-key') !== key) return false;
+    const detailElement = content.find('[data-deep-clean-progress-detail]');
+    const stageElement = content.find('[data-deep-clean-progress-stage]');
+    const progressElement = content.find('[data-deep-clean-progress-value]');
+    const summaryElement = content.find('[data-deep-clean-batch-summary]');
+    if (detailElement.length !== 1 || stageElement.length !== 1 || summaryElement.length !== 1
+        || progressElement.length !== (progress ? 1 : 0)
+        || summaryElement.attr('data-deep-clean-batch-key') !== JSON.stringify(batchIndexes)) return false;
+    detailElement.text(detail);
+    stageElement.text(stageDetail);
+    progressElement.attr('value', progress?.current ?? 0).attr('max', progress?.total ?? 0);
+    return true;
+}
+
+const deepCleanPresentationIds = new WeakMap();
+const deepCleanScanSummaries = new WeakMap();
+const deepCleanBatchIdentities = new WeakMap();
+let nextDeepCleanPresentationId = 1;
+
+function deepCleanPresentationId(value) {
+    if (!value || typeof value !== 'object') return 'none';
+    if (!deepCleanPresentationIds.has(value)) deepCleanPresentationIds.set(value, nextDeepCleanPresentationId++);
+    return deepCleanPresentationIds.get(value);
+}
+
+function deepCleanScanSummary(contentItems) {
+    if (!deepCleanScanSummaries.has(contentItems)) {
+        deepCleanScanSummaries.set(contentItems, {
+            itemCount: contentItems.length,
+            sourceCharacterCount: contentItems.reduce((total, item) => total + String(item.originalText || '').length, 0),
+        });
+    }
+    return deepCleanScanSummaries.get(contentItems);
 }
 
 export function renderDeepCleanScanProgress(progress = {}) {
@@ -232,9 +269,15 @@ export function renderDeepCleanScanProgress(progress = {}) {
         label: deepCleanScanStageLabels[stageName],
         state: index < activeIndex ? 'complete' : (index === activeIndex ? 'active' : 'pending'),
     }));
-    const frozenItems = deepCleanRuntimeState.deepCleanSelection?.run?.contentItems || [];
+    const frozenRun = deepCleanRuntimeState.deepCleanSelection?.run;
+    const frozenItems = frozenRun?.contentItems || [];
+    const viewKey = `scan:${deepCleanPresentationId(deepCleanRuntimeState.deepCleanSelection)}:${progress.stage || 'prepare'}`;
+    if (patchDeepCleanProgressView(viewKey, {
+        detail, progress: measuredProgress,
+    })) return;
+    const summary = deepCleanScanSummary(frozenItems);
     setDeepCleanWorkspaceHeader('深度净化 · 扫描', '深度净化进行中', '扫描冻结资源；不会写入正式数据。');
-    $('#blai-deep-clean-content').html(`
+    $('#blai-deep-clean-content').attr('data-deep-clean-progress-key', viewKey).html(`
         <div class="blai-deep-clean-processing" aria-label="深度净化扫描进度">
             <main class="blai-deep-clean-processing-main">
                 <div class="blai-deep-clean-processing-intro">
@@ -248,8 +291,8 @@ export function renderDeepCleanScanProgress(progress = {}) {
                             <div>
                                 <strong>${deepCleanSafeHtml(entry.label)}</strong>
                                 ${index === activeIndex ? `
-                                    <span>${deepCleanSafeHtml(detail)}</span>
-                                    ${measuredProgress ? `<progress class="is-determinate" value="${measuredProgress.current}" max="${measuredProgress.total}" aria-label="${deepCleanSafeHtml(stage)}"></progress>` : ''}
+                                    <span data-deep-clean-progress-stage="">${deepCleanSafeHtml(detail)}</span>
+                                    ${measuredProgress ? `<progress class="is-determinate" data-deep-clean-progress-value="" value="${measuredProgress.current}" max="${measuredProgress.total}" aria-label="${deepCleanSafeHtml(stage)}"></progress>` : ''}
                                 ` : ''}
                             </div>
                         </li>
@@ -259,8 +302,8 @@ export function renderDeepCleanScanProgress(progress = {}) {
             </main>
             ${deepCleanBatchSummaryHtml({
         title: '扫描摘要',
-        itemIndexes: frozenItems.map((_, itemIndex) => itemIndex),
-        sourceCharacterCount: frozenItems.reduce((total, item) => total + String(item.originalText || '').length, 0),
+        itemCount: summary.itemCount,
+        sourceCharacterCount: summary.sourceCharacterCount,
         emptyText: progress.stage === 'read' ? '正在读取内容项。' : '建立审核批次后显示具体内容。',
         showContents: false,
     })}
@@ -291,7 +334,7 @@ export function renderDeepCleanScanResult(scanResult = {}) {
         '扫描结果',
         directProgramApply ? '扫描检查点：确认后开始按批处理并直接应用。' : '扫描检查点：确认后才开始处理审核批次。',
     );
-    $('#blai-deep-clean-content').html(`
+    $('#blai-deep-clean-content').removeAttr('data-deep-clean-progress-key').html(`
         <section class="blai-deep-clean-result" aria-label="深度净化扫描结果">
             <header><h3>扫描完成</h3><p>结果仅描述冻结内容中的当前规则命中；尚未处理或写入。</p></header>
             <div class="blai-deep-clean-scan-metrics">
@@ -331,28 +374,40 @@ function deepCleanFrozenContentItems() {
     return deepCleanRuntimeState.deepCleanSelection?.run?.contentItems || [];
 }
 
-function deepCleanBatchSummaryBodyHtml({ title, itemIndexes, sourceCharacterCount, status, emptyText, showContents = true }) {
+function deepCleanBatchSummaryBodyHtml({ title, itemIndexes, itemCount, sourceCharacterCount, status, emptyText, showContents = true }) {
     const contentItems = deepCleanFrozenContentItems();
     const indexes = Array.isArray(itemIndexes) ? itemIndexes : [];
-    const identities = showContents ? indexes
-        .map((itemIndex) => contentItems[itemIndex])
-        .filter(Boolean)
-        .map((item) => deepCleanReviewIdentity(item)) : [];
+    const count = Number(itemCount) || indexes.length;
+    let identities = [];
+    if (showContents && contentItems.length > 0) {
+        let identitiesByBatch = deepCleanBatchIdentities.get(contentItems);
+        if (!identitiesByBatch) {
+            identitiesByBatch = new Map();
+            deepCleanBatchIdentities.set(contentItems, identitiesByBatch);
+        }
+        const batchKey = JSON.stringify(indexes);
+        if (!identitiesByBatch.has(batchKey)) {
+            identitiesByBatch.set(batchKey, indexes.map((itemIndex) => contentItems[itemIndex])
+                .filter(Boolean)
+                .map((item) => deepCleanSafeHtml(deepCleanReviewIdentity(item))));
+        }
+        identities = identitiesByBatch.get(batchKey);
+    }
     return `
         <header class="blai-deep-clean-batch-head"><h3>${deepCleanSafeHtml(title)}</h3></header>
         <div class="blai-deep-clean-batch-body">
-            ${indexes.length ? `
+            ${count ? `
                 <div class="blai-deep-clean-batch-metrics">
                     <span><strong>${Number(sourceCharacterCount || 0).toLocaleString('zh-CN')}</strong> 字符</span>
                     <i aria-hidden="true">·</i>
-                    <span><strong>${indexes.length}</strong> 个内容项</span>
+                    <span><strong>${count}</strong> 个内容项</span>
                 </div>
             ` : ''}
             ${status ? `<p class="blai-deep-clean-batch-status"><span aria-hidden="true"></span>${deepCleanSafeHtml(status)}</p>` : ''}
             ${identities.length ? `
                 <div class="blai-deep-clean-batch-contents">
                     <h4>内容</h4>
-                    <ul>${identities.map((identity) => `<li>${deepCleanSafeHtml(identity)}</li>`).join('')}</ul>
+                    <ul>${identities.map((identity) => `<li>${identity}</li>`).join('')}</ul>
                 </div>
             ` : `<p class="blai-deep-clean-batch-empty">${deepCleanSafeHtml(emptyText || '没有后续审核批次。')}</p>`}
         </div>
@@ -360,7 +415,7 @@ function deepCleanBatchSummaryBodyHtml({ title, itemIndexes, sourceCharacterCoun
 }
 
 function deepCleanBatchSummaryHtml(options = {}) {
-    return `<aside class="blai-deep-clean-batch-summary">${deepCleanBatchSummaryBodyHtml(options)}</aside>`;
+    return `<aside class="blai-deep-clean-batch-summary" data-deep-clean-batch-summary data-deep-clean-batch-key="${deepCleanSafeHtml(JSON.stringify(options.itemIndexes || []))}">${deepCleanBatchSummaryBodyHtml(options)}</aside>`;
 }
 
 function deepCleanLookaheadHtml(progress = null) {
@@ -414,12 +469,22 @@ export function renderDeepCleanBatchProgress(progress = {}) {
             : '按冻结后受影响内容项的原始顺序处理当前审核批次。',
     );
     $('#blai-deep-clean-live').text(`${stage}：${deepCleanBatchProgressText(progress)}${completedBatchText}`);
-    $('#blai-deep-clean-content').html(`
+    const measuredDetail = measuredProgress
+        ? `${stage} · ${measuredProgress.current.toLocaleString('zh-CN')} / ${measuredProgress.total.toLocaleString('zh-CN')} · ${measuredProgress.percent}%`
+        : stage;
+    const batchIndexes = Array.isArray(progress.itemIndexes) ? progress.itemIndexes : [];
+    const viewKey = `batch:${deepCleanPresentationId(deepCleanRuntimeState.deepCleanSelection)}:${directProgramApply}:${includeAi}:${progress.stage || 'processing'}`;
+    if (patchDeepCleanProgressView(viewKey, {
+        detail: deepCleanBatchProgressText(progress) + completedBatchText,
+        stageDetail: measuredDetail,
+        progress: measuredProgress, batchIndexes,
+    })) return;
+    $('#blai-deep-clean-content').attr('data-deep-clean-progress-key', viewKey).html(`
         <div class="blai-deep-clean-processing" aria-label="${directProgramApply ? '深度净化直接应用批次处理进度' : '深度净化审核批次处理进度'}">
             <main class="blai-deep-clean-processing-main">
                 <div class="blai-deep-clean-processing-intro">
                     <h3>${directProgramApply ? '正在处理并直接应用' : '深度净化进行中'}</h3>
-                    <p>${deepCleanSafeHtml(deepCleanBatchProgressText(progress) + completedBatchText)}</p>
+                    <p data-deep-clean-progress-detail="">${deepCleanSafeHtml(deepCleanBatchProgressText(progress) + completedBatchText)}</p>
                 </div>
                 <ol class="blai-deep-clean-pipeline">
                     ${pipeline.map((entry, index) => {
@@ -430,8 +495,8 @@ export function renderDeepCleanBatchProgress(progress = {}) {
                                 <div>
                                     <strong>${deepCleanSafeHtml(entry.label)}</strong>
                                     ${state === 'active' ? `
-                                        <span>${entry.id === 'ai-processing' ? '<i class="fas fa-spinner fa-spin" aria-hidden="true"></i>' : ''}${deepCleanSafeHtml(measuredProgress ? `${stage} · ${measuredProgress.current.toLocaleString('zh-CN')} / ${measuredProgress.total.toLocaleString('zh-CN')} · ${measuredProgress.percent}%` : stage)}</span>
-                                        ${measuredProgress ? `<progress class="is-determinate" value="${measuredProgress.current}" max="${measuredProgress.total}" aria-label="${deepCleanSafeHtml(stage)}"></progress>` : ''}
+                                        <span>${entry.id === 'ai-processing' ? '<i class="fas fa-spinner fa-spin" aria-hidden="true"></i>' : ''}<span data-deep-clean-progress-stage="">${deepCleanSafeHtml(measuredProgress ? measuredDetail : stage)}</span></span>
+                                        ${measuredProgress ? `<progress class="is-determinate" data-deep-clean-progress-value="" value="${measuredProgress.current}" max="${measuredProgress.total}" aria-label="${deepCleanSafeHtml(stage)}"></progress>` : ''}
                                     ` : ''}
                                 </div>
                             </li>
@@ -453,12 +518,14 @@ export function renderDeepCleanBatchProgress(progress = {}) {
 
 export function renderDeepCleanLookaheadProgress(progress = null) {
     const target = $('#blai-deep-clean-lookahead');
-    if (target.length) target.html(deepCleanLookaheadHtml(progress));
+    if (!target.length) return;
+    const html = deepCleanLookaheadHtml(progress);
+    if (target.html() !== html) target.html(html);
 }
 
 export function renderDeepCleanStopped() {
     setDeepCleanWorkspaceHeader('', '', '');
-    $('#blai-deep-clean-content').html(`
+    $('#blai-deep-clean-content').removeAttr('data-deep-clean-progress-key').html(`
         <section class="blai-deep-clean-state blai-deep-clean-stopped-state" aria-label="深度净化已停止">
             <i class="fas fa-stop-circle" aria-hidden="true"></i>
             <h3>深度净化 · 已停止</h3>
@@ -481,7 +548,7 @@ export function renderDeepCleanComplete(summary) {
     `;
     const hasAiSummary = Object.hasOwn(summary, 'totalAiRequestCount');
     setDeepCleanWorkspaceHeader('', '', '');
-    $('#blai-deep-clean-content').html(`
+    $('#blai-deep-clean-content').removeAttr('data-deep-clean-progress-key').html(`
         <section class="blai-deep-clean-state blai-deep-clean-complete-state" aria-label="深度净化已完成">
             <i class="fas fa-check" aria-hidden="true"></i>
             <h3>深度净化 · 已完成</h3>
@@ -663,7 +730,7 @@ export function renderDeepCleanReview(session, lookaheadProgress = null) {
     const stopAction = '<button id="blai-deep-clean-stop" class="blai-deep-clean-header-stop" type="button"><i class="fas fa-xmark" aria-hidden="true"></i><span>停止</span></button>';
     if (total === 0) {
         setDeepCleanWorkspaceHeader('深度净化', '审核 0 / 0', '本批没有需要审核的文本变更。', stopAction);
-        $('#blai-deep-clean-content').html(`
+        $('#blai-deep-clean-content').removeAttr('data-deep-clean-progress-key').html(`
             <section class="blai-deep-clean-review-shell" aria-label="深度净化审核">
                 <div class="blai-deep-clean-review-main">
                     <section class="blai-deep-clean-review-area"><p class="blai-deep-clean-empty">所有最终候选均与冻结原文相同。</p></section>
@@ -687,7 +754,7 @@ export function renderDeepCleanReview(session, lookaheadProgress = null) {
         ? session.viewMode
         : 'review';
     setDeepCleanWorkspaceHeader('深度净化', `审核 ${position + 1} / ${total}`, '', stopAction);
-    $('#blai-deep-clean-content').html(`
+    $('#blai-deep-clean-content').removeAttr('data-deep-clean-progress-key').html(`
         <section class="blai-deep-clean-review-shell" aria-label="深度净化审核">
             <div class="blai-deep-clean-review-main">
                 <section class="blai-deep-clean-review-area">
@@ -739,12 +806,18 @@ export function renderDeepCleanApplyProgress(progress = {}) {
         : '正在准备正式持久化单元';
     const session = deepCleanRuntimeState.deepCleanSelection?.currentReviewSession;
     const batch = session?.processedRun?.reviewBatch || {};
+    const batchIndexes = Array.isArray(batch.itemIndexes) ? batch.itemIndexes : [];
+    const viewKey = `apply:${deepCleanPresentationId(session)}`;
+    if (patchDeepCleanProgressView(viewKey, {
+        detail, stageDetail: `${completed} / ${total}`,
+        progress: deepCleanMeasuredProgress({ current: completed, total }), batchIndexes,
+    })) return;
     setDeepCleanWorkspaceHeader('深度净化 · 正式应用', '正在正式应用', '进度按已完成的真实持久化单元计算。');
-    $('#blai-deep-clean-content').html(`
+    $('#blai-deep-clean-content').attr('data-deep-clean-progress-key', viewKey).html(`
         <div class="blai-deep-clean-processing" aria-label="深度净化正式应用进度">
             <main class="blai-deep-clean-processing-main">
-                <div class="blai-deep-clean-processing-intro"><h3>正式应用</h3><p>${deepCleanSafeHtml(detail)}</p></div>
-                <ol class="blai-deep-clean-pipeline"><li class="is-active"><span class="blai-deep-clean-pipeline-marker"></span><div><strong>正在持久化审核决定</strong><span>${completed} / ${total}</span>${total > 0 ? `<progress class="is-determinate" value="${completed}" max="${total}" aria-label="正式应用进度"></progress>` : ''}</div></li></ol>
+                <div class="blai-deep-clean-processing-intro"><h3>正式应用</h3><p data-deep-clean-progress-detail="">${deepCleanSafeHtml(detail)}</p></div>
+                <ol class="blai-deep-clean-pipeline"><li class="is-active"><span class="blai-deep-clean-pipeline-marker"></span><div><strong>正在持久化审核决定</strong><span data-deep-clean-progress-stage="">${completed} / ${total}</span>${total > 0 ? `<progress class="is-determinate" data-deep-clean-progress-value="" value="${completed}" max="${total}" aria-label="正式应用进度"></progress>` : ''}</div></li></ol>
                 <button id="blai-deep-clean-stop" class="blai-deep-clean-secondary-action" type="button">停止处理</button>
             </main>
             ${deepCleanBatchSummaryHtml({ title: '当前批', itemIndexes: batch.itemIndexes, sourceCharacterCount: batch.sourceCharacterCount, status: '正在应用审核决定', emptyText: '没有可显示的内容项。' })}
@@ -775,7 +848,7 @@ export function renderDeepCleanInitialSelection(selection, presets = {}) {
 
     workspace.attr('data-deep-clean-active-resource', activeTab);
     setDeepCleanWorkspaceHeader('', '深度净化', '初始选择', '', true);
-    $('#blai-deep-clean-content').html(`
+    $('#blai-deep-clean-content').removeAttr('data-deep-clean-progress-key').html(`
         <div class="blai-deep-clean-selection">
             <aside class="blai-deep-clean-side">
                 <details id="blai-deep-clean-controls" class="blai-deep-clean-controls" ${controlsOpen ? 'open' : ''}>
