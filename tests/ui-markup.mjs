@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 
 const markup = readFileSync(new URL('../templates/purifier.html', import.meta.url), 'utf8');
 const css = readFileSync(new URL('../styles/foundation.css', import.meta.url), 'utf8');
+const aiCss = readFileSync(new URL('../styles/ai.css', import.meta.url), 'utf8');
 const toolsCss = readFileSync(new URL('../styles/tools.css', import.meta.url), 'utf8');
 
 const modals = [
@@ -71,6 +72,10 @@ test('icon-only modal controls expose an accessible name', () => {
 test('modal focus styles cover selects and the risk indicator', () => {
     assert.match(css, /\.blai-modal-shell select:focus-visible/u);
     assert.match(css, /body\.blai-modal-open/u);
+});
+
+test('unreferenced AI component styles stay removed', () => {
+    assert.doesNotMatch(aiCss, /blai-ai-rewrite-badge|blai-ai-inline-option|blai-ai-copy-button/u);
 });
 
 test('removed Chinese dictionary UI and styles stay absent', () => {

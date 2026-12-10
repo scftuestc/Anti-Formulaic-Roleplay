@@ -1,19 +1,5 @@
 /* AI Settings, AI editor/monitor modals, AI Rewrite toasts, and AI-specific responsive layout. */
 
-.blai-ai-rewrite-badge {
-    display: inline-flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-    border-radius: 6px !important;
-    background: transparent !important;
-    color: var(--accent-color) !important;
-    font-size: calc(12px * var(--blai-ui-font-scale, 1)) !important;
-    font-weight: 800 !important;
-    line-height: 1 !important;
-    padding: 4px 8px !important;
-    white-space: nowrap !important;
-}
-
 body #toast-container > .blai-ai-rewrite-toast {
     width: fit-content !important;
     min-width: min(300px, 80vw) !important;
@@ -379,23 +365,20 @@ body #toast-container > .blai-ai-rewrite-toast.blai-ai-rewrite-progress-toast > 
 #blai-purifier-popup.blai-app-shell .blai-ai-icon-button {
     min-width: 0 !important;
     min-height: 0 !important;
+    width: 36px !important;
+    height: 36px !important;
     margin: 0 !important;
+    padding: 0 !important;
     box-sizing: border-box !important;
+    display: inline-grid !important;
+    place-items: center !important;
     border: 1px solid var(--border-color) !important;
     border-radius: 8px !important;
     background: transparent !important;
     color: var(--text-main) !important;
     font-family: inherit !important;
-    box-shadow: none !important;
-}
-
-#blai-purifier-popup.blai-app-shell .blai-ai-icon-button {
-    width: 36px !important;
-    height: 36px !important;
-    padding: 0 !important;
-    display: inline-grid !important;
-    place-items: center !important;
     font-size: calc(12px * var(--blai-ui-font-scale, 1)) !important;
+    box-shadow: none !important;
 }
 
 #blai-purifier-popup.blai-app-shell .blai-ai-icon-button:hover {
@@ -469,25 +452,6 @@ body #toast-container > .blai-ai-rewrite-toast.blai-ai-rewrite-progress-toast > 
     font-size: calc(12px * var(--blai-ui-font-scale, 1)) !important;
     font-weight: 500 !important;
     line-height: 1.45 !important;
-}
-
-#blai-purifier-popup.blai-app-shell .blai-ai-inline-option {
-    flex: 0 0 auto !important;
-    display: inline-flex !important;
-    align-items: center !important;
-    gap: 6px !important;
-    color: var(--text-secondary) !important;
-    font-size: calc(12px * var(--blai-ui-font-scale, 1)) !important;
-    font-weight: 600 !important;
-    line-height: 1.4 !important;
-    cursor: pointer !important;
-}
-
-#blai-purifier-popup.blai-app-shell .blai-ai-inline-option input {
-    width: 13px !important;
-    height: 13px !important;
-    margin: 0 !important;
-    accent-color: var(--accent-color) !important;
 }
 
 #blai-purifier-popup.blai-app-shell .blai-ai-rewrite-switches {
@@ -592,18 +556,6 @@ body #toast-container > .blai-ai-rewrite-toast.blai-ai-rewrite-progress-toast > 
     font-size: calc(12px * var(--blai-ui-font-scale, 1)) !important;
     line-height: 1.55 !important;
     box-shadow: none !important;
-}
-
-#blai-purifier-popup.blai-app-shell .blai-ai-copy-button {
-    min-height: 34px !important;
-    padding: 0 11px !important;
-    display: inline-flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-    gap: 7px !important;
-    font-size: calc(12px * var(--blai-ui-font-scale, 1)) !important;
-    font-weight: 680 !important;
-    white-space: nowrap !important;
 }
 
 #blai-purifier-popup.blai-app-shell .blai-ai-parameter-grid {

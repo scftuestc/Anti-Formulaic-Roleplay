@@ -87,7 +87,7 @@ node --test tests/persistence.mjs
 | [ui-contrast.mjs](../tests/ui-contrast.mjs) | 明暗主题状态色和实心危险按钮对比度；`auto` 在代表性浅/深宿主配色下的强调色、辅助文字和状态色对比度 |
 | [theme-surfaces.mjs](../tests/theme-surfaces.mjs) | `auto` 主题不透明宿主 tint、模态卡不继承玻璃透明度 |
 | [rules-focus.mjs](../tests/rules-focus.mjs) | 新增规则后滚动当前页面板、卡片高亮、映射列表滚动条 |
-| [ui-markup.mjs](../tests/ui-markup.mjs) | modal/工作区 ARIA、关闭按钮与移动端图标按钮可访问名、焦点样式、已移除简繁 UI 缺失 |
+| [ui-markup.mjs](../tests/ui-markup.mjs) | modal/工作区 ARIA、关闭按钮与移动端图标按钮可访问名、焦点样式、无引用 AI 组件样式与已移除简繁 UI 缺失 |
 | [ui-flows.mjs](../tests/ui-flows.mjs) | 编辑器取消与来源返回、工作区焦点循环/恢复、嵌套 Esc、Deep Clean 关闭不停止活动运行、主窗口子弹窗清理 |
 | [ui-motion.mjs](../tests/ui-motion.mjs) | `prefers-reduced-motion` |
 | [boot-guard.mjs](../tests/boot-guard.mjs) | 启动失败可重试、迁移可脱离宿主导入、index 使用 guard |

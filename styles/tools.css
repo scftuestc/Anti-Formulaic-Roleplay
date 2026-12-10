@@ -191,17 +191,14 @@
 #blai-purifier-popup .blai-tools-binding-value {
     min-width: 0;
     overflow: hidden;
+    display: flex;
+    align-items: baseline;
+    gap: 14px;
     color: var(--text-secondary);
     font-size: calc(12px * var(--blai-ui-font-scale, 1));
     line-height: 1.45;
     text-overflow: ellipsis;
     white-space: nowrap;
-}
-
-#blai-purifier-popup .blai-tools-binding-value {
-    display: flex;
-    align-items: baseline;
-    gap: 14px;
 }
 
 #blai-purifier-popup .blai-tools-binding-value > span {
