@@ -1,6 +1,6 @@
 # 当前架构与领域契约
 
-> 类型：手册 | 状态：current | 最后核对：2026-12-10 | 适用：dev / manifest 3.9.x
+> 类型：手册 | 状态：current | 最后核对：2026-12-12 | 适用：dev / manifest 3.9.x
 
 这是按任务查询的代码地图，不是必读全文。先用下面的导航找到 owner、P-xx 陷阱、C-xx 契约和测试，再读相关源码；代码、测试及模块顶部的 `Owns ...` 注释是最终事实。
 
@@ -13,7 +13,7 @@
 | AI Prompt/响应协议 | `aiRewrite/planning.js`、`response.js`、`requestOptions.js`；默认全局提示词在 `settings/defaults.js` | C-14、C-26 | `request-options`、`boundary-writeback`、`ai-prompt` |
 | AI 回抄/边界 | `aiRewrite/boundary*.js`、`narrationCopies.js`、`adjacentContinuation.js` | C-05、C-14；P-14 | `boundary-dialogue`、`boundary-writeback`、`narration-copies`、`adjacent-continuation` |
 | AI 终稿/取消/写回保存 | `aiRewrite/runtime.js`、`apply.js`、`chat/cleanse.js` | C-03～C-06、C-10；P-01～P-04、P-07 | `finalization`、`streaming-final-text`、`incremental-save-count` |
-| 消息/Swipe | `chat/messageBranch.js`、`chat/display.js`、`host/lifecycleEvents.js` | C-01、C-05、C-09、C-21、C-22；P-03、P-06 | `message-branch`、`host-order`、`manual-rebase`、`display-notification-identity`、`diff-button-live` |
+| 消息/Swipe | `chat/messageBranch.js`、`chat/display.js`、`host/lifecycleEvents.js` | C-01、C-05、C-09、C-21、C-22；P-03、P-06、P-22 | `message-branch`、`host-order`、`manual-rebase`、`display-notification-identity`、`diff-button-live` |
 | 聊天保存 | `chat/persistence.js`、`host/lifecycleEvents.js` | C-08～C-10；P-05～P-08 | `persistence`、`incremental-save-count`、`host-order` |
 | Difference/撤回 | `diff/messageMeta.js`、`state.js`、`compare.js`、`retention.js` | C-02、C-07；P-15 | `diff-compare`、`diff-document`、`unchanged-targets` |
 | Deep Clean | `deepClean/lifecycle.js`、`contentItems.js`、`view.js`、`aiProcessing.js`、`apply/*` | C-11、C-15～C-18、C-25；P-09～P-12、P-21 | `deep-clean-summary`、`deep-clean-view`、`deep-clean-write-safety`、`deep-clean-v1-retry`、`streaming` |

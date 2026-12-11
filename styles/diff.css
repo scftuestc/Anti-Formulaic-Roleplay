@@ -1,7 +1,15 @@
 /* Normal Diff modal, snippets, related-rule UI, and message Diff buttons. */
 
+/* Host message buttons are divs; native buttons need their UA chrome reset here. */
 .blai-diff-btn {
     font-size: inherit !important;
+    -webkit-appearance: none !important;
+    appearance: none !important;
+    background: transparent !important;
+    border: 0 !important;
+    padding: 1px 3px !important;
+    margin: 0 !important;
+    color: inherit !important;
 }
 
 #blai-diff-modal {
@@ -399,6 +407,8 @@
     display: inline-flex !important;
     align-items: center !important;
     justify-content: center !important;
+    /* The original entry was a div with no padding; keep that footprint. */
+    padding: 0 !important;
     opacity: 0.45 !important;
     cursor: pointer !important;
     transition: opacity 0.2s, color 0.2s !important;

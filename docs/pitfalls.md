@@ -1,6 +1,6 @@
 # 复发陷阱与防护手册
 
-> 类型：手册/经验库 | 状态：current | 最后核对：2026-12-10 | 适用：dev / manifest 3.9.x
+> 类型：手册/经验库 | 状态：current | 最后核对：2026-12-12 | 适用：dev / manifest 3.9.x
 
 按 architecture 的修改导航或下方索引定位 P-xx，只展开相关条目。每条依次记录现象、根因、防护、回归、禁止捷径和剩余风险；代码和测试是最终事实。
 
@@ -29,6 +29,7 @@
 | P-19 | 顶层事件绑定和原生对话框是已知技术债 | 无事件命名空间专项测试 |
 | P-20 | 自动预设绑定不得绕过未保存检查 | `presets` |
 | P-21 | Deep Clean 超时必须用预设配置，停止必须用请求 id | `streaming` |
+| P-22 | 消息栏原生 button 会带出浏览器默认外观 | `diff-button-live` |
 
 索引中的测试名均位于 `tests/`。正文保留证据和剩余风险；不要仅凭这一行的摘要修改防护条件。
 
@@ -232,6 +233,15 @@
 - **回归**：`tests/streaming.mjs` 覆盖预设超时、空 id 不停止、非空 id 精确停止和 Deep Clean 停止。
 - **禁止**：恢复固定 300 秒；用空 id 调 stop；在代理传输里依赖 `stopGenerationById`。
 - **剩余风险**：真实 TavernHelper 是否按 id 精确停止、超时后宿主是否立即中断上游均未实测；代理路径仍只依赖 fetch abort。
+
+## P-22 消息栏原生 button 带出浏览器默认外观
+
+- **现象**：消息操作栏的“净化前文透视”显示为灰色圆角方块，时钟图标几乎不可见，和相邻的宿主图标按钮不一致。
+- **根因**：为键盘可访问性把入口从 `<div class="mes_button fa-solid ...">` 改成原生 `<button>` 后，宿主 `.mes_button` 样式仍按 `div` 编写，只设置 cursor/透明度和间距，没有重置原生控件的 `appearance`、背景与边框；浏览器默认的 `buttonface` 背景、outset 边框和默认 padding 直接可见。
+- **当前防护**：`styles/diff.css` 的 `.blai-diff-btn` 显式重置 `-webkit-appearance/appearance`、`background`、`border`、`padding`、`margin` 和 `color`，同时保留原生 button 的键盘语义；消息 DOM 仍由 `diff/view.js` 唯一投影。
+- **回归**：`tests/diff-button-live.mjs` 的原生键盘控件测试与 `reset native button chrome` 样式断言。
+- **禁止**：为消除外观把入口改回不可聚焦的 `div`/`role="button"` 点击模拟；依赖宿主主题替我们重置原生按钮外观。
+- **剩余风险**：真实 Luker 主题（尤其自定义主题）下的实际渲染、焦点轮廓和移动端间距未实测；静态 CSS 断言不能替代宿主查看。
 
 ## 维护这份手册
 

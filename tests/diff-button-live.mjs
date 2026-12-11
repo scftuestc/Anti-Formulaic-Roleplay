@@ -2,6 +2,7 @@
 // It does not use a browser, host source fixtures, or chat writes.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
 import { initAppContext } from '../src/host/appContext.js';
 import { bindHostLifecycleEvents } from '../src/host/lifecycleEvents.js';
 import { initDomObserver } from '../src/dom/observer.js';
@@ -231,6 +232,16 @@ test('Difference buttons are native keyboard-operable controls with accessible n
             assert.match(button.title, /^净化前文透视/u);
         }
     });
+});
+
+test('Difference message buttons reset native button chrome to match host icon buttons', () => {
+    const css = readFileSync(new URL('../styles/diff.css', import.meta.url), 'utf8');
+    const rule = css.match(/\.blai-diff-btn\s*\{(?<body>[^}]*)\}/u)?.groups.body || '';
+    assert.match(rule, /-webkit-appearance:\s*none/u);
+    assert.match(rule, /appearance:\s*none/u);
+    assert.match(rule, /background:\s*transparent/u);
+    assert.match(rule, /border:\s*0/u);
+    assert.match(rule, /color:\s*inherit/u);
 });
 
 test('MESSAGE_EDITED drops display_text and re-renders from mes', async () => {
