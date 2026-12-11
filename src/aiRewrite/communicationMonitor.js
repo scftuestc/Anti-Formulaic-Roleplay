@@ -61,7 +61,7 @@ export function getAiCommunicationRecords() {
 export function formatAiCommunicationRecords(records = aiCommunicationRecords) {
     if (records.length === 0) return '暂无通信记录。';
     return records.map((record) => {
-        const endpoint = record.endpoint || 'TavernHelper.generateRaw';
+        const endpoint = record.endpoint || 'AI 请求';
         const lines = [
             recordSeparator,
             '【AI 请求记录 · 开始】',

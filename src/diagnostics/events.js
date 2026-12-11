@@ -13,6 +13,7 @@ import { getAiRewriteDebugLogText } from './runtimeLog.js';
 import { clearAiCommunicationRecords } from '../aiRewrite/communicationMonitor.js';
 import { confirmAction } from '../ui/notifications.js';
 import { logger } from '../log.js';
+import { copyDiagnosticText } from './clipboard.js';
 
 export function bindDiagnosticsEvents() {
     $(document).off('click', '#blai-tools-diagnostics-open').on('click', '#blai-tools-diagnostics-open', () => {
@@ -29,9 +30,7 @@ export function bindDiagnosticsEvents() {
             return;
         }
         try {
-            const tavernHelper = globalThis.TavernHelper || globalThis.parent?.TavernHelper;
-            if (typeof tavernHelper?.builtin?.copyText !== 'function') throw new Error('TavernHelper.builtin.copyText 不可用');
-            await tavernHelper.builtin.copyText(logText);
+            await copyDiagnosticText(logText);
         } catch (error) {
             logger.warn('复制运行日志失败', error);
         }

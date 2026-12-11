@@ -2,6 +2,22 @@ import { getSillyTavernContextSnapshot } from '../host/context.js';
 import { getAppContext } from '../host/appContext.js';
 
 export const aiRewriteProxyEndpoint = '/api/backends/chat-completions/generate';
+export const aiModelListProxyEndpoint = '/api/backends/chat-completions/status';
+
+function getHostRequestHeaders(context) {
+    if (typeof context?.getRequestHeaders !== 'function') {
+        throw new Error('当前宿主未提供 getRequestHeaders；已停止请求，避免触发正文生成');
+    }
+    return context.getRequestHeaders();
+}
+
+function normalizeBaseUrl(value) {
+    return String(value || '').trim().replace(/\/+$/, '');
+}
+
+function buildCustomAuthorizationHeaders(key) {
+    return JSON.stringify({ Authorization: `Bearer ${key || ''}` });
+}
 
 export function hasRuleRouter() {
     if (globalThis.CultivationRuleRouter) return true;
@@ -14,8 +30,8 @@ export function buildAiRewriteProxyBody(requestConfig) {
     const body = {
         type: 'quiet',
         chat_completion_source: 'custom',
-        custom_url: String(api.apiurl || '').trim().replace(/\/+$/, ''),
-        custom_include_headers: JSON.stringify({ Authorization: `Bearer ${api.key || ''}` }),
+        custom_url: normalizeBaseUrl(api.apiurl),
+        custom_include_headers: buildCustomAuthorizationHeaders(api.key),
         custom_include_body: JSON.stringify(api.custom_include_body || {}),
         stream: requestConfig.should_stream === true,
         n: 1,
@@ -77,15 +93,45 @@ async function readStreamedRewrite(response, signal) {
     }
 }
 
+export async function requestAiModelListViaProxy(connection, context = getSillyTavernContextSnapshot()) {
+    let response;
+    try {
+        response = await fetch(aiModelListProxyEndpoint, {
+            method: 'POST',
+            headers: getHostRequestHeaders(context),
+            body: JSON.stringify({
+                chat_completion_source: 'custom',
+                custom_url: normalizeBaseUrl(connection?.apiurl),
+                custom_include_headers: buildCustomAuthorizationHeaders(connection?.key),
+            }),
+            cache: 'no-cache',
+        });
+    } catch (error) {
+        throw new Error(`模型列表拉取失败：${error?.message || '网络请求失败'}`);
+    }
+    if (!response.ok) {
+        const error = new Error(`模型列表拉取失败：HTTP ${response.status}`);
+        error.status = response.status;
+        throw error;
+    }
+    let data;
+    try { data = await response.json(); }
+    catch { throw new Error('模型列表返回格式错误'); }
+    if (data?.error) throw new Error('模型列表接口返回错误，请检查改写接口配置');
+    if (!Array.isArray(data?.data)) throw new Error('模型列表格式错误');
+    return [...new Set(data.data
+        .map(model => String(model?.id ?? model?.name ?? '').trim())
+        .filter(Boolean))]
+        .sort();
+}
+
 export async function requestAiRewriteViaProxy(requestConfig, signal) {
     const context = getSillyTavernContextSnapshot();
-    if (typeof context.getRequestHeaders !== 'function') {
-        throw new Error('规则路由兼容改写需要酒馆 getRequestHeaders；已停止请求，避免触发正文生成');
-    }
+    const headers = getHostRequestHeaders(context);
     signal?.throwIfAborted();
     const response = await fetch(aiRewriteProxyEndpoint, {
         method: 'POST',
-        headers: context.getRequestHeaders(),
+        headers,
         body: JSON.stringify(buildAiRewriteProxyBody(requestConfig)),
         signal,
     });

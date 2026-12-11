@@ -11,6 +11,8 @@ import { closeModal, openModal } from '../ui/modal.js';
 import { injectDiffButtons } from '../diff/view.js';
 import { syncPresetSaveStateUI } from '../presets/view.js';
 import { parseAiRequestOptions } from './requestOptions.js';
+import { requestAiModelListViaProxy } from './isolatedRequest.js';
+import { isLukerHost } from '../integrations/luker.js';
 let aiApiCheckSequence = 0;
 
 export function bindAiSettingsEvents() {
@@ -74,7 +76,7 @@ export function bindAiSettingsEvents() {
         $('#blai-ai-model-fetch')
             .toggleClass('accent', normalizedState === 'ok')
             .prop('disabled', normalizedState === 'checking')
-            .attr('title', title || '通过酒馆助手拉取模型列表，不发送聊天消息')
+            .attr('title', title || (isLukerHost() ? '通过宿主拉取模型列表，不发送聊天消息' : '通过酒馆助手拉取模型列表，不发送聊天消息'))
             .attr('aria-label', normalizedState === 'checking' ? '正在刷新模型列表' : '刷新模型列表');
         $('#blai-ai-model-fetch i').toggleClass('fa-spin', normalizedState === 'checking');
     };
@@ -216,15 +218,19 @@ export function bindAiSettingsEvents() {
             setAiApiCheckState('missing', '需要先填写 API 地址和 API Key。');
             return false;
         }
-        const tavernHelper = getTavernHelperApi();
-        if (typeof tavernHelper?.getModelList !== 'function') {
+        const usesNativeModelList = isLukerHost();
+        const tavernHelper = usesNativeModelList ? null : getTavernHelperApi();
+        if (!usesNativeModelList && typeof tavernHelper?.getModelList !== 'function') {
             setAiApiCheckState('failed', 'TavernHelper.getModelList 不可用，请更新或启用酒馆助手。');
             return false;
         }
         const requestId = ++aiApiCheckSequence;
-        setAiApiCheckState('checking', `正在通过酒馆助手从 ${apiurl} 拉取模型列表；不会发送聊天消息。`);
+        setAiApiCheckState('checking', `正在${usesNativeModelList ? '通过宿主' : '通过酒馆助手'}从 ${apiurl} 拉取模型列表；不会发送聊天消息。`);
         try {
-            const modelIds = normalizeAiModelOptions(await tavernHelper.getModelList({ apiurl, key }));
+            const options = usesNativeModelList
+                ? await requestAiModelListViaProxy({ apiurl, key })
+                : await tavernHelper.getModelList({ apiurl, key });
+            const modelIds = normalizeAiModelOptions(options);
             if (requestId !== aiApiCheckSequence) return false;
             aiSettings.modelOptions = modelIds;
             saveSettingsDebounced();
@@ -240,7 +246,7 @@ export function bindAiSettingsEvents() {
             if (requestId !== aiApiCheckSequence) return false;
             const reason = error?.message || '请求失败';
             setAiApiCheckState('failed', `模型列表拉取失败：${reason}`);
-            logger.warn('酒馆助手模型列表拉取失败', reason);
+            logger.warn(`${usesNativeModelList ? '宿主' : '酒馆助手'}模型列表拉取失败`, reason);
             return false;
         }
     };

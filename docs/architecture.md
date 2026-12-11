@@ -88,8 +88,8 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/aiRewrite/task.js` | 设置快照、任务身份、内容新鲜度、手动尾部保留 | `snapshotAiRewriteTaskSettings`、`getTaskFreshnessIssue`、`resolveManualProgramTail` |
 | `src/aiRewrite/matching.js` | AI 规则编译、XML 范围、变量/注释/代码保护、命中与句子目标 | `collectAiMatches`、`buildRewriteItems`、`resolveRewriteTrackedRanges` |
 | `src/aiRewrite/planning.js` | Prompt 渲染、上下文窗口、`locked_context`、保护范围 | `groupRewriteItemsByPrompt`、`renderPrompt`、`renderMultiItemPromptPure` |
-| `src/aiRewrite/generation.js` | 传输选择与 TavernHelper 调用 | `getAiRewriteTransport`、`requestAiRewrite` |
-| `src/aiRewrite/isolatedRequest.js` | Luker/规则路由的 quiet chat-completions 代理和 SSE | `buildAiRewriteProxyBody`、`requestAiRewriteViaProxy` |
+| `src/aiRewrite/generation.js` | 传输选择与请求编排；普通 SillyTavern 保留 TavernHelper，Luker 使用隔离代理 | `getAiRewriteTransport`、`requestAiRewrite` |
+| `src/aiRewrite/isolatedRequest.js` | Luker/规则路由的 quiet chat-completions 代理、custom 模型列表和 SSE | `buildAiRewriteProxyBody`、`requestAiRewriteViaProxy`、`requestAiModelListViaProxy` |
 | `src/aiRewrite/requestOptions.js` | 附加/排除参数、YAML/JSON、原型污染防护 | `parseAiRequestOptions` |
 | `src/aiRewrite/response.js` | 严格 JSON 响应协议；识别宿主 `[API 错误]` 文本，不把错误当改写结果 | `parseAiResponse`、`validateAiRewriteResponse` |
 | `src/aiRewrite/apply.js` | 合成 AI/fallback 文本、重跑 Program、保留手写尾部、边界修剪、元数据与消息原子提交 | `applyAcceptedRewrites`、`applyProgramFallbackRewrites` |
@@ -152,7 +152,7 @@ index.js（唯一直接导入宿主模块的组合根）
 3. **普通聊天保存只允许 `chat/persistence.js` 入队。** 其他模块不得直接调用 `saveChat`。Deep Clean 的 `/api/chats/save` 是带 CAS 的独立写入路径。
 4. **Diff 阶段元数据只允许 `diff/messageMeta.js` 写入。** 新字段必须同时更新 canonical 校验、读取、比较、迁移、裁剪和 Swipe 重编号。
 5. **Program 规则只允许 `rules/engine.js` 执行。** AI 匹配、Deep Clean、DOM 预览和流式预览都必须复用同一编译/替换语义。
-6. **AI 请求只允许 `aiRewrite/generation.js` 与 `isolatedRequest.js` 发出。** UI、Deep Clean、诊断不得自行 fetch 模型。
+6. **AI 请求与模型列表只允许 `aiRewrite/generation.js` 与 `isolatedRequest.js` 发出。** UI、Deep Clean、诊断不得自行 fetch 模型。诊断复制经 `diagnostics/clipboard.js` 使用 `appContext.copyText`；旧宿主缺少注入时才回退 TavernHelper。
 7. **Deep Clean 资源写入只允许 `deepClean/apply/*` 的 unit。** 不得在扫描、Review 或 UI 中直接写世界书/人设/角色/聊天。
 8. **Shujuku 持久结构只允许 `src/shujuku/**` 解释。** 上层只消费单元格读取/写入结果。
 9. **UI 只投影状态和转发动作，不决定净化/AI/保存策略。**

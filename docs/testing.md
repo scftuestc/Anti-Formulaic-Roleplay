@@ -53,9 +53,10 @@ node --test tests/persistence.mjs
 | 文件 | 覆盖重点 |
 |---|---|
 | [request-options.mjs](../tests/request-options.mjs) | provider 参数、false/0 保留、排除字段、流式开关、YAML 注入、请求快照 |
-| [streaming.mjs](../tests/streaming.mjs) | SSE 分片/UTF-8/CRLF、DONE、JSON fallback、abort、Deep Clean 预设超时/停止/独立 generation_id |
+| [streaming.mjs](../tests/streaming.mjs) | SSE 分片/UTF-8/CRLF、DONE、JSON fallback、abort、代理不读取 TavernHelper、普通 SillyTavern helper 停止、Deep Clean 预设超时/停止/独立 generation_id |
 | [privacy.mjs](../tests/privacy.mjs) | 不保留 raw preview、Base URL/密钥脱敏、宿主 API 错误文本分类 |
-| [luker-host.mjs](../tests/luker-host.mjs) | Luker 检测/传输路由/请求头脱敏/integrity、Tauri 已移除 |
+| [luker-host.mjs](../tests/luker-host.mjs) | Luker 检测/传输路由/custom 模型列表与鉴权、请求头脱敏/integrity、Tauri 已移除 |
+| [diagnostics-clipboard.mjs](../tests/diagnostics-clipboard.mjs) | 诊断复制优先宿主剪贴板，不检查 TavernHelper；旧宿主回退与不可用错误 |
 | [log-time.mjs](../tests/log-time.mjs) | 本地时间显示、UTC 保留、按任务分组 |
 | [diagnostics-throttle.mjs](../tests/diagnostics-throttle.mjs) | 连续诊断事件合并 localStorage 写入、保留最近窗口 |
 

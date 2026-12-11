@@ -29,6 +29,17 @@ test('communication display labels request start and preserves the stored UTC in
     clearAiCommunicationRecords();
 });
 
+test('communication displays the actual endpoint and a neutral legacy fallback', () => {
+    const endpoint = '/api/backends/chat-completions/generate';
+    const text = formatAiCommunicationRecords([
+        { timestamp: '2026-10-28T05:39:00.000Z', status: 'succeeded', durationMs: 1, requestJson: '{}', response: '{}', endpoint },
+        { timestamp: '2026-10-28T05:39:00.000Z', status: 'failed', durationMs: 1, requestJson: '{}', error: {} },
+    ]);
+    assert.match(text, /Veridis → \/api\/backends\/chat-completions\/generate/u);
+    assert.match(text, /Veridis → AI 请求/u);
+    assert.doesNotMatch(text, /TavernHelper/u);
+});
+
 test('invalid historical timestamps stay visible rather than crashing log display', () => {
     assert.equal(formatLocalLogTime('invalid-date'), 'invalid-date');
     assert.equal(formatLocalLogTime(undefined), '');

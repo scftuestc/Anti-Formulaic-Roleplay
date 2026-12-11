@@ -91,7 +91,7 @@
 ### 兼容与集成
 
 - 支持 SillyTavern 与 Luker 的常规聊天、Swipe、消息编辑、流式和非流式生成。
-- Luker 使用宿主原生 quiet chat-completions 代理；其他 SillyTavern 环境使用 TavernHelper。
+- Luker 使用宿主原生 quiet chat-completions 代理和模型列表查询；普通 SillyTavern 继续使用 TavernHelper。
 - 对柏宝箱、LoreFrame、MVU、Shujuku 等常见扩展场景提供兼容处理。
 - Shujuku 是可选兼容项，不是必需依赖。
 

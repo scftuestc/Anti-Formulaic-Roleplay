@@ -1,4 +1,4 @@
-import { buildAiRewriteGenerateRawConfig, callTavernHelperGenerateRaw } from '../aiRewrite/generation.js';
+import { buildAiRewriteGenerateRawConfig, callAiRewriteGenerateRaw } from '../aiRewrite/generation.js';
 import { parseAiRewriteResponseObject, validateAiRewriteEntries } from '../aiRewrite/response.js';
 import { getPresetAiRewriteSettings } from '../presets/model.js';
 import { defaultAiRewriteSettings } from '../settings/defaults.js';
@@ -15,7 +15,7 @@ let deepCleanGenerationSequence = 0;
 
 async function callDeepCleanGenerateRaw(requestConfig, signal) {
     signal.throwIfAborted();
-    return callTavernHelperGenerateRaw(requestConfig, signal);
+    return callAiRewriteGenerateRaw(requestConfig, signal);
 }
 
 function getFrozenAiSettings(run) {

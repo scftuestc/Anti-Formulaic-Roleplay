@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test, beforeEach, afterEach } from 'node:test';
 import { initAppContext } from '../src/host/appContext.js';
-import { buildAiRewriteGenerateRawConfig, callTavernHelperGenerateRaw, requestAiRewrite } from '../src/aiRewrite/generation.js';
+import { buildAiRewriteGenerateRawConfig, callAiRewriteGenerateRaw, requestAiRewrite } from '../src/aiRewrite/generation.js';
 import { requestAiRewriteViaProxy } from '../src/aiRewrite/isolatedRequest.js';
 import { snapshotAiRewriteTaskSettings } from '../src/aiRewrite/task.js';
 import { defaultAiRewriteSettings } from '../src/settings/defaults.js';
@@ -100,8 +100,28 @@ test('abort cancels the upstream stream', async () => {
     assert.equal(cancelled, true);
 });
 
-test('helper keeps its native request path and streaming option', async () => {
-    delete globalThis.CultivationRuleRouter;
+test('proxy does not inspect or stop TavernHelper generations', async () => {
+    globalThis.TavernHelper = {
+        get generateRaw() { throw new Error('proxy must not inspect TavernHelper'); },
+        stopGenerationById() { throw new Error('proxy must not stop TavernHelper'); },
+    };
+    const controller = new AbortController();
+    globalThis.fetch = (_url, options) => {
+        requests++;
+        return new Promise((_resolve, reject) => {
+            options.signal.addEventListener('abort', () => reject(options.signal.reason), { once: true });
+        });
+    };
+    const pending = callAiRewriteGenerateRaw(
+        buildAiRewriteGenerateRawConfig('fixture', {}, 'fixture-generation'),
+        controller.signal,
+    );
+    controller.abort();
+    await assert.rejects(pending, { name: 'AbortError' });
+    assert.equal(requests, 1);
+});
+
+test('helper keeps its native request path and streaming option', async () => {    delete globalThis.CultivationRuleRouter;
     let received;
     globalThis.TavernHelper = { generateRaw: async config => { received = config; return '{}'; } };
     assert.equal(await requestAiRewrite('P', settings), '{}');
@@ -154,7 +174,7 @@ test('helper transport only stops a non-empty generation id on abort', async () 
     };
 
     const emptyController = new AbortController();
-    const emptyPending = callTavernHelperGenerateRaw(
+    const emptyPending = callAiRewriteGenerateRaw(
         buildAiRewriteGenerateRawConfig('fixture', {}, ''),
         emptyController.signal,
     );
@@ -165,7 +185,7 @@ test('helper transport only stops a non-empty generation id on abort', async () 
     await assert.rejects(emptyPending, { name: 'AbortError' });
 
     const idController = new AbortController();
-    const idPending = callTavernHelperGenerateRaw(
+    const idPending = callAiRewriteGenerateRaw(
         buildAiRewriteGenerateRawConfig('fixture', {}, 'fixture-generation'),
         idController.signal,
     );

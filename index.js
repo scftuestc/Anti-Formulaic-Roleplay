@@ -40,6 +40,7 @@ initAppContext({
     chat,
     getSillyTavernContext,
     applyStreamFadeIn,
+    copyText: scriptModule.copyText,
     createEventSourceStream: async () => {
         const { default: EventSourceStream } = await import('../../../sse-stream.js');
         return new EventSourceStream();
