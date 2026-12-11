@@ -59,6 +59,7 @@ export function getTavernHelperGenerationApi() {
 export async function callAiRewriteGenerateRaw(requestConfig, signal, transport = getAiRewriteTransport()) {
     signal?.throwIfAborted();
     if (transport === 'sillytavern-chat-completions-proxy') return requestAiRewriteViaProxy(requestConfig, signal);
+    if (transport !== 'tavern-helper-custom-api') throw new Error('未知 AI 改写传输方式');
     const tavernHelper = getTavernHelperGenerationApi();
     if (!tavernHelper) throw new Error('TavernHelper.generateRaw 不可用');
     const generationId = String(requestConfig?.generation_id || '');

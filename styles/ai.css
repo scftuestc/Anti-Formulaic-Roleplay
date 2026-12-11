@@ -1,5 +1,58 @@
 /* AI Settings, AI editor/monitor modals, AI Rewrite toasts, and AI-specific responsive layout. */
 
+/* Own the composer bar instead of sharing another extension's #qr--bar. */
+#blai-composer-button-bar {
+    width: 100%;
+    max-width: 100%;
+    margin: 0;
+    padding: 4px 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow-x: auto;
+    box-sizing: border-box;
+    order: 1;
+}
+
+#blai-composer-button-bar > .qr--buttons {
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 5px;
+}
+
+#blai-composer-ai-rewrite {
+    -webkit-appearance: none !important;
+    appearance: none !important;
+    color: var(--SmartThemeBodyColor) !important;
+    background-color: var(--SmartThemeBlurTintColor) !important;
+    border: 1px solid var(--SmartThemeBorderColor) !important;
+    border-radius: 10px !important;
+    padding: 3px 5px !important;
+    min-height: 32px !important;
+    margin: 3px 0 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    font: inherit !important;
+    font-size: 0.86em !important;
+    line-height: 1.4 !important;
+    cursor: pointer !important;
+    text-align: center !important;
+}
+
+#blai-composer-ai-rewrite:hover {
+    background-color: var(--white30a) !important;
+}
+
+#blai-composer-ai-rewrite:focus-visible {
+    outline: 2px solid var(--SmartThemeEmColor, currentColor) !important;
+    outline-offset: 2px !important;
+}
+
 body #toast-container > .blai-ai-rewrite-toast {
     width: fit-content !important;
     min-width: min(300px, 80vw) !important;

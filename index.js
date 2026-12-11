@@ -21,7 +21,7 @@ import { performGlobalChatMaintenance } from './src/chat/cleanse.js';
 import { isBaiBaiToolkitInstalled } from './src/integrations/baiBai.js';
 import { isLoreFrameInstalled } from './src/integrations/loreFrame.js';
 import { createDefaultSettings, ensureSettingsShape, maybeCopyLegacySettings, maybeImportModifiedSettingsIntoSharedNamespace, migrateOldData, needsCustomGlobalPromptMigrationConfirmation, resolveCustomGlobalPromptMigration } from './src/settings/migration.js';
-import { syncComposerButtonScript } from './src/aiRewrite/composerButton.js';
+import { syncComposerButton, cleanupLegacyComposerButtonScript } from './src/aiRewrite/composerButton.js';
 import { resolveExtensionIdentity } from './src/host/extensionIdentity.js';
 import { createBootGuard } from './src/host/bootGuard.js';
 
@@ -78,7 +78,8 @@ jQuery(() => {
                 }
                 bindEvents();
                 bindUiFontScaleEvents();
-                syncComposerButtonScript(extension_settings[extensionName].showComposerAiRewriteButton);
+                syncComposerButton(extension_settings[extensionName].showComposerAiRewriteButton);
+                void cleanupLegacyComposerButtonScript();
                 initRealtimeInterceptor();
                 updateToolbarUI();
                 await applyCharacterPresetBinding(true);

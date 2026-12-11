@@ -3,7 +3,8 @@ import { extensionName } from '../settings/defaults.js';
 import { getAppContext } from '../host/appContext.js';
 import { logger } from '../log.js';
 import { resolveLatestTrackableMessageIndex } from '../chat/cleanse.js';
-import { requestManualAiRewriteForMessage } from './index.js';
+import { requestManualAiRewriteForMessage } from './runtime.js';
+import { isLukerHost } from '../integrations/luker.js';
 
 export const composerButtonScriptId = 'veridis-rewrite-composer-button';
 export const composerButtonName = 'AI 改写';
@@ -112,23 +113,136 @@ export function syncComposerButtonScript(enabled, tavernHelper = getTavernHelper
     );
 }
 
+export const nativeComposerButtonBarId = 'blai-composer-button-bar';
+export const nativeComposerButtonId = 'blai-composer-ai-rewrite';
+let composerButtonEnabled = false;
+let composerObserver = null;
+let observedComposerForm = null;
+let composerPagehideBound = false;
+
+export function requestLatestMessageRewrite(requestManualAiRewrite = requestManualAiRewriteForMessage) {
+    const index = resolveLatestTrackableMessageIndex();
+    if (index < 0) return false;
+    return requestManualAiRewrite(index);
+}
+
+function removeNativeComposerButton(documentRef = globalThis.document) {
+    documentRef?.querySelectorAll?.(`#${nativeComposerButtonBarId}`)?.forEach(bar => bar.remove());
+}
+
+function observeComposerForm(form, documentRef) {
+    if (observedComposerForm === form || typeof globalThis.MutationObserver !== 'function') return;
+    composerObserver?.disconnect();
+    observedComposerForm = form;
+    composerObserver = new globalThis.MutationObserver(() => {
+        if (documentRef.getElementById('send_form') !== form) return;
+        syncNativeComposerButton();
+        if (observedComposerForm === form) composerObserver?.takeRecords();
+    });
+    composerObserver.observe(form, { childList: true, subtree: true });
+    if (composerPagehideBound) return;
+    composerPagehideBound = true;
+    globalThis.addEventListener?.('pagehide', () => {
+        composerObserver?.disconnect();
+        composerObserver = null;
+        observedComposerForm = null;
+        composerPagehideBound = false;
+    }, { once: true });
+}
+
+export function syncNativeComposerButton(documentRef = globalThis.document) {
+    const form = documentRef?.getElementById?.('send_form');
+    const existingBar = documentRef?.getElementById?.(nativeComposerButtonBarId);
+    if (composerButtonEnabled && existingBar?.parentElement === form && form?.firstChild === existingBar
+        && existingBar.querySelectorAll?.('button').length === 1) {
+        observeComposerForm(form, documentRef);
+        return true;
+    }
+    removeNativeComposerButton(documentRef);
+    if (!composerButtonEnabled || !form) return false;
+    observeComposerForm(form, documentRef);
+    if (documentRef.getElementById('send_form') !== form) return syncNativeComposerButton(documentRef);
+    const bar = documentRef.createElement('div');
+    bar.id = nativeComposerButtonBarId;
+    bar.className = 'flex-container flexGap5';
+    const buttons = documentRef.createElement('div');
+    buttons.className = 'qr--buttons';
+    const button = documentRef.createElement('button');
+    button.id = nativeComposerButtonId;
+    button.type = 'button';
+    button.className = 'qr--button menu_button interactable';
+    button.title = '对最新一条助手消息执行手动 AI 改写';
+    button.setAttribute('aria-label', button.title);
+    button.textContent = composerButtonName;
+    button.addEventListener('click', (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        getAppContext().eventSource?.emit(composerButtonAiRewriteEvent);
+    });
+    buttons.appendChild(button);
+    bar.appendChild(buttons);
+    form.insertBefore(bar, form.firstChild);
+    return true;
+}
+
+function removeManagedComposerScript(tavernHelper) {
+    if (typeof tavernHelper?.updateScriptTreesWith !== 'function'
+        || typeof tavernHelper?.getScriptTrees !== 'function') return false;
+    const containsManagedScript = (trees) => (Array.isArray(trees) ? trees : []).some(tree => (
+        (tree?.id === composerButtonScriptId && isCanonicalManagedScript(tree))
+        || (tree?.type === 'folder' && containsManagedScript(tree.scripts))
+    ));
+    if (!containsManagedScript(tavernHelper.getScriptTrees({ type: 'global' }))) return true;
+    return tavernHelper.updateScriptTreesWith((scriptTrees) => {
+        let changed = false;
+        const nextTrees = (Array.isArray(scriptTrees) ? scriptTrees : []).filter((tree) => {
+            if (tree?.id === composerButtonScriptId && isCanonicalManagedScript(tree)) {
+                changed = true;
+                return false;
+            }
+            return true;
+        }).map((tree) => {
+            if (tree?.type !== 'folder' || !Array.isArray(tree.scripts)) return tree;
+            const scripts = tree.scripts.filter((script) => {
+                if (script?.id !== composerButtonScriptId || !isCanonicalManagedScript(script)) return true;
+                changed = true;
+                return false;
+            });
+            return scripts.length === tree.scripts.length ? tree : { ...tree, scripts };
+        });
+        return changed ? nextTrees : scriptTrees;
+    }, { type: 'global' });
+}
+
+export async function cleanupLegacyComposerButtonScript(tavernHelper = getTavernHelperGlobalApi()) {
+    if (!isLukerHost() || !tavernHelper) return false;
+    try { return await removeManagedComposerScript(tavernHelper) !== false; }
+    catch (error) {
+        logger.warn('清理旧输入框 AI 改写按钮脚本失败', error);
+        return false;
+    }
+}
+
+export function syncComposerButton(enabled, tavernHelper) {
+    composerButtonEnabled = enabled === true;
+    if (!isLukerHost()) {
+        removeNativeComposerButton();
+        return syncComposerButtonScript(composerButtonEnabled, tavernHelper || getTavernHelperGlobalApi());
+    }
+    return syncNativeComposerButton();
+}
+
 export function updateComposerButtonSetting(enabled) {
     const { extension_settings, saveSettingsDebounced } = getAppContext();
     const settings = extension_settings[extensionName];
     settings.showComposerAiRewriteButton = enabled === true;
     saveSettingsDebounced();
-    return syncComposerButtonScript(settings.showComposerAiRewriteButton);
+    return syncComposerButton(settings.showComposerAiRewriteButton);
 }
 
 export function bindComposerButtonAiRewriteEvent(
     eventSource,
     requestManualAiRewrite = requestManualAiRewriteForMessage,
 ) {
-    eventSource.on(composerButtonAiRewriteEvent, () => {
-        const index = resolveLatestTrackableMessageIndex();
-        if (index < 0) {
-            return false;
-        }
-        return requestManualAiRewrite(index);
-    });
+    eventSource.on(composerButtonAiRewriteEvent, () => requestLatestMessageRewrite(requestManualAiRewrite));
 }

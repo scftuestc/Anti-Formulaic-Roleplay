@@ -121,7 +121,27 @@ test('proxy does not inspect or stop TavernHelper generations', async () => {
     assert.equal(requests, 1);
 });
 
-test('helper keeps its native request path and streaming option', async () => {    delete globalThis.CultivationRuleRouter;
+test('full proxy requests never inspect TavernHelper', async () => {
+    globalThis.TavernHelper = {
+        get generateRaw() { throw new Error('proxy must not inspect TavernHelper'); },
+        stopGenerationById() { throw new Error('proxy must not stop TavernHelper'); },
+    };
+    respond(JSON.stringify({ choices: [{ message: { content: '{}' } }] }), { contentType: 'application/json' });
+    assert.equal(await requestAiRewrite('P', settings), '{}');
+    assert.equal(requests, 1);
+    assert.equal(body.type, 'quiet');
+});
+
+test('unknown transports fail without inspecting TavernHelper', async () => {
+    globalThis.TavernHelper = { get generateRaw() { throw new Error('unknown transport must not inspect helper'); } };
+    await assert.rejects(
+        callAiRewriteGenerateRaw(buildAiRewriteGenerateRawConfig('fixture', {}, ''), null, 'unknown-transport'),
+        /未知 AI 改写传输方式/u,
+    );
+});
+
+test('helper keeps its native request path and streaming option', async () => {
+    delete globalThis.CultivationRuleRouter;
     let received;
     globalThis.TavernHelper = { generateRaw: async config => { received = config; return '{}'; } };
     assert.equal(await requestAiRewrite('P', settings), '{}');

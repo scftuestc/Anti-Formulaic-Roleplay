@@ -94,6 +94,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/aiRewrite/response.js` | 严格 JSON 响应协议；识别宿主 `[API 错误]` 文本，不把错误当改写结果 | `parseAiResponse`、`validateAiRewriteResponse` |
 | `src/aiRewrite/apply.js` | 合成 AI/fallback 文本、重跑 Program、保留手写尾部、边界修剪、元数据与消息原子提交 | `applyAcceptedRewrites`、`applyProgramFallbackRewrites` |
 | `src/aiRewrite/boundaryDialogue.js`、`boundaryCompletion.js`、`narrationCopies.js`、`adjacentContinuation.js`、`boundaryRepair.js` | 回抄边界防护、锚定补全、二次纠正请求 | 各模块 `trim*` / `repair*` 入口 |
+| `src/aiRewrite/composerButton.js` | Luker 输入框原生“AI 改写”按钮投影和一次性旧脚本清理；普通 SillyTavern 保留 TavernHelper 脚本；点击复用现有手动改写事件 | `syncComposerButton`、`cleanupLegacyComposerButtonScript`、`bindComposerButtonAiRewriteEvent` |
 | `src/aiRewrite/debug.js`、`communicationMonitor.js` | 运行日志脱敏与本地分组；AI 上下文保留最近内存请求/响应供用户查看，请求遮蔽凭据且不持久化 | `recordAiRewriteDebug`、`formatAiCommunicationRecords` |
 
 ### 聊天、差异与保存
@@ -155,7 +156,7 @@ index.js（唯一直接导入宿主模块的组合根）
 6. **AI 请求与模型列表只允许 `aiRewrite/generation.js` 与 `isolatedRequest.js` 发出。** UI、Deep Clean、诊断不得自行 fetch 模型。诊断复制经 `diagnostics/clipboard.js` 使用 `appContext.copyText`；旧宿主缺少注入时才回退 TavernHelper。
 7. **Deep Clean 资源写入只允许 `deepClean/apply/*` 的 unit。** 不得在扫描、Review 或 UI 中直接写世界书/人设/角色/聊天。
 8. **Shujuku 持久结构只允许 `src/shujuku/**` 解释。** 上层只消费单元格读取/写入结果。
-9. **UI 只投影状态和转发动作，不决定净化/AI/保存策略。**
+9. **UI 只投影状态和转发动作，不决定净化/AI/保存策略。** Luker 输入框按钮只管理自己的 `#blai-composer-button-bar`，不共享或清空其他扩展的快捷按钮容器；启动时仅清理 canonical 完全匹配的自有旧 TavernHelper 脚本，用户修改过的同 ID 内容不删除。
 10. **运行日志、错误诊断和 Deep Clean 持久诊断不得保存或展示原始提示词、完整响应正文、API Key、Authorization 或含凭据的 URL。** 用户主动查看的“AI 上下文”是独立的最近内存记录，可展示实际请求/响应正文；请求快照不得泄露 API Key 或自定义请求头等凭据，不自动上传、不持久化，也不得把正文写入运行日志或持久诊断。
 
 ## 关键数据流
@@ -243,6 +244,7 @@ AI 请求超时来自冻结预设的 `timeoutMs`；每个请求使用独立 `gen
 | 句子边界 | `src/text/sentences.js` 的 `splitTextRangeIntoSentences` | 另起 `Intl.Segmenter` 或局部切句 |
 | 变量块 | `src/text/variableUpdates.js` | 新写 `<UpdateVariable>` 正则 |
 | 宿主对象 | `src/host/appContext.js`、`context.js` | 直接 import 宿主文件 |
+| 输入框手动 AI 改写 | `src/aiRewrite/composerButton.js` | 新写请求、共享 `#qr--bar`、删除非 canonical 外部脚本 |
 | 弹窗 | `src/ui/modal.js` | 自己设置 `display:flex`、监听 Esc、锁定滚动；独立导览图层沿用 `ui/tour.js` 的 Escape 协调，不重复接管 |
 | 弹层根节点视觉层级 | `styles/foundation.css` 的 overlay-root 规则 | 在功能样式或移动端媒体查询中覆盖根节点 `z-index`；工作区内部层级仍可局部管理 |
 | Toast/确认 | `src/ui/notifications.js` | 裸 `confirm`/`alert`（永久存盘失败提示除外） |

@@ -98,6 +98,7 @@ node --test tests/persistence.mjs
 | [ai-prompt.mjs](../tests/ai-prompt.mjs) | 默认全局提示词内容、协议版本、旧内置提示词迁移、自定义提示词保留 |
 | [removed-features.mjs](../tests/removed-features.mjs) | 单一诊断入口、无版本检查/反馈、已删除模块保持不存在 |
 | [display-notification-identity.mjs](../tests/display-notification-identity.mjs) | 延迟渲染/更新通知的聊天、消息、Swipe、正文、生成身份复核与显示释放 |
+| [composer-button.mjs](../tests/composer-button.mjs) | Luker 原生输入框按钮开关、稳定 DOM/局部重建、可访问名、一次点击复用现有事件、最新助手选择、无目标不请求；canonical 旧脚本精确清理与失败降级；普通 SillyTavern 保留 helper 路径；合成 DOM 不替代宿主布局/传播验收 |
 | [diff-button-live.mjs](../tests/diff-button-live.mjs) | 工具栏局部重建后的按钮投影、原生键盘控件和可访问名、原生按钮外观重置、消息外变更忽略、渲染事件只投影不改正文、编辑后清除 `display_text` 并按 `mes` 重渲染 |
 | [presets.mjs](../tests/presets.mjs) | 旧数组预设迁移/导入继承当前 AI 生成配置；自动角色/补全预设绑定在未保存改动时确认保存或跳过 |
 | [preset-save-state.mjs](../tests/preset-save-state.mjs) | 规则与预设所属 AI 设置的未保存投影、手动保存后复位、临时规则、状态 ARIA 和规则集术语 |
@@ -153,7 +154,7 @@ node --test tests/persistence.mjs
 | Difference | 片段/全文、撤回、重净化、相关规则、`aiUnchanged` 标记 |
 | Deep Clean | 初始选择取消、运行中停止、并发修改拒绝、部分失败、Direct Apply 全失败、V1 迁移失败提示 |
 | Shujuku | V1 样本、V2 追加、行/列/原值变化、arm 后新增日志 |
-| UI | 桌面/移动、auto/明/暗主题与不透明弹层、嵌套风险确认/toast 遮挡、双字号、真实 Esc/焦点恢复/滚动锁、减少动效 |
+| UI | 桌面/移动、auto/明/暗主题与不透明弹层、嵌套风险确认/toast 遮挡、双字号、真实 Esc/焦点恢复/滚动锁、减少动效；Luker 无 TavernHelper 的输入框按钮/模型拉取/复制，输入区局部与整体重建、快捷回复共存、canonical 旧脚本清理、普通 SillyTavern helper 路径 |
 | 导览 | 主界面与 Deep Clean 动态目标、手机端可见性、正常/首次/错误层 Esc 只关闭导览并恢复入口焦点，不启动处理 |
 | 诊断 | 安全日志和 Deep Clean 诊断不含正文/密钥；AI 上下文仅内存显示请求凭据已遮蔽的请求/响应正文；分组复制、清空、不自动上传 |
 

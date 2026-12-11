@@ -1,0 +1,298 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
+import {
+    bindComposerButtonAiRewriteEvent,
+    cleanupLegacyComposerButtonScript,
+    composerButtonScriptId,
+    nativeComposerButtonBarId,
+    nativeComposerButtonId,
+    requestLatestMessageRewrite,
+    syncComposerButton,
+    syncComposerButtonScript,
+    syncNativeComposerButton,
+    updateComposerButtonSetting,
+} from '../src/aiRewrite/composerButton.js';
+import { getAiConfigIssue } from '../src/aiRewrite/task.js';
+import { initAppContext } from '../src/host/appContext.js';
+import { extensionName, defaultSettings } from '../src/settings/defaults.js';
+
+function makeElement(id = '') {
+    return {
+        id,
+        children: [],
+        parentElement: null,
+        attributes: {},
+        listeners: {},
+        appendChild(child) { child.remove(); child.parentElement = this; this.children.push(child); return child; },
+        insertBefore(child, reference) {
+            child.remove();
+            child.parentElement = this;
+            const index = this.children.indexOf(reference);
+            if (index < 0) this.children.push(child);
+            else this.children.splice(index, 0, child);
+            return child;
+        },
+        get firstChild() { return this.children[0] || null; },
+        querySelectorAll(selector) {
+            if (selector !== 'button') return [];
+            return this.children.flatMap(child => [
+                ...(child.type === 'button' ? [child] : []),
+                ...child.querySelectorAll(selector),
+            ]);
+        },
+        setAttribute(name, value) { this.attributes[name] = String(value); },
+        addEventListener(name, listener) { (this.listeners[name] ||= []).push(listener); },
+        click() {
+            const event = { prevented: false, stopped: false, preventDefault() { this.prevented = true; }, stopPropagation() { this.stopped = true; } };
+            for (const listener of this.listeners.click || []) listener(event);
+            return event;
+        },
+        remove() {
+            if (!this.parentElement) return;
+            const index = this.parentElement.children.indexOf(this);
+            if (index >= 0) this.parentElement.children.splice(index, 1);
+            this.parentElement = null;
+        },
+    };
+}
+
+function makeDocument() {
+    const form = makeElement('send_form');
+    const input = makeElement('nonQRFormItems');
+    form.appendChild(input);
+    const roots = new Set([form]);
+    const document = {
+        createElement: () => makeElement(),
+        getElementById(id) {
+            if (id === 'send_form') return form;
+            const find = (node) => {
+                if (node.id === id) return node;
+                for (const child of node.children) {
+                    const match = find(child);
+                    if (match) return match;
+                }
+                return null;
+            };
+            for (const root of roots) {
+                const match = find(root);
+                if (match) return match;
+            }
+            return null;
+        },
+        querySelectorAll(selector) {
+            if (selector !== `#${nativeComposerButtonBarId}`) return [];
+            const bar = this.getElementById(nativeComposerButtonBarId);
+            return bar ? [bar] : [];
+        },
+    };
+    return { document, form, roots };
+}
+
+function withGlobals(values, run) {
+    const previous = new Map();
+    for (const [key, value] of Object.entries(values)) {
+        previous.set(key, globalThis[key]);
+        if (value === undefined) delete globalThis[key];
+        else globalThis[key] = value;
+    }
+    return Promise.resolve().then(run).finally(() => {
+        for (const [key, value] of previous) {
+            if (value === undefined) delete globalThis[key];
+            else globalThis[key] = value;
+        }
+    });
+}
+
+function makeHelper(trees) {
+    const updates = [];
+    return {
+        updates,
+        getScriptTrees() { return trees; },
+        updateScriptTreesWith(updater, options) {
+            const next = updater(trees);
+            updates.push({ next, options });
+            trees = next;
+            return next;
+        },
+    };
+}
+
+function makeCanonicalScript() {
+    const helper = makeHelper([]);
+    syncComposerButtonScript(true, helper);
+    return helper.updates[0].next[0];
+}
+
+test('Luker projects an idempotent native text button without inspecting TavernHelper', async () => {
+    const fixture = makeDocument();
+    await withGlobals({
+        Luker: { getContext() {} },
+        TavernHelper: { get updateScriptTreesWith() { throw new Error('Luker must not inspect TavernHelper'); } },
+        document: fixture.document,
+        MutationObserver: undefined,
+    }, async () => {
+        assert.equal(syncComposerButton(true), true);
+        const first = fixture.document.getElementById(nativeComposerButtonId);
+        assert.equal(first.type, 'button');
+        assert.equal(first.textContent, 'AI 改写');
+        assert.match(first.title, /最新一条助手消息/u);
+        assert.equal(first.attributes['aria-label'], first.title);
+        assert.match(first.className, /menu_button/u);
+        assert.equal(fixture.form.children[0].id, nativeComposerButtonBarId);
+        assert.equal(fixture.form.children[1].id, 'nonQRFormItems');
+        syncNativeComposerButton();
+        const buttons = fixture.document.getElementById(nativeComposerButtonBarId).children[0].children;
+        assert.equal(buttons.length, 1);
+        assert.equal(fixture.document.getElementById(nativeComposerButtonId), first);
+        syncComposerButton(false, null);
+        assert.equal(fixture.document.getElementById(nativeComposerButtonBarId), null);
+    });
+});
+
+test('native button rewrites the latest assistant once, ignoring later user messages and empty chats', async () => {
+    const fixture = makeDocument();
+    const settings = structuredClone(defaultSettings);
+    settings.logLevel = 0;
+    const requested = [];
+    initAppContext({
+        chat: [{ is_user: false, mes: 'first' }, { is_user: false, mes: 'second' }, { is_user: true, mes: 'latest' }],
+        extension_settings: { [extensionName]: settings },
+        saveSettingsDebounced() {},
+    });
+    const listeners = new Map();
+    initAppContext({ eventSource: { emit(name) { listeners.get(name)?.(); } } });
+    await withGlobals({ Luker: { getContext() {} }, document: fixture.document, MutationObserver: undefined }, async () => {
+        requestLatestMessageRewrite(index => { requested.push(index); });
+        assert.deepEqual(requested, [1]);
+        bindComposerButtonAiRewriteEvent({ on(name, handler) { listeners.set(name, handler); } }, index => { requested.push(index); });
+        syncComposerButton(true, null);
+        const click = fixture.document.getElementById(nativeComposerButtonId).click();
+        assert.equal(click.prevented, true);
+        assert.equal(click.stopped, true);
+        assert.equal(requested.length, 2);
+        initAppContext({ chat: [{ is_user: true, mes: 'only user' }] });
+        fixture.document.getElementById(nativeComposerButtonId).click();
+        assert.equal(listeners.get('veridis-rewrite:manual-ai-rewrite-latest')(), false);
+        assert.equal(requested.length, 2);
+    });
+});
+
+test('composer toggle saves once and controls native visibility', async () => {
+    const fixture = makeDocument();
+    const settings = structuredClone(defaultSettings);
+    let saves = 0;
+    initAppContext({ extension_settings: { [extensionName]: settings }, saveSettingsDebounced() { saves++; } });
+    await withGlobals({ Luker: { getContext() {} }, document: fixture.document, MutationObserver: undefined }, async () => {
+        updateComposerButtonSetting(true);
+        assert.equal(settings.showComposerAiRewriteButton, true);
+        assert.equal(saves, 1);
+        assert.ok(fixture.document.getElementById(nativeComposerButtonId));
+        updateComposerButtonSetting(false);
+        assert.equal(settings.showComposerAiRewriteButton, false);
+        assert.equal(saves, 2);
+        assert.equal(fixture.document.getElementById(nativeComposerButtonBarId), null);
+    });
+});
+
+test('Luker remains independent from a throwing global helper during button synchronization', async () => {
+    const fixture = makeDocument();
+    await withGlobals({
+        Luker: { getContext() {} },
+        TavernHelper: { get updateScriptTreesWith() { throw new Error('Luker must not inspect global TavernHelper'); } },
+        document: fixture.document,
+        MutationObserver: undefined,
+    }, () => {
+        assert.equal(syncComposerButton(true), true);
+        assert.ok(fixture.document.getElementById(nativeComposerButtonId));
+        assert.equal(cleanupLegacyComposerButtonScript(null) instanceof Promise, true);
+    });
+});
+
+test('native observer restores only its own button after composer replacement', async () => {
+    const fixture = makeDocument();
+    const observers = [];
+    class Observer {
+        constructor(callback) { this.callback = callback; observers.push(this); }
+        observe() {}
+        disconnect() {}
+        takeRecords() { return []; }
+    }
+    await withGlobals({ Luker: { getContext() {} }, document: fixture.document, MutationObserver: Observer, addEventListener() {} }, async () => {
+        syncComposerButton(true, null);
+        const unrelated = makeElement('external-button');
+        fixture.form.appendChild(unrelated);
+        fixture.form.children[0].remove();
+        observers[0].callback([]);
+        assert.ok(fixture.document.getElementById(nativeComposerButtonId));
+        assert.ok(fixture.form.children.includes(unrelated));
+        fixture.form.appendChild(makeElement('nonQRFormItems'));
+        syncNativeComposerButton();
+        assert.equal(fixture.form.children[0].id, nativeComposerButtonBarId);
+    });
+});
+
+test('Luker cleans only canonical managed legacy scripts, including nested duplicates', async () => {
+    const fixture = makeDocument();
+    const canonical = makeCanonicalScript();
+    const customized = { ...canonical, info: 'user-owned modification' };
+    const unrelated = { id: 'unrelated', type: 'script' };
+    const trees = [canonical, customized, { type: 'folder', scripts: [structuredClone(canonical), unrelated] }];
+    const helper = makeHelper(trees);
+    await withGlobals({ Luker: { getContext() {} }, TavernHelper: helper, document: fixture.document, MutationObserver: undefined }, async () => {
+        syncComposerButton(true, null);
+        assert.equal(await cleanupLegacyComposerButtonScript(helper), true);
+    });
+    assert.equal(helper.updates[0].options.type, 'global');
+    assert.ok(fixture.document.getElementById(nativeComposerButtonId));
+    await withGlobals({ Luker: { getContext() {} }, TavernHelper: helper, document: fixture.document, MutationObserver: undefined }, async () => {
+        assert.equal(await cleanupLegacyComposerButtonScript(helper), true);
+    });
+    assert.equal(helper.updates.length, 1);
+});
+
+test('failed optional legacy cleanup does not remove the native control', async () => {
+    const fixture = makeDocument();
+    const canonical = makeCanonicalScript();
+    for (const helper of [
+        { getScriptTrees() { throw new Error('legacy read unavailable'); } },
+        { getScriptTrees() { return [canonical]; }, updateScriptTreesWith() { throw new Error('legacy cleanup unavailable'); } },
+    ]) {
+        await withGlobals({ Luker: { getContext() {} }, document: fixture.document, MutationObserver: undefined }, async () => {
+            syncComposerButton(true, null);
+            assert.equal(await cleanupLegacyComposerButtonScript(helper), false);
+            assert.ok(fixture.document.getElementById(nativeComposerButtonId));
+        });
+    }
+});
+
+test('plain SillyTavern retains canonical helper scripts and does not insert native controls', () => {
+    const fixture = makeDocument();
+    return withGlobals({ Luker: undefined, document: fixture.document }, () => {
+        const helper = makeHelper([]);
+        syncComposerButton(true, helper);
+        assert.equal(helper.updates.length, 1);
+        assert.equal(helper.updates[0].next[0].id, composerButtonScriptId);
+        assert.equal(fixture.document.getElementById(nativeComposerButtonBarId), null);
+        syncComposerButton(false, helper);
+        assert.deepEqual(helper.updates[1].next, []);
+    });
+});
+
+test('Luker AI configuration does not inspect TavernHelper', async () => {
+    await withGlobals({
+        Luker: { getContext() {} },
+        TavernHelper: { get generateRaw() { throw new Error('Luker must not inspect TavernHelper'); } },
+    }, () => {
+        assert.equal(getAiConfigIssue({ enabled: true, baseUrl: 'https://fixture.invalid/v1', apiKey: 'fixture-key', model: 'fixture-model' }), null);
+    });
+});
+
+test('composer styles reset native chrome and retain keyboard focus', () => {
+    const css = readFileSync(new URL('../styles/ai.css', import.meta.url), 'utf8');
+    const rule = css.match(/#blai-composer-ai-rewrite\s*\{(?<body>[^}]*)\}/u)?.groups.body || '';
+    assert.match(rule, /appearance:\s*none/u);
+    assert.match(rule, /color:\s*var\(--SmartThemeBodyColor\)/u);
+    assert.match(css, /#blai-composer-ai-rewrite:focus-visible/u);
+    assert.match(css, /#blai-composer-button-bar/u);
+});
