@@ -9,6 +9,8 @@ import {
     countProcessorMatches,
 } from '../src/rules/engine.js';
 import { compileRegexTarget } from '../src/rules/regex.js';
+import { collectAiMatches } from '../src/aiRewrite/matching.js';
+import { findRelatedRulesForDiffChange } from '../src/diff/relatedRules.js';
 
 test('replacement lists drop separators and trailing blank lines', () => {
     assert.deepEqual(parseInputToWords('甲, 乙,', 'text', { isTarget: false }), ['甲', '乙']);
@@ -81,6 +83,26 @@ test('zero-width lookaround targets are rejected', () => {
     const compiled = compileRegexTarget('/(?=a)/g');
     assert.equal(compiled.ok, false);
     assert.match(compiled.error.message, /零宽/u);
+});
+
+test('Unicode zero-width hits cannot stall counting, AI matching or Diff before a later hit', (t) => {
+    const target = '/(?=🧪)|X/gu';
+    const { regex } = compileRegexTarget(target).value;
+    const text = '🧪X';
+    // Bound the old synchronous loop so a regression cannot hang the test process.
+    const exec = RegExp.prototype.exec;
+    let calls = 0;
+    t.mock.method(RegExp.prototype, 'exec', function (input) {
+        if (input === text && this.source === regex.source && ++calls > 20) throw new Error('stalled regex');
+        return exec.call(this, input);
+    });
+    assert.equal(countProcessorMatches(text, [{ regex }]), 1);
+    const matches = collectAiMatches(text, {}, {}, { messageScoped: false, compiledMatchers: [{ regex }] });
+    assert.deepEqual(matches.map(({ start, end }) => [start, end]), [[2, 3]]);
+    const rules = [{ enabled: true, subRules: [{ enabled: true, mode: 'regex', targets: [target] }] }];
+    const change = { oldSourceText: text, oldStart: 2, oldEnd: 3 };
+    assert.equal(findRelatedRulesForDiffChange(change, rules).length, 1);
+    assert.equal(findRelatedRulesForDiffChange({ ...change, oldStart: 0, oldEnd: 0 }, rules).length, 0);
 });
 
 test('runtime replacement refuses zero-width matches even without validation', () => {

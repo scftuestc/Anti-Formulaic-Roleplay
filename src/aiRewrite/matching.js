@@ -238,20 +238,12 @@ export function collectAiMatches(text, settings, aiSettings, options = {}) {
     for (const matcher of matchers) {
         for (const segment of segments) {
             matcher.regex.lastIndex = segment.start;
-            let match;
-            while ((match = matcher.regex.exec(source)) !== null) {
+            for (const match of source.matchAll(matcher.regex)) {
                 const matchedText = String(match[0] || '');
                 const start = match.index;
                 const end = start + matchedText.length;
                 if (start >= segment.end) break;
-                if (end > segment.end) {
-                    if (matchedText.length === 0) matcher.regex.lastIndex += 1;
-                    continue;
-                }
-                if (!matchedText || end <= start) {
-                    matcher.regex.lastIndex += 1;
-                    continue;
-                }
+                if (!matchedText || end > segment.end) continue;
                 if (isAllowedByScope(start, end)
                     && !rangeOverlapsAny(start, end, placeholderRanges)
                     && !rangeOverlapsAny(start, end, codeRanges)

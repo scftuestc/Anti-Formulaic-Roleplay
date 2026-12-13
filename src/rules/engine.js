@@ -397,14 +397,10 @@ export function countProcessorMatches(originalText, processors = []) {
 
     (Array.isArray(processors) ? processors : []).forEach((processor) => {
         if (!processor?.regex) return;
-        const regex = new RegExp(processor.regex.source, processor.regex.flags);
-        let match;
-        while ((match = regex.exec(originalText)) !== null) {
-            const matchedText = String(match[0] || '');
-            if (matchedText) {
-                if (!protectedRanges.some((range) => match.index < range.end && range.start < match.index + matchedText.length)) hitCount++;
-            }
-            else regex.lastIndex++;
+        processor.regex.lastIndex = 0;
+        for (const match of originalText.matchAll(processor.regex)) {
+            if (!match[0]) continue;
+            if (!protectedRanges.some((range) => match.index < range.end && range.start < match.index + match[0].length)) hitCount++;
         }
     });
 

@@ -203,8 +203,8 @@
 ## P-18 用户正则没有 ReDoS 隔离
 
 - **现象/风险**：用户输入灾难性回溯正则时，主线程可能长时间阻塞。
-- **当前防护**：`compileRegexTarget` 检查空串和固定探测文本，可能漏掉依赖特定上下文的零宽匹配。`applyCompiledReplacementsWithTrackedRanges` 遇到零宽匹配会跳过该次替换并置 `valid: false`。这些检查无法限制回溯耗时。
-- **回归**：`tests/rules-input.mjs` 覆盖零宽拒绝与运行时防护；ReDoS 无专项测试。
+- **当前防护**：`compileRegexTarget` 检查空串和固定探测文本，可能漏掉依赖特定上下文的零宽匹配。规则计数、AI 匹配与 Diff 选区遍历用 `matchAll` 跳过零宽命中，避免手动递增一个 UTF-16 单元后在代理对起点反复命中。`applyCompiledReplacementsWithTrackedRanges` 跳过零宽替换并置 `valid: false`。这些检查无法限制回溯耗时。
+- **回归**：`tests/rules-input.mjs` 覆盖零宽拒绝、Unicode 零宽命中后的有效匹配和替换防护。ReDoS 无专项测试。
 - **禁止**：声称已有 ReDoS 防护；为了“性能”随意把用户正则放到无界 `exec` 循环。
 - **剩余风险**：这是待评估风险，不是已确认事故。是否引入 worker、输入上限或超时需单独决策。
 

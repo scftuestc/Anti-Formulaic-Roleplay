@@ -27,7 +27,7 @@ node --test tests/persistence.mjs
 
 | 文件 | 覆盖重点 |
 |---|---|
-| [rules-input.mjs](../tests/rules-input.mjs) | 替换列表分隔符/空候选、简易规则 `\|`、`?`、`{}`、保存前校验、sticky 正则、探测文本上的零宽匹配拒绝、运行时零宽防护和范围投影 |
+| [rules-input.mjs](../tests/rules-input.mjs) | 替换列表分隔符/空候选、简易规则 `\|`、`?`、`{}`、保存前校验、sticky 正则、零宽拒绝与替换防护、Unicode 零宽匹配后的计数/AI/Diff 遍历和范围投影 |
 | [text-sentences.mjs](../tests/text-sentences.mjs) | 句末标点、闭合引号/括号、换行和省略号 |
 | [diff-compare.mjs](../tests/diff-compare.mjs) | Myers 操作、随机文本重建、片段投影、无共同字符快速路径 |
 | [diff-document.mjs](../tests/diff-document.mjs) | 全文阶段展示、未变化阶段省略 |

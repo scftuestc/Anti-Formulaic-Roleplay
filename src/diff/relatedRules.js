@@ -63,23 +63,18 @@ function regexOverlapsSelectedOldRange(regex, change = {}) {
     if (!selected) return false;
     try {
         regex.lastIndex = 0;
-        let match;
-        while ((match = regex.exec(selected.source)) !== null) {
+        for (const match of selected.source.matchAll(regex)) {
+            if (!match[0]) continue;
             const matchStart = match.index;
             const matchEnd = match.index + match[0].length;
             const overlaps = selected.start === selected.end
                 ? matchStart <= selected.start && matchEnd >= selected.start
                 : matchStart < selected.end && matchEnd > selected.start;
-            if (overlaps) {
-                regex.lastIndex = 0;
-                return true;
-            }
-            if (match[0].length === 0) regex.lastIndex++;
+            if (overlaps) return true;
         }
     } catch (_err) {
         // Invalid or otherwise unsafe candidates are simply not local evidence.
     }
-    regex.lastIndex = 0;
     return false;
 }
 
