@@ -4,6 +4,9 @@ import { initAppContext } from '../src/host/appContext.js';
 import { applyWorldBookUnit } from '../src/deepClean/apply/worldBook.js';
 import { applyPersonaUnit } from '../src/deepClean/apply/persona.js';
 import { applyBranchUnit } from '../src/deepClean/apply/chat.js';
+import { runDeepCleanProgramProcessing } from '../src/deepClean/lifecycle.js';
+import { deepCleanRuntimeState } from '../src/deepClean/state.js';
+import { scanDeepCleanContentItems } from '../src/deepClean/scan.js';
 import { resetHostGlobals } from './helpers/host.mjs';
 
 const context = { getRequestHeaders: () => ({ 'Content-Type': 'application/json' }) };
@@ -13,7 +16,8 @@ function fakeFetch(sequence) {
     const fetchImpl = async (path, options = {}) => {
         calls.push({ path, body: options.body ? JSON.parse(options.body) : null });
         if (sequence.length === 0) throw new Error(`unexpected fetch: ${path}`);
-        const next = sequence.shift();
+        const step = sequence.shift();
+        const next = typeof step === 'function' ? step() : step;
         return { ok: true, status: 200, json: async () => structuredClone(next) };
     };
     fetchImpl.calls = calls;
@@ -144,6 +148,109 @@ const chatChange = {
     reviewedText: 'new text',
 };
 
+function installLiveChat(t) {
+    globalThis.Luker = { getContext() {} };
+    t.after(resetHostGlobals);
+    const host = lukerChatContext({ integrity: 'fixture-integrity' });
+    initAppContext({ getSillyTavernContext: () => host });
+    return host;
+}
+
+for (const [name, edit] of [
+    ['new text', host => { host.chat[0].mes = 'later edit'; }],
+    ['new Swipe', host => { host.chat[0].swipes[0] = 'later edit'; }],
+    ['Swipe selection', host => { host.chat[0].swipe_id = 0; host.chat[0].mes = 'old text'; }],
+    ['message replacement', host => { host.chat[0] = structuredClone(host.chat[0]); }],
+    ['a newer integrity', host => { host.chatMetadata.integrity = 'newer'; }],
+]) {
+    test(`live chat preserves ${name} during a successful save and reports the conflict`, async (t) => {
+        const host = installLiveChat(t);
+        Object.assign(host.chat[0], { swipes: ['old text', 'other'], swipe_id: 1, mes: 'other' });
+        let expected;
+        const fetchImpl = fakeFetch([() => {
+            edit(host);
+            expected = structuredClone(host);
+            return { ok: true, integrity: 'saved' };
+        }]);
+        await assert.rejects(applyBranchUnit(fetchImpl, host, 'fixture.png', 'fixture-chat', [chatChange]), /已写入.*未同步/);
+        assert.deepEqual(host, expected);
+        assert.equal(fetchImpl.calls.length, 1);
+    });
+}
+
+test('live and saved messages invalidate only the edited Swipe display override', async (t) => {
+    const host = installLiveChat(t);
+    const message = host.chat[0];
+    message.extra = { display_text: 'cached', keep: true };
+    message.swipes.push('other');
+    message.swipe_info = [{ extra: { display_text: 'cached', anchor: 1 } }, { extra: { display_text: 'other' } }];
+    const fetchImpl = fakeFetch([{ ok: true, integrity: 'saved' }]);
+    await applyBranchUnit(fetchImpl, host, 'fixture.png', 'fixture-chat', [chatChange]);
+    assert.equal(host.chatMetadata.integrity, 'saved');
+    for (const item of [message, fetchImpl.calls[0].body.chat[1]]) {
+        assert.equal(item.mes, 'new text');
+        assert.equal(item.swipes[0], 'new text');
+        assert.deepEqual(item.extra, { keep: true });
+        assert.deepEqual(item.swipe_info, [{ extra: { anchor: 1 } }, { extra: { display_text: 'other' } }]);
+    }
+});
+
+test('a live edit not yet mirrored into the active Swipe prevents saving', async (t) => {
+    const host = installLiveChat(t);
+    host.chat[0].mes = 'pending edit';
+    const fetchImpl = fakeFetch([{ ok: true, integrity: 'saved' }]);
+    await assert.rejects(applyBranchUnit(fetchImpl, host, 'fixture.png', 'fixture-chat', [chatChange]), /冻结后已变更/);
+    assert.equal(fetchImpl.calls.length, 0);
+});
+
+test('an incomplete Luker receipt cannot advance the live chat or trigger a second write', async (t) => {
+    const host = installLiveChat(t);
+    const before = structuredClone(host);
+    const fetchImpl = fakeFetch([{ ok: true }]);
+    await assert.rejects(applyBranchUnit(fetchImpl, host, 'fixture.png', 'fixture-chat', [chatChange]), /已写入.*版本标识/);
+    assert.deepEqual(host, before);
+    assert.equal(fetchImpl.calls.length, 1);
+});
+
+test('switching chats while saving does not apply the receipt to the old or new live context', async (t) => {
+    const host = installLiveChat(t);
+    const next = lukerChatContext({ integrity: 'another' });
+    next.chatId = 'other';
+    const fetchImpl = fakeFetch([() => {
+        initAppContext({ getSillyTavernContext: () => next });
+        return { ok: true, integrity: 'saved' };
+    }]);
+    await applyBranchUnit(fetchImpl, host, 'fixture.png', 'fixture-chat', [chatChange]);
+    assert.equal(host.chatMetadata.integrity, 'fixture-integrity');
+    assert.equal(next.chatMetadata.integrity, 'another');
+    assert.equal(next.chat[0].mes, 'old text');
+});
+
+test('direct apply reports a confirmed write with a live conflict even if every unit needs review', async (t) => {
+    const host = installLiveChat(t);
+    t.mock.method(globalThis, 'fetch', fakeFetch([() => {
+        host.chat[0].mes = 'later edit';
+        return { ok: true, integrity: 'saved' };
+    }]));
+    const sub = { enabled: true, mode: 'text', rewriteMode: 'program', targets: ['old'], replacements: ['new'] };
+    const input = {
+        processingMode: 'program', programApplyPolicy: 'direct', characterKeys: [], chats: [],
+        preset: { rules: [{ enabled: true, subRules: [sub] }] },
+    };
+    const contentItems = [{ ...chatChange, programEligible: true }];
+    const scanResult = await scanDeepCleanContentItems(input, contentItems);
+    deepCleanRuntimeState.deepCleanSelection = {
+        run: { input, contentItems, scanResult }, nextAffectedItemCursor: 0, processedRuns: [], applyResults: [],
+    };
+    deepCleanRuntimeState.deepCleanPhase = 'scan-result';
+    t.after(() => {
+        deepCleanRuntimeState.deepCleanSelection = null;
+        deepCleanRuntimeState.deepCleanPhase = null;
+    });
+    await assert.rejects(runDeepCleanProgramProcessing(), /已写入.*未同步/);
+    assert.equal(host.chat[0].mes, 'later edit');
+});
+
 function chatBranch(text) {
     return [
         { chat_metadata: { integrity: 'fixture-integrity' } },
@@ -192,6 +299,37 @@ test('chat write saves after an unchanged re-read', async () => {
     assert.equal(savedMessage.swipes[0], 'new text');
 });
 
+test('a full chat save rejects non-target changes even with the same integrity', async () => {
+    resetHostGlobals();
+    initAppContext({ getSillyTavernContext: () => ({ groupId: null, characters: [] }) });
+    for (const edit of [
+        branch => branch.push({ is_user: true, mes: 'appended' }),
+        branch => { branch[0].chat_metadata.other = true; },
+        branch => branch[1].swipes.push('another'),
+    ]) {
+        const changed = chatBranch('old text');
+        edit(changed);
+        const fetchImpl = fakeFetch([chatBranch('old text'), changed, { ok: true }]);
+        await assert.rejects(applyBranchUnit(fetchImpl, context, 'fixture.png', 'fixture-chat', [chatChange]), /应用期间被修改/);
+        assert.deepEqual(fetchImpl.calls.map(call => call.path), ['/api/chats/get', '/api/chats/get']);
+    }
+});
+
+test('an edited inactive Swipe keeps the active text and its display override', async (t) => {
+    const host = installLiveChat(t);
+    const message = host.chat[0];
+    Object.assign(message, {
+        swipes: ['old text', 'other'], swipe_id: 1, mes: 'other', extra: { display_text: 'other' },
+        swipe_info: [{ extra: { display_text: 'cached' } }, { extra: { display_text: 'other' } }],
+    });
+    const fetchImpl = fakeFetch([{ ok: true, integrity: 'saved' }]);
+    await applyBranchUnit(fetchImpl, host, 'fixture.png', 'fixture-chat', [chatChange]);
+    assert.equal(message.mes, 'other');
+    assert.equal(message.extra.display_text, 'other');
+    assert.deepEqual(message.swipe_info, [{ extra: {} }, { extra: { display_text: 'other' } }]);
+    assert.deepEqual(message, fetchImpl.calls[0].body.chat[1]);
+});
+
 test('live chat write rejects a message edited during apply', async () => {
     resetHostGlobals();
     const original = { is_user: false, mes: 'old text', swipes: ['old text'], swipe_id: 0 };
@@ -205,7 +343,7 @@ test('live chat write rejects a message edited during apply', async () => {
         chatMetadata: { integrity: 'fixture-integrity' },
         get chat() {
             chatReads += 1;
-            return [chatReads <= 2 ? structuredClone(original) : structuredClone(edited)];
+            return [chatReads === 1 ? structuredClone(original) : structuredClone(edited)];
         },
     };
     initAppContext({ getSillyTavernContext: () => liveContext });

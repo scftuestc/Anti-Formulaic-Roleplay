@@ -547,6 +547,8 @@ export async function runDeepCleanProgramProcessing(options = {}) {
                 if (lifecycle.stopRequested) break;
                 if (shouldAbortDeepCleanDirectApply(result.unitResults)) {
                     finalizeDeepCleanFailure(lifecycle, 'direct-apply', 'direct_apply_all_failed');
+                    const partial = result.unitResults.filter(unit => unit.partialWrite);
+                    if (partial.length) throw new Error(partial.map(unit => `${unit.resourceKey}：${unit.error}`).join('\n'));
                     throw new Error('Deep Clean direct apply failed for every unit');
                 }
                 reportBatchProgress(options.onProgress, processed.batch, getDeepCleanUnitBatchStage(result.unitResults), {

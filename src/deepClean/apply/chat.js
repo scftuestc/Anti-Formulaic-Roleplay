@@ -1,11 +1,12 @@
 // Owns Character Chat Branch persistence and synchronization of the currently open branch. Shujuku protocol transformation remains delegated to the existing Shujuku modules.
 
 import { getSillyTavernContextSnapshot } from '../../host/context.js';
+import { clearMessageDisplayText } from '../../chat/messageBranch.js';
 import { recordAiRewriteDebug } from '../../diagnostics/runtimeLog.js';
 import { isLukerHost } from '../../integrations/luker.js';
 import { applyCurrentShujukuV2CellChanges } from '../../shujuku/deepClean/replay.js';
 import { prepareLateShujukuV1Migration } from '../../shujuku/deepClean/v1.js';
-import { cloneJson, isRecord, postJson } from './io.js';
+import { cloneJson, DeepCleanPartialWriteError, isRecord, postJson, stableStringify } from './io.js';
 
 export function currentOpenCharacterBranch(context) {
     const groupId = context?.groupId;
@@ -31,34 +32,42 @@ export function currentOpenCharacterBranch(context) {
     return { characterKey: character.avatar, chatId: String(context.chatId) };
 }
 
-function currentBranchSnapshot(context, characterKey, chatId) {
-    const current = currentOpenCharacterBranch(context);
-    if (!current || current.characterKey !== characterKey || current.chatId !== chatId) return null;
-    if (!Array.isArray(context.chat) || !isRecord(context.chatMetadata)) {
-        throw new Error(`Deep Clean 当前聊天实时状态无效: ${characterKey}/${chatId}`);
-    }
-    return [
-        {
-            chat_metadata: cloneJson(context.chatMetadata),
-            user_name: 'unused',
-            character_name: 'unused',
-        },
-        ...cloneJson(context.chat),
-    ];
-}
-
-function syncCurrentBranchLiveShujukuChanges(characterKey, chatId, branch, shujukuMessageIndexes, options = {}) {
+function captureLiveBranch(characterKey, chatId) {
     const context = getSillyTavernContextSnapshot();
     const current = currentOpenCharacterBranch(context);
-    if (!current || current.characterKey !== characterKey || current.chatId !== chatId) return;
-    if (!Array.isArray(context.chat)) {
-        throw new Error(`Deep Clean 当前聊天实时状态在保存后无效: ${characterKey}/${chatId}`);
+    if (!current || current.characterKey !== characterKey || current.chatId !== chatId) return null;
+    const chat = context.chat;
+    if (!Array.isArray(chat) || !isRecord(context.chatMetadata)) {
+        throw new Error(`Deep Clean 当前聊天实时状态无效: ${characterKey}/${chatId}`);
     }
+    // Keep the original message references as well as a value snapshot. A
+    // reload can replace a message at the same index with identical text.
+    const branch = [{ chat_metadata: context.chatMetadata, user_name: 'unused', character_name: 'unused' }, ...chat];
+    return { context, branch, fingerprint: stableStringify(branch) };
+}
+
+function checkLiveBranch(expected, characterKey, chatId, receipt = null) {
+    if (receipt && isLukerHost() && !(typeof receipt.integrity === 'string' && receipt.integrity.trim())) {
+        throw new DeepCleanPartialWriteError('聊天已写入，但 Luker 未返回版本标识。请重新加载并核对聊天，不要重复应用。');
+    }
+    const current = captureLiveBranch(characterKey, chatId);
+    if (!current && (receipt || !expected)) return null;
+    if (!expected || !current || expected.fingerprint !== current.fingerprint
+        || expected.branch.some((message, index) => index > 0 && message !== current.branch[index])) {
+        if (receipt) {
+            throw new DeepCleanPartialWriteError('聊天已写入，但保存期间实时内容已变化，未同步本地聊天。请保留当前编辑并核对已保存内容，不要重复应用。');
+        }
+        throw new Error('聊天在应用期间被修改，已取消写入。');
+    }
+    return current;
+}
+
+function syncCurrentBranchLiveShujukuChanges(liveBranch, branch, shujukuMessageIndexes, options = {}) {
     for (const persistedIndex of shujukuMessageIndexes) {
-        const liveMessage = context.chat[persistedIndex - 1];
+        const liveMessage = liveBranch[persistedIndex];
         const savedMessage = branch[persistedIndex];
         if (!Number.isInteger(persistedIndex) || !isRecord(liveMessage) || !isRecord(savedMessage)) {
-            throw new Error(`Deep Clean 当前聊天 Shujuku 消息在保存后不可用: ${characterKey}/${chatId}/${persistedIndex}`);
+            throw new DeepCleanPartialWriteError(`聊天已写入，但 Shujuku 消息 ${persistedIndex} 不可用，未同步本地数据。请重新核对，不要重复迁移。`);
         }
         if (Object.prototype.hasOwnProperty.call(savedMessage, 'TavernDB_ACU_IsolatedData')) {
             liveMessage.TavernDB_ACU_IsolatedData = cloneJson(savedMessage.TavernDB_ACU_IsolatedData);
@@ -101,91 +110,30 @@ export function applySavedChatIntegrity(context, characterKey, chatId, result) {
     }
 }
 
-function syncCurrentBranchLiveChanges(characterKey, chatId, branch, ordinaryChanges, shujukuMessageIndexes) {
-    const context = getSillyTavernContextSnapshot();
-    const current = currentOpenCharacterBranch(context);
-    if (!current || current.characterKey !== characterKey || current.chatId !== chatId) return;
-    if (!Array.isArray(context.chat)) {
-        throw new Error(`Deep Clean 当前聊天实时状态在保存后无效: ${characterKey}/${chatId}`);
-    }
-    for (const change of ordinaryChanges) {
-        const persistedIndex = change.locator.messageIndex;
-        const liveIndex = persistedIndex - 1;
-        const liveMessage = context.chat[liveIndex];
-        const savedMessage = branch[persistedIndex];
-        if (!Number.isInteger(persistedIndex) || !isRecord(liveMessage) || !isRecord(savedMessage)) {
-            throw new Error(`Deep Clean 当前聊天消息在保存后不可用: ${characterKey}/${chatId}/${persistedIndex}`);
-        }
-        if (change.kind === 'user-message') {
-            liveMessage.mes = savedMessage.mes;
-        } else if (Number.isInteger(change.locator.swipeIndex)) {
-            const swipeIndex = change.locator.swipeIndex;
-            if (!Array.isArray(liveMessage.swipes) || !Array.isArray(savedMessage.swipes)) {
-                throw new Error(`Deep Clean 当前聊天 Swipe 在保存后不可用: ${characterKey}/${chatId}/${persistedIndex}/${swipeIndex}`);
-            }
-            liveMessage.swipes[swipeIndex] = savedMessage.swipes[swipeIndex];
-            if (swipeIndex === liveMessage.swipe_id) liveMessage.mes = savedMessage.mes;
-        } else {
-            liveMessage.mes = savedMessage.mes;
-        }
-    }
-    syncCurrentBranchLiveShujukuChanges(characterKey, chatId, branch, shujukuMessageIndexes);
-}
-
 function validateChatHeader(branch, characterKey, chatId) {
     if (!Array.isArray(branch) || !isRecord(branch[0]) || !isRecord(branch[0].chat_metadata)) {
         throw new Error(`Deep Clean 聊天分支头部无效: ${characterKey}/${chatId}`);
     }
 }
 
-function captureOrdinaryChatExpectations(branch, ordinaryChanges) {
-    return ordinaryChanges.map((change) => {
-        const messageIndex = change?.locator?.messageIndex;
-        const message = Number.isInteger(messageIndex) ? branch?.[messageIndex] : null;
-        if (!isRecord(message)) {
-            throw new Error(`Deep Clean 聊天消息定位无效: ${change?.locator?.characterKey}/${change?.locator?.chatId}/${messageIndex}`);
-        }
-        const expectation = { messageIndex, mes: message.mes };
-        if (Number.isInteger(change?.locator?.swipeIndex)) {
-            expectation.swipeIndex = change.locator.swipeIndex;
-            expectation.swipeText = Array.isArray(message.swipes) ? message.swipes[change.locator.swipeIndex] : undefined;
-        }
-        return expectation;
-    });
-}
-
-function assertOrdinaryChatExpectations(branch, expectations, characterKey, chatId) {
-    for (const expectation of expectations) {
-        const message = branch?.[expectation.messageIndex];
-        const swipeChanged = expectation.swipeIndex !== undefined
-            && (!Array.isArray(message?.swipes) || message.swipes[expectation.swipeIndex] !== expectation.swipeText);
-        if (!isRecord(message) || message.mes !== expectation.mes || swipeChanged) {
-            throw new Error(`聊天在应用期间被修改，已取消写入：${characterKey}/${chatId}/消息 ${expectation.messageIndex}`);
-        }
-    }
-}
-
-async function assertOrdinaryChatChangesUnchanged(fetchImpl, context, characterKey, chatId, expectations, loadedBranch = null) {
-    if (expectations.length === 0) return;
-    const liveBranch = currentBranchSnapshot(getSillyTavernContextSnapshot(), characterKey, chatId);
-    if (liveBranch) {
-        assertOrdinaryChatExpectations(liveBranch, expectations, characterKey, chatId);
-        return;
-    }
-    if (loadedBranch) {
-        validateChatHeader(loadedBranch, characterKey, chatId);
-        assertOrdinaryChatExpectations(loadedBranch, expectations, characterKey, chatId);
-        return;
-    }
-    const latestBranch = await postJson(
+async function readStoredBranch(fetchImpl, context, characterKey, chatId) {
+    const branch = await postJson(
         fetchImpl,
         context,
         '/api/chats/get',
         { avatar_url: characterKey, file_name: chatId },
-        `Deep Clean 聊天分支重新读取失败： ${characterKey}/${chatId}`,
+        `Deep Clean 聊天分支读取失败： ${characterKey}/${chatId}`,
     );
-    validateChatHeader(latestBranch, characterKey, chatId);
-    assertOrdinaryChatExpectations(latestBranch, expectations, characterKey, chatId);
+    validateChatHeader(branch, characterKey, chatId);
+    assertLukerChatIntegrity(branch, characterKey, chatId);
+    return branch;
+}
+
+async function checkStoredBranch(fetchImpl, context, characterKey, chatId, fingerprint) {
+    const latest = await readStoredBranch(fetchImpl, context, characterKey, chatId);
+    if (stableStringify(latest) !== fingerprint) {
+        throw new Error(`聊天在应用期间被修改，已取消写入：${characterKey}/${chatId}`);
+    }
 }
 
 async function saveChatBranch(fetchImpl, context, characterKey, chatId, branch, label) {
@@ -198,71 +146,6 @@ async function saveChatBranch(fetchImpl, context, characterKey, chatId, branch, 
     );
     if (result?.ok !== true) throw new Error(`${label}，未确认写入：${characterKey}/${chatId}`);
     return result;
-}
-
-async function saveMigratedChatMutation({
-    fetchImpl,
-    context,
-    characterKey,
-    chatId,
-    branch,
-    ordinary,
-    ordinaryExpectations,
-    shujuku,
-    shujukuMessageIndexes,
-}) {
-    try {
-        const result = await saveChatBranch(
-            fetchImpl,
-            context,
-            characterKey,
-            chatId,
-            branch,
-            'Deep Clean 聊天分支保存失败',
-        );
-        return { result, branch, shujukuMessageIndexes };
-    } catch (firstError) {
-        recordAiRewriteDebug('v1-migration-applied-mutation-failed', {
-            characterKey,
-            chatId,
-            reason: firstError instanceof Error ? firstError.message : String(firstError),
-        }, 'warn');
-        const retryBranch = await postJson(
-            fetchImpl,
-            context,
-            '/api/chats/get',
-            { avatar_url: characterKey, file_name: chatId },
-            `Deep Clean 迁移后聊天分支读取失败： ${characterKey}/${chatId}`,
-        );
-        validateChatHeader(retryBranch, characterKey, chatId);
-        assertLukerChatIntegrity(retryBranch, characterKey, chatId);
-        await assertOrdinaryChatChangesUnchanged(
-            fetchImpl,
-            context,
-            characterKey,
-            chatId,
-            ordinaryExpectations,
-            retryBranch,
-        );
-        try {
-            prepareOrdinaryChatChanges(retryBranch, ordinary);
-            const retryShujukuMessageIndexes = await applyCurrentShujukuV2CellChanges(retryBranch, shujuku);
-            const result = await saveChatBranch(
-                fetchImpl,
-                context,
-                characterKey,
-                chatId,
-                retryBranch,
-                'Deep Clean 聊天分支保存失败',
-            );
-            return { result, branch: retryBranch, shujukuMessageIndexes: retryShujukuMessageIndexes };
-        } catch (retryError) {
-            throw new Error(
-                `Deep Clean Shujuku V1 迁移已写入，但本次修改未能保存；请重新扫描该聊天，不要重复迁移：${characterKey}/${chatId}`,
-                { cause: retryError },
-            );
-        }
-    }
 }
 
 function assertLukerChatIntegrity(branch, characterKey, chatId) {
@@ -282,11 +165,15 @@ function prepareOrdinaryChatChanges(branch, changes) {
         if (!isRecord(message) || message.is_system === true) {
             throw new Error(`Deep Clean 聊天消息定位无效: ${locator.characterKey}/${locator.chatId}/${index}`);
         }
+        const updateText = () => {
+            message.mes = change.reviewedText;
+            clearMessageDisplayText(message);
+        };
         if (change.kind === 'user-message') {
             if (message.is_user !== true || message.mes !== change.originalText) {
                 throw new Error(`Deep Clean 用户消息在冻结后已变更: ${locator.characterKey}/${locator.chatId}/${index}`);
             }
-            actions.push(() => { message.mes = change.reviewedText; });
+            actions.push(updateText);
             continue;
         }
         if (change.kind !== 'assistant-swipe' || message.is_user !== false) {
@@ -295,39 +182,34 @@ function prepareOrdinaryChatChanges(branch, changes) {
         if (Number.isInteger(locator.swipeIndex)) {
             if (!Array.isArray(message.swipes)
                 || typeof message.swipes[locator.swipeIndex] !== 'string'
-                || message.swipes[locator.swipeIndex] !== change.originalText) {
+                || message.swipes[locator.swipeIndex] !== change.originalText
+                || (message.swipe_id === locator.swipeIndex && message.mes !== change.originalText)) {
                 throw new Error(`Deep Clean 助手消息 Swipe 在冻结后已变更: ${locator.characterKey}/${locator.chatId}/${index}/${locator.swipeIndex}`);
             }
             actions.push(() => {
                 message.swipes[locator.swipeIndex] = change.reviewedText;
-                if (message.swipe_id === locator.swipeIndex) message.mes = change.reviewedText;
+                clearMessageDisplayText(message.swipe_info?.[locator.swipeIndex]);
+                if (message.swipe_id === locator.swipeIndex) updateText();
             });
             continue;
         }
         if (locator.branch !== 'main' || message.swipes !== undefined || message.mes !== change.originalText) {
             throw new Error(`Deep Clean 助手消息主分支在冻结后已变更: ${locator.characterKey}/${locator.chatId}/${index}`);
         }
-        actions.push(() => { message.mes = change.reviewedText; });
+        actions.push(updateText);
     }
     actions.forEach((apply) => apply());
 }
 
 export async function applyBranchUnit(fetchImpl, context, characterKey, chatId, changes) {
-    const liveBranch = currentBranchSnapshot(getSillyTavernContextSnapshot(), characterKey, chatId);
-    const branch = liveBranch || await postJson(
-        fetchImpl,
-        context,
-        '/api/chats/get',
-        { avatar_url: characterKey, file_name: chatId },
-        `Deep Clean 聊天分支读取失败： ${characterKey}/${chatId}`,
-    );
-    validateChatHeader(branch, characterKey, chatId);
-    assertLukerChatIntegrity(branch, characterKey, chatId);
+    let live = captureLiveBranch(characterKey, chatId);
+    let branch = live ? cloneJson(live.branch) : await readStoredBranch(fetchImpl, context, characterKey, chatId);
+    if (live) assertLukerChatIntegrity(branch, characterKey, chatId);
     const ordinary = changes.filter((change) => change.kind !== 'shujuku-cell');
     const shujuku = changes.filter((change) => change.kind === 'shujuku-cell');
     const v1Shujuku = shujuku.filter((change) => change.storageProtocol === 'v1');
-    const ordinaryExpectations = captureOrdinaryChatExpectations(branch, ordinary);
-    if (v1Shujuku.length > 0) {
+    const migrating = v1Shujuku.length > 0;
+    if (migrating) {
         const validationBranch = cloneJson(branch);
         prepareOrdinaryChatChanges(validationBranch, ordinary);
         await applyCurrentShujukuV2CellChanges(
@@ -335,75 +217,48 @@ export async function applyBranchUnit(fetchImpl, context, characterKey, chatId, 
             shujuku.filter((change) => change.storageProtocol !== 'v1'),
         );
 
-        const migrationBranch = cloneJson(branch);
-        const migration = await prepareLateShujukuV1Migration(migrationBranch, v1Shujuku, {
-            chatId,
-            context,
-        });
-        await assertOrdinaryChatChangesUnchanged(fetchImpl, context, characterKey, chatId, ordinaryExpectations);
-        const migrationResult = await postJson(
-            fetchImpl,
-            context,
-            '/api/chats/save',
-            { avatar_url: characterKey, file_name: chatId, chat: migrationBranch, force: false },
-            `Deep Clean Shujuku V1 迁移保存失败： ${characterKey}/${chatId}`,
-        );
-        if (migrationResult?.ok !== true) {
-            throw new Error(`Deep Clean Shujuku V1 迁移保存未确认: ${characterKey}/${chatId}`);
+        const fingerprint = live ? null : stableStringify(branch);
+        const migration = await prepareLateShujukuV1Migration(branch, v1Shujuku, { chatId, context });
+        if (!live) await checkStoredBranch(fetchImpl, context, characterKey, chatId, fingerprint);
+        checkLiveBranch(live, characterKey, chatId);
+        const result = await saveChatBranch(fetchImpl, context, characterKey, chatId, branch, 'Deep Clean Shujuku V1 迁移保存失败');
+        const current = checkLiveBranch(live, characterKey, chatId, result);
+        if (current) {
+            applySavedChatIntegrity(current.context, characterKey, chatId, result);
+            syncCurrentBranchLiveShujukuChanges(current.branch, branch, migration.changedMessageIndexes, { includeV1Cleanup: true });
         }
-        if (liveBranch) {
-            applySavedChatIntegrity(context, characterKey, chatId, migrationResult);
-            syncCurrentBranchLiveShujukuChanges(
-                characterKey,
-                chatId,
-                migrationBranch,
-                migration.changedMessageIndexes,
-                { includeV1Cleanup: true },
-            );
-        }
-
-        const migratedBranch = await postJson(
-            fetchImpl,
-            context,
-            '/api/chats/get',
-            { avatar_url: characterKey, file_name: chatId },
-            `Deep Clean 迁移后聊天分支读取失败： ${characterKey}/${chatId}`,
-        );
-        validateChatHeader(migratedBranch, characterKey, chatId);
-        assertLukerChatIntegrity(migratedBranch, characterKey, chatId);
-        prepareOrdinaryChatChanges(migratedBranch, ordinary);
-        const shujukuMessageIndexes = await applyCurrentShujukuV2CellChanges(migratedBranch, shujuku);
-        await assertOrdinaryChatChangesUnchanged(fetchImpl, context, characterKey, chatId, ordinaryExpectations);
-        const mutation = await saveMigratedChatMutation({
-            fetchImpl,
-            context,
-            characterKey,
-            chatId,
-            branch: migratedBranch,
-            ordinary,
-            ordinaryExpectations,
-            shujuku,
-            shujukuMessageIndexes,
-        });
-        if (liveBranch) {
-            applySavedChatIntegrity(context, characterKey, chatId, mutation.result);
-            syncCurrentBranchLiveChanges(characterKey, chatId, mutation.branch, ordinary, mutation.shujukuMessageIndexes);
-        }
-        return;
+        live = captureLiveBranch(characterKey, chatId);
     }
-    prepareOrdinaryChatChanges(branch, ordinary);
-    const shujukuMessageIndexes = await applyCurrentShujukuV2CellChanges(branch, shujuku);
-    await assertOrdinaryChatChangesUnchanged(fetchImpl, context, characterKey, chatId, ordinaryExpectations);
-    const result = await postJson(
-        fetchImpl,
-        context,
-        '/api/chats/save',
-        { avatar_url: characterKey, file_name: chatId, chat: branch, force: false },
-        `Deep Clean 聊天分支保存失败：${characterKey}/${chatId}`,
-    );
-    if (result?.ok !== true) throw new Error(`Deep Clean 聊天分支保存未确认: ${characterKey}/${chatId}`);
-    if (liveBranch) {
-        applySavedChatIntegrity(context, characterKey, chatId, result);
-        syncCurrentBranchLiveChanges(characterKey, chatId, branch, ordinary, shujukuMessageIndexes);
+
+    // A V1 mutation starts from the persisted migration. Retry only a failed
+    // mutation POST, never a conflict, the migration or a post-save sync.
+    let result;
+    let shujukuMessageIndexes;
+    try {
+        const maxAttempts = migrating ? 2 : 1;
+        for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+            if (migrating) branch = await readStoredBranch(fetchImpl, context, characterKey, chatId);
+            const fingerprint = migrating || !live ? stableStringify(branch) : null;
+            prepareOrdinaryChatChanges(branch, ordinary);
+            shujukuMessageIndexes = await applyCurrentShujukuV2CellChanges(branch, shujuku);
+            if (fingerprint !== null) await checkStoredBranch(fetchImpl, context, characterKey, chatId, fingerprint);
+            checkLiveBranch(live, characterKey, chatId);
+            try {
+                result = await saveChatBranch(fetchImpl, context, characterKey, chatId, branch, 'Deep Clean 聊天分支保存失败');
+                break;
+            } catch (error) {
+                if (attempt === maxAttempts) throw error;
+                recordAiRewriteDebug('v1-migration-applied-mutation-failed', { characterKey, chatId }, 'warn');
+            }
+        }
+    } catch (error) {
+        if (!migrating) throw error;
+        throw new DeepCleanPartialWriteError(`Deep Clean Shujuku V1 迁移已写入，但本次修改未能保存，请重新扫描，不要重复迁移。${error.message}`, { cause: error });
+    }
+    const current = checkLiveBranch(live, characterKey, chatId, result);
+    if (current) {
+        prepareOrdinaryChatChanges(current.branch, ordinary);
+        syncCurrentBranchLiveShujukuChanges(current.branch, branch, shujukuMessageIndexes);
+        applySavedChatIntegrity(current.context, characterKey, chatId, result);
     }
 }

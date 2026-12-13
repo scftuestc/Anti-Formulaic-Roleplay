@@ -113,7 +113,7 @@
 - **当前防护**：
   - 世界书 `deepClean/apply/worldBook.js` 写前重读完整文档并比较 `stableStringify`；
   - 人设 `persona.js` 写前重读完整 settings；
-  - 聊天 `chat.js` 写前重读分支并比较冻结消息；
+  - 聊天 `chat.js` 按来源重读整个分支，包含聊天头、非目标消息、其他 Swipe 和 Shujuku 数据。保存返回后再次核对实时分支指纹及消息引用，通过后才同步变更、清除对应 `display_text` 并更新 integrity。冲突用 `DeepCleanPartialWriteError` 提醒已写入、需复核，禁止自动重试。
   - 角色 `character.js` 做目标字段保存后校验，但没有整文件指纹。
 - **回归**：`tests/deep-clean-write-safety.mjs`（角色暂无直接并发测试）。
 - **禁止**：为减少请求删除第二次读取；用只校验目标项的指纹替代完整文档校验。
@@ -123,7 +123,7 @@
 
 - **现象**：V1→V2 迁移已经写入，但后续普通变更保存失败；用户重复扫描可能重复迁移或覆盖编辑。
 - **根因**：迁移和 mutation 是两次聊天保存；磁盘/内存可能不一致。
-- **当前防护**：`deepClean/apply/chat.js` 重新加载迁移后的分支、重放 ordinary changes、重试一次；重试前检查 live chat；第二次失败提示“迁移已写入，不要重复迁移”。
+- **当前防护**：`deepClean/apply/chat.js` 在迁移、后续修改和重试写前均按 P-09 复核。仅后续修改的保存请求失败时，重新加载迁移后分支并重放修改一次。第二次失败提示“迁移已写入，不要重复迁移”。
 - **回归**：`tests/deep-clean-v1-retry.mjs`。
 - **禁止**：把“迁移保存成功”当作整个 apply 成功；失败后自动重新迁移；重试前跳过 live chat 比较。
 - **剩余风险**：真实 V1 样本和复杂聊天分支仍需要手工验证。

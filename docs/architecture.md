@@ -162,7 +162,7 @@ index.js（唯一直接导入宿主模块的组合根）
 
 1. **宿主导入只在 `index.js`。** `src/**` 通过 `host/appContext` / `host/context` 读取宿主，不直接 import SillyTavern 文件。
 2. **普通聊天正文写入只允许 `chat/messageBranch.js`。** AI 写回、净化、Diff 撤回都调用 `commitCurrentMessageText` 或 `setCurrentSwipeText`。Deep Clean 的冻结分支写入是明确例外。
-3. **普通聊天保存只允许 `chat/persistence.js` 入队。** 其他模块不得直接调用 `saveChat`。Deep Clean 的 `/api/chats/save` 是带 CAS 的独立写入路径。
+3. **普通聊天保存只允许 `chat/persistence.js` 入队。** 其他模块不得直接调用 `saveChat`。Deep Clean 独立走 `/api/chats/save`，保留 `force: false` 和宿主版本检查。写前重读不能替代服务端原子版本校验。
 4. **Diff 阶段元数据只允许 `diff/messageMeta.js` 写入。** 新字段必须同时更新 canonical 校验、读取、比较、迁移、裁剪和 Swipe 重编号。
 5. **Program 规则只允许 `rules/engine.js` 执行。** AI 匹配、Deep Clean、DOM 预览和流式预览都必须复用同一编译/替换语义。
 6. **生成和模型列表分别选择传输。** 改写与 Deep Clean 经 `aiRewrite/generation.js`，Luker 或检测到 `CultivationRuleRouter` 时走 `isolatedRequest.js` 的 quiet 代理，其余走 TavernHelper。模型列表由 `aiRewrite/settingsEvents.js` 分派，仅 Luker 走代理，其他宿主调用助手的 `getModelList`。UI、Deep Clean 和诊断不得自行向模型服务发起 HTTP 请求。全局助手发现统一经 `integrations/tavernHelper.js`，Luker 不读助手全局对象。
@@ -238,7 +238,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | C-12 | 简易规则统一编译，拒绝空匹配。`\|` 和未闭合的 `{` 按字面匹配，`?` 保留可选量词语义 | `rules/engine.js`、`rules/regex.js` | `tests/rules-input.mjs` |
 | C-13 | 正则移除 sticky `y` 并补齐 `g`。编译时拒绝匹配空串或在探测文本上产生零宽匹配的规则。运行时仍须跳过零宽替换并标记追踪结果无效 | `rules/regex.js`、`rules/engine.js` | `tests/rules-input.mjs` |
 | C-14 | AI 响应必须是单个 JSON 对象，id 数量/未知 id/值类型严格校验；宿主 `[API 错误]` 文本必须识别为格式错误，不得当作改写结果 | `aiRewrite/response.js` | `tests/boundary-writeback.mjs`、`tests/privacy.mjs` |
-| C-15 | Deep Clean 世界书/人设/聊天写入前必须重读并比较完整指纹；Luker 聊天必须有 integrity | `deepClean/apply/*` | `tests/deep-clean-write-safety.mjs` |
+| C-15 | Deep Clean 世界书/人设/聊天写前重读并比较完整指纹。聊天按实际来源复核实时分支或存档，Luker 读写都要求 integrity。保存后冲突保留实时编辑并报告需复核 | `deepClean/apply/*` | `tests/deep-clean-write-safety.mjs` |
 | C-16 | Shujuku V1 迁移保存失败只能重试一次；重试前必须重查 live chat；第二次失败必须提示不要重复迁移 | `deepClean/apply/chat.js`、`shujuku/deepClean/v1.js` | `tests/deep-clean-v1-retry.mjs` |
 | C-17 | Deep Clean 完成计数必须互斥；部分失败不得报“全部完成”；Direct Apply 全失败中止 | `deepClean/lifecycle.js` | `tests/deep-clean-summary.mjs` |
 | C-18 | Deep Clean 阶段写入必须属于当前 run，旧 run 不得覆盖新 run | `deepClean/lifecycle.js` | `tests/deep-clean-summary.mjs` |

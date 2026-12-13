@@ -109,24 +109,40 @@ function fakeFetch(sequence) {
     return fetchImpl;
 }
 
+test('V1-only migration checks the whole branch even without ordinary text changes', async () => {
+    resetHostGlobals();
+    initAppContext({ getSillyTavernContext: () => ({ groupId: null, characters: [] }) });
+    const edited = v1Branch();
+    edited.push({ is_user: true, mes: 'appended' });
+    const fetchImpl = fakeFetch([v1Branch(), edited]);
+    await assert.rejects(applyBranchUnit(fetchImpl, context, 'fixture.png', chatId, [change]), /应用期间被修改/);
+    assert.deepEqual(fetchImpl.calls.map(call => call.path), ['/api/chats/get', '/api/chats/get']);
+});
+
 test('V1 mutation save retries once after the mutation write fails', async () => {
     resetHostGlobals();
     initAppContext({ getSillyTavernContext: () => ({ groupId: null, characters: [] }) });
     const migrated = await migratedBranch();
     const fetchImpl = fakeFetch([
         v1Branch(),
+        v1Branch(),
         { ok: true, integrity: 'migration-integrity' },
         migrated,
+        migrated,
         { ok: false },
+        migrated,
         migrated,
         { ok: true, integrity: 'mutation-integrity' },
     ]);
     await applyBranchUnit(fetchImpl, context, 'fixture.png', chatId, [change]);
     assert.deepEqual(fetchImpl.calls.map((call) => call.path), [
         '/api/chats/get',
-        '/api/chats/save',
         '/api/chats/get',
         '/api/chats/save',
+        '/api/chats/get',
+        '/api/chats/get',
+        '/api/chats/save',
+        '/api/chats/get',
         '/api/chats/get',
         '/api/chats/save',
     ]);
@@ -154,10 +170,12 @@ test('V1 mutation retry rejects an edit in the live chat', async () => {
     const fetchImpl = fakeFetch([
         { ok: true, integrity: 'migration-integrity' },
         migrated,
+        migrated,
         () => {
             edited = true;
             return { ok: false };
         },
+        migrated,
         migrated,
     ]);
     await assert.rejects(
@@ -173,9 +191,12 @@ test('V1 mutation save reports an applied migration when the retry also fails', 
     const migrated = await migratedBranch();
     const fetchImpl = fakeFetch([
         v1Branch(),
+        v1Branch(),
         { ok: true, integrity: 'migration-integrity' },
         migrated,
+        migrated,
         { ok: false },
+        migrated,
         migrated,
         { ok: false },
     ]);

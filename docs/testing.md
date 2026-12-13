@@ -77,8 +77,8 @@ node --test tests/persistence.mjs
 |---|---|
 | [deep-clean-summary.mjs](../tests/deep-clean-summary.mjs) | run ownership、仅初始选择可取消、计数互斥、部分/全部失败、EJS、完成页文案 |
 | [deep-clean-view.mjs](../tests/deep-clean-view.mjs) | 资源选择/搜索局部更新、选中顺序与输入复用；扫描/批处理/Apply 固定进度字段、冻结统计/身份缓存、阶段/批次回退和 Lookahead 跳过 |
-| [deep-clean-write-safety.mjs](../tests/deep-clean-write-safety.mjs) | 世界书/人设/聊天写前重读、并发修改拒绝、Luker integrity |
-| [deep-clean-v1-retry.mjs](../tests/deep-clean-v1-retry.mjs) | Shujuku V1 迁移、保存失败重试一次、重试前重查 live chat、WASM 加载 |
+| [deep-clean-write-safety.mjs](../tests/deep-clean-write-safety.mjs) | 世界书/人设/聊天写前重读，保存期间编辑、切聊天、Swipe 选择与显示缓存、Luker integrity、Direct Apply 已写入但未同步的提示 |
+| [deep-clean-v1-retry.mjs](../tests/deep-clean-v1-retry.mjs) | 仅 Shujuku V1 迁移时的整分支校验、后续保存失败重试一次、重试前重查 live chat、WASM 加载 |
 | [shujuku-realtime.mjs](../tests/shujuku-realtime.mjs) | arm 后新增日志、处理中回调排空、`updateRow` 失败保留 pending、partial 报告、切聊天清理 |
 
 ### UI、启动与产品边界
@@ -155,7 +155,7 @@ node --test tests/persistence.mjs
 | Swipe | 切换、删除、非流式槽位、Difference 元数据重编号 |
 | 聊天保存 | 保存中切聊天、关闭页面、失败重试、integrity 未变化 |
 | Difference | 片段/全文、撤回、重净化、相关规则、`aiUnchanged` 标记 |
-| Deep Clean | 初始选择取消、运行中停止、并发修改拒绝、部分失败、Direct Apply 全失败、V1 迁移失败提示；普通 SillyTavern 缺少生成/取消能力时在读取资源前提示并保留初始选择，可切换仅程序 |
+| Deep Clean | 初始选择取消、运行中停止、并发修改拒绝、部分失败、Direct Apply 全失败、V1 迁移失败提示。保存期间编辑或切 Swipe 后核对实时正文、显示缓存及需复核提示。普通 SillyTavern 缺少生成/取消能力时在读取资源前提示并保留初始选择，可切换仅程序 |
 | Shujuku | V1 样本、V2 追加、行/列/原值变化、arm 后新增日志 |
 | UI | 桌面/移动、auto/明/暗主题与不透明弹层、嵌套风险确认/toast 遮挡、双字号、Esc/焦点恢复/滚动锁、减少动效 |
 | Luker | 有无酒馆助手都不读取助手全局。检查原生按钮、输入区局部和整体重建、快捷回复共存、模型列表与复制。工具页确认旧脚本维护后应提示不可用，不改脚本库 |

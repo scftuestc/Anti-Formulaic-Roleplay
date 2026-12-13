@@ -3,6 +3,9 @@ import { cloneJson, isRecord } from '../../util/primitives.js';
 
 export { cloneJson, isRecord };
 
+// The server accepted a write. Retrying the whole unit could lose later edits.
+export class DeepCleanPartialWriteError extends Error {}
+
 function normalizeStableValue(value) {
     if (Array.isArray(value)) return value.map(normalizeStableValue);
     if (isRecord(value)) {
