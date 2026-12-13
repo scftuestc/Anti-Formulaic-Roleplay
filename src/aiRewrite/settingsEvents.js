@@ -13,6 +13,7 @@ import { syncPresetSaveStateUI } from '../presets/view.js';
 import { parseAiRequestOptions } from './requestOptions.js';
 import { requestAiModelListViaProxy } from './isolatedRequest.js';
 import { isLukerHost } from '../integrations/luker.js';
+import { getTavernHelperGlobalApi } from '../integrations/tavernHelper.js';
 let aiApiCheckSequence = 0;
 
 export function bindAiSettingsEvents() {
@@ -35,15 +36,6 @@ export function bindAiSettingsEvents() {
             settings.aiRewrite.activeApiPreset = '';
         }
         return settings.aiRewrite;
-    };
-    const getTavernHelperApi = () => {
-        const direct = globalThis?.TavernHelper;
-        if (direct) return direct;
-        try {
-            return globalThis?.parent?.TavernHelper || null;
-        } catch {
-            return null;
-        }
     };
     const isLocalHttpUrl = (value) => {
         try {
@@ -219,7 +211,7 @@ export function bindAiSettingsEvents() {
             return false;
         }
         const usesNativeModelList = isLukerHost();
-        const tavernHelper = usesNativeModelList ? null : getTavernHelperApi();
+        const tavernHelper = usesNativeModelList ? null : getTavernHelperGlobalApi();
         if (!usesNativeModelList && typeof tavernHelper?.getModelList !== 'function') {
             setAiApiCheckState('failed', 'TavernHelper.getModelList 不可用，请更新或启用酒馆助手。');
             return false;

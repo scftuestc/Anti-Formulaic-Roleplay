@@ -5,6 +5,8 @@ import { recordAiRewriteDebug } from './debug.js';
 import { parseAiRequestOptions } from './requestOptions.js';
 import { aiRewriteProxyEndpoint, buildAiRewriteProxyBody, hasRuleRouter, requestAiRewriteViaProxy } from './isolatedRequest.js';
 import { isLukerHost } from '../integrations/luker.js';
+import { getTavernHelperGenerationApi } from '../integrations/tavernHelper.js';
+export { getTavernHelperGenerationApi } from '../integrations/tavernHelper.js';
 import { recordAiCommunicationFailure, recordAiCommunicationSuccess, snapshotAiCommunicationRequest } from './communicationMonitor.js';
 
 export function getAiRewriteTransport() {
@@ -42,18 +44,6 @@ export function buildAiRewriteGenerateRawConfig(prompt, aiSettings = {}, generat
         should_stream: aiSettings.streamingEnabled === true,
         custom_api: customApi,
     };
-}
-
-export function getTavernHelperGenerationApi() {
-    const direct = globalThis?.TavernHelper;
-    if (direct && typeof direct.generateRaw === 'function') return direct;
-    try {
-        const parentApi = globalThis?.parent?.TavernHelper;
-        if (parentApi && typeof parentApi.generateRaw === 'function') return parentApi;
-    } catch {
-        // Cross-window access can fail outside the SillyTavern host.
-    }
-    return null;
 }
 
 export async function callAiRewriteGenerateRaw(requestConfig, signal, transport = getAiRewriteTransport()) {
