@@ -131,7 +131,8 @@ index.js（唯一直接导入宿主模块的组合根）
 
 | 路径 | 职责 | 关键入口 |
 |---|---|---|
-| `src/deepClean/lifecycle.js` | Deep Clean 状态机、ownership、分批、Review/Direct、完成汇总；`cancelDeepCleanInitialSelection` 只清理未冻结的初始选择，运行中必须走明确停止 | `startDeepCleanRun`、`cancelDeepCleanInitialSelection`、`runDeepCleanScan`、`runDeepCleanApply`、`deriveDeepCleanCompletionSummary` |
+| `src/deepClean/lifecycle.js` | Deep Clean 状态机、ownership、分批、Review/Direct 与终态诊断；`cancelDeepCleanInitialSelection` 只清理未冻结的初始选择，运行中必须走明确停止 | `startDeepCleanRun`、`cancelDeepCleanInitialSelection`、`runDeepCleanScan`、`runDeepCleanApply` |
+| `src/deepClean/summary.js` | 批次写入状态、Direct Apply 全失败判定和跨批次统计。独立统计 AI 请求结果和最终写入 | `getDeepCleanUnitBatchStage`、`shouldAbortDeepCleanDirectApply`、`deriveDeepCleanCompletionSummary` |
 | `src/deepClean/view.js` | Deep Clean DOM 投影；资源勾选/搜索只更新局部列表，进度按 run/阶段/批次复用固定字段，冻结统计与身份仅作弱引用展示缓存；阶段、批次或字段失配必须完整重建 | `renderDeepCleanInitialSelection`、`renderDeepCleanScanProgress`、`renderDeepCleanBatchProgress`、`renderDeepCleanApplyProgress` |
 | `src/deepClean/inventory.js` | 每批至多并发读取 3 个角色聊天目录，按宿主顺序建索引，失败或取消时中止同批请求。重复键保留首项，当前聊天补充实时关联。Luker 无聊天返回空数组，收到 `{ error: true }` 时报告角色索引失败。仅普通 SillyTavern 将该响应兼容为聊天目录不存在 | `loadDeepCleanResourceInventory` |
 | `src/deepClean/contentItems.js` | 角色、聊天、人设、世界书、Shujuku 展开为内容项；EJS 标记 | `readDeepCleanContentItems`、`isSuspectedEjsTemplate` |
@@ -247,7 +248,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | C-14 | AI 响应必须是单个 JSON 对象，id 数量/未知 id/值类型严格校验；宿主 `[API 错误]` 文本必须识别为格式错误，不得当作改写结果 | `aiRewrite/response.js` | `tests/boundary-writeback.mjs`、`tests/privacy.mjs` |
 | C-15 | Deep Clean 世界书/人设/聊天写前重读并比较完整指纹。聊天按实际来源复核实时分支或存档，Luker 读写都要求 integrity。保存后冲突保留实时编辑并报告需复核 | `deepClean/apply/*` | `tests/deep-clean-write-safety.mjs` |
 | C-16 | Shujuku V1 迁移保存失败只能重试一次；重试前必须重查 live chat；第二次失败必须提示不要重复迁移 | `deepClean/apply/chat.js`、`shujuku/deepClean/v1.js` | `tests/deep-clean-v1-retry.mjs` |
-| C-17 | Deep Clean 分开统计 AI 请求（成功、部分成功、失败）和最终写入（应用、保留、失败或需复核），两组各自互斥。回退写入成功仍报告 AI 失败。Direct Apply 写入全失败中止 | `deepClean/aiProcessing.js`、`deepClean/lifecycle.js` | `tests/deep-clean-summary.mjs`、`tests/deep-clean-view.mjs` |
+| C-17 | Deep Clean 分开统计 AI 请求（成功、部分成功、失败）和最终写入（应用、保留、失败或需复核），两组各自互斥。回退写入成功仍报告 AI 失败。Direct Apply 写入全失败中止 | `deepClean/aiProcessing.js`、`deepClean/summary.js`、`deepClean/lifecycle.js` | `tests/deep-clean-summary.mjs`、`tests/deep-clean-view.mjs` |
 | C-18 | 初始选择取消或被替换时中止目录请求和助手预检。冻结前核对选择，读取与扫描期间核对运行归属。旧任务不得发布进度、结果或结束新任务 | `deepClean/lifecycle.js` | `tests/deep-clean-summary.mjs`、`tests/streaming.mjs` |
 | C-19 | 每套预设保存规则和 AI 生成设置（采样、超时、重试、批量与上下文限制、提示词）。连接地址、密钥、模型等不随规则集切换或导出。旧数组迁移或导入时继承当前生成设置。规则或生成设置偏离已保存快照时显示未保存，自动绑定覆盖前先检查，手动保存后复位 | `presets/application.js`、`presets/model.js`、`presets/view.js`、`presets/events.js` | `tests/presets.mjs`、`tests/preset-save-state.mjs`，导出见[缺测区](testing.md#已知缺测区) |
 | C-20 | 已移除的 TauriTavern、匿名反馈、版本检查、manifest helper 不得重新出现 | 产品边界 | `tests/removed-features.mjs`、`tests/luker-host.mjs` |

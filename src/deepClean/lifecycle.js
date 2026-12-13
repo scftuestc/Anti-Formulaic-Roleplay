@@ -18,6 +18,9 @@ import {
     recordDeepCleanFailure,
     recordDeepCleanSuccess,
 } from './diagnostics.js';
+import { deriveDeepCleanCompletionSummary, getDeepCleanUnitBatchStage, shouldAbortDeepCleanDirectApply } from './summary.js';
+
+export { deriveDeepCleanCompletionSummary, getDeepCleanUnitBatchStage, shouldAbortDeepCleanDirectApply };
 
 const reviewBatchCharacterLimit = 90_000;
 const programDirectBatchCharacterLimit = 100_000;
@@ -616,94 +619,6 @@ export function getDeepCleanReviewSession() {
 
 export function getDeepCleanLookaheadProgress() {
     return deepCleanRuntimeState.deepCleanSelection?.lookahead?.progress || null;
-}
-
-export function getDeepCleanUnitBatchStage(unitResults) {
-    const results = Array.isArray(unitResults) ? unitResults : [];
-    if (results.length === 0) return 'batch-applied';
-    const failedCount = results.filter((unit) => unit?.status === 'failed').length;
-    if (failedCount === 0) return 'batch-applied';
-    return failedCount === results.length ? 'batch-failed' : 'batch-partial';
-}
-
-export function shouldAbortDeepCleanDirectApply(unitResults) {
-    const results = Array.isArray(unitResults) ? unitResults : [];
-    return results.length > 0 && results.every((unit) => unit?.status === 'failed');
-}
-
-export function deriveDeepCleanCompletionSummary(lifecycle) {
-    const run = lifecycle?.run;
-    if (!run?.input || !run.scanResult || !Array.isArray(lifecycle.processedRuns)) {
-        throw new Error('Deep Clean completion summary state is unavailable');
-    }
-
-    const appliedItemIndexes = new Set();
-    const failedItemIndexes = new Set();
-    const failedUnits = [];
-    for (const applyResult of lifecycle.applyResults) {
-        for (const unitResult of applyResult.unitResults) {
-            if (unitResult.status === 'applied') {
-                unitResult.itemIndexes.forEach((itemIndex) => appliedItemIndexes.add(itemIndex));
-            }
-            if (unitResult.status === 'failed') {
-                unitResult.itemIndexes.forEach((itemIndex) => failedItemIndexes.add(itemIndex));
-                failedUnits.push({
-                    resourceType: String(unitResult.resourceType || ''),
-                    resourceKey: String(unitResult.resourceKey || ''),
-                    itemIndexes: Array.isArray(unitResult.itemIndexes) ? [...unitResult.itemIndexes] : [],
-                    error: String(unitResult.error || ''),
-                });
-            }
-        }
-    }
-
-    // An AI failure can still lead to a reviewed program edit or no write at all.
-    const affectedItemIndexes = new Set(run.scanResult.affectedItemIndexes);
-    const exclusiveFailedItemIndexes = new Set(
-        [...failedItemIndexes].filter((itemIndex) => !appliedItemIndexes.has(itemIndex)),
-    );
-    const retainedItemIndexes = [...affectedItemIndexes].filter((itemIndex) => (
-        !appliedItemIndexes.has(itemIndex) && !exclusiveFailedItemIndexes.has(itemIndex)
-    ));
-    const summary = {
-        characterResourceCount: run.input.characterKeys.length,
-        chatBranchResourceCount: run.input.chats.length,
-        scannedItemCount: run.scanResult.scannedItemCount,
-        affectedItemCount: run.scanResult.affectedItemCount,
-        appliedItemCount: appliedItemIndexes.size,
-        retainedOriginalItemCount: retainedItemIndexes.length,
-        failedItemCount: exclusiveFailedItemIndexes.size,
-        failedUnitCount: failedUnits.length,
-        failedUnits,
-    };
-
-    if (run.input.processingMode === 'program-ai') {
-        const aiFailedItemIndexes = new Set();
-        const oversizedItemIndexes = new Set();
-        let totalAiRequestCount = 0;
-        let partialAiRequestCount = 0;
-        let failedAiRequestCount = 0;
-        for (const processedRun of lifecycle.processedRuns) {
-            totalAiRequestCount += processedRun.aiRequestPlan.requests.length;
-            partialAiRequestCount += processedRun.aiPartialRequestIndexes?.length ?? 0;
-            failedAiRequestCount += processedRun.aiFailedRequestIndexes.length;
-            processedRun.aiFailedItemIndexes.forEach(index => aiFailedItemIndexes.add(index));
-            processedRun.aiRequestPlan.oversizedItemIndexes.forEach(index => oversizedItemIndexes.add(index));
-        }
-        Object.assign(summary, {
-            totalAiRequestCount,
-            successfulAiRequestCount: totalAiRequestCount - partialAiRequestCount - failedAiRequestCount,
-            partialAiRequestCount,
-            failedAiRequestCount,
-            aiFailedItemCount: aiFailedItemIndexes.size,
-            aiFailedAppliedItemCount: [...aiFailedItemIndexes].filter(index => appliedItemIndexes.has(index)).length,
-            aiFailedOriginalItemCount: retainedItemIndexes.filter(index => aiFailedItemIndexes.has(index)).length,
-            oversizedAiItemCount: oversizedItemIndexes.size,
-        });
-    }
-
-    summary.hasFailures = failedUnits.length > 0 || summary.failedAiRequestCount > 0 || summary.partialAiRequestCount > 0;
-    return summary;
 }
 
 function finalizeDeepCleanFailure(lifecycle, terminalStage, failureCode, values = {}) {

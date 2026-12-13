@@ -186,6 +186,40 @@ test('applied fallback after a partial AI failure still produces a safe failure 
     assert.doesNotMatch(stored, /private-marker/);
 });
 
+test('completion aggregates AI requests across batches and counts each affected item once', async () => {
+    const { deriveDeepCleanCompletionSummary } = await import('../src/deepClean/lifecycle.js');
+    const lifecycle = lifecycleFixture({
+        run: {
+            input: { processingMode: 'program-ai', characterKeys: [], chats: [] },
+            scanResult: { affectedItemIndexes: [0, 1, 2], affectedItemCount: 3, scannedItemCount: 4 },
+        },
+        processedRuns: [0, 1].map(index => ({
+            aiRequestPlan: { requests: [{}], oversizedItemIndexes: index ? [2] : [] },
+            aiFailedRequestIndexes: index ? [] : [0],
+            aiPartialRequestIndexes: index ? [0] : [],
+            aiFailedItemIndexes: [index],
+        })),
+        applyResults: [
+            { unitResults: [{ status: 'failed', itemIndexes: [0, 1], resourceKey: 'first' }] },
+            { unitResults: [{ status: 'applied', itemIndexes: [0] }] },
+        ],
+    });
+    const summary = deriveDeepCleanCompletionSummary(lifecycle);
+    assert.equal(summary.totalAiRequestCount, 2);
+    assert.equal(summary.successfulAiRequestCount, 0);
+    assert.equal(summary.partialAiRequestCount, 1);
+    assert.equal(summary.failedAiRequestCount, 1);
+    assert.equal(summary.oversizedAiItemCount, 1);
+    assert.equal(summary.aiFailedAppliedItemCount, 1);
+    assert.equal(summary.appliedItemCount, 1);
+    assert.equal(summary.failedItemCount, 1);
+    assert.equal(summary.retainedOriginalItemCount, 1);
+    assert.equal(summary.failedUnitCount, 1);
+    assert.equal(summary.hasFailures, true);
+    summary.failedUnits[0].itemIndexes.pop();
+    assert.deepEqual(lifecycle.applyResults[0].unitResults[0].itemIndexes, [0, 1]);
+});
+
 test('unit batch reporting distinguishes partial and total failure', async () => {
     const module = await import('../src/deepClean/lifecycle.js');
     assert.equal(module.getDeepCleanUnitBatchStage([{ status: 'applied' }]), 'batch-applied');
