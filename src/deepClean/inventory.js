@@ -25,10 +25,11 @@ function currentChatIdOf(context) {
     return String(context.chatId);
 }
 
-async function loadPersonaKeys(context, fetchImpl) {
+async function loadPersonaKeys(context, fetchImpl, signal) {
     const response = await fetchImpl('/api/avatars/get', {
         method: 'POST',
         headers: requestHeaders(context, { omitContentType: true }),
+        signal,
     });
     if (!response?.ok) throw new Error('Deep Clean Persona index request failed');
     const identities = await response.json();
@@ -36,11 +37,12 @@ async function loadPersonaKeys(context, fetchImpl) {
     return identities.filter((identity) => typeof identity === 'string' && identity);
 }
 
-async function loadCharacterChats(context, fetchImpl, characterKey) {
+async function loadCharacterChats(context, fetchImpl, characterKey, signal) {
     const response = await fetchImpl('/api/characters/chats', {
         method: 'POST',
         headers: requestHeaders(context),
         body: JSON.stringify({ avatar_url: characterKey, metadata: true }),
+        signal,
     });
     if (!response?.ok) throw new Error(`Deep Clean Character Chat index request failed for ${characterKey}`);
     const chats = await response.json();
@@ -122,7 +124,7 @@ export async function loadDeepCleanResourceInventory(options = {}) {
     const powerUser = context.powerUserSettings ?? {};
     const personaLabels = powerUser.personas ?? {};
     const personaDescriptions = powerUser.persona_descriptions ?? {};
-    const personaKeys = await loadPersonaKeys(context, fetchImpl);
+    const personaKeys = await loadPersonaKeys(context, fetchImpl, options.signal);
     const personas = personaKeys
         .filter((personaKey, index) => personaKeys.indexOf(personaKey) === index)
         .map((personaKey) => ({
@@ -134,6 +136,7 @@ export async function loadDeepCleanResourceInventory(options = {}) {
 
     const chats = [];
     for (const character of characters) {
+        options.signal?.throwIfAborted();
         const sourceCharacter = sourceCharacters.find((item) => characterKeyOf(item) === character.characterKey);
         const primaryBook = sourceCharacter?.data?.extensions?.world;
         if (typeof primaryBook === 'string' && primaryBook) {
@@ -157,7 +160,7 @@ export async function loadDeepCleanResourceInventory(options = {}) {
             if (isConnected) addPersonaRelation(personas, personaKey, { characterKey: character.characterKey });
         }
 
-        const chatMetadataList = await loadCharacterChats(context, fetchImpl, character.characterKey);
+        const chatMetadataList = await loadCharacterChats(context, fetchImpl, character.characterKey, options.signal);
         for (const metadata of chatMetadataList) {
             const chatId = chatIdOf(metadata);
             if (!chatId) continue;

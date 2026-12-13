@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test, beforeEach, afterEach } from 'node:test';
-import { readFileSync } from 'node:fs';
+import { installFakeHost, makeSettings, resetHostGlobals } from './helpers/host.mjs';
 import { initAppContext } from '../src/host/appContext.js';
 import { buildAiRewriteGenerateRawConfig, callAiRewriteGenerateRaw, requestAiRewrite } from '../src/aiRewrite/generation.js';
 import { requestAiRewriteViaProxy } from '../src/aiRewrite/isolatedRequest.js';
@@ -8,6 +8,10 @@ import { snapshotAiRewriteTaskSettings } from '../src/aiRewrite/task.js';
 import { defaultAiRewriteSettings } from '../src/settings/defaults.js';
 import { executeDeepCleanAiRequests, getDeepCleanAiTransportIssue } from '../src/deepClean/aiProcessing.js';
 import { deepCleanRuntimeState } from '../src/deepClean/state.js';
+import {
+    cancelDeepCleanInitialSelection, getDeepCleanInitialSelection, requestDeepCleanStop,
+    runDeepCleanScan, startDeepCleanRun,
+} from '../src/deepClean/lifecycle.js';
 
 const settings = { enabled: true, streamingEnabled: true, baseUrl: 'https://fixture.invalid/v1', apiKey: 'fixture-secret', model: 'fixture-model' };
 let previous, body, requests, parserLoads, cancelled;
@@ -258,12 +262,93 @@ test('Deep Clean transport preflight requires generation and cancellation on pla
 });
 
 
-test('Deep Clean capability preflight happens before freezing or reading resources', () => {
-    const source = readFileSync(new URL('../src/deepClean/lifecycle.js', import.meta.url), 'utf8');
-    const preflight = source.indexOf('await getDeepCleanAiTransportIssue()');
-    const frozen = source.indexOf("deepCleanRuntimeState.deepCleanPhase = 'frozen'");
-    const read = source.indexOf('await readDeepCleanContentItems(');
-    assert.ok(preflight >= 0 && frozen > preflight && read > frozen);
+function selectionHost(t) {
+    resetHostGlobals();
+    installFakeHost({
+        context: { characters: [{ avatar: 'fixture.png' }], getWorldInfoNames: () => [], loadWorldInfo() {} },
+        settings: makeSettings({ presets: { fixture: { rules: [] } } }),
+    });
+    const paths = [];
+    globalThis.fetch = async path => {
+        paths.push(path);
+        return { ok: true, json: async () => path === '/api/characters/get' ? { data: {} } : [] };
+    };
+    t.after(() => {
+        cancelDeepCleanInitialSelection();
+        deepCleanRuntimeState.deepCleanPhase = null;
+        deepCleanRuntimeState.deepCleanSelection = null;
+    });
+    return paths;
+}
+
+test('Deep Clean capability failure keeps the same selection without reading content', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+    const paths = selectionHost(t);
+    const selection = await startDeepCleanRun();
+    selection.processingMode = 'program-ai';
+    selection.characterKeys = ['fixture.png'];
+    const pending = runDeepCleanScan();
+    t.mock.timers.tick(2000);
+    await assert.rejects(pending, /stopGenerationById/);
+    assert.equal(getDeepCleanInitialSelection(), selection);
+    assert.deepEqual(paths, ['/api/avatars/get', '/api/characters/chats']);
+    selection.processingMode = 'program';
+    assert.ok((await runDeepCleanScan()).scanResult);
+    assert.equal(paths.at(-1), '/api/characters/get');
+});
+
+for (const action of ['cancel', 'stop']) {
+    test(`Deep Clean ${action} during helper discovery cannot freeze or read for an obsolete selection`, async (t) => {
+        t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+        const paths = selectionHost(t);
+        const selection = await startDeepCleanRun();
+        selection.processingMode = 'program-ai';
+        selection.characterKeys = ['fixture.png'];
+        const pending = runDeepCleanScan();
+        if (action === 'cancel') cancelDeepCleanInitialSelection();
+        else requestDeepCleanStop();
+        const next = await startDeepCleanRun();
+        globalThis.TavernHelper = { generateRaw() {}, stopGenerationById() {} };
+        t.mock.timers.tick(50);
+        assert.equal(await pending, null);
+        assert.equal(getDeepCleanInitialSelection(), next);
+        assert.equal(paths.includes('/api/characters/get'), false);
+    });
+}
+
+test('late inventory results cannot replace a reopened Deep Clean workspace', async (t) => {
+    const paths = selectionHost(t);
+    const fetchNext = globalThis.fetch;
+    let release;
+    globalThis.fetch = path => path === '/api/avatars/get'
+        ? new Promise(resolve => { release = resolve; })
+        : fetchNext(path);
+    const pending = startDeepCleanRun();
+    cancelDeepCleanInitialSelection();
+    globalThis.fetch = fetchNext;
+    const next = await startDeepCleanRun();
+    release({ ok: true, json: async () => [] });
+    assert.equal(await pending, null);
+    assert.equal(getDeepCleanInitialSelection(), next);
+    assert.deepEqual(paths, ['/api/avatars/get', '/api/characters/chats']);
+});
+
+test('a superseded content read cannot publish scan progress or a result for a new selection', async (t) => {
+    selectionHost(t);
+    const selection = await startDeepCleanRun();
+    selection.characterKeys = ['fixture.png'];
+    const fetchNext = globalThis.fetch;
+    let release;
+    globalThis.fetch = () => new Promise(resolve => { release = resolve; });
+    const stages = [];
+    const pending = runDeepCleanScan({ onProgress: progress => stages.push(progress.stage) });
+    globalThis.fetch = fetchNext;
+    const next = await startDeepCleanRun();
+    stages.length = 0;
+    release({ ok: true, json: async () => ({ data: {} }) });
+    assert.equal(await pending, null);
+    assert.deepEqual(stages, []);
+    assert.equal(getDeepCleanInitialSelection(), next);
 });
 
 test('Deep Clean stops its helper request by its own generation id', async () => {

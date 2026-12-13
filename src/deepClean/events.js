@@ -3,6 +3,7 @@ import { extensionName } from '../settings/defaults.js';
 import { getAppContext } from '../host/appContext.js';
 import { deepCleanRuntimeState } from './state.js';
 import { logger } from '../log.js';
+import { showToast } from '../ui/notifications.js';
 import {
     chooseDeepCleanQuickSelection,
     cancelDeepCleanInitialSelection,
@@ -95,7 +96,8 @@ $(document).off('click', '#blai-deep-clean-btn').on('click', '#blai-deep-clean-b
     }
     if (activePhase) return;
     try {
-        renderDeepCleanSelection(await startDeepCleanRun());
+        const selection = await startDeepCleanRun();
+        if (selection && selection === getDeepCleanInitialSelection()) renderDeepCleanSelection(selection);
     } catch (error) {
         logger.error('[Deep Clean] 读取 Initial Selection 资源失败', error);
         showDeepCleanInitialSelectionError(error);
@@ -115,6 +117,11 @@ $(document).off('click', '#blai-deep-clean-scan').on('click', '#blai-deep-clean-
         if (run?.scanResult) renderDeepCleanScanResult(run.scanResult);
         else if (deepCleanRuntimeState.deepCleanPhase === 'stopped') renderDeepCleanStopped();
     } catch (error) {
+        if (getDeepCleanInitialSelection()) {
+            renderDeepCleanSelection();
+            showToast('深度净化未开始', error.message);
+            return;
+        }
         logger.error('[Deep Clean] scan failed', error);
         showDeepCleanInitialSelectionError(error);
     }

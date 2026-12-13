@@ -33,8 +33,8 @@ function getFrozenAiSettings(run) {
     };
 }
 
-export async function getDeepCleanAiTransportIssue() {
-    if (getAiRewriteTransport() !== 'tavern-helper-custom-api' || await waitForTavernHelperGenerationApi()) return null;
+export async function getDeepCleanAiTransportIssue(signal) {
+    if (getAiRewriteTransport() !== 'tavern-helper-custom-api' || await waitForTavernHelperGenerationApi({ signal })) return null;
     return '普通 SillyTavern 的程序 + AI 深度净化需要酒馆助手提供 generateRaw 和 stopGenerationById。请启用或更新酒馆助手，或改用“仅程序”模式。';
 }
 
