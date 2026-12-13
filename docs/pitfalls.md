@@ -38,7 +38,7 @@
 
 - **现象**：AI 规则候选或流式临时替换进入聊天正文，刷新后仍在。
 - **根因**：把 `streamingFrame.programText` 直接当成最终 Program 结果；流式 frame 只是视觉投影，包含临时替换和 AI 候选。
-- **当前防护**：`chat/cleanse.js` 的 `cleanseMessageDataAtIndex` 始终从源文本调用 `applyScopedReplacements`；流式路径在 `host/streaming.js` 只渲染预览。
+- **当前防护**：`chat/cleanse.js` 的 `cleanseMessageDataAtIndex` 始终从源文本调用 `applyScopedReplacements`。Luker 自动续写中间轮也会传 `isFinal: true`，`host/streaming.js` 按外层 `suppressEmit` 将这帧限制为预览。真正终稿也会传 `deferEmit`，不能据此跳过终稿。
 - **回归**：`tests/streaming-final-text.mjs`。
 - **禁止**：为了“保持流式视觉一致”直接提交预览帧；在 UI/流式模块里另跑终稿规则。
 - **剩余风险**：宿主 processor 的补丁与宿主版本耦合，仍需真机验证。

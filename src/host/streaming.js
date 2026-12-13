@@ -55,12 +55,18 @@ function installStreamingProcessorProgram(finalizeCommittedMessage) {
     const processorSession = generationLifecycle.getActive();
     const processorGenerationId = processorSession?.generationId || '';
     const processorChatId = processorSession?.chatId || '';
+    // Luker also sends isFinal for truncated rounds. Only suppressEmit marks
+    // auto-continue, while deferEmit is shared with the actual final round.
+    let suppressFinal = false;
     processor.__blai_streaming_program = true;
     processor.finalizeIntermediaryMessage = async function(...args) {
         const messageId = args[0];
+        const previous = suppressFinal;
+        suppressFinal = args[2]?.suppressEmit === true;
         try {
             return await originalFinalizeIntermediaryMessage.apply(this, args);
         } finally {
+            suppressFinal = previous;
             generationLifecycle.discardStreamingHostReceipt(processorGenerationId, messageId);
         }
     };
@@ -91,6 +97,7 @@ function installStreamingProcessorProgram(finalizeCommittedMessage) {
         return originalMarkUIGenStopped.apply(this, args);
     };
     processor.onProgressStreaming = async function(messageId, text, isFinal) {
+        const intermediate = isFinal === true && suppressFinal;
         const rawText = typeof text === 'string' ? text : String(text ?? '');
         const numericMessageId = Number.isInteger(messageId) && messageId >= 0 ? messageId : -1;
 
@@ -106,11 +113,12 @@ function installStreamingProcessorProgram(finalizeCommittedMessage) {
             });
             if (!resolution.ok) return result;
             const programText = applyStreamingProgram(committedText, processorSession.streamingChoices);
-            if (isFinal === true) processorSession.streamingChoices.length = 0;
             if (programText !== committedText) {
                 renderStreamingProgram(numericMessageId, programText);
                 projectStreamingDiffButton(numericMessageId);
             }
+            if (intermediate) return result;
+            if (isFinal === true) processorSession.streamingChoices.length = 0;
             if (committedText) {
                 maybeNotifyAiRewriteReadyFromStreamingText(numericMessageId, committedText, {
                     generationId: processorGenerationId,
