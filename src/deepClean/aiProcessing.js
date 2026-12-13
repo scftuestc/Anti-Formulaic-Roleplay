@@ -3,7 +3,7 @@ import { waitForTavernHelperGenerationApi } from '../integrations/tavernHelper.j
 import { parseAiRewriteResponseObject, validateAiRewriteEntries } from '../aiRewrite/response.js';
 import { getPresetAiRewriteSettings } from '../presets/model.js';
 import { deepCleanRuntimeState } from './state.js';
-import { renderDeepCleanAiRequest } from './aiPlanning.js';
+import { indexDeepCleanCandidates, renderDeepCleanAiRequest } from './aiPlanning.js';
 
 let deepCleanGenerationSequence = 0;
 
@@ -61,26 +61,22 @@ function applyAcceptedItemRewrites(effectiveSource, requestItem, accepted) {
     return candidate;
 }
 
+function candidateAt(results, itemIndex) {
+    if (!results?.length) return;
+    return Object.isFrozen(results)
+        ? indexDeepCleanCandidates(results).get(itemIndex)
+        : results.find(entry => entry.itemIndex === itemIndex);
+}
+
 export function resolveDeepCleanFinalProposedText(run, itemIndex) {
-    const aiResult = run.aiProposedResults?.find((entry) => entry?.itemIndex === itemIndex);
+    const aiResult = candidateAt(run.aiProposedResults, itemIndex);
     if (aiResult) return String(aiResult.aiCandidate || '');
-    const programResult = run.programProposedResults?.find((entry) => entry?.itemIndex === itemIndex);
+    const programResult = candidateAt(run.programProposedResults, itemIndex);
     if (programResult) return String(programResult.programCandidate || '');
     return String(run.contentItems?.[itemIndex]?.originalText || '');
 }
 
-function replaceProgramCandidate(programProposedResults, itemIndex, programCandidate, originalText) {
-    const nextResults = programProposedResults.filter((entry) => entry?.itemIndex !== itemIndex);
-    if (programCandidate !== originalText) nextResults.push({ itemIndex, programCandidate });
-    return nextResults;
-}
-
-function applyPlannedProgramFallback(run, programProposedResults, requestItem) {
-    const itemIndex = requestItem.itemIndex;
-    const originalText = String(run.contentItems?.[itemIndex]?.originalText || '');
-    const programCandidate = String(run.programProposedResults
-        ?.find((entry) => entry?.itemIndex === itemIndex)
-        ?.programCandidate ?? originalText);
+function buildProgramFallback(programCandidate, requestItem) {
     const projectedMatches = requestItem.rewriteItems
         .flatMap((rewriteItem) => Array.isArray(rewriteItem.matches) ? rewriteItem.matches : [])
         .filter((match) => Number.isInteger(match?.projectedStart)
@@ -99,7 +95,7 @@ function applyPlannedProgramFallback(run, programProposedResults, requestItem) {
             + fallbackCandidate.slice(end);
         appliedRanges.push({ start, end });
     }
-    return replaceProgramCandidate(programProposedResults, itemIndex, fallbackCandidate, originalText);
+    return fallbackCandidate;
 }
 
 export async function executeDeepCleanAiRequests(run, { onProgress, shouldStop } = {}) {
@@ -107,23 +103,36 @@ export async function executeDeepCleanAiRequests(run, { onProgress, shouldStop }
     const aiSettings = getFrozenAiSettings(run);
     const connected = hasCompleteConnection(aiSettings);
     const aiProposedResults = [];
-    let programProposedResults = Array.isArray(run.programProposedResults) ? [...run.programProposedResults] : [];
+    const programResults = run.programProposedResults ?? [];
+    const candidates = indexDeepCleanCandidates(programResults);
+    let fallbackResults;
+    const programSource = index => String(candidates.get(index)?.programCandidate ?? run.contentItems[index].originalText);
     const failedItemIndexes = new Set();
     const failedRequestIndexes = [];
     const partialRequestIndexes = [];
     const result = () => ({
         aiProposedResults,
-        programProposedResults,
+        programProposedResults: fallbackResults ? [...fallbackResults.values()] : programResults,
         aiFailedItemIndexes: [...failedItemIndexes].sort((left, right) => left - right),
         aiFailedRequestIndexes: failedRequestIndexes,
         aiPartialRequestIndexes: partialRequestIndexes,
     });
+    const applyFallback = (requestItem) => {
+        const { itemIndex } = requestItem;
+        const programCandidate = buildProgramFallback(programSource(itemIndex), requestItem);
+        // Preserve the previous remove-then-append order without filtering the whole batch.
+        fallbackResults ??= new Map(candidates);
+        fallbackResults.delete(itemIndex);
+        if (programCandidate !== run.contentItems[itemIndex].originalText) {
+            fallbackResults.set(itemIndex, { itemIndex, programCandidate });
+        }
+    };
     const failItem = (requestItem) => {
         failedItemIndexes.add(requestItem.itemIndex);
-        programProposedResults = applyPlannedProgramFallback(run, programProposedResults, requestItem);
+        applyFallback(requestItem);
     };
     for (const requestItem of run.aiRequestPlan?.oversizedRequestItems || []) {
-        programProposedResults = applyPlannedProgramFallback(run, programProposedResults, requestItem);
+        applyFallback(requestItem);
     }
     onProgress?.({ completed: 0, planned: requests.length });
 
@@ -160,12 +169,9 @@ export async function executeDeepCleanAiRequests(run, { onProgress, shouldStop }
                 try {
                     const itemById = new Map(requestItem.rewriteItems.map((item) => [item.id, item]));
                     const accepted = validateAiRewriteEntries(entriesByItemIndex.get(requestItem.itemIndex) || [], itemById);
-                    const originalSource = String(run.contentItems?.[requestItem.itemIndex]?.originalText || '');
-                    const programSource = String(run.programProposedResults
-                        ?.find((entry) => entry?.itemIndex === requestItem.itemIndex)
-                        ?.programCandidate ?? originalSource);
-                    const aiCandidate = applyAcceptedItemRewrites(programSource, requestItem, accepted);
-                    if (aiCandidate !== programSource) aiProposedResults.push({ itemIndex: requestItem.itemIndex, aiCandidate });
+                    const source = programSource(requestItem.itemIndex);
+                    const aiCandidate = applyAcceptedItemRewrites(source, requestItem, accepted);
+                    if (aiCandidate !== source) aiProposedResults.push({ itemIndex: requestItem.itemIndex, aiCandidate });
                 } catch {
                     invalidItems++;
                     failItem(requestItem);

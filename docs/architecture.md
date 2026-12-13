@@ -131,7 +131,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/deepClean/view.js` | Deep Clean DOM 投影；资源勾选/搜索只更新局部列表，进度按 run/阶段/批次复用固定字段，冻结统计与身份仅作弱引用展示缓存；阶段、批次或字段失配必须完整重建 | `renderDeepCleanInitialSelection`、`renderDeepCleanScanProgress`、`renderDeepCleanBatchProgress`、`renderDeepCleanApplyProgress` |
 | `src/deepClean/inventory.js` | 每批至多并发读取 3 个角色聊天目录，按宿主顺序建索引，失败或取消时中止同批请求。重复键保留首项，当前聊天补充实时关联。Luker 无聊天返回空数组，收到 `{ error: true }` 时报告角色索引失败。仅普通 SillyTavern 将该响应兼容为聊天目录不存在 | `loadDeepCleanResourceInventory` |
 | `src/deepClean/contentItems.js` | 角色、聊天、人设、世界书、Shujuku 展开为内容项；EJS 标记 | `readDeepCleanContentItems`、`isSuspectedEjsTemplate` |
-| `src/deepClean/scan.js`、`programProcessing.js`、`aiPlanning.js`、`aiProcessing.js` | 扫描、Program 候选、AI 请求规划与执行 | `scanDeepCleanContentItems`、`processDeepCleanProgramCandidates`、`planDeepCleanAiRequests`、`executeDeepCleanAiRequests` |
+| `src/deepClean/scan.js`、`programProcessing.js`、`aiPlanning.js`、`aiProcessing.js` | 扫描、Program 候选、AI 请求规划与执行。仅冻结的候选数组按条目编号缓存索引，规划、执行和审核复用。首次回退才复制索引，保留原有结果顺序 | `scanDeepCleanContentItems`、`processDeepCleanProgramCandidates`、`indexDeepCleanCandidates`、`planDeepCleanAiRequests`、`executeDeepCleanAiRequests` |
 | `src/deepClean/review.js` | Review 会话、可编辑比较、等待编辑完成 | `createDeepCleanReviewSession`、`waitForDeepCleanReviewEdits` |
 | `src/deepClean/apply/index.js` | 按资源分组写入单元并聚合结果 | `persistDeepCleanReview`、`persistDeepCleanProposedBatch` |
 | `src/deepClean/apply/chat.js`、`worldBook.js`、`persona.js`、`character.js` | 各资源的实际写入、重读与并发校验 | `applyBranchUnit` 等 |

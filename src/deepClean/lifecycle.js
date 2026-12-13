@@ -413,7 +413,7 @@ async function processDeepCleanBatch(lifecycle, batch, onProgress) {
         contentItems: run.contentItems,
         scanResult: run.scanResult,
         reviewBatch: batch,
-        programProposedResults,
+        programProposedResults: freezeValue(programProposedResults),
     };
     if (run.input.processingMode === 'program-ai') {
         reportBatchProgress(onProgress, batch, 'ai-planning');

@@ -5,6 +5,17 @@ import { getDeepCleanItemAiScopeSettings } from './scan.js';
 
 const normalSourceLimit = 40_000;
 const completePromptLimit = 50_000;
+const frozenCandidateIndexes = new WeakMap();
+
+// Only lifecycle snapshots can be reused across planning, execution and review.
+export function indexDeepCleanCandidates(results = []) {
+    const cached = frozenCandidateIndexes.get(results);
+    if (cached) return cached;
+    const index = new Map();
+    for (const entry of results) index.set(entry.itemIndex, entry);
+    if (Object.isFrozen(results)) frozenCandidateIndexes.set(results, index);
+    return index;
+}
 
 function isMessageItem(item) {
     return item?.kind === 'user-message' || item?.kind === 'assistant-swipe';
@@ -158,7 +169,7 @@ export function planDeepCleanAiRequests(run, itemIndexes = null) {
     const oversizedItemIndexes = [];
     const oversizedRequestItems = [];
     const requestItems = [];
-    const candidates = new Map((run.programProposedResults ?? []).map(entry => [entry.itemIndex, entry]));
+    const candidates = indexDeepCleanCandidates(run.programProposedResults);
 
     const planningItemIndexes = Array.isArray(itemIndexes)
         ? itemIndexes
