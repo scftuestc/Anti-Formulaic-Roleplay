@@ -131,7 +131,8 @@ index.js（唯一直接导入宿主模块的组合根）
 
 | 路径 | 职责 | 关键入口 |
 |---|---|---|
-| `src/deepClean/lifecycle.js` | Deep Clean 状态机、批次推进、Review/Direct 与终态诊断；`cancelDeepCleanInitialSelection` 只清理未冻结的初始选择，运行中必须走明确停止 | `startDeepCleanRun`、`cancelDeepCleanInitialSelection`、`runDeepCleanScan`、`runDeepCleanApply` |
+| `src/deepClean/lifecycle.js` | Deep Clean 状态机、传输预检、批次推进、Review/Direct 与终态诊断。冻结后的运行必须明确停止 | `runDeepCleanScan`、`runDeepCleanProgramProcessing`、`runDeepCleanApply`、`requestDeepCleanStop` |
+| `src/deepClean/selection.js` | 加载目录、编辑初始选择、生成冻结输入。取消初始选择只清理未冻结的状态 | `startDeepCleanRun`、`cancelDeepCleanInitialSelection`、`freezeDeepCleanInput` |
 | `src/deepClean/state.js` | 冻结快照、当前运行归属、阶段切换与释放。已停止或被替换的任务不能推进阶段 | `isCurrentDeepCleanRun`、`setDeepCleanPhase`、`releaseDeepCleanRun` |
 | `src/deepClean/batches.js` | 分批范围、Shujuku V1 跨批检查与单批候选处理。审核每批源文本上限 90,000，仅程序直接应用为 100,000。单条超限独占一批 | `planDeepCleanBatch`、`assertLateV1FitsOneApplyBatch`、`processDeepCleanBatch` |
 | `src/deepClean/summary.js` | 批次写入状态、Direct Apply 全失败判定和跨批次统计。独立统计 AI 请求结果和最终写入 | `getDeepCleanUnitBatchStage`、`shouldAbortDeepCleanDirectApply`、`deriveDeepCleanCompletionSummary` |
@@ -251,7 +252,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | C-15 | Deep Clean 世界书/人设/聊天写前重读并比较完整指纹。聊天按实际来源复核实时分支或存档，Luker 读写都要求 integrity。保存后冲突保留实时编辑并报告需复核 | `deepClean/apply/*` | `tests/deep-clean-write-safety.mjs` |
 | C-16 | Shujuku V1 迁移保存失败只能重试一次；重试前必须重查 live chat；第二次失败必须提示不要重复迁移 | `deepClean/apply/chat.js`、`shujuku/deepClean/v1.js` | `tests/deep-clean-v1-retry.mjs` |
 | C-17 | Deep Clean 分开统计 AI 请求（成功、部分成功、失败）和最终写入（应用、保留、失败或需复核），两组各自互斥。回退写入成功仍报告 AI 失败。Direct Apply 写入全失败中止 | `deepClean/aiProcessing.js`、`deepClean/summary.js`、`deepClean/lifecycle.js` | `tests/deep-clean-summary.mjs`、`tests/deep-clean-view.mjs` |
-| C-18 | 初始选择取消或被替换时中止目录请求和助手预检。冻结前核对选择，读取、扫描、批处理、预处理与写入单元之间核对运行归属。旧任务不得开始下一次写入、发布进度、结果或覆盖新工作区 | `deepClean/state.js`、`deepClean/lifecycle.js` | `tests/deep-clean-summary.mjs`、`tests/streaming.mjs`、`tests/deep-clean-write-safety.mjs` |
+| C-18 | 初始选择取消或被替换时中止目录请求和助手预检。冻结前核对选择，读取、扫描、批处理、预处理与写入单元之间核对运行归属。旧任务不得开始下一次写入、发布进度、结果或覆盖新工作区 | `deepClean/selection.js`、`deepClean/state.js`、`deepClean/lifecycle.js` | `tests/deep-clean-summary.mjs`、`tests/streaming.mjs`、`tests/deep-clean-write-safety.mjs` |
 | C-19 | 每套预设保存规则和 AI 生成设置（采样、超时、重试、批量与上下文限制、提示词）。连接地址、密钥、模型等不随规则集切换或导出。旧数组迁移或导入时继承当前生成设置。规则或生成设置偏离已保存快照时显示未保存，自动绑定覆盖前先检查，手动保存后复位 | `presets/application.js`、`presets/model.js`、`presets/view.js`、`presets/events.js` | `tests/presets.mjs`、`tests/preset-save-state.mjs`，导出见[缺测区](testing.md#已知缺测区) |
 | C-20 | 已移除的 TauriTavern、匿名反馈、版本检查、manifest helper 不得重新出现 | 产品边界 | `tests/removed-features.mjs`、`tests/luker-host.mjs` |
 | C-21 | Swipe extra 同步只允许镜像或删除 `display_text`，不得覆盖其他扩展的分支字段 | `chat/messageBranch.js` | `tests/message-branch.mjs` |

@@ -9,8 +9,9 @@ import { defaultAiRewriteSettings } from '../src/settings/defaults.js';
 import { executeDeepCleanAiRequests, getDeepCleanAiTransportIssue } from '../src/deepClean/aiProcessing.js';
 import { deepCleanRuntimeState } from '../src/deepClean/state.js';
 import {
-    cancelDeepCleanInitialSelection, getDeepCleanInitialSelection, requestDeepCleanStop,
-    runDeepCleanScan, startDeepCleanRun,
+    cancelDeepCleanInitialSelection, chooseDeepCleanQuickSelection, getDeepCleanInitialSelection,
+    requestDeepCleanStop, runDeepCleanScan, setDeepCleanFinalSelection, setDeepCleanLocalOption,
+    setDeepCleanSpecifiedCharacters, startDeepCleanRun,
 } from '../src/deepClean/lifecycle.js';
 
 const settings = { enabled: true, streamingEnabled: true, baseUrl: 'https://fixture.invalid/v1', apiKey: 'fixture-secret', model: 'fixture-model' };
@@ -280,6 +281,27 @@ function selectionHost(t) {
     });
     return paths;
 }
+
+test('Deep Clean freezes the validated selection before reading the first resource', async (t) => {
+    const paths = selectionHost(t);
+    const selection = await startDeepCleanRun();
+    chooseDeepCleanQuickSelection('specified-characters');
+    setDeepCleanSpecifiedCharacters(['fixture.png', 'missing', 'fixture.png']);
+    assert.deepEqual(selection.characterKeys, ['fixture.png']);
+    setDeepCleanLocalOption('programApplyPolicy', 'review');
+    const pending = runDeepCleanScan();
+    assert.equal(getDeepCleanInitialSelection(), null);
+    assert.equal(setDeepCleanFinalSelection('character', []), null);
+    assert.equal(setDeepCleanLocalOption('programApplyPolicy', 'direct'), null);
+    selection.characterKeys.length = 0;
+    selection.programApplyPolicy = 'direct';
+    const { input } = await pending;
+    assert.deepEqual(input.characterKeys, ['fixture.png']);
+    assert.equal(input.programApplyPolicy, 'review');
+    assert.equal(input.presetName, 'fixture');
+    assert.ok(Object.isFrozen(input.preset.rules));
+    assert.equal(paths.filter(path => path === '/api/characters/get').length, 1);
+});
 
 test('Deep Clean capability failure keeps the same selection without reading content', async (t) => {
     t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
