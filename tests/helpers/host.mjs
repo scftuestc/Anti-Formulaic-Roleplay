@@ -51,7 +51,7 @@ export function installFakeHost({
 }
 
 export function installTavernHelper(generateRaw) {
-    globalThis.TavernHelper = { generateRaw };
+    globalThis.TavernHelper = { generateRaw, stopGenerationById() {} };
     return () => {
         delete globalThis.TavernHelper;
     };

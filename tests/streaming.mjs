@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { test, beforeEach, afterEach } from 'node:test';
+import { readFileSync } from 'node:fs';
 import { initAppContext } from '../src/host/appContext.js';
 import { buildAiRewriteGenerateRawConfig, callAiRewriteGenerateRaw, requestAiRewrite } from '../src/aiRewrite/generation.js';
 import { requestAiRewriteViaProxy } from '../src/aiRewrite/isolatedRequest.js';
 import { snapshotAiRewriteTaskSettings } from '../src/aiRewrite/task.js';
 import { defaultAiRewriteSettings } from '../src/settings/defaults.js';
-import { executeDeepCleanAiRequests } from '../src/deepClean/aiProcessing.js';
+import { executeDeepCleanAiRequests, getDeepCleanAiTransportIssue } from '../src/deepClean/aiProcessing.js';
 import { deepCleanRuntimeState } from '../src/deepClean/state.js';
 
 const settings = { enabled: true, streamingEnabled: true, baseUrl: 'https://fixture.invalid/v1', apiKey: 'fixture-secret', model: 'fixture-model' };
@@ -14,7 +15,7 @@ const chunk = (content, extra = {}) => `data: ${JSON.stringify({ choices: [{ ind
 const finish = chunk('', { finish_reason: 'stop' });
 
 beforeEach(() => {
-    previous = { fetch: globalThis.fetch, router: globalThis.CultivationRuleRouter, helper: globalThis.TavernHelper };
+    previous = { fetch: globalThis.fetch, router: globalThis.CultivationRuleRouter, helper: globalThis.TavernHelper, luker: globalThis.Luker };
     globalThis.CultivationRuleRouter = {};
     requests = 0; parserLoads = 0; cancelled = false; deepCleanRuntimeState.deepCleanAiController = null;
     initAppContext({ createEventSourceStream: async () => {
@@ -44,6 +45,8 @@ beforeEach(() => {
 
 afterEach(() => {
     globalThis.fetch = previous.fetch; globalThis.CultivationRuleRouter = previous.router; globalThis.TavernHelper = previous.helper;
+    if (previous.luker === undefined) delete globalThis.Luker;
+    else globalThis.Luker = previous.luker;
     deepCleanRuntimeState.deepCleanAiController = null;
 });
 
@@ -143,9 +146,11 @@ test('unknown transports fail without inspecting TavernHelper', async () => {
 test('helper keeps its native request path and streaming option', async () => {
     delete globalThis.CultivationRuleRouter;
     let received;
-    globalThis.TavernHelper = { generateRaw: async config => { received = config; return '{}'; } };
+    globalThis.TavernHelper = { generateRaw: async config => { received = config; return '{}'; }, stopGenerationById() {} };
     assert.equal(await requestAiRewrite('P', settings), '{}');
-    assert.equal(received.should_stream, true); assert.equal(requests, 0);
+    assert.equal(received.should_stream, true);
+    assert.equal(received.should_silence, true);
+    assert.equal(requests, 0);
 });
 
 test('task snapshots freeze request options', () => {
@@ -182,6 +187,25 @@ test('Deep Clean uses the frozen preset timeout instead of a fixed duration', as
     assert.equal(result.stopped, undefined);
 });
 
+test('full helper cancellation stops a silent request exactly once', async () => {
+    delete globalThis.CultivationRuleRouter;
+    const stopped = [];
+    let resolveRaw;
+    globalThis.TavernHelper = {
+        generateRaw() { return new Promise(resolve => { resolveRaw = resolve; }); },
+        stopGenerationById(id) { stopped.push(id); },
+    };
+    const controller = new AbortController();
+    const pending = requestAiRewrite('P', settings, controller.signal);
+    await new Promise(resolve => setImmediate(resolve));
+    controller.abort();
+    resolveRaw('{}');
+    await assert.rejects(pending, { name: 'AbortError' });
+    assert.deepEqual(stopped, [stopped[0]]);
+    assert.match(stopped[0], /^veridis-ai-rewrite-manual-/u);
+});
+
+
 test('helper transport only stops a non-empty generation id on abort', async () => {
     delete globalThis.CultivationRuleRouter;
     const stopped = [];
@@ -214,6 +238,32 @@ test('helper transport only stops a non-empty generation id on abort', async () 
     assert.deepEqual(stopped, ['fixture-generation']);
     resolveRaw('{}');
     await assert.rejects(idPending, { name: 'AbortError' });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(stopped, ['fixture-generation']);
+});
+
+test('Deep Clean transport preflight requires generation and cancellation on plain SillyTavern', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+    delete globalThis.CultivationRuleRouter;
+    delete globalThis.Luker;
+    globalThis.TavernHelper = { generateRaw() {} };
+    const missing = getDeepCleanAiTransportIssue();
+    t.mock.timers.tick(2000);
+    assert.match(await missing, /stopGenerationById/u);
+    globalThis.TavernHelper.stopGenerationById = () => {};
+    assert.equal(await getDeepCleanAiTransportIssue(), null);
+    globalThis.Luker = { getContext() {} };
+    delete globalThis.TavernHelper;
+    assert.equal(await getDeepCleanAiTransportIssue(), null);
+});
+
+
+test('Deep Clean capability preflight happens before freezing or reading resources', () => {
+    const source = readFileSync(new URL('../src/deepClean/lifecycle.js', import.meta.url), 'utf8');
+    const preflight = source.indexOf('await getDeepCleanAiTransportIssue()');
+    const frozen = source.indexOf("deepCleanRuntimeState.deepCleanPhase = 'frozen'");
+    const read = source.indexOf('await readDeepCleanContentItems(');
+    assert.ok(preflight >= 0 && frozen > preflight && read > frozen);
 });
 
 test('Deep Clean stops its helper request by its own generation id', async () => {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
-import { getTavernHelperGenerationApi, getTavernHelperGlobalApi } from '../src/integrations/tavernHelper.js';
+import { getTavernHelperGenerationApi, getTavernHelperGlobalApi, waitForTavernHelperGenerationApi } from '../src/integrations/tavernHelper.js';
 import { copyDiagnosticText } from '../src/diagnostics/clipboard.js';
 import { getAiConfigIssue } from '../src/aiRewrite/task.js';
 import { initAppContext } from '../src/host/appContext.js';
@@ -36,7 +36,7 @@ test('shared helper discovery refuses Luker before reading the helper global', a
 });
 
 test('shared helper discovery retains SillyTavern APIs and cross-window access', async () => {
-    const helper = { generateRaw() {}, getModelList() {} };
+    const helper = { generateRaw() {}, stopGenerationById() {}, getModelList() {} };
     await withGlobals({ Luker: undefined, TavernHelper: helper }, () => {
         assert.equal(getTavernHelperGlobalApi(), helper);
         assert.equal(getTavernHelperGenerationApi(), helper);
@@ -47,12 +47,44 @@ test('shared helper discovery retains SillyTavern APIs and cross-window access',
     });
 });
 
+test('capability wait observes delayed helper readiness, times out and never polls Luker', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+    const helper = { generateRaw() {}, stopGenerationById() {} };
+    await withGlobals({ Luker: undefined, TavernHelper: undefined }, async () => {
+        const pending = waitForTavernHelperGenerationApi({ timeoutMs: 200, intervalMs: 50 });
+        t.mock.timers.tick(50);
+        globalThis.TavernHelper = helper;
+        t.mock.timers.tick(50);
+        assert.equal(await pending, helper);
+        delete globalThis.TavernHelper;
+        const missing = waitForTavernHelperGenerationApi({ timeoutMs: 100, intervalMs: 25 });
+        await t.mock.timers.tick(100);
+        assert.equal(await missing, null);
+    });
+    await withGlobals({ Luker: { getContext() {} }, TavernHelper: throwingHelper }, async () => {
+        assert.equal(await waitForTavernHelperGenerationApi({ timeoutMs: 1000 }), null);
+    });
+});
+
+
 test('Luker clipboard never discovers the legacy helper fallback', async () => {
     initAppContext({ copyText: null });
     await withGlobals({ Luker: { getContext() {} }, TavernHelper: throwingHelper }, async () => {
         await assert.rejects(copyDiagnosticText('fixture'), /剪贴板不可用/u);
     });
 });
+
+test('capability wait aborts without discovering or generating through a missing helper', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+    await withGlobals({ Luker: undefined, TavernHelper: undefined }, async () => {
+        const controller = new AbortController();
+        const pending = waitForTavernHelperGenerationApi({ timeoutMs: 200, intervalMs: 50, signal: controller.signal });
+        controller.abort();
+        await t.mock.timers.tick(50);
+        await assert.rejects(pending, { name: 'AbortError' });
+    });
+});
+
 
 test('helper access has one owner instead of scattered global discovery', () => {
     for (const file of ['generation.js', 'settingsEvents.js', 'composerButton.js']) {

@@ -178,7 +178,7 @@ export function getAiConfigIssue(aiSettings) {
     if (getAiRewriteTransport() === 'tavern-helper-custom-api' && !getTavernHelperGenerationApi()) {
         return {
             code: 'tavern-helper-unavailable',
-            reason: 'TavernHelper.generateRaw 不可用',
+            reason: 'TavernHelper.generateRaw 或 stopGenerationById 不可用，请启用或更新酒馆助手',
         };
     }
 

@@ -13,7 +13,7 @@ import { syncPresetSaveStateUI } from '../presets/view.js';
 import { parseAiRequestOptions } from './requestOptions.js';
 import { requestAiModelListViaProxy } from './isolatedRequest.js';
 import { isLukerHost } from '../integrations/luker.js';
-import { getTavernHelperGlobalApi } from '../integrations/tavernHelper.js';
+import { waitForTavernHelperModelApi } from '../integrations/tavernHelper.js';
 let aiApiCheckSequence = 0;
 
 export function bindAiSettingsEvents() {
@@ -211,13 +211,14 @@ export function bindAiSettingsEvents() {
             return false;
         }
         const usesNativeModelList = isLukerHost();
-        const tavernHelper = usesNativeModelList ? null : getTavernHelperGlobalApi();
-        if (!usesNativeModelList && typeof tavernHelper?.getModelList !== 'function') {
+        const requestId = ++aiApiCheckSequence;
+        setAiApiCheckState('checking', `正在${usesNativeModelList ? '通过宿主' : '通过酒馆助手'}从 ${apiurl} 拉取模型列表；不会发送聊天消息。`);
+        const tavernHelper = usesNativeModelList ? null : await waitForTavernHelperModelApi();
+        if (requestId !== aiApiCheckSequence) return false;
+        if (!usesNativeModelList && !tavernHelper) {
             setAiApiCheckState('failed', 'TavernHelper.getModelList 不可用，请更新或启用酒馆助手。');
             return false;
         }
-        const requestId = ++aiApiCheckSequence;
-        setAiApiCheckState('checking', `正在${usesNativeModelList ? '通过宿主' : '通过酒馆助手'}从 ${apiurl} 拉取模型列表；不会发送聊天消息。`);
         try {
             const options = usesNativeModelList
                 ? await requestAiModelListViaProxy({ apiurl, key })

@@ -5,7 +5,7 @@ import { recordAiRewriteDebug } from './debug.js';
 import { parseAiRequestOptions } from './requestOptions.js';
 import { aiRewriteProxyEndpoint, buildAiRewriteProxyBody, hasRuleRouter, requestAiRewriteViaProxy } from './isolatedRequest.js';
 import { isLukerHost } from '../integrations/luker.js';
-import { getTavernHelperGenerationApi } from '../integrations/tavernHelper.js';
+import { getTavernHelperGenerationApi, getTavernHelperRawGenerationApi, waitForTavernHelperGenerationApi, waitForTavernHelperRawGenerationApi } from '../integrations/tavernHelper.js';
 export { getTavernHelperGenerationApi } from '../integrations/tavernHelper.js';
 import { recordAiCommunicationFailure, recordAiCommunicationSuccess, snapshotAiCommunicationRequest } from './communicationMonitor.js';
 
@@ -42,17 +42,20 @@ export function buildAiRewriteGenerateRawConfig(prompt, aiSettings = {}, generat
         generation_id: String(generationId || ''),
         ordered_prompts: [{ role: 'user', content: String(prompt ?? '') }],
         should_stream: aiSettings.streamingEnabled === true,
+        should_silence: true,
         custom_api: customApi,
     };
 }
 
-export async function callAiRewriteGenerateRaw(requestConfig, signal, transport = getAiRewriteTransport()) {
+export async function callAiRewriteGenerateRaw(requestConfig, signal, transport = getAiRewriteTransport(), resolvedHelper = null) {
     signal?.throwIfAborted();
     if (transport === 'sillytavern-chat-completions-proxy') return requestAiRewriteViaProxy(requestConfig, signal);
     if (transport !== 'tavern-helper-custom-api') throw new Error('未知 AI 改写传输方式');
-    const tavernHelper = getTavernHelperGenerationApi();
-    if (!tavernHelper) throw new Error('TavernHelper.generateRaw 不可用');
     const generationId = String(requestConfig?.generation_id || '');
+    const tavernHelper = resolvedHelper || (generationId
+        ? getTavernHelperGenerationApi() || await waitForTavernHelperGenerationApi({ signal })
+        : getTavernHelperRawGenerationApi() || await waitForTavernHelperRawGenerationApi({ signal }));
+    if (!tavernHelper) throw new Error('TavernHelper.generateRaw 或 stopGenerationById 不可用，请启用或更新酒馆助手');
     const stopGeneration = () => {
         if (!generationId) return;
         try { tavernHelper.stopGenerationById?.(generationId); }
@@ -92,8 +95,8 @@ export async function requestAiRewrite(prompt, aiSettings, signal, task = null) 
     const transport = getAiRewriteTransport();
     const isolated = transport === 'sillytavern-chat-completions-proxy';
     const endpoint = isolated ? aiRewriteProxyEndpoint : 'TavernHelper.generateRaw';
-    const tavernHelper = isolated ? null : getTavernHelperGenerationApi();
-    if (!isolated && !tavernHelper) throw new Error('TavernHelper.generateRaw 不可用');
+    const tavernHelper = isolated ? null : await waitForTavernHelperGenerationApi({ signal });
+    if (!isolated && !tavernHelper) throw new Error('TavernHelper.generateRaw 或 stopGenerationById 不可用，请启用或更新酒馆助手');
     const requestStartedAt = Date.now();
     const helperGenerationId = task?.automatic === true
         ? `veridis-ai-rewrite-${task.generationId}-${requestStartedAt}`
@@ -124,61 +127,48 @@ export async function requestAiRewrite(prompt, aiSettings, signal, task = null) 
         index: Number.isInteger(task?.index) ? task.index : null,
         source: task?.scheduleSource || '',
     });
-    const stopGeneration = () => {
-        if (isolated || !helperGenerationId) return;
-        try {
-            tavernHelper.stopGenerationById?.(helperGenerationId);
-        } catch (error) {
-            logger.warn('停止酒馆助手自定义 API 改写请求失败', error);
-        }
-    };
-    if (!isolated) signal?.addEventListener?.('abort', stopGeneration, { once: true });
+    const requestJson = snapshotAiCommunicationRequest(isolated ? buildAiRewriteProxyBody(requestConfig) : requestConfig);
+    const communicationStartedAt = Date.now();
+    let response;
     try {
-        const requestJson = snapshotAiCommunicationRequest(isolated ? buildAiRewriteProxyBody(requestConfig) : requestConfig);
-        const communicationStartedAt = Date.now();
-        let response;
-        try {
-            response = await callAiRewriteGenerateRaw(requestConfig, signal, transport);
-        } catch (error) {
-            recordAiCommunicationFailure({
-                startedAt: communicationStartedAt,
-                endedAt: Date.now(),
-                requestJson,
-                endpoint,
-                error,
-            });
-            throw error;
-        }
-        recordAiCommunicationSuccess({
+        response = await callAiRewriteGenerateRaw(requestConfig, signal, transport, tavernHelper);
+    } catch (error) {
+        recordAiCommunicationFailure({
             startedAt: communicationStartedAt,
             endedAt: Date.now(),
             requestJson,
             endpoint,
-            response,
+            error,
         });
-        if (signal?.aborted) {
-            const abortError = new Error('请求已取消');
-            abortError.name = 'AbortError';
-            throw abortError;
-        }
-        const content = typeof response === 'string' ? response : String(response ?? '');
-        if (!content) throw new Error(isolated ? 'AI 改写接口返回空响应' : '酒馆助手自定义 API 返回空响应');
-        recordAiRewriteDebug('fetch-response', {
-            endpoint,
-            transport,
-            ok: true,
-            elapsedMs: Date.now() - startedAt,
-            responseLength: content.length,
-            generationId: task?.generationId || '',
-            chatId: task?.chatId || '',
-            index: Number.isInteger(task?.index) ? task.index : null,
-        });
-        recordAiRewriteDebug('response-content', {
-            contentLength: content.length,
-            transport,
-        });
-        return content;
-    } finally {
-        signal?.removeEventListener?.('abort', stopGeneration);
+        throw error;
     }
+    recordAiCommunicationSuccess({
+        startedAt: communicationStartedAt,
+        endedAt: Date.now(),
+        requestJson,
+        endpoint,
+        response,
+    });
+    if (signal?.aborted) {
+        const abortError = new Error('请求已取消');
+        abortError.name = 'AbortError';
+        throw abortError;
+    }
+    const content = typeof response === 'string' ? response : String(response ?? '');
+    if (!content) throw new Error(isolated ? 'AI 改写接口返回空响应' : '酒馆助手自定义 API 返回空响应');
+    recordAiRewriteDebug('fetch-response', {
+        endpoint,
+        transport,
+        ok: true,
+        elapsedMs: Date.now() - startedAt,
+        responseLength: content.length,
+        generationId: task?.generationId || '',
+        chatId: task?.chatId || '',
+        index: Number.isInteger(task?.index) ? task.index : null,
+    });
+    recordAiRewriteDebug('response-content', {
+        contentLength: content.length,
+        transport,
+    });
+    return content;
 }

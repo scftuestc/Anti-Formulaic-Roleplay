@@ -237,7 +237,15 @@ export function bindHostLifecycleEvents() {
             generationId: generationLifecycle.getActive()?.generationId || '',
         });
     });
-    if (event_types.GENERATION_STOPPED) eventSource.on(event_types.GENERATION_STOPPED, () => {
+    if (event_types.GENERATION_STOPPED) eventSource.on(event_types.GENERATION_STOPPED, (stoppedGenerationId) => {
+        const isPluginBackgroundRequest = /^veridis-(?:ai-rewrite|deep-clean)-/u.test(String(stoppedGenerationId || ''));
+        if (isPluginBackgroundRequest) {
+            recordAiRewriteRuntimeDebug('plugin-background-generation-stopped', {
+                stoppedGenerationId: String(stoppedGenerationId),
+                generationId: generationLifecycle.getActive()?.generationId || '',
+            });
+            return;
+        }
         streamingRuntimeState.isStreamingGeneration = false;
         recordAiRewriteRuntimeDebug('generation-stopped-observed', {
             generationId: generationLifecycle.getActive()?.generationId || '',

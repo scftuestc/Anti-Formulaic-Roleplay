@@ -9,7 +9,7 @@ import { readDeepCleanContentItems } from './contentItems.js';
 import { loadDeepCleanResourceInventory } from './inventory.js';
 import { processDeepCleanProgramCandidates } from './programProcessing.js';
 import { planDeepCleanAiRequests } from './aiPlanning.js';
-import { executeDeepCleanAiRequests } from './aiProcessing.js';
+import { executeDeepCleanAiRequests, getDeepCleanAiTransportIssue } from './aiProcessing.js';
 import { scanDeepCleanContentItems } from './scan.js';
 import { persistDeepCleanProposedBatch, persistDeepCleanReview } from './apply/index.js';
 import { createDeepCleanReviewSession, getDeepCleanReviewItemIndexes, waitForDeepCleanReviewEdits, cancelDeepCleanReviewComparisons } from './review.js';
@@ -264,6 +264,10 @@ function frozenRunInput(selection, settings) {
 async function freezeDeepCleanRun(options = {}) {
     const selection = getDeepCleanInitialSelection();
     if (!selection) return null;
+    if (selection.processingMode === 'program-ai') {
+        const transportIssue = await getDeepCleanAiTransportIssue();
+        if (transportIssue) throw new Error(transportIssue);
+    }
     const lifecycle = {
         run: null,
         nextAffectedItemCursor: 0,

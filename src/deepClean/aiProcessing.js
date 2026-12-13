@@ -1,4 +1,5 @@
-import { buildAiRewriteGenerateRawConfig, callAiRewriteGenerateRaw } from '../aiRewrite/generation.js';
+import { buildAiRewriteGenerateRawConfig, callAiRewriteGenerateRaw, getAiRewriteTransport } from '../aiRewrite/generation.js';
+import { waitForTavernHelperGenerationApi } from '../integrations/tavernHelper.js';
 import { parseAiRewriteResponseObject, validateAiRewriteEntries } from '../aiRewrite/response.js';
 import { getPresetAiRewriteSettings } from '../presets/model.js';
 import { defaultAiRewriteSettings } from '../settings/defaults.js';
@@ -30,6 +31,11 @@ function getFrozenAiSettings(run) {
         additionalParameters: String(run.input?.aiConnection?.additionalParameters || ''),
         streamingEnabled: run.input?.aiConnection?.streamingEnabled === true,
     };
+}
+
+export async function getDeepCleanAiTransportIssue() {
+    if (getAiRewriteTransport() !== 'tavern-helper-custom-api' || await waitForTavernHelperGenerationApi()) return null;
+    return '普通 SillyTavern 的程序 + AI 深度净化需要酒馆助手提供 generateRaw 和 stopGenerationById。请启用或更新酒馆助手，或改用“仅程序”模式。';
 }
 
 function hasCompleteConnection(aiSettings) {
