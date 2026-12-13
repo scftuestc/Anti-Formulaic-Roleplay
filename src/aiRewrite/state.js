@@ -4,7 +4,6 @@ export const aiRewriteState = {
     criticalDebugEvents: [],
     runningTask: null,
     finalCleanseSequence: 0,
-    finalCleanseByMessageKey: new Map(),
     editedMessageKeys: new Set(),
     scheduledRun: null,
     pendingApply: null,

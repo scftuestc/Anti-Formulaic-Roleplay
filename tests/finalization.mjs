@@ -241,6 +241,23 @@ function installProgressToasts(t) {
     return toasts;
 }
 
+test('terminating a deferred response discards it before the host finalizes', async (t) => {
+    const h = setup();
+    const original = h.msg.mes;
+    const toasts = installProgressToasts(t);
+    const counter = { calls: 0 };
+    t.after(installReply(counter));
+    const { task } = buildAiRewriteTaskCheck(h.payload);
+    assert.equal(scheduleAiRewriteForMessage(h.payload, { preparedTask: task }), true);
+    await waitFor(() => h.session.requestState === 'succeeded');
+    toasts[0].stop();
+    assert.equal(h.session.requestState, 'cancelled');
+    assert.equal(markAiRewriteFinalCleanseReady(h.payload), false);
+    assert.equal(counter.calls, 1);
+    assert.equal(h.msg.mes, original);
+    assert.equal(getMessageDiffMeta(h.msg), null);
+});
+
 test('dismissing progress keeps both requests running without reopening the toast', async (t) => {
     const h = setup({ text: '甲极其认真。\n乙极其专注。', ai: { maxItemsPerRequest: 1 } });
     const toasts = installProgressToasts(t);
