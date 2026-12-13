@@ -1,8 +1,5 @@
 // Owns the in-memory AI Rewrite task/debug/application runtime state; it does not own generation or apply behavior.
 export const aiRewriteState = {
-    statusToast: null,
-    statusTask: null,
-    statusDismissedTask: null,
     debugEvents: [],
     criticalDebugEvents: [],
     runningTask: null,

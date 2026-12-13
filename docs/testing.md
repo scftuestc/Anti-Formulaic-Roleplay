@@ -44,7 +44,7 @@ node --test tests/persistence.mjs
 | [narration-copies.mjs](../tests/narration-copies.mjs) | 叙述复制、引语后缀、源范围不变 |
 | [boundary-writeback.mjs](../tests/boundary-writeback.mjs) | runtime/apply/messageMeta 组合、纠正失败后的局部写回 |
 | [rewrite-targets.mjs](../tests/rewrite-targets.mjs) | 多 XML 内容段的改写目标不跨段、目标缓存结果与原文范围一致 |
-| [finalization.mjs](../tests/finalization.mjs) | 延迟 apply 失败、fallback、用户编辑后 stale、Swipe 与消息引用变化、重置后解除目标绑定、分组重试与格式错误回退、定时任务取消、运行中请求取消后交还 Program |
+| [finalization.mjs](../tests/finalization.mjs) | 延迟 apply 失败、fallback、用户编辑后 stale、Swipe 与消息引用变化、重置后解除目标绑定、分组重试与格式错误回退、关闭提示后继续执行、旧弹窗终止失效、定时任务取消、运行中请求取消后交还 Program |
 | [streaming-final-text.mjs](../tests/streaming-final-text.mjs) | Program 终稿跳过 AI 替换候选，模拟 Luker 自动续写中间轮、异常退出、延后发事件的终稿及普通宿主结束回调 |
 | [manual-rebase.mjs](../tests/manual-rebase.mjs) | 手动改写、编辑后 rebase、取消/过期、空正文、三种 Swipe 形态 |
 

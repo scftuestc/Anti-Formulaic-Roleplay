@@ -184,6 +184,71 @@ test('cancelling a running request that owns the final commit returns it to Prog
     }
 });
 
+function installProgressToasts(t) {
+    const toasts = [];
+    const element = () => ({
+        setAttribute() {},
+        addEventListener(type, action) {
+            if (type === 'click') this.click = () => action({ preventDefault() {}, stopPropagation() {} });
+        },
+        appendChild(child) { this.child = child; },
+        remove() { this.removed = true; },
+    });
+    document.createElement = element;
+    globalThis.toastr = {
+        info() {
+            const close = element();
+            const toast = element();
+            toast.querySelector = selector => selector === '.toast-close-button' ? close : null;
+            toasts.push({ toast, dismiss: () => close.click(), stop: () => toast.child.child.click() });
+            return { jquery: true, 0: toast };
+        },
+    };
+    t.after(() => {
+        resetAiRewriteRuntimeState();
+        delete globalThis.toastr;
+        delete document.createElement;
+    });
+    return toasts;
+}
+
+test('dismissing progress keeps both requests running without reopening the toast', async (t) => {
+    const h = setup({ text: '甲极其认真。\n乙极其专注。', ai: { maxItemsPerRequest: 1 } });
+    const toasts = installProgressToasts(t);
+    let calls = 0;
+    t.after(installTavernHelper(async () => {
+        calls++;
+        if (calls === 1) toasts[0].dismiss();
+        return calls === 1 ? '{"hit-1":"甲认真。"}' : '{"hit-2":"乙专注。"}';
+    }));
+    const result = await runAiRewriteForMessageNow(0, { manual: true });
+    assert.equal(result.status, 'applied');
+    assert.equal(h.msg.mes, '甲认真。\n乙专注。');
+    assert.equal(toasts.length, 1);
+    assert.equal(toasts[0].toast.removed, true);
+});
+
+test('only the current progress toast can stop the active group', async (t) => {
+    const h = setup({ text: '甲极其认真。\n乙极其专注。', ai: { maxItemsPerRequest: 1 } });
+    const original = h.msg.mes;
+    const toasts = installProgressToasts(t);
+    const stops = [];
+    let stopsAfterOldClick;
+    t.after(installTavernHelper(async () => {
+        if (toasts.length === 1) return '{"hit-1":"甲认真。"}';
+        toasts[0].stop();
+        stopsAfterOldClick = stops.length;
+        toasts[1].stop();
+        return '{"hit-2":"乙专注。"}';
+    }));
+    globalThis.TavernHelper.stopGenerationById = id => stops.push(id);
+    await runAiRewriteForMessageNow(0, { manual: true });
+    assert.equal(stopsAfterOldClick, 0);
+    assert.equal(stops.length, 1);
+    assert.ok(stops[0]);
+    assert.equal(h.msg.mes, original);
+});
+
 test('a retry keeps accepted groups and commits both results together', async () => {
     const h = setup({ text: '甲极其认真。\n乙极其专注。', ai: { maxItemsPerRequest: 1, maxRetries: 1 } });
     const original = h.msg.mes;
