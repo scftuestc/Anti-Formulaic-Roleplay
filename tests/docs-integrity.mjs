@@ -17,6 +17,7 @@ const requiredDocs = [
 ];
 const manualDocs = ['README.md', 'architecture.md', 'development.md', 'testing.md', 'pitfalls.md'];
 const recordDocs = ['history.md', 'decisions.md'];
+const testFiles = readdirSync(path.join(root, 'tests')).filter((name) => name.endsWith('.mjs')).sort();
 
 function read(relativePath) {
     return readFileSync(path.join(root, relativePath), 'utf8');
@@ -24,6 +25,10 @@ function read(relativePath) {
 
 function readDoc(name) {
     return read(`docs/${name}`);
+}
+
+function tableCells(row) {
+    return row.trim().replace(/^\||\|$/gu, '').split(/(?<!\\)\|/u);
 }
 
 function relativeLinks(markdown) {
@@ -97,7 +102,7 @@ test('documentation links resolve and do not leak local absolute paths', () => {
         for (const target of relativeLinks(content)) {
             const [rawTarget, fragment] = target.split('#');
             const targetPath = decodeURIComponent(rawTarget.split('?')[0]);
-            const resolved = path.resolve(path.dirname(absoluteFile), targetPath || '.');
+            const resolved = targetPath ? path.resolve(path.dirname(absoluteFile), targetPath) : absoluteFile;
             if (targetPath) {
                 assert.equal(existsSync(resolved), true, `${relativeFile} links to missing ${target}`);
             }
@@ -113,6 +118,27 @@ test('documentation links resolve and do not leak local absolute paths', () => {
     }
 });
 
+test('manual tables keep the same column count, including pipes in inline code', () => {
+    for (const name of manualDocs) {
+        let columns;
+        for (const line of readDoc(name).replace(/```[\s\S]*?```/g, '').split('\n')) {
+            if (!line.startsWith('|')) {
+                columns = undefined;
+                continue;
+            }
+            const count = tableCells(line).length;
+            columns ??= count;
+            assert.equal(count, columns, `docs/${name} has an inconsistent table row: ${line}`);
+        }
+    }
+});
+
+test('the testing manual lists each default test file once', () => {
+    const catalog = readDoc('testing.md').split('## 测试分类')[1].split('\n## ')[0];
+    const links = relativeLinks(catalog).filter((target) => /^\.\.\/tests\/[^/]+\.mjs$/u.test(target));
+    assert.deepEqual(links.sort(), testFiles.map((name) => `../tests/${name}`));
+});
+
 test('agent entry and existing READMEs expose the documentation entry points', () => {
     const agents = read('AGENTS.md');
     assert.ok(
@@ -125,14 +151,16 @@ test('agent entry and existing READMEs expose the documentation entry points', (
 });
 
 test('task routing exposes section-level paths and stable lookup indexes', () => {
-    const index = readDoc('README.md');
+    const index = readDoc('README.md').split('## 任务路由')[1].split('\n## ')[0];
     const architecture = readDoc('architecture.md');
     const pitfalls = readDoc('pitfalls.md');
 
     for (const target of [
         'architecture.md#修改导航',
+        'testing.md#测试分类',
         'testing.md#新增测试规范',
         'development.md#分支模型',
+        'development.md#提交规范',
         'pitfalls.md#陷阱索引',
         'decisions.md#决策索引',
         'history.md#总体时间线',
@@ -142,6 +170,15 @@ test('task routing exposes section-level paths and stable lookup indexes', () =>
     assert.match(index, /普通修复不读历史和决策全文/u, 'cold records must stay out of routine reading');
 
     const navigation = architecture.split('## 修改导航')[1].split('\n## ')[0];
+    for (const row of navigation.split('\n').filter((line) => line.startsWith('|'))) {
+        const tests = tableCells(row).at(-1);
+        for (const [, name] of tests.matchAll(/`([\w-]+\*?)`/g)) {
+            const found = name.endsWith('*')
+                ? testFiles.some((file) => file.startsWith(name.slice(0, -1)))
+                : testFiles.includes(`${name}.mjs`);
+            assert.ok(found, `architecture navigation references missing test: ${name}`);
+        }
+    }
     for (const reference of navigation.matchAll(/\bP-(\d{2})\b/g)) {
         assert.match(pitfalls, new RegExp(`^## P-${reference[1]}\\b`, 'm'), `missing P-${reference[1]}`);
     }

@@ -1,6 +1,6 @@
 # 复发陷阱与防护手册
 
-> 类型：手册/经验库 | 状态：current | 最后核对：2026-12-12 | 适用：dev / manifest 3.9.x
+> 类型：手册/经验库 | 状态：current | 最后核对：2026-12-13 | 适用：dev / manifest 3.9.x
 
 按 architecture 的修改导航或下方索引定位 P-xx，只展开相关条目。每条依次记录现象、根因、防护、回归、禁止捷径和剩余风险；代码和测试是最终事实。
 
@@ -26,11 +26,11 @@
 | P-16 | 不得借合并/重构复活已删除功能 | `removed-features`、`luker-host` |
 | P-17 | Shujuku V2 回放是高风险缺测区 | `shujuku-realtime`；V2 回放先补测试 |
 | P-18 | 用户正则没有 ReDoS 隔离，不得声称已有防护 | 无专项测试 |
-| P-19 | 顶层事件绑定和原生对话框是已知技术债 | 无事件命名空间专项测试 |
+| P-19 | 顶层事件绑定和原生对话框是已知技术债 | `event-bindings`、`guided-tour`，命名空间冲突仍缺测 |
 | P-20 | 自动预设绑定不得绕过未保存检查 | `presets` |
 | P-21 | Deep Clean 超时必须用预设配置，停止必须用请求 id | `streaming` |
 | P-22 | 消息栏原生 button 会带出浏览器默认外观 | `diff-button-live` |
-| P-23 | SillyTavern 后台 AI 请求不得占用或干扰宿主生成状态 | `streaming`、`sillytavern-lifecycle`、`composer-button` |
+| P-23 | SillyTavern 后台 AI 请求不得占用或干扰宿主生成状态 | `streaming`、`sillytavern-lifecycle`、`tavern-helper-boundary`、`composer-button` |
 
 索引中的测试名均位于 `tests/`。正文保留证据和剩余风险；不要仅凭这一行的摘要修改防护条件。
 
@@ -155,7 +155,7 @@
   - `?` 在旧/新编译器行为不同；
   - `/a/gy` 只从 `lastIndex` 匹配，静默漏匹配。
 - **根因**：两套简单编译器分叉；空字符串既表示“删除”又表示“解析产物”；保存时没有统一校验；sticky flag 未规范化。
-- **当前防护**：`rules/engine.js` 统一简易编译器；`rules/regex.js` 拒绝空匹配和零宽 lookaround、移除 `y`；运行时替换再次拒绝零宽匹配；保存前 `validateSimpleRule` 校验。
+- **当前防护**：保存前由 `rules/events.js` 分别调用 `rules/engine.js` 的 `validateSimpleTargetInputs` 和 `rules/regex.js` 的 `validateRegexTargetInput`。简易模式复用 `compileSimpleTargetPattern`，正则模式去掉 `y`、补齐 `g`。零宽匹配的检查范围见 P-18。
 - **回归**：`tests/rules-input.mjs`。
 - **禁止**：在 `diff/relatedRules.js` 或 UI 预览中另写简易编译器；只修复一条路径。
 - **剩余风险**：范围标签与变量块的组合语义仍缺直接测试。
@@ -203,14 +203,14 @@
 ## P-18 用户正则没有 ReDoS 隔离
 
 - **现象/风险**：用户输入灾难性回溯正则时，主线程可能长时间阻塞。
-- **当前防护**：保存前拒绝空匹配和零宽 lookaround、移除 sticky `y`、校验 flags；运行时跳过零宽替换。没有 worker、输入上限或复杂度预算，ReDoS 风险仍未消除。
+- **当前防护**：`compileRegexTarget` 检查空串和固定探测文本，可能漏掉依赖特定上下文的零宽匹配。`applyCompiledReplacementsWithTrackedRanges` 遇到零宽匹配会跳过该次替换并置 `valid: false`。这些检查无法限制回溯耗时。
 - **回归**：`tests/rules-input.mjs` 覆盖零宽拒绝与运行时防护；ReDoS 无专项测试。
 - **禁止**：声称已有 ReDoS 防护；为了“性能”随意把用户正则放到无界 `exec` 循环。
 - **剩余风险**：这是待评估风险，不是已确认事故。是否引入 worker、输入上限或超时需单独决策。
 
 ## P-19 顶层事件绑定与原生对话框的遗留问题
 
-- **现象**：与其他扩展互相 `.off(selector)`；移动端/无头环境下 `confirm`/`prompt` 不可控。
+- **现象**：顶层 `.off(event, selector)` 可能解除其他扩展的同类绑定。移动端或无头环境下 `confirm`/`prompt` 不可控。
 - **根因**：`src/events.js` 历史绑定大量使用顶层 selector；部分设置和预设流程仍用原生对话框。
 - **当前防护**：已有注释审计；新的 modal 使用 `ui/modal.js`，破坏性确认使用 `ui/notifications.js`；自动预设绑定使用 `showRiskConfirmModal`，不再新增裸 `confirm`。
 - **回归**：`tests/event-bindings.mjs` 静态锁定已移除绑定和保留键盘/重置路径；`tests/guided-tour.mjs` 用合成 DOM 组合导览与 modal 的 Escape 监听。真实事件顺序、事件命名空间冲突仍无专项测试。
@@ -229,8 +229,8 @@
 ## P-21 Deep Clean 超时与停止身份
 
 - **现象**：Deep Clean 请求固定 300 秒超时，用户把 AI 超时调短也不生效；停止 Deep Clean 时用空 `generation_id` 调用 `stopGenerationById`，可能停错生成或停不掉。
-- **根因**：`deepClean/aiProcessing.js` 使用固定常量；`buildAiRewriteGenerateRawConfig` 未传请求 id；`callTavernHelperGenerateRaw` 未判断空 id。
-- **当前防护**：超时取冻结预设的 `timeoutMs`（1–120 秒）；每个 Deep Clean 请求生成独立 `veridis-deep-clean-*` id；helper 传输在 abort 时只在 id 非空时调用 `stopGenerationById`。
+- **根因**：旧路径固定超时，生成配置没有携带请求 ID，取消时也未排除空 ID。
+- **当前防护**：`deepClean/aiProcessing.js` 取冻结预设的 `timeoutMs`（1–120 秒），每个请求生成独立 `veridis-deep-clean-*` ID。`aiRewrite/generation.js` 的 `callAiRewriteGenerateRaw` 仅在助手传输中按非空 ID 调用 `stopGenerationById`。
 - **回归**：`tests/streaming.mjs` 覆盖预设超时、空 id 不停止、非空 id 精确停止和 Deep Clean 停止。
 - **禁止**：恢复固定 300 秒；用空 id 调 stop；在代理传输里依赖 `stopGenerationById`。
 - **剩余风险**：真实 TavernHelper 是否按 id 精确停止、超时后宿主是否立即中断上游均未实测；代理路径仍只依赖 fetch abort。
@@ -248,7 +248,11 @@
 
 - **现象**：普通 SillyTavern 的插件 AI 改写可能让宿主发送按钮进入停止状态，用户停止主聊天会连带取消插件请求；插件按 ID 停止后台请求时又会发出宿主 `GENERATION_STOPPED`，把仍在进行的主聊天流式状态清除。酒馆助手延迟初始化或脚本写入失败时，输入框按钮开关还可能与真实脚本状态不一致。
 - **根因**：`generateRaw` 默认 `bindToStopButton` 为 true，插件未传 `should_silence`；同一 AbortSignal 在编排与传输两层重复注册停止监听；宿主停止事件没有区分插件后台 generation ID；脚本同步未等待能力就绪，也未统一处理同步异常和异步拒绝。
-- **当前防护**：普通 SillyTavern 的 AI/Deep Clean 请求显式 `should_silence: true`；正常请求要求 `generateRaw + stopGenerationById`，空 ID 的低层调用保留；取消只由传输层按非空 ID 停止一次。带 `veridis-ai-rewrite-*` / `veridis-deep-clean-*` 的停止事件不得清除宿主主流式状态，其他或无 ID 事件保留原行为。显式助手操作通过统一适配器最多等待 2 秒；输入框脚本写入失败恢复用户刚才的设置，同 ID 用户自定义脚本不覆盖、不删除，冲突明确失败。Deep Clean 的程序 + AI 模式在冻结/读取资源前完成传输能力预检，保留初始选择供修正。
+- **当前防护**：
+  - 助手请求显式设置 `should_silence: true`，取消只由传输层按非空 ID 停止一次。底层兼容空 ID 的调用，此时只要求 `generateRaw`，取消时不调用停止接口。
+  - 宿主收到 `veridis-ai-rewrite-*` 或 `veridis-deep-clean-*` 的停止事件时保留主流式状态，其他或无 ID 事件照常处理。
+  - 普通消息的 `getAiConfigIssue` 同步检查生成和取消能力，未就绪时可在调度前返回。传输层和 Deep Clean 预检可等待助手就绪，默认超时 2 秒。Deep Clean 预检失败时保留初始选择。
+  - 启用输入框按钮时遇到同 ID 用户脚本会报错并保留原脚本。开关同步失败恢复原设置，启动同步失败只记录警告。关闭时若无脚本接口，直接返回成功，不保证外部脚本已删除。
 - **回归**：`tests/streaming.mjs` 覆盖静默参数、完整请求单次取消、Deep Clean 预检；`tests/sillytavern-lifecycle.mjs` 覆盖后台/宿主停止事件隔离；`tests/tavern-helper-boundary.mjs` 覆盖延迟就绪、超时和取消等待；`tests/composer-button.mjs` 覆盖异步同步、设置回滚与用户脚本保护。
 - **禁止**：为统一双宿主而把普通 SillyTavern 改成本插件裸 quiet 代理；恢复非静默后台请求；在两层重复注册停止；忽略所有 `GENERATION_STOPPED`；为开启按钮覆盖同 ID 用户脚本；用无界轮询等待酒馆助手。
 - **剩余风险**：真实 SillyTavern 1.19.1 / 酒馆助手 4.13.0 的按钮状态、并发主生成与插件取消、延迟加载、模型供应商差异和脚本树持久化均未实测；合成事件与 fake timers 不替代宿主验收。

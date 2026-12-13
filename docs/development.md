@@ -1,6 +1,6 @@
 # 开发、分支与发布手册
 
-> 类型：手册 | 状态：current | 最后核对：2026-12-10 | 适用：dev / manifest 3.9.x
+> 类型：手册 | 状态：current | 最后核对：2026-12-13 | 适用：dev / manifest 3.9.x
 
 本页只维护开发工作流。代码任务先走 [README 的任务路由](README.md#任务路由)，产品硬约束以根目录 AGENTS 和当前代码/测试为准。
 
@@ -31,7 +31,6 @@
 - 内置规则集数据由 `node scripts/generate-builtin-rules.mjs` 从 `rule set/Default rule set.json` 生成到 `src/presets/builtinRules.js`；修改 JSON 后重新生成并跑 `tests/builtin-preset.mjs`。这是手动同步，不是构建步骤。
 - 不修改真实 Luker/SillyTavern 目录中的其他文件来帮助测试。
 - 模板由宿主 `renderExtensionTemplateAsync` 渲染；模板目录由 `src/host/extensionIdentity.js` 推导。
-- 单元测试不证明真实 DOM、事件、Swipe 或保存兼容；未做宿主验收必须写“未实测”。
 
 ## 代码组织与风格
 
@@ -46,21 +45,20 @@
 
 - 用户可见名称可以变化；内部设置 `ultimate_purifier*`、DOM id `blai-*`、消息 key `__blai_*` 不随意改名。
 - 默认值集中在 `src/settings/defaults.js`，旧设置迁移和形状修复集中在 `src/settings/migration.js`。
-- 内置全局提示词升级必须保留旧内置文本作为精确迁移识别常量，并递增 `aiRewritePromptProtocolVersion`；已知内置提示词迁移到当前默认，未决的自定义提示词只能通过一次性确认迁移，不得静默覆盖。
-- 新设置字段必须考虑缺省值、旧预设归一、导出脱敏和 fake settings。
-- Diff 元数据是持久 schema；新增字段必须同步 canonical 校验、读取、比较、迁移、裁剪和 Swipe 重编号。
+- 新设置字段要考虑缺省值、旧预设归一、导出脱敏和 fake settings。规则集字段归属与内置提示词升级分别查[领域契约](architecture.md#不可破坏的领域契约) C-19、C-26。
+- 修改 Diff 持久字段时按[硬边界](architecture.md#硬边界)第 4 条核对读写与迁移，回归范围见[陷阱索引](pitfalls.md#陷阱索引) P-15。
 
 ## 产品边界与隐私
 
-- 不恢复已删除功能，不采用 main 的不同预设语义；具体边界见根 AGENTS，历史原因见 decisions/history。
-- 诊断只在本地查看，不上传；完整 AI 请求/响应正文不持久化，通信监视器只保留内存中的最近记录。
-- 运行日志、错误诊断和 Deep Clean 持久诊断必须屏蔽 API Key、Authorization、自定义请求头、含凭据/query 的 URL、prompt、响应预览和聊天正文。用户主动查看的“AI 上下文”仅内存保留最近实际请求/响应供本地显示，请求快照遮蔽 API Key 和自定义请求头等凭据；不自动上传、不持久化，不把这些正文复制到其他诊断通道。
+- 不恢复已删除功能，不采用 main 的不同预设语义，具体边界见 [AGENTS.md](../AGENTS.md)。
+- 诊断仅供本地查看，不上传。日志与持久诊断须屏蔽正文、凭据、自定义请求头和含查询参数的 URL。“AI 上下文”的内存展示范围见[硬边界](architecture.md#硬边界)第 10 条。
 - 不提交真实聊天、私有预设、诊断正文或密钥；不得为减少请求而删除 Deep Clean 并发保护。
 
 ## 提交规范
 
 - 使用 Conventional Commits 和现有 scope，如 `fix(chat)`、`fix(ai-rewrite)`、`fix(deep-clean)`、`test(...)`、`docs(...)`、`chore(release)`。
 - 一个提交解决一个主要问题；提交体解释边界、失败路径和验证方式。
+- 提交前先跑相关回归，再执行 `npm test` 和 `git diff --check`。按[手工验收矩阵](testing.md#手工验收矩阵)核对受影响的宿主路径，未执行项注明“未实测”。
 - 不伪造测试结果，不混入无关格式化、重排或依赖升级。
 
 ## 发布流程
@@ -74,4 +72,4 @@
 
 ## 文档维护
 
-按 [docs/README 的更新触发表](README.md#更新触发)更新受影响文档。路径和符号必须能在仓库找到；历史/决策只追加，不重写旧记录。
+按[文档地图](README.md#文档地图)和[更新触发](README.md#更新触发)同步受影响的手册，提交前运行[文档校验](README.md#校验)。
