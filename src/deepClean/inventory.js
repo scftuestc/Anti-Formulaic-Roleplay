@@ -34,7 +34,7 @@ async function loadPersonaKeys(context, fetchImpl, signal) {
     if (!response?.ok) throw new Error('Deep Clean Persona index request failed');
     const identities = await response.json();
     if (!Array.isArray(identities)) throw new Error('Deep Clean Persona index response is invalid');
-    return identities.filter((identity) => typeof identity === 'string' && identity);
+    return identities;
 }
 
 async function loadCharacterChats(context, fetchImpl, characterKey, signal) {
@@ -62,26 +62,47 @@ function chatKey(characterKey, chatId) {
     return `${characterKey}\u0000${chatId}`;
 }
 
-function addUnique(values, value) {
-    if (value && !values.includes(value)) values.push(value);
+function indexResources(keys, keyName, labels) {
+    const resources = new Map();
+    for (const key of keys) {
+        if (typeof key !== 'string' || !key || resources.has(key)) continue;
+        resources.set(key, {
+            [keyName]: key,
+            displayLabel: String(labels?.[key] || key),
+            characterKeys: new Set(),
+            chatKeys: new Set(),
+        });
+    }
+    return resources;
 }
 
-function findByKey(items, keyName, key) {
-    return items.find((item) => item[keyName] === key) ?? null;
+function resourceList(resources) {
+    return Array.from(resources.values(), (resource) => ({
+        ...resource,
+        characterKeys: [...resource.characterKeys],
+        chatKeys: [...resource.chatKeys],
+    }));
 }
 
-function addPersonaRelation(personas, personaKey, relation) {
-    const persona = findByKey(personas, 'personaKey', personaKey);
-    if (!persona) return;
-    if (relation.characterKey) addUnique(persona.characterKeys, relation.characterKey);
-    if (relation.chatKey) addUnique(persona.chatKeys, relation.chatKey);
+function addRelation(resource, characterKey, key) {
+    if (!resource) return;
+    resource.characterKeys.add(characterKey);
+    if (key) resource.chatKeys.add(key);
 }
 
-function addWorldBookRelation(worldBooks, worldBookKey, relation) {
-    const worldBook = findByKey(worldBooks, 'worldBookKey', worldBookKey);
-    if (!worldBook) return;
-    if (relation.characterKey) addUnique(worldBook.characterKeys, relation.characterKey);
-    if (relation.chatKey) addUnique(worldBook.chatKeys, relation.chatKey);
+function indexPersonaConnections(personas, descriptions) {
+    const byCharacter = new Map();
+    for (const [key, persona] of personas) {
+        const connections = descriptions[key]?.connections;
+        if (!Array.isArray(connections)) continue;
+        for (const connection of connections) {
+            if (connection?.type !== 'character') continue;
+            const id = connection.id;
+            if (!byCharacter.has(id)) byCharacter.set(id, new Set());
+            byCharacter.get(id).add(persona);
+        }
+    }
+    return byCharacter;
 }
 
 function hasEmbeddedCharacterWorldBook(character) {
@@ -101,11 +122,12 @@ export async function loadDeepCleanResourceInventory(options = {}) {
     const worldInfoState = Object.hasOwn(options, 'worldInfoState')
         ? options.worldInfoState
         : hostOwnership.worldInfoState;
+    const sources = new Map();
     const characters = [];
-    const sourceCharacters = Array.isArray(context.characters) ? context.characters : [];
-    for (const character of sourceCharacters) {
+    for (const character of Array.isArray(context.characters) ? context.characters : []) {
         const characterKey = characterKeyOf(character);
-        if (!characterKey || findByKey(characters, 'characterKey', characterKey)) continue;
+        if (!characterKey || sources.has(characterKey)) continue;
+        sources.set(characterKey, character);
         characters.push({
             characterKey,
             displayLabel: String(character.name || characterKey),
@@ -116,64 +138,38 @@ export async function loadDeepCleanResourceInventory(options = {}) {
     if (typeof context.getWorldInfoNames !== 'function') {
         throw new Error('Deep Clean World Book index is unavailable');
     }
-    const worldBooks = context.getWorldInfoNames()
-        .filter((worldBookKey) => typeof worldBookKey === 'string' && worldBookKey)
-        .filter((worldBookKey, index, values) => values.indexOf(worldBookKey) === index)
-        .map((worldBookKey) => ({ worldBookKey, displayLabel: worldBookKey, characterKeys: [], chatKeys: [] }));
-
+    const worldBooks = indexResources(context.getWorldInfoNames(), 'worldBookKey');
+    const extraBooks = new Map();
+    for (const lore of worldInfoState?.charLore ?? []) {
+        if (lore && !extraBooks.has(lore.name)) extraBooks.set(lore.name, lore.extraBooks);
+    }
     const powerUser = context.powerUserSettings ?? {};
-    const personaLabels = powerUser.personas ?? {};
-    const personaDescriptions = powerUser.persona_descriptions ?? {};
     const personaKeys = await loadPersonaKeys(context, fetchImpl, options.signal);
-    const personas = personaKeys
-        .filter((personaKey, index) => personaKeys.indexOf(personaKey) === index)
-        .map((personaKey) => ({
-            personaKey,
-            displayLabel: String(personaLabels[personaKey] || personaKey),
-            characterKeys: [],
-            chatKeys: [],
-        }));
+    const personas = indexResources(personaKeys, 'personaKey', powerUser.personas);
+    const connections = indexPersonaConnections(personas, powerUser.persona_descriptions ?? {});
 
-    const chats = [];
-    for (const character of characters) {
+    const chats = new Map();
+    function addChat(characterKey, chatId, metadata, live = false) {
+        const key = chatKey(characterKey, chatId);
+        if (!live && chats.has(key)) return;
+        chats.set(key, { key, characterKey, chatId, displayLabel: chatId });
+        addRelation(personas.get(metadata?.persona), characterKey, key);
+        addRelation(worldBooks.get(metadata?.world_info), characterKey, key);
+    }
+
+    for (const [characterKey, source] of sources) {
         options.signal?.throwIfAborted();
-        const sourceCharacter = sourceCharacters.find((item) => characterKeyOf(item) === character.characterKey);
-        const primaryBook = sourceCharacter?.data?.extensions?.world;
-        if (typeof primaryBook === 'string' && primaryBook) {
-            addWorldBookRelation(worldBooks, primaryBook, { characterKey: character.characterKey });
-        }
-        const additionalBooks = worldInfoState?.charLore?.find((item) => (
-            item?.name === characterFileKey(character.characterKey)
-        ))?.extraBooks;
+        addRelation(worldBooks.get(source.data?.extensions?.world), characterKey);
+        const additionalBooks = extraBooks.get(characterFileKey(characterKey));
         if (Array.isArray(additionalBooks)) {
-            for (const worldBookKey of additionalBooks) {
-                if (typeof worldBookKey === 'string' && worldBookKey) {
-                    addWorldBookRelation(worldBooks, worldBookKey, { characterKey: character.characterKey });
-                }
-            }
+            for (const book of additionalBooks) addRelation(worldBooks.get(book), characterKey);
         }
-        for (const [personaKey, descriptor] of Object.entries(personaDescriptions)) {
-            const isConnected = Array.isArray(descriptor?.connections)
-                && descriptor.connections.some((connection) => (
-                    connection?.type === 'character' && connection.id === character.characterKey
-                ));
-            if (isConnected) addPersonaRelation(personas, personaKey, { characterKey: character.characterKey });
-        }
+        for (const persona of connections.get(characterKey) ?? []) addRelation(persona, characterKey);
 
-        const chatMetadataList = await loadCharacterChats(context, fetchImpl, character.characterKey, options.signal);
+        const chatMetadataList = await loadCharacterChats(context, fetchImpl, characterKey, options.signal);
         for (const metadata of chatMetadataList) {
             const chatId = chatIdOf(metadata);
-            if (!chatId) continue;
-            const key = chatKey(character.characterKey, chatId);
-            if (findByKey(chats, 'key', key)) continue;
-            chats.push({ key, characterKey: character.characterKey, chatId, displayLabel: chatId });
-            const chatMetadata = metadata.chat_metadata ?? {};
-            if (typeof chatMetadata.persona === 'string' && chatMetadata.persona) {
-                addPersonaRelation(personas, chatMetadata.persona, { characterKey: character.characterKey, chatKey: key });
-            }
-            if (typeof chatMetadata.world_info === 'string' && chatMetadata.world_info) {
-                addWorldBookRelation(worldBooks, chatMetadata.world_info, { characterKey: character.characterKey, chatKey: key });
-            }
+            if (chatId) addChat(characterKey, chatId, metadata.chat_metadata);
         }
     }
 
@@ -183,35 +179,20 @@ export async function loadDeepCleanResourceInventory(options = {}) {
     const currentChatKey = currentCharacterKey && currentChatId
         ? chatKey(currentCharacterKey, currentChatId)
         : '';
-    if (currentChatKey && !findByKey(chats, 'key', currentChatKey)) {
-        chats.push({
-            key: currentChatKey,
-            characterKey: currentCharacterKey,
-            chatId: currentChatId,
-            displayLabel: currentChatId,
-        });
-    }
     if (currentChatKey) {
-        const chatMetadata = context.chatMetadata ?? {};
-        if (typeof chatMetadata.persona === 'string' && chatMetadata.persona) {
-            addPersonaRelation(personas, chatMetadata.persona, { characterKey: currentCharacterKey, chatKey: currentChatKey });
-        }
-        if (typeof chatMetadata.world_info === 'string' && chatMetadata.world_info) {
-            addWorldBookRelation(worldBooks, chatMetadata.world_info, { characterKey: currentCharacterKey, chatKey: currentChatKey });
-        }
+        // Live metadata can add relations even when the saved chat already exists.
+        addChat(currentCharacterKey, currentChatId, context.chatMetadata, true);
         const currentPersonaIdentity = Object.hasOwn(options, 'currentPersonaIdentity')
             ? String(options.currentPersonaIdentity || '')
             : String(hostOwnership.currentPersonaIdentity || '');
-        if (currentPersonaIdentity) {
-            addPersonaRelation(personas, currentPersonaIdentity, { characterKey: currentCharacterKey, chatKey: currentChatKey });
-        }
+        addRelation(personas.get(currentPersonaIdentity), currentCharacterKey, currentChatKey);
     }
 
     return {
         current: { groupChat, characterKey: currentCharacterKey, chatKey: currentChatKey },
         characters,
-        chats,
-        personas,
-        worldBooks,
+        chats: [...chats.values()],
+        personas: resourceList(personas),
+        worldBooks: resourceList(worldBooks),
     };
 }

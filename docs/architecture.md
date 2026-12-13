@@ -129,7 +129,7 @@ index.js（唯一直接导入宿主模块的组合根）
 |---|---|---|
 | `src/deepClean/lifecycle.js` | Deep Clean 状态机、ownership、分批、Review/Direct、完成汇总；`cancelDeepCleanInitialSelection` 只清理未冻结的初始选择，运行中必须走明确停止 | `startDeepCleanRun`、`cancelDeepCleanInitialSelection`、`runDeepCleanScan`、`runDeepCleanApply`、`deriveDeepCleanCompletionSummary` |
 | `src/deepClean/view.js` | Deep Clean DOM 投影；资源勾选/搜索只更新局部列表，进度按 run/阶段/批次复用固定字段，冻结统计与身份仅作弱引用展示缓存；阶段、批次或字段失配必须完整重建 | `renderDeepCleanInitialSelection`、`renderDeepCleanScanProgress`、`renderDeepCleanBatchProgress`、`renderDeepCleanApplyProgress` |
-| `src/deepClean/inventory.js` | 枚举可选资源。Luker 无聊天返回空数组，收到 `{ error: true }` 时报告角色索引失败。仅普通 SillyTavern 将该响应兼容为聊天目录不存在 | `loadDeepCleanResourceInventory` |
+| `src/deepClean/inventory.js` | 按宿主顺序对角色、聊天、人设与世界书建索引。重复键保留首项，当前聊天补充实时关联。Luker 无聊天返回空数组，收到 `{ error: true }` 时报告角色索引失败。仅普通 SillyTavern 将该响应兼容为聊天目录不存在 | `loadDeepCleanResourceInventory` |
 | `src/deepClean/contentItems.js` | 角色、聊天、人设、世界书、Shujuku 展开为内容项；EJS 标记 | `readDeepCleanContentItems`、`isSuspectedEjsTemplate` |
 | `src/deepClean/scan.js`、`programProcessing.js`、`aiPlanning.js`、`aiProcessing.js` | 扫描、Program 候选、AI 请求规划与执行 | `scanDeepCleanContentItems`、`processDeepCleanProgramCandidates`、`planDeepCleanAiRequests`、`executeDeepCleanAiRequests` |
 | `src/deepClean/review.js` | Review 会话、可编辑比较、等待编辑完成 | `createDeepCleanReviewSession`、`waitForDeepCleanReviewEdits` |
