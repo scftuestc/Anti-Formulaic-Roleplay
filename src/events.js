@@ -149,11 +149,14 @@ export function bindEvents() {
         syncShujukuAutoRewriteToggle();
     });
 
-    $(document).off('click', '#blai-composer-button-toggle').on('click', '#blai-composer-button-toggle', function(e) {
+    $(document).off('click', '#blai-composer-button-toggle').on('click', '#blai-composer-button-toggle', async function(e) {
         e.preventDefault();
-        const enabled = settings.showComposerAiRewriteButton !== true;
-        updateComposerButtonSetting(enabled);
-        syncComposerButtonToggle();
+        const $button = $(this).prop('disabled', true);
+        try {
+            const enabled = settings.showComposerAiRewriteButton !== true;
+            await updateComposerButtonSetting(enabled);
+            syncComposerButtonToggle();
+        } finally { $button.prop('disabled', false); }
     });
 
     $(document).off('click', '#blai-legacy-composer-cleanup').on('click', '#blai-legacy-composer-cleanup', async function(e) {

@@ -118,9 +118,9 @@ function makeHelper(trees) {
     };
 }
 
-function makeCanonicalScript() {
+async function makeCanonicalScript() {
     const helper = makeHelper([]);
-    syncComposerButtonScript(true, helper);
+    await syncComposerButtonScript(true, helper);
     return helper.updates[0].next[0];
 }
 
@@ -234,7 +234,7 @@ test('native observer restores only its own button after composer replacement', 
 
 test('explicit legacy cleanup removes only canonical managed scripts, including nested duplicates', async () => {
     const fixture = makeDocument();
-    const canonical = makeCanonicalScript();
+    const canonical = await makeCanonicalScript();
     const customized = { ...canonical, info: 'user-owned modification' };
     const unrelated = { id: 'unrelated', type: 'script' };
     const trees = [canonical, customized, { type: 'folder', scripts: [structuredClone(canonical), unrelated] }];
@@ -249,12 +249,12 @@ test('explicit legacy cleanup removes only canonical managed scripts, including 
         assert.equal(await cleanupLegacyComposerButtonScript(helper), 0);
     });
     assert.equal(helper.updates.length, 1);
-    assert.equal(await cleanupLegacyComposerButtonScript(null), null);
+    assert.equal(await cleanupLegacyComposerButtonScript({}), null);
 });
 
 test('explicit legacy cleanup rejects failures without removing the native control', async () => {
     const fixture = makeDocument();
-    const canonical = makeCanonicalScript();
+    const canonical = await makeCanonicalScript();
     for (const helper of [
         { updateScriptTreesWith() {}, getScriptTrees() { throw new Error('legacy read unavailable'); } },
         { getScriptTrees() { return [canonical]; }, updateScriptTreesWith() { throw new Error('legacy cleanup unavailable'); } },
@@ -267,16 +267,75 @@ test('explicit legacy cleanup rejects failures without removing the native contr
     }
 });
 
-test('plain SillyTavern retains canonical helper scripts and does not insert native controls', () => {
+test('SillyTavern button sync awaits late helpers and preserves customized same-ID scripts', async () => {
     const fixture = makeDocument();
-    return withGlobals({ Luker: undefined, document: fixture.document }, () => {
-        const helper = makeHelper([]);
-        syncComposerButton(true, helper);
+    await withGlobals({ Luker: undefined, TavernHelper: undefined, document: fixture.document }, async () => {
+        const pending = syncComposerButton(true);
+        await new Promise(resolve => setTimeout(resolve, 60));
+        const canonical = await makeCanonicalScript();
+        const customized = { ...canonical, content: '// user owned' };
+        const folderCustomized = { ...canonical, info: 'user owned' };
+        const helper = makeHelper([customized, { type: 'folder', scripts: [folderCustomized] }]);
+        globalThis.TavernHelper = helper;
+        await assert.rejects(pending, /用户自定义脚本/u);
+        assert.equal(helper.updates.length, 0);
+        await syncComposerButton(false, helper);
+        assert.deepEqual(helper.updates[0].next[0], customized);
+        assert.deepEqual(helper.updates[0].next[1].scripts, [folderCustomized]);
+        assert.equal(helper.updates[0].next.length, 2);
+    });
+});
+
+test('failed SillyTavern button toggles restore saved intent and do not report success', async () => {
+    const fixture = makeDocument();
+    const settings = structuredClone(defaultSettings);
+    let saves = 0;
+    const previous = { $: globalThis.$, window: globalThis.window };
+    const timers = new Set();
+    globalThis.$ = () => ({
+        attr: () => 'auto', remove() {}, find() { return this; }, detach() { return this; },
+        addClass() { return this; }, append() {}, text() { return this; }, on() {}, removeClass() {},
+    });
+    globalThis.window = {
+        setTimeout(callback) { const timer = setTimeout(callback, 3600000); timer.unref(); timers.add(timer); return timer; },
+        clearTimeout(timer) { clearTimeout(timer); timers.delete(timer); },
+    };
+    try {
+        initAppContext({ extension_settings: { [extensionName]: settings }, saveSettingsDebounced() { saves++; } });
+        await withGlobals({
+            Luker: undefined,
+            TavernHelper: { updateScriptTreesWith() { throw new Error('fixture script write failed'); } },
+            document: fixture.document,
+        }, async () => {
+            assert.equal(await updateComposerButtonSetting(true), false);
+            assert.equal(settings.showComposerAiRewriteButton, false);
+            assert.equal(saves, 2);
+            assert.equal(fixture.document.getElementById(nativeComposerButtonBarId), null);
+        });
+    } finally {
+        for (const timer of timers) clearTimeout(timer);
+        if (previous.$ === undefined) delete globalThis.$; else globalThis.$ = previous.$;
+        if (previous.window === undefined) delete globalThis.window; else globalThis.window = previous.window;
+    }
+});
+
+
+test('plain SillyTavern retains canonical helper scripts and does not insert native controls', async () => {
+    const fixture = makeDocument();
+    const helper = makeHelper([]);
+    return withGlobals({ Luker: undefined, TavernHelper: helper, document: fixture.document }, async () => {
+        await syncComposerButton(true, helper);
         assert.equal(helper.updates.length, 1);
         assert.equal(helper.updates[0].next[0].id, composerButtonScriptId);
         assert.equal(fixture.document.getElementById(nativeComposerButtonBarId), null);
-        syncComposerButton(false, helper);
+        await syncComposerButton(false, helper);
         assert.deepEqual(helper.updates[1].next, []);
+    });
+});
+
+test('disabling the SillyTavern button without script APIs is a successful no-op', async () => {
+    await withGlobals({ Luker: undefined, TavernHelper: {}, document: makeDocument().document }, async () => {
+        assert.equal(await syncComposerButton(false), true);
     });
 });
 

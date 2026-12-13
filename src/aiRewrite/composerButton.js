@@ -1,4 +1,5 @@
-import { getTavernHelperGlobalApi } from '../integrations/tavernHelper.js';
+import { getTavernHelperGlobalApi, getTavernHelperScriptApi, waitForTavernHelperScriptApi } from '../integrations/tavernHelper.js';
+import { showToast } from '../ui/notifications.js';
 import { extensionName } from '../settings/defaults.js';
 import { getAppContext } from '../host/appContext.js';
 import { logger } from '../log.js';
@@ -61,52 +62,47 @@ function isCanonicalManagedScript(script) {
 
 function updateManagedComposerButtonTree(scriptTrees, enabled) {
     const trees = Array.isArray(scriptTrees) ? scriptTrees : [];
-    const canonical = createManagedComposerButtonScript();
-    let foundTopLevel = false;
+    let hasManagedScript = false;
+    let hasCustomizedScript = false;
     let changed = false;
-    const nextTrees = [];
-
-    trees.forEach((tree) => {
-        if (tree?.id === composerButtonScriptId) {
-            if (enabled === true && foundTopLevel === false) {
-                foundTopLevel = true;
-                if (isCanonicalManagedScript(tree)) {
-                    nextTrees.push(tree);
+    const stripCanonicalDuplicates = (entries) => {
+        const next = [];
+        for (const entry of Array.isArray(entries) ? entries : []) {
+            if (entry?.id === composerButtonScriptId) {
+                if (!isCanonicalManagedScript(entry)) {
+                    hasCustomizedScript = true;
+                    next.push(entry);
+                } else if (!hasManagedScript) {
+                    hasManagedScript = true;
+                    if (enabled === true) next.push(entry);
+                    else changed = true;
                 } else {
-                    nextTrees.push(canonical);
                     changed = true;
                 }
-            } else {
-                changed = true;
+                continue;
             }
-            return;
-        }
-
-        if (tree?.type === 'folder' && Array.isArray(tree.scripts)) {
-            const scripts = tree.scripts.filter((script) => script?.id !== composerButtonScriptId);
-            if (scripts.length !== tree.scripts.length) {
-                changed = true;
-                nextTrees.push({ ...tree, scripts });
-                return;
+            if (entry?.type === 'folder' && Array.isArray(entry.scripts)) {
+                const scripts = stripCanonicalDuplicates(entry.scripts);
+                next.push(scripts.length === entry.scripts.length ? entry : { ...entry, scripts });
+                continue;
             }
+            next.push(entry);
         }
-        nextTrees.push(tree);
-    });
-
-    if (enabled === true && foundTopLevel === false) {
-        nextTrees.push(canonical);
-        changed = true;
+        return next;
+    };
+    const nextTrees = stripCanonicalDuplicates(trees);
+    if (enabled !== true) return changed ? nextTrees : trees;
+    if (hasCustomizedScript) {
+        throw new Error('酒馆助手中存在同 ID 的用户自定义脚本，已保留原脚本；请先手动处理该冲突');
     }
-
-    return changed ? nextTrees : trees;
+    if (!hasManagedScript) nextTrees.push(createManagedComposerButtonScript());
+    return changed || !hasManagedScript ? nextTrees : trees;
 }
 
-export function syncComposerButtonScript(enabled, tavernHelper = getTavernHelperGlobalApi()) {
-    if (typeof tavernHelper?.updateScriptTreesWith !== 'function') {
-        logger.warn(`无法同步输入框手动 AI 改写按钮：TavernHelper.updateScriptTreesWith 不可用（目标状态：${enabled === true ? '开启' : '关闭'}）`);
-        return false;
-    }
-
+export async function syncComposerButtonScript(enabled, tavernHelper) {
+    if (enabled !== true && !getTavernHelperScriptApi()) return true;
+    tavernHelper ||= await waitForTavernHelperScriptApi();
+    if (!tavernHelper) throw new Error('TavernHelper.updateScriptTreesWith 不可用，请启用或更新酒馆助手');
     return tavernHelper.updateScriptTreesWith(
         (scriptTrees) => updateManagedComposerButtonTree(scriptTrees, enabled === true),
         { type: 'global' },
@@ -216,7 +212,8 @@ function removeManagedComposerScript(tavernHelper) {
     }, { type: 'global' })).then(() => removed);
 }
 
-export async function cleanupLegacyComposerButtonScript(tavernHelper = getTavernHelperGlobalApi()) {
+export async function cleanupLegacyComposerButtonScript(tavernHelper) {
+    tavernHelper ||= getTavernHelperGlobalApi() || await waitForTavernHelperScriptApi();
     if (!tavernHelper) return null;
     return removeManagedComposerScript(tavernHelper);
 }
@@ -225,17 +222,43 @@ export function syncComposerButton(enabled, tavernHelper) {
     composerButtonEnabled = enabled === true;
     if (!isLukerHost()) {
         removeNativeComposerButton();
-        return syncComposerButtonScript(composerButtonEnabled, tavernHelper || getTavernHelperGlobalApi());
+        return syncComposerButtonScript(composerButtonEnabled, tavernHelper);
     }
     return syncNativeComposerButton();
 }
 
-export function updateComposerButtonSetting(enabled) {
+let composerButtonSyncSequence = 0;
+
+function reportComposerButtonSyncFailure(error) {
+    logger.warn('同步输入框手动 AI 改写按钮失败', error);
+    showToast('输入框 AI 改写按钮同步失败', error?.message || '请启用或更新酒馆助手后重试。');
+}
+
+export async function updateComposerButtonSetting(enabled) {
     const { extension_settings, saveSettingsDebounced } = getAppContext();
     const settings = extension_settings[extensionName];
+    const previous = settings.showComposerAiRewriteButton === true;
     settings.showComposerAiRewriteButton = enabled === true;
     saveSettingsDebounced();
-    return syncComposerButton(settings.showComposerAiRewriteButton);
+    const sequence = ++composerButtonSyncSequence;
+    let synchronization;
+    try { synchronization = syncComposerButton(settings.showComposerAiRewriteButton); }
+    catch (error) {
+        settings.showComposerAiRewriteButton = previous;
+        saveSettingsDebounced();
+        reportComposerButtonSyncFailure(error);
+        return false;
+    }
+    try {
+        await synchronization;
+        return true;
+    } catch (error) {
+        if (sequence !== composerButtonSyncSequence) return false;
+        settings.showComposerAiRewriteButton = previous;
+        saveSettingsDebounced();
+        reportComposerButtonSyncFailure(error);
+        return false;
+    }
 }
 
 export function bindComposerButtonAiRewriteEvent(
