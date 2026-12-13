@@ -179,11 +179,6 @@ export function renderScopeTagsModal() {
     $list.html(html || `<div class="blai-empty-state">${isCleanseInsideMode ? '当前没有标签，新增并启用后才会净化标签内内容。' : '当前没有标签，新增后即可保护对应标签内容。'}</div>`);
 }
 
-export function openScopeTagsModal() {
-    renderScopeTagsModal();
-    showResponsivePage('clean');
-}
-
 export function closeScopeTagsModal(options = {}) {
     const { reset = false } = options;
     if (reset) {

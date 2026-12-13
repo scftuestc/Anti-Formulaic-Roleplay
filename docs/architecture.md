@@ -9,7 +9,7 @@
 | 要改什么 | owner / 就近说明 | 相关契约与陷阱 | 必跑测试（均在 `tests/`） |
 |---|---|---|---|
 | 规则语法/替换 | `rules/engine.js`、`regex.js`、`model.js`、`events.js` | C-12～C-13，P-13、P-18 | `rules-input`、`diff-related-rules` |
-| 范围标签/正文保护 | `scope/model.js`、`rules/engine.js`、`dom/protection.js` | [缺测区](testing.md#已知缺测区) | 按改动补范围组合或宿主节点测试 |
+| 范围标签/正文保护 | `scope/model.js`、`scope/view.js`、`rules/engine.js`、`dom/protection.js` | [缺测区](testing.md#已知缺测区) | `diff-button-live`，按改动补范围组合或宿主节点测试 |
 | 句子切分/AI 目标 | `text/sentences.js`、`aiRewrite/matching.js` | C-05；P-14 | `text-sentences`、`manual-rebase`、`rewrite-targets`、`boundary-*` |
 | AI Prompt/响应协议 | `aiRewrite/planning.js`、`response.js`、`requestOptions.js`，默认全局提示词在 `settings/defaults.js` | C-14、C-26 | `request-options`、`boundary-writeback`、`privacy`、`ai-prompt` |
 | 宿主识别/AI 传输/模型列表 | `integrations/luker.js`、`tavernHelper.js`、`aiRewrite/generation.js`、`isolatedRequest.js`、`settingsEvents.js` | [硬边界](#硬边界) 6，C-25、C-28，P-21、P-23 | `luker-host`、`tavern-helper-boundary`、`streaming`、`sillytavern-lifecycle` |
@@ -149,7 +149,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/presets/view.js` | 规则集选择、绑定和未保存状态的 DOM 投影；状态比较复用 model，不拥有保存或切换决策 | `syncPresetSaveStateUI`、`updateToolbarUI`、`refreshCharacterBindingUI` |
 | `src/presets/builtin.js` | 内置默认预设身份、构造、补建与删除/重命名保护；附加提示词约束 | `builtinPresetName`、`buildBuiltinPresetEntry`、`ensureBuiltinPreset`、`isBuiltinPreset`、`getPresetMutationBlockReason` |
 | `src/presets/builtinRules.js` | 由 `rule set/Default rule set.json` 生成的内置规则与 AI 采样数据，不手改 | `builtinDefaultRules`、`builtinDefaultAiRewrite` |
-| `src/ui/modal.js` | 统一 modal/全屏工作区焦点、Esc/背景的用户取消、程序关闭和滚动锁；`onRequestClose` 处理来源返回，`onClose` 保持既有关闭回调语义；工作区不启用背景点击关闭；导览显示时将 Esc 让给导览 | `openModal`、`closeModal`、`closeAllModals`、`closeTopModal` |
+| `src/ui/modal.js` | 统一 modal/全屏工作区焦点、Esc/背景的用户取消、程序关闭和滚动锁。`onRequestClose` 处理来源返回，`onClose` 保持既有关闭回调语义。工作区不启用背景点击关闭，导览显示时将 Esc 让给导览 | `openModal`、`closeModal`、`closeAllModals` |
 | `src/ui/notifications.js` | 普通 toast 与破坏性确认 | `showToast`、`confirmAction` |
 | `src/ui/tour.js` | 主界面与 Deep Clean 导览的步骤、动态目标、教学预览和独立图层；消费自身 Esc、恢复入口焦点，不启动真实处理 | `offerMainTourFirstUse`、`offerDeepCleanTourFirstUse`、`bindTourEvents`、`closeGuidedTour` |
 | `src/ui/theme.js` | 统一应用 `auto`/`light`/`dark` 到主界面、modal shell、非 shell 弹层和 toast；启动确认前与主题切换共用同一入口 | `applyThemeMode`、`bindThemeEvents` |

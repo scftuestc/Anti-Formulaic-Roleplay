@@ -197,12 +197,6 @@ export function closeModal(root, options = {}) {
     syncGlobalState();
 }
 
-export function closeTopModal(options = {}) {
-    const entry = modalStack[modalStack.length - 1];
-    if (!entry) return;
-    closeModal(entry.element, options);
-}
-
 export function closeAllModals(options = {}) {
     while (modalStack.length > 0) {
         closeModal(modalStack[modalStack.length - 1].element, options);

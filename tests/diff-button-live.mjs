@@ -6,6 +6,8 @@ import { readFileSync } from 'node:fs';
 import { initAppContext } from '../src/host/appContext.js';
 import { bindHostLifecycleEvents } from '../src/host/lifecycleEvents.js';
 import { initDomObserver } from '../src/dom/observer.js';
+import { isAllowedChatInputElement, isProtectedNode } from '../src/dom/protection.js';
+import { installFakeHost } from './helpers/host.mjs';
 import { ensureMessageDiffButton } from '../src/diff/view.js';
 import { streamingRuntimeState } from '../src/host/streamingState.js';
 import { extensionName, defaultSettings } from '../src/settings/defaults.js';
@@ -137,6 +139,25 @@ function installChat(message, eventTypes = {}) {
     });
     return { host, listeners };
 }
+
+test('input rewriting only accepts the composer and respects user and plugin protections', () => {
+    const { settings } = installFakeHost();
+    const composer = makeElement();
+    composer.matches = selector => selector === '#send_textarea';
+    const user = makeElement('mes', { is_user: 'true' }).appendChild(makeElement('mes_text'));
+    const assistant = makeElement('mes', { is_user: 'false' });
+    assert.equal(isAllowedChatInputElement(composer), true);
+    assert.equal(isAllowedChatInputElement(user), false);
+    settings.skipUserMessages = true;
+    assert.equal(isProtectedNode(composer), true);
+    assert.equal(isProtectedNode(user), true);
+    assert.equal(isProtectedNode(assistant), false);
+    settings.skipUserMessages = false;
+    assert.equal(isProtectedNode(composer), false);
+    assert.equal(isProtectedNode(user), false);
+    composer.closest = selector => selector.split(', ').includes('#regex_editor_template') ? composer : null;
+    assert.equal(isProtectedNode(composer), true);
+});
 
 test('observer projects the button after a toolbar-only replacement', async () => {
     const fixture = makeChatFixture();

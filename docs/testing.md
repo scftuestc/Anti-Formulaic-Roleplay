@@ -104,7 +104,7 @@ node --test tests/persistence.mjs
 | [display-notification-identity.mjs](../tests/display-notification-identity.mjs) | 延迟渲染/更新通知的聊天、消息、Swipe、正文、生成身份复核。用户渲染通知优先，异步监听器失败后只释放一次显示 |
 | [composer-button.mjs](../tests/composer-button.mjs) | Luker 原生按钮开关、局部重建、可访问名、单次触发、最新助手消息与无目标处理。普通 SillyTavern 助手延迟就绪、开关回滚和同 ID 脚本保护。旧脚本删除用例直接注入助手，验证匹配、计数与失败传播 |
 | [legacy-maintenance.mjs](../tests/legacy-maintenance.mjs) | 取消时不调用清理，确认后模拟无变化、已清理、助手不可用和失败四种结果，检查失败提示。静态检查工具页入口与事件绑定 |
-| [diff-button-live.mjs](../tests/diff-button-live.mjs) | 工具栏局部重建后的按钮投影、原生键盘控件和可访问名、原生按钮外观重置、消息外变更忽略、渲染事件只投影不改正文、编辑后清除 `display_text` 并按 `mes` 重渲染 |
+| [diff-button-live.mjs](../tests/diff-button-live.mjs) | 输入框识别、跳过用户消息与插件容器保护。工具栏局部重建后的按钮投影、原生键盘控件和可访问名、原生按钮外观重置、消息外变更忽略、渲染事件只投影不改正文、编辑后清除 `display_text` 并按 `mes` 重渲染 |
 | [presets.mjs](../tests/presets.mjs) | 旧数组预设迁移/导入继承当前 AI 生成配置；自动角色/补全预设绑定在未保存改动时确认保存或跳过 |
 | [preset-save-state.mjs](../tests/preset-save-state.mjs) | 规则与预设所属 AI 设置的未保存投影、手动保存后复位、临时规则、状态 ARIA 和规则集术语 |
 | [builtin-preset.mjs](../tests/builtin-preset.mjs) | 内置默认规则集数据一致性、核心规则计数、新装/升级/补建迁移、删除与重命名保护 |
@@ -118,7 +118,7 @@ node --test tests/persistence.mjs
 1. **Shujuku**：V2 持久日志回放、混合 V1/V2 证据、多 isolation、V1 同 owner 跨 batch。
 2. **预设**：导出排除连接字段、导入后的完整 UI 编辑器流程、全局默认与角色/补全预设的优先级。
 3. **范围与保护**：`protect`/`cleanse-inside` 范围标签、未闭合标签、嵌套标签、代码块/注释/变量块/MVU 的交互缺组合测试。
-4. **DOM 保护**：`dom/observer.js` 已测 Diff 按钮投影和消息外 mutation；宿主输入重写、theater/Shadow DOM 观察与卸载清理仍缺直接测试。`dom/protection.js` 的宿主选择器和跳过用户消息行为也缺直接测试。
+4. **DOM 保护**：已测 Diff 按钮投影、消息外 mutation 和基础输入保护。宿主输入事件到正文重写的完整流程、theater/Shadow DOM 观察与卸载清理仍缺直接测试。
 5. **Deep Clean 编排**：AI 组批已有独立测试，仍缺从扫描、程序候选、组批到 Review 和 Apply 的完整流程测试。
 6. **角色卡写入**：已覆盖合并数组的并发修改。多个标量字段同时合并、真实宿主代理对象和服务端写入竞态仍需验证。
 7. **Deep Clean Review 编辑**：可编辑比较的取消、竞争和等待编辑完成缺测试。

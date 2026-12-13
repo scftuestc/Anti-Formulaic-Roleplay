@@ -5,36 +5,7 @@ import { loreFrameDomSelector } from '../integrations/loreFrame.js';
 import { isUserMessageDomNode } from './message.js';
 
 /** Owns classification of DOM surfaces/text nodes that Veridis may or may not visually process. It does not mutate message data. */
-export const messageBodySelector = '.mes .mes_text';
-export const excludedMessageContentSelector = [
-    'script',
-    'style',
-    'code',
-    'pre',
-    'textarea',
-    'input',
-    'select',
-    'option',
-    'button',
-    '[role="button"]',
-    '[role="menu"]',
-    '[role="menuitem"]',
-    '[role="dialog"]',
-    '[aria-controls]',
-    '[contenteditable]:not([contenteditable="false"])',
-    '.mes_reasoning',
-    '.mes_reasoning_details',
-    '.mes_buttons',
-    '.mes_controls',
-    '.swipe_left',
-    '.swipe_right',
-    '.swipeRightBlock',
-    '.blai-diff-btn',
-    '.TH-collapse-code-block-button',
-    '[class*="blai-diff"]',
-].join(', ');
-
-export const knownPluginContainerSelector = [
+const knownPluginContainerSelector = [
     '#tavern_helper',
     '#regex_editor_template',
     '#qr--settings',
@@ -129,15 +100,6 @@ export function isProtectedNode(node) {
     if (dataFor && dataFor.startsWith('world_entry_content_')) return true;
     if (node.tagName === 'TEXTAREA' && node.name === 'comment') return true;
     return false;
-}
-
-export function isMessageOnAllowedSurface(messageNode) {
-    if (!messageNode || !messageNode.closest) return false;
-    if (messageNode.closest('#chat')) return true;
-    const root = messageNode.getRootNode?.();
-    const host = root?.host;
-    return Boolean(host?.matches?.('#t-output-content .t-shadow-host')
-        || host?.closest?.('#t-output-content .t-shadow-host'));
 }
 
 export function isAllowedChatInputElement(element) {

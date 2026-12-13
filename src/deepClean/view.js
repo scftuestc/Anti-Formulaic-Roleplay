@@ -183,8 +183,6 @@ export function closeDeepCleanWorkspace() {
     closeModal('#blai-deep-clean-workspace');
 }
 
-export const closeDeepCleanInitialSelection = closeDeepCleanWorkspace;
-
 export function showDeepCleanInitialSelectionError(error) {
     setDeepCleanWorkspaceHeader('深度净化 · 错误', '深度净化无法完成', '请查看错误信息后结束当前工作区。');
     $('#blai-deep-clean-content').removeAttr('data-deep-clean-progress-key').html(`
