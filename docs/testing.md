@@ -58,7 +58,7 @@ node --test tests/persistence.mjs
 | [privacy.mjs](../tests/privacy.mjs) | 无正文预览，异常 JSON、未知 ID 和旧解析错误不回显正文，代理与助手快照遮蔽连接地址，助手请求失败保留 HTTP 状态码 |
 | [luker-host.mjs](../tests/luker-host.mjs) | Luker 检测/传输路由/custom 模型列表与鉴权、请求头脱敏/integrity、Tauri 已移除 |
 | [tavern-helper-boundary.mjs](../tests/tavern-helper-boundary.mjs) | Luker 的配置检查和剪贴板回退不读取助手，普通 SillyTavern 支持本窗口/父窗口发现。模拟延迟就绪、自定义超时和中止等待，静态检查生成、设置、按钮及剪贴板入口 |
-| [diagnostics-clipboard.mjs](../tests/diagnostics-clipboard.mjs) | 诊断复制优先宿主剪贴板，不检查 TavernHelper；旧宿主回退与不可用错误 |
+| [diagnostics-clipboard.mjs](../tests/diagnostics-clipboard.mjs) | 静态核对入口的宿主工具模块来源，模拟原生复制、旧宿主回退与不可用错误 |
 | [log-time.mjs](../tests/log-time.mjs) | 本地时间显示、UTC 保留、按任务分组 |
 | [diagnostics-throttle.mjs](../tests/diagnostics-throttle.mjs) | 连续诊断事件合并 localStorage 写入、保留最近窗口 |
 

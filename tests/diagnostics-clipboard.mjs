@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { afterEach, test } from 'node:test';
 import { initAppContext } from '../src/host/appContext.js';
 import { copyDiagnosticText } from '../src/diagnostics/clipboard.js';
@@ -8,6 +9,13 @@ afterEach(() => {
     initAppContext({ copyText: null });
     if (previousHelper === undefined) delete globalThis.TavernHelper;
     else globalThis.TavernHelper = previousHelper;
+});
+
+test('extension entry injects the optional clipboard export from the host utilities', () => {
+    const entry = readFileSync(new URL('../index.js', import.meta.url), 'utf8');
+    const utils = entry.match(/import \* as (\w+) from ['"]\.\.\/\.\.\/\.\.\/utils\.js['"]/u);
+    assert.ok(utils, 'host utilities must be imported at the extension entry');
+    assert.ok(entry.includes('copyText: ' + utils[1] + '.copyText'));
 });
 
 test('diagnostic copying uses host clipboard without inspecting TavernHelper', async () => {

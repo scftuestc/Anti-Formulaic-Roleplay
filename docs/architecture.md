@@ -153,7 +153,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/ui/tour.js` | 主界面与 Deep Clean 导览的步骤、动态目标、教学预览和独立图层；消费自身 Esc、恢复入口焦点，不启动真实处理 | `offerMainTourFirstUse`、`offerDeepCleanTourFirstUse`、`bindTourEvents`、`closeGuidedTour` |
 | `src/ui/theme.js` | 统一应用 `auto`/`light`/`dark` 到主界面、modal shell、非 shell 弹层和 toast；启动确认前与主题切换共用同一入口 | `applyThemeMode`、`bindThemeEvents` |
 | `src/ui/html.js`、`motion.js`、`fontScale.js` | HTML 转义、减少动效、双字号 | `safeHtml`、`prefersReducedMotion`、`normalizeUiFontScale` |
-| `src/diagnostics/*` | 本地诊断工作区和复制。优先使用宿主注入的 `copyText`，仅非 Luker 缺少该函数时回退到助手 | `bindDiagnosticsEvents`、`renderDiagnostics`、`copyDiagnosticText` |
+| `src/diagnostics/*` | 本地诊断工作区和复制。由 `index.js` 从宿主 `scripts/utils.js` 注入可选的 `copyText`，仅非 Luker 缺少该函数时回退到助手 | `bindDiagnosticsEvents`、`renderDiagnostics`、`copyDiagnosticText` |
 | `src/util/primitives.js`、`regex.js` | 纯共享工具 | `isRecord`、`cloneJson`、`createId`、`escapeRegExp` |
 
 ## 硬边界
