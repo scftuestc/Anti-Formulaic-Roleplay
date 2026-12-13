@@ -19,6 +19,7 @@ import { closeScopeTagsModal, renderScopeTagsModal } from './scope/view.js';
 import { bindDiffEvents } from './diff/events.js';
 import { bindDeepCleanEvents } from './deepClean/events.js';
 import { bindComposerButtonAiRewriteEvent, updateComposerButtonSetting } from './aiRewrite/composerButton.js';
+import { requestLegacyComposerButtonCleanup } from './integrations/legacyMaintenance.js';
 import { bindDiagnosticsEvents } from './diagnostics/events.js';
 import { bindTourEvents, offerMainTourFirstUse } from './ui/tour.js';
 
@@ -153,6 +154,13 @@ export function bindEvents() {
         const enabled = settings.showComposerAiRewriteButton !== true;
         updateComposerButtonSetting(enabled);
         syncComposerButtonToggle();
+    });
+
+    $(document).off('click', '#blai-legacy-composer-cleanup').on('click', '#blai-legacy-composer-cleanup', async function(e) {
+        e.preventDefault();
+        const $button = $(this).prop('disabled', true);
+        try { await requestLegacyComposerButtonCleanup(); }
+        finally { $button.prop('disabled', false); }
     });
 
     $(document).off('click', '#blai-skip-user-toggle').on('click', '#blai-skip-user-toggle', function(e) {

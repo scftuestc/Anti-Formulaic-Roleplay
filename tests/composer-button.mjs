@@ -232,7 +232,7 @@ test('native observer restores only its own button after composer replacement', 
     });
 });
 
-test('Luker cleans only canonical managed legacy scripts, including nested duplicates', async () => {
+test('explicit legacy cleanup removes only canonical managed scripts, including nested duplicates', async () => {
     const fixture = makeDocument();
     const canonical = makeCanonicalScript();
     const customized = { ...canonical, info: 'user-owned modification' };
@@ -241,26 +241,27 @@ test('Luker cleans only canonical managed legacy scripts, including nested dupli
     const helper = makeHelper(trees);
     await withGlobals({ Luker: { getContext() {} }, TavernHelper: helper, document: fixture.document, MutationObserver: undefined }, async () => {
         syncComposerButton(true, null);
-        assert.equal(await cleanupLegacyComposerButtonScript(helper), true);
+        assert.equal(await cleanupLegacyComposerButtonScript(helper), 2);
     });
     assert.equal(helper.updates[0].options.type, 'global');
     assert.ok(fixture.document.getElementById(nativeComposerButtonId));
     await withGlobals({ Luker: { getContext() {} }, TavernHelper: helper, document: fixture.document, MutationObserver: undefined }, async () => {
-        assert.equal(await cleanupLegacyComposerButtonScript(helper), true);
+        assert.equal(await cleanupLegacyComposerButtonScript(helper), 0);
     });
     assert.equal(helper.updates.length, 1);
+    assert.equal(await cleanupLegacyComposerButtonScript(null), null);
 });
 
-test('failed optional legacy cleanup does not remove the native control', async () => {
+test('explicit legacy cleanup rejects failures without removing the native control', async () => {
     const fixture = makeDocument();
     const canonical = makeCanonicalScript();
     for (const helper of [
-        { getScriptTrees() { throw new Error('legacy read unavailable'); } },
+        { updateScriptTreesWith() {}, getScriptTrees() { throw new Error('legacy read unavailable'); } },
         { getScriptTrees() { return [canonical]; }, updateScriptTreesWith() { throw new Error('legacy cleanup unavailable'); } },
     ]) {
         await withGlobals({ Luker: { getContext() {} }, document: fixture.document, MutationObserver: undefined }, async () => {
             syncComposerButton(true, null);
-            assert.equal(await cleanupLegacyComposerButtonScript(helper), false);
+            await assert.rejects(cleanupLegacyComposerButtonScript(helper), /legacy (?:read|cleanup) unavailable/u);
             assert.ok(fixture.document.getElementById(nativeComposerButtonId));
         });
     }

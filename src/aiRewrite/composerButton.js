@@ -187,17 +187,12 @@ export function syncNativeComposerButton(documentRef = globalThis.document) {
 
 function removeManagedComposerScript(tavernHelper) {
     if (typeof tavernHelper?.updateScriptTreesWith !== 'function'
-        || typeof tavernHelper?.getScriptTrees !== 'function') return false;
-    const containsManagedScript = (trees) => (Array.isArray(trees) ? trees : []).some(tree => (
-        (tree?.id === composerButtonScriptId && isCanonicalManagedScript(tree))
-        || (tree?.type === 'folder' && containsManagedScript(tree.scripts))
-    ));
-    if (!containsManagedScript(tavernHelper.getScriptTrees({ type: 'global' }))) return true;
-    return tavernHelper.updateScriptTreesWith((scriptTrees) => {
-        let changed = false;
-        const nextTrees = (Array.isArray(scriptTrees) ? scriptTrees : []).filter((tree) => {
+        || typeof tavernHelper?.getScriptTrees !== 'function') return null;
+    const stripManagedScripts = (scriptTrees) => {
+        let removed = 0;
+        const trees = (Array.isArray(scriptTrees) ? scriptTrees : []).filter((tree) => {
             if (tree?.id === composerButtonScriptId && isCanonicalManagedScript(tree)) {
-                changed = true;
+                removed++;
                 return false;
             }
             return true;
@@ -205,22 +200,25 @@ function removeManagedComposerScript(tavernHelper) {
             if (tree?.type !== 'folder' || !Array.isArray(tree.scripts)) return tree;
             const scripts = tree.scripts.filter((script) => {
                 if (script?.id !== composerButtonScriptId || !isCanonicalManagedScript(script)) return true;
-                changed = true;
+                removed++;
                 return false;
             });
             return scripts.length === tree.scripts.length ? tree : { ...tree, scripts };
         });
-        return changed ? nextTrees : scriptTrees;
-    }, { type: 'global' });
+        return { trees, removed };
+    };
+    if (stripManagedScripts(tavernHelper.getScriptTrees({ type: 'global' })).removed === 0) return 0;
+    let removed = 0;
+    return Promise.resolve(tavernHelper.updateScriptTreesWith((scriptTrees) => {
+        const next = stripManagedScripts(scriptTrees);
+        removed = next.removed;
+        return next.removed > 0 ? next.trees : scriptTrees;
+    }, { type: 'global' })).then(() => removed);
 }
 
 export async function cleanupLegacyComposerButtonScript(tavernHelper = getTavernHelperGlobalApi()) {
-    if (!isLukerHost() || !tavernHelper) return false;
-    try { return await removeManagedComposerScript(tavernHelper) !== false; }
-    catch (error) {
-        logger.warn('清理旧输入框 AI 改写按钮脚本失败', error);
-        return false;
-    }
+    if (!tavernHelper) return null;
+    return removeManagedComposerScript(tavernHelper);
 }
 
 export function syncComposerButton(enabled, tavernHelper) {

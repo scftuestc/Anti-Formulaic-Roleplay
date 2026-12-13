@@ -1,6 +1,6 @@
 # 当前架构与领域契约
 
-> 类型：手册 | 状态：current | 最后核对：2026-12-12 | 适用：dev / manifest 3.9.x
+> 类型：手册 | 状态：current | 最后核对：2026-12-13 | 适用：dev / manifest 3.9.x
 
 这是按任务查询的代码地图，不是必读全文。先用下面的导航找到 owner、P-xx 陷阱、C-xx 契约和测试，再读相关源码；代码、测试及模块顶部的 `Owns ...` 注释是最终事实。
 
@@ -60,6 +60,8 @@ index.js（唯一直接导入宿主模块的组合根）
 | `index.js` | 组合根：导入宿主模块、注入 app context、设置迁移、UI、事件、实时拦截、预设绑定、聊天维护 | 无导出；由 manifest 加载 |
 | `src/events.js` | 顶层 UI 事件 binder 的组合根 | `bindEvents` |
 | `src/host/appContext.js` | 宿主引用的单例注入，唯一允许宿主对象进入功能层的入口 | `initAppContext`、`getAppContext`、`getCurrentChatMetadata` |
+| `src/integrations/tavernHelper.js` | 仅供普通 SillyTavern 的 TavernHelper 全局发现；Luker 在读取全局对象前拒绝访问 | `getTavernHelperGlobalApi`、`getTavernHelperGenerationApi` |
+| `src/integrations/legacyMaintenance.js` | 用户确认后的旧输入框脚本维护；不属于启动或常规运行路径 | `requestLegacyComposerButtonCleanup` |
 | `src/host/context.js` | 读取宿主上下文、聊天/角色/补全预设身份 | `getSillyTavernContextSnapshot`、`getCurrentChatIdentity`、`getCurrentCharacterContext` |
 | `src/host/generationLifecycle.js` | 一次生成的注册表：生成 ID、消息绑定、请求 claim、终稿去重、取消、内部写回确认 | `GenerationLifecycleRegistry`、`startGeneration`、`bindMessage`、`claimRequest`、`markFinalSource` |
 | `src/host/lifecycleEvents.js` | 宿主生成/流式/消息/Swipe/渲染/聊天切换/卸载事件路由；渲染后只投影 Diff 按钮，不重跑终稿 | `initRealtimeInterceptor`、`bindHostLifecycleEvents` |
@@ -94,7 +96,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/aiRewrite/response.js` | 严格 JSON 响应协议；识别宿主 `[API 错误]` 文本，不把错误当改写结果 | `parseAiResponse`、`validateAiRewriteResponse` |
 | `src/aiRewrite/apply.js` | 合成 AI/fallback 文本、重跑 Program、保留手写尾部、边界修剪、元数据与消息原子提交 | `applyAcceptedRewrites`、`applyProgramFallbackRewrites` |
 | `src/aiRewrite/boundaryDialogue.js`、`boundaryCompletion.js`、`narrationCopies.js`、`adjacentContinuation.js`、`boundaryRepair.js` | 回抄边界防护、锚定补全、二次纠正请求 | 各模块 `trim*` / `repair*` 入口 |
-| `src/aiRewrite/composerButton.js` | Luker 输入框原生“AI 改写”按钮投影和一次性旧脚本清理；普通 SillyTavern 保留 TavernHelper 脚本；点击复用现有手动改写事件 | `syncComposerButton`、`cleanupLegacyComposerButtonScript`、`bindComposerButtonAiRewriteEvent` |
+| `src/aiRewrite/composerButton.js` | Luker 输入框原生“AI 改写”按钮投影；普通 SillyTavern 保留 TavernHelper 脚本；旧脚本清理由用户确认后的维护入口调用，点击复用现有手动改写事件 | `syncComposerButton`、`cleanupLegacyComposerButtonScript`、`bindComposerButtonAiRewriteEvent` |
 | `src/aiRewrite/debug.js`、`communicationMonitor.js` | 运行日志脱敏与本地分组；AI 上下文保留最近内存请求/响应供用户查看，请求遮蔽凭据且不持久化 | `recordAiRewriteDebug`、`formatAiCommunicationRecords` |
 
 ### 聊天、差异与保存
@@ -153,10 +155,10 @@ index.js（唯一直接导入宿主模块的组合根）
 3. **普通聊天保存只允许 `chat/persistence.js` 入队。** 其他模块不得直接调用 `saveChat`。Deep Clean 的 `/api/chats/save` 是带 CAS 的独立写入路径。
 4. **Diff 阶段元数据只允许 `diff/messageMeta.js` 写入。** 新字段必须同时更新 canonical 校验、读取、比较、迁移、裁剪和 Swipe 重编号。
 5. **Program 规则只允许 `rules/engine.js` 执行。** AI 匹配、Deep Clean、DOM 预览和流式预览都必须复用同一编译/替换语义。
-6. **AI 请求与模型列表只允许 `aiRewrite/generation.js` 与 `isolatedRequest.js` 发出。** UI、Deep Clean、诊断不得自行 fetch 模型。诊断复制经 `diagnostics/clipboard.js` 使用 `appContext.copyText`；旧宿主缺少注入时才回退 TavernHelper。
+6. **AI 请求与模型列表只允许 `aiRewrite/generation.js` 与 `isolatedRequest.js` 发出。** UI、Deep Clean、诊断不得自行 fetch 模型。诊断复制经 `diagnostics/clipboard.js` 使用 `appContext.copyText`；普通 SillyTavern 旧宿主缺少注入时才回退 TavernHelper。TavernHelper 全局发现只能经 `integrations/tavernHelper.js`，该入口必须在 Luker 读取全局对象前拒绝访问。
 7. **Deep Clean 资源写入只允许 `deepClean/apply/*` 的 unit。** 不得在扫描、Review 或 UI 中直接写世界书/人设/角色/聊天。
 8. **Shujuku 持久结构只允许 `src/shujuku/**` 解释。** 上层只消费单元格读取/写入结果。
-9. **UI 只投影状态和转发动作，不决定净化/AI/保存策略。** Luker 输入框按钮只管理自己的 `#blai-composer-button-bar`，不共享或清空其他扩展的快捷按钮容器；启动时仅清理 canonical 完全匹配的自有旧 TavernHelper 脚本，用户修改过的同 ID 内容不删除。
+9. **UI 只投影状态和转发动作，不决定净化/AI/保存策略。** Luker 输入框按钮只管理自己的 `#blai-composer-button-bar`，不共享或清空其他扩展的快捷按钮容器；启动不得探测 TavernHelper。旧 TavernHelper 脚本只能经工具页确认后的维护入口检查和清理，且只删除 canonical 完全匹配的自有脚本；用户修改过的同 ID 内容不删除。
 10. **运行日志、错误诊断和 Deep Clean 持久诊断不得保存或展示原始提示词、完整响应正文、API Key、Authorization 或含凭据的 URL。** 用户主动查看的“AI 上下文”是独立的最近内存记录，可展示实际请求/响应正文；请求快照不得泄露 API Key 或自定义请求头等凭据，不自动上传、不持久化，也不得把正文写入运行日志或持久诊断。
 
 ## 关键数据流
@@ -243,7 +245,7 @@ AI 请求超时来自冻结预设的 `timeoutMs`；每个请求使用独立 `gen
 | HTML 转义 | `src/ui/html.js` 的 `safeHtml` | 各模块自写 replace 链 |
 | 句子边界 | `src/text/sentences.js` 的 `splitTextRangeIntoSentences` | 另起 `Intl.Segmenter` 或局部切句 |
 | 变量块 | `src/text/variableUpdates.js` | 新写 `<UpdateVariable>` 正则 |
-| 宿主对象 | `src/host/appContext.js`、`context.js` | 直接 import 宿主文件 |
+| 宿主对象 | `src/host/appContext.js`、`context.js`；TavernHelper 全局对象经 `integrations/tavernHelper.js` | 直接 import 宿主文件、在功能层散查 TavernHelper |
 | 输入框手动 AI 改写 | `src/aiRewrite/composerButton.js` | 新写请求、共享 `#qr--bar`、删除非 canonical 外部脚本 |
 | 弹窗 | `src/ui/modal.js` | 自己设置 `display:flex`、监听 Esc、锁定滚动；独立导览图层沿用 `ui/tour.js` 的 Escape 协调，不重复接管 |
 | 弹层根节点视觉层级 | `styles/foundation.css` 的 overlay-root 规则 | 在功能样式或移动端媒体查询中覆盖根节点 `z-index`；工作区内部层级仍可局部管理 |
