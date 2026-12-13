@@ -248,7 +248,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | C-19 | 每套预设保存规则和 AI 生成设置（采样、超时、重试、批量与上下文限制、提示词）。连接地址、密钥、模型等不随规则集切换或导出。旧数组迁移或导入时继承当前生成设置。规则或生成设置偏离已保存快照时显示未保存，自动绑定覆盖前先检查，手动保存后复位 | `presets/application.js`、`presets/model.js`、`presets/view.js`、`presets/events.js` | `tests/presets.mjs`、`tests/preset-save-state.mjs`，导出见[缺测区](testing.md#已知缺测区) |
 | C-20 | 已移除的 TauriTavern、匿名反馈、版本检查、manifest helper 不得重新出现 | 产品边界 | `tests/removed-features.mjs`、`tests/luker-host.mjs` |
 | C-21 | Swipe extra 同步只允许镜像或删除 `display_text`，不得覆盖其他扩展的分支字段 | `chat/messageBranch.js` | `tests/message-branch.mjs` |
-| C-22 | 延迟的 `CHARACTER_MESSAGE_RENDERED` / `MESSAGE_UPDATED` 发送前必须复核聊天、消息、Swipe、正文和生成身份；过期只跳过发送，仍完成显示释放 | `chat/display.js` | `tests/display-notification-identity.mjs` |
+| C-22 | 用户或角色的渲染通知与 `MESSAGE_UPDATED` 共用延迟调度，渲染通知优先。发送前复核聊天、消息、Swipe、正文和生成身份。过期跳过发送，监听器失败也要释放显示 | `chat/display.js` | `tests/display-notification-identity.mjs` |
 | C-23 | 跟随宿主主题时，插件主面板和模态卡必须使用不透明的宿主 tint，不得继承宿主玻璃表面的透明度；`auto` 的强调色、辅助文字和状态色必须向宿主正文色/实色背景收敛，不能假定宿主强调色本身可读；UI 建立后、迁移确认前必须通过共享入口应用持久化主题，modal shell 复用共享 class 接收主题 | `styles/foundation.css`、`src/ui/theme.js`、`index.js` | `tests/theme-surfaces.mjs`、`tests/ui-contrast.mjs`、`tests/theme.mjs` |
 | C-24 | Shujuku 实时回调必须排空处理期间新增的 pending；失败保留待重试；部分写入必须报告 `partial`，不得报 `no-changes` | `shujuku/realtime.js` | `tests/shujuku-realtime.mjs` |
 | C-25 | Deep Clean AI 请求超时必须使用冻结预设的 `timeoutMs`，不得使用固定 300 秒；每个请求必须有独立非空 `generation_id`，空 id 不得调用 `stopGenerationById` | `deepClean/aiProcessing.js`、`aiRewrite/generation.js` | `tests/streaming.mjs` |

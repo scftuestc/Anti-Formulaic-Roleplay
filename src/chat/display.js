@@ -69,71 +69,37 @@ function captureNotificationTarget(index, message, context) {
     };
 }
 
-function scheduleRenderedEvent(index, message, context, isCurrent) {
+function scheduleDisplayCallback(callback) {
+    if (typeof globalThis.requestAnimationFrame === 'function') globalThis.requestAnimationFrame(callback);
+    else if (typeof globalThis.setTimeout === 'function') globalThis.setTimeout(callback, 0);
+    else callback();
+}
+
+function scheduleMessageEvent(index, context, eventName, isCurrent) {
     const appContext = getAppContext();
     const eventSource = context.eventSource || appContext.eventSource;
     const eventTypes = context.eventTypes || context.event_types || appContext.event_types;
-    if (!eventSource || typeof eventSource.emit !== 'function' || !eventTypes) return Promise.resolve();
-
-    const eventType = message?.is_user === true
-        ? eventTypes.USER_MESSAGE_RENDERED
-        : eventTypes.CHARACTER_MESSAGE_RENDERED;
-    if (!eventType) return Promise.resolve();
+    const eventType = eventTypes?.[eventName];
+    if (typeof eventSource?.emit !== 'function' || !eventType) return Promise.resolve();
 
     return new Promise((resolve) => {
-        const emitEvent = () => {
+        scheduleDisplayCallback(() => {
             Promise.resolve()
                 .then(() => { if (isCurrent()) return eventSource.emit(eventType, index); })
-                .catch((e) => logger.warn(`补发消息渲染事件失败 index=${index}`, e))
+                .catch((e) => logger.warn(`补发消息事件失败 ${eventName} index=${index}`, e))
                 .finally(resolve);
-        };
-
-        if (typeof globalThis.requestAnimationFrame === 'function') {
-            globalThis.requestAnimationFrame(emitEvent);
-        } else if (typeof globalThis.setTimeout === 'function') {
-            globalThis.setTimeout(emitEvent, 0);
-        } else {
-            emitEvent();
-        }
+        });
     });
 }
 
-function scheduleMessageUpdatedEvent(index, context, isCurrent) {
-    const appContext = getAppContext();
-    const eventSource = context.eventSource || appContext.eventSource;
-    const eventTypes = context.eventTypes || context.event_types || appContext.event_types;
-    const eventType = eventTypes?.MESSAGE_UPDATED;
-    if (!eventSource || typeof eventSource.emit !== 'function' || !eventType) return Promise.resolve();
-
-    return new Promise((resolve) => {
-        const emitEvent = () => {
-            Promise.resolve()
-                .then(() => { if (isCurrent()) return eventSource.emit(eventType, index); })
-                .catch((e) => logger.warn(`补发消息更新事件失败 index=${index}`, e))
-                .finally(resolve);
-        };
-
-        if (typeof globalThis.requestAnimationFrame === 'function') {
-            globalThis.requestAnimationFrame(emitEvent);
-        } else if (typeof globalThis.setTimeout === 'function') {
-            globalThis.setTimeout(emitEvent, 0);
-        } else {
-            emitEvent();
-        }
-    });
-}
-
-function releaseAtomicMessageDisplayAfterRender(index, atomicSwap, pendingEvents = []) {
+function releaseAtomicMessageDisplayAfterRender(index, atomicSwap, pendingEvents) {
     if (!atomicSwap) return;
     Promise.allSettled(pendingEvents).then(() => {
-        const release = () => {
+        scheduleDisplayCallback(() => {
             const messageNode = getMessageDomNode(index);
             if (messageNode) ensureMessageDiffButton(index, messageNode);
             atomicSwap.release();
-        };
-        if (typeof globalThis.requestAnimationFrame === 'function') globalThis.requestAnimationFrame(release);
-        else if (typeof globalThis.setTimeout === 'function') globalThis.setTimeout(release, 0);
-        else release();
+        });
     });
 }
 
@@ -193,16 +159,15 @@ export function refreshMessageDisplay(index, options = {}) {
             const shouldEmitRenderedEvent = options.emitRenderedEvent === true
                 || (options.emitRenderedEvent === 'auto'
                     && looksLikeTemplateRenderedContent(index, message));
-            const shouldNotifyRenderedEvent = shouldEmitRenderedEvent || isBaiBaiInstalled;
-            const needsHostSettle = isBaiBaiInstalled;
-            const shouldEmitMessageUpdatedEvent = isLoreFrameInstalled()
-                && !shouldNotifyRenderedEvent;
+            const hasLoreFrame = isLoreFrameInstalled();
             const pendingEvents = [];
-            if (shouldNotifyRenderedEvent) pendingEvents.push(scheduleRenderedEvent(index, message, stContext, isCurrentNotification));
-            else if (shouldEmitMessageUpdatedEvent) {
-                pendingEvents.push(scheduleMessageUpdatedEvent(index, stContext, isCurrentNotification));
+            if (shouldEmitRenderedEvent || isBaiBaiInstalled) {
+                const eventName = message.is_user === true ? 'USER_MESSAGE_RENDERED' : 'CHARACTER_MESSAGE_RENDERED';
+                pendingEvents.push(scheduleMessageEvent(index, stContext, eventName, isCurrentNotification));
+            } else if (hasLoreFrame) {
+                pendingEvents.push(scheduleMessageEvent(index, stContext, 'MESSAGE_UPDATED', isCurrentNotification));
             }
-            if (needsHostSettle && options.atomic !== true) {
+            if (isBaiBaiInstalled && options.atomic !== true) {
                 schedulePostRefreshDomSettle(index);
             }
             releaseAtomicMessageDisplayAfterRender(index, atomicSwap, pendingEvents);

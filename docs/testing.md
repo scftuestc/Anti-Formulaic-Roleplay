@@ -101,7 +101,7 @@ node --test tests/persistence.mjs
 | [boot-guard.mjs](../tests/boot-guard.mjs) | 守卫内失败可重试，并发与重复调用被忽略。迁移模块可脱离宿主导入，静态检查 index 使用守卫且不直接调用旧脚本清理 |
 | [ai-prompt.mjs](../tests/ai-prompt.mjs) | 默认全局提示词内容、协议版本、旧内置提示词迁移、自定义提示词保留 |
 | [removed-features.mjs](../tests/removed-features.mjs) | 单一诊断入口、无版本检查/反馈、已删除模块保持不存在 |
-| [display-notification-identity.mjs](../tests/display-notification-identity.mjs) | 延迟渲染/更新通知的聊天、消息、Swipe、正文、生成身份复核与显示释放 |
+| [display-notification-identity.mjs](../tests/display-notification-identity.mjs) | 延迟渲染/更新通知的聊天、消息、Swipe、正文、生成身份复核。用户渲染通知优先，异步监听器失败后只释放一次显示 |
 | [composer-button.mjs](../tests/composer-button.mjs) | Luker 原生按钮开关、局部重建、可访问名、单次触发、最新助手消息与无目标处理。普通 SillyTavern 助手延迟就绪、开关回滚和同 ID 脚本保护。旧脚本删除用例直接注入助手，验证匹配、计数与失败传播 |
 | [legacy-maintenance.mjs](../tests/legacy-maintenance.mjs) | 取消时不调用清理，确认后模拟无变化、已清理、助手不可用和失败四种结果，检查失败提示。静态检查工具页入口与事件绑定 |
 | [diff-button-live.mjs](../tests/diff-button-live.mjs) | 工具栏局部重建后的按钮投影、原生键盘控件和可访问名、原生按钮外观重置、消息外变更忽略、渲染事件只投影不改正文、编辑后清除 `display_text` 并按 `mes` 重渲染 |

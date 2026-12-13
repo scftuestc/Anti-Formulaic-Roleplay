@@ -88,3 +88,39 @@ for (const scheduler of ['raf', 'timeout']) {
         }
     }
 }
+
+test('a rejected user render notification releases the display once after the listener settles', async (t) => {
+    installDocumentStub();
+    const frames = [];
+    globalThis.requestAnimationFrame = fn => frames.push(fn);
+    t.after(() => { delete globalThis.requestAnimationFrame; });
+    const emitted = [];
+    const host = {
+        chat: [{ is_user: true, mes: 'fixture' }], chatId: 'one',
+        updateMessageBlock() {},
+        event_types: { USER_MESSAGE_RENDERED: 'user-rendered', MESSAGE_UPDATED: 'updated' },
+    };
+    let rejectListener;
+    initAppContext({
+        chat: host.chat, getSillyTavernContext: () => host,
+        eventSource: { emit(...args) {
+            emitted.push(args);
+            return new Promise((_, reject) => { rejectListener = reject; });
+        } },
+    });
+    let released = 0;
+    assert.equal(refreshMessageDisplay(0, {
+        emitRenderedEvent: true, atomicSwap: { release() { released++; } },
+    }), true);
+    assert.deepEqual(emitted, []);
+    frames.shift()();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(emitted, [['user-rendered', 0]]);
+    assert.equal(released, 0);
+    assert.equal(frames.length, 0);
+    rejectListener(new Error('fixture'));
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(frames.length, 1);
+    frames.shift()();
+    assert.equal(released, 1);
+});
