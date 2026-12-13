@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { initAppContext } from '../src/host/appContext.js';
 import { applyWorldBookUnit } from '../src/deepClean/apply/worldBook.js';
+import { applyCharacterUnit } from '../src/deepClean/apply/character.js';
 import { applyPersonaUnit } from '../src/deepClean/apply/persona.js';
 import { applyBranchUnit } from '../src/deepClean/apply/chat.js';
 import { runDeepCleanProgramProcessing } from '../src/deepClean/lifecycle.js';
@@ -61,6 +62,83 @@ test('world book write saves only after an unchanged re-read', async () => {
     assert.equal(fetchImpl.calls[2].body.data.entries.a.content, 'new a');
 });
 
+function installCharacterHost() {
+    const character = {
+        avatar: 'fixture.png',
+        data: {
+            alternate_greetings: ['old', 'other'],
+            character_book: { entries: [{ id: 1, content: 'old' }, { id: 2, content: 'other' }] },
+        },
+    };
+    initAppContext({ getSillyTavernContext: () => ({ characters: [character] }) });
+    return character;
+}
+
+const greeting = {
+    kind: 'character-alternate-greeting', locator: { alternateGreetingIndex: 0 },
+    originalText: 'old', reviewedText: 'new',
+};
+
+test('character merge checks all entries of each array it replaces', async () => {
+    for (const change of [greeting, { ...greeting, kind: 'embedded-world-book-entry', locator: { entryId: 1 } }]) {
+        const live = installCharacterHost();
+        const latest = structuredClone(live);
+        if (change === greeting) latest.data.alternate_greetings[1] = 'later edit';
+        else latest.data.character_book.entries[1].content = 'later edit';
+        const fetchImpl = fakeFetch([live, latest]);
+        await assert.rejects(applyCharacterUnit(fetchImpl, context, live.avatar, [change]), /应用期间被修改/);
+        assert.deepEqual(fetchImpl.calls.map(call => call.path), ['/api/characters/get', '/api/characters/get']);
+    }
+});
+
+test('character merge ignores unrelated changes and verifies the updated field before syncing', async () => {
+    const live = installCharacterHost();
+    const latest = { ...live, chat_size: 10 };
+    const verified = structuredClone(latest);
+    verified.data.alternate_greetings[0] = 'new';
+    const fetchImpl = fakeFetch([live, latest, {}, verified]);
+    await applyCharacterUnit(fetchImpl, context, live.avatar, [greeting]);
+    assert.equal(fetchImpl.calls[2].path, '/api/characters/merge-attributes');
+    assert.deepEqual(fetchImpl.calls[2].body.data, { alternate_greetings: ['new', 'other'] });
+    assert.deepEqual(live.data, verified.data);
+});
+
+test('character merge preserves a newer live array after the server accepts the update', async () => {
+    const live = installCharacterHost();
+    const verified = structuredClone(live);
+    verified.data.alternate_greetings[0] = 'new';
+    const fetchImpl = fakeFetch([live, live, () => {
+        live.data.alternate_greetings[1] = 'later edit';
+        return {};
+    }, verified]);
+    await assert.rejects(applyCharacterUnit(fetchImpl, context, live.avatar, [greeting]), /已写入.*未同步/);
+    assert.deepEqual(live.data.alternate_greetings, ['old', 'later edit']);
+});
+
+test('a pending local edit blocks the merge but an unloaded shallow character does not', async () => {
+    const live = installCharacterHost();
+    const stored = structuredClone(live);
+    live.data.alternate_greetings[1] = 'unsaved';
+    const conflict = fakeFetch([stored, stored]);
+    await assert.rejects(applyCharacterUnit(conflict, context, live.avatar, [greeting]), /应用期间被修改/);
+    assert.ok(conflict.calls.every(call => call.path === '/api/characters/get'));
+
+    live.shallow = true;
+    live.data = { name: 'fixture' };
+    const verified = structuredClone(stored);
+    verified.data.alternate_greetings[0] = 'new';
+    await applyCharacterUnit(fakeFetch([stored, stored, {}, verified]), context, live.avatar, [greeting]);
+    assert.deepEqual(live.data.alternate_greetings, ['new', 'other']);
+    assert.equal(live.data.name, 'fixture');
+});
+
+test('an unverified character write is flagged for review without changing the live card', async () => {
+    const live = installCharacterHost();
+    const fetchImpl = fakeFetch([live, live, {}, live]);
+    await assert.rejects(applyCharacterUnit(fetchImpl, context, live.avatar, [greeting]), /已被接受.*校验/);
+    assert.equal(live.data.alternate_greetings[0], 'old');
+});
+
 function personaSettings(secondDescription = 'old other') {
     return {
         settings: JSON.stringify({
@@ -117,6 +195,21 @@ test('persona write merges the target field after an unchanged re-read', async (
     ]);
     assert.equal(fetchImpl.calls[2].body.power_user.persona_descriptions.p1.description, 'new p1');
     assert.equal(host.powerUserSettings.persona_descriptions.p1.description, 'new p1');
+});
+
+test('persona save preserves concurrent edits to the active description and descriptor', async () => {
+    for (const key of ['persona_description', 'description']) {
+        const { powerUserSettings: live } = installPersonaHost();
+        live.persona_description = 'old p1';
+        const fetchImpl = fakeFetch([personaSettings(), personaSettings(), () => {
+            if (key === 'description') live.persona_descriptions.p1.description = 'later edit';
+            else live.persona_description = 'later edit';
+            return { result: 'ok' };
+        }]);
+        await assert.rejects(applyPersonaUnit(fetchImpl, context, [personaChange]), /已写入.*未同步/);
+        assert.equal(live.persona_description, key === 'description' ? 'old p1' : 'later edit');
+        assert.equal(live.persona_descriptions.p1.description, key === 'description' ? 'later edit' : 'old p1');
+    }
 });
 
 function lukerChatContext(metadata) {

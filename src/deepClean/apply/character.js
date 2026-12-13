@@ -1,7 +1,7 @@
 // Owns Character-card persistence and post-save live Character synchronization, including embedded Character World Book entries.
 
 import { getSillyTavernContextSnapshot } from '../../host/context.js';
-import { cloneJson, isRecord, postJson, postResponse } from './io.js';
+import { cloneJson, DeepCleanPartialWriteError, isRecord, postJson, postResponse, stableStringify } from './io.js';
 
 async function readCharacter(fetchImpl, context, characterKey) {
     const character = await postJson(
@@ -42,14 +42,23 @@ function findCharacterLiveMirror(characterKey) {
     const matches = Array.isArray(context.characters)
         ? context.characters.filter((character) => isRecord(character) && character.avatar === characterKey)
         : [];
-    if (matches.length !== 1 || !isRecord(matches[0].data)) {
-        throw new Error(`Deep Clean 角色实时镜像缺失或重复：${characterKey}`);
-    }
-    return matches[0];
+    return matches.length === 1 && isRecord(matches[0].data) ? matches[0] : null;
 }
 
-function syncCharacterLiveMirror(live, changes, verified) {
-    const kinds = new Set(changes.map((change) => change.kind));
+// The merge endpoint replaces whole arrays. Ignore unrelated card metadata
+// and compare the host's potentially shallow mirror to its own baseline.
+function characterFingerprint(character, kinds) {
+    const { data } = character;
+    return stableStringify([
+        kinds.has('character-description') && [character.description ?? data.description, data.description],
+        kinds.has('character-personality') && [character.personality ?? data.personality, data.personality],
+        kinds.has('character-first-message') && [character.first_mes ?? data.first_mes, data.first_mes],
+        kinds.has('character-alternate-greeting') && data.alternate_greetings,
+        kinds.has('embedded-world-book-entry') && data.character_book?.entries,
+    ]);
+}
+
+function syncCharacterLiveMirror(live, kinds, verified) {
     if (kinds.has('character-description')) {
         live.description = verified.description;
         live.data.description = verified.data.description;
@@ -73,6 +82,11 @@ function syncCharacterLiveMirror(live, changes, verified) {
 
 export async function applyCharacterUnit(fetchImpl, context, characterKey, changes) {
     const liveCharacter = findCharacterLiveMirror(characterKey);
+    if (!liveCharacter) throw new Error(`Deep Clean 角色实时镜像缺失或重复：${characterKey}`);
+    const kinds = new Set(changes.map((change) => change.kind));
+    const liveFingerprint = characterFingerprint(liveCharacter, kinds);
+    const liveUnchanged = () => findCharacterLiveMirror(characterKey) === liveCharacter
+        && characterFingerprint(liveCharacter, kinds) === liveFingerprint;
     const character = await readCharacter(fetchImpl, context, characterKey);
     const data = character.data;
     const update = { avatar: characterKey, data: {} };
@@ -103,6 +117,12 @@ export async function applyCharacterUnit(fetchImpl, context, characterKey, chang
     if (alternateGreetings) update.data.alternate_greetings = alternateGreetings;
     if (embeddedEntries) update.data.character_book = { entries: embeddedEntries };
 
+    const initialFingerprint = characterFingerprint(character, kinds);
+    const latest = await readCharacter(fetchImpl, context, characterKey);
+    if (!liveUnchanged() || characterFingerprint(latest, kinds) !== initialFingerprint
+        || (liveCharacter.shallow !== true && liveFingerprint !== initialFingerprint)) {
+        throw new Error(`Deep Clean 角色在应用期间被修改，已取消写入：${characterKey}`);
+    }
     await postResponse(
         fetchImpl,
         context,
@@ -110,11 +130,17 @@ export async function applyCharacterUnit(fetchImpl, context, characterKey, chang
         update,
         `Deep Clean 角色保存失败： ${characterKey}`,
     );
-    const verified = await readCharacter(fetchImpl, context, characterKey);
-    for (const change of changes) {
-        if (characterValue(verified.data, change) !== change.reviewedText) {
-            throw new Error(`Deep Clean 角色保存后校验失败: ${characterKey}/${change.kind}`);
-        }
+    let verified;
+    try {
+        verified = await readCharacter(fetchImpl, context, characterKey);
+    } catch (cause) {
+        throw new DeepCleanPartialWriteError('角色保存请求已被接受，但无法重新读取。请核对角色卡，不要重复应用。', { cause });
     }
-    syncCharacterLiveMirror(liveCharacter, changes, verified);
+    if (changes.some(change => characterValue(verified.data, change) !== change.reviewedText)) {
+        throw new DeepCleanPartialWriteError('角色保存请求已被接受，但写后校验失败，未同步本地角色。请核对角色卡。');
+    }
+    if (!liveUnchanged()) {
+        throw new DeepCleanPartialWriteError('角色已写入，但实时内容已变化，未同步本地角色。请保留当前编辑并核对角色卡。');
+    }
+    syncCharacterLiveMirror(liveCharacter, kinds, verified);
 }

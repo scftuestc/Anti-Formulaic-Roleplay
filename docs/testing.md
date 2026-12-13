@@ -77,7 +77,7 @@ node --test tests/persistence.mjs
 |---|---|
 | [deep-clean-summary.mjs](../tests/deep-clean-summary.mjs) | run ownership、仅初始选择可取消、计数互斥、部分/全部失败、EJS、完成页文案 |
 | [deep-clean-view.mjs](../tests/deep-clean-view.mjs) | 资源选择/搜索局部更新、选中顺序与输入复用；扫描/批处理/Apply 固定进度字段、冻结统计/身份缓存、阶段/批次回退和 Lookahead 跳过 |
-| [deep-clean-write-safety.mjs](../tests/deep-clean-write-safety.mjs) | 世界书/人设/聊天写前重读，保存期间编辑、切聊天、Swipe 选择与显示缓存、Luker integrity、Direct Apply 已写入但未同步的提示 |
+| [deep-clean-write-safety.mjs](../tests/deep-clean-write-safety.mjs) | 世界书/人设/聊天写前重读，角色整数组合并与精简镜像，写后校验、保存期间编辑、切聊天、Swipe 选择与显示缓存、Luker integrity、Direct Apply 已写入但未同步的提示 |
 | [deep-clean-v1-retry.mjs](../tests/deep-clean-v1-retry.mjs) | 仅 Shujuku V1 迁移时的整分支校验、后续保存失败重试一次、重试前重查 live chat、WASM 加载 |
 | [shujuku-realtime.mjs](../tests/shujuku-realtime.mjs) | arm 后新增日志、处理中回调排空、`updateRow` 失败保留 pending、partial 报告、切聊天清理 |
 
@@ -118,7 +118,7 @@ node --test tests/persistence.mjs
 3. **范围与保护**：`protect`/`cleanse-inside` 范围标签、未闭合标签、嵌套标签、代码块/注释/变量块/MVU 的交互缺组合测试。
 4. **DOM 保护**：`dom/observer.js` 已测 Diff 按钮投影和消息外 mutation；宿主输入重写、theater/Shadow DOM 观察与卸载清理仍缺直接测试。`dom/protection.js` 的宿主选择器和跳过用户消息行为也缺直接测试。
 5. **Deep Clean 编排**：`scan.js`、`programProcessing.js`、`aiPlanning.js`、`review.js`、`apply/index.js` 缺完整流程测试。
-6. **角色卡写入**：`deepClean/apply/character.js` 的目标字段并发修改/合并行为缺直接测试，不同于世界书/人设/聊天已有测试。
+6. **角色卡写入**：已覆盖合并数组的并发修改。多个标量字段同时合并、真实宿主代理对象和服务端写入竞态仍需验证。
 7. **Deep Clean Review 编辑**：可编辑比较的取消、竞争和等待编辑完成缺测试。
 8. **终稿组合**：`partial`、`unchanged-targets` 等所有 pending apply 结果与 final cleanse 的组合未完全覆盖。
 9. **Diff 元数据迁移**：旧 `hasAiTrace/finalSource` 到 canonical 的破坏性迁移缺专门测试。
