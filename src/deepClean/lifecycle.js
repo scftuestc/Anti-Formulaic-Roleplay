@@ -1,7 +1,13 @@
 // Owns the Deep Clean lifecycle: Initial Selection → Freeze/resource read → Scan → Processing → Review or Program Direct Apply → Apply → Complete/Stopped/Error; it coordinates existing stage owners without implementing resource-specific persistence.
 import { defaultAiRewriteSettings, extensionName } from '../settings/defaults.js';
 import { getAppContext } from '../host/appContext.js';
-import { deepCleanRuntimeState, freezeDeepCleanValue } from './state.js';
+import {
+    deepCleanRuntimeState,
+    freezeDeepCleanValue,
+    isCurrentDeepCleanRun,
+    releaseDeepCleanRun,
+    setDeepCleanPhase,
+} from './state.js';
 import { logger } from '../log.js';
 import { getSillyTavernContextSnapshot } from '../host/context.js';
 import { normalizeOptionalXmlTagNameInput } from '../scope/model.js';
@@ -25,7 +31,7 @@ import {
 } from './diagnostics.js';
 import { deriveDeepCleanCompletionSummary, getDeepCleanUnitBatchStage, shouldAbortDeepCleanDirectApply } from './summary.js';
 
-export { deriveDeepCleanCompletionSummary, getDeepCleanUnitBatchStage, shouldAbortDeepCleanDirectApply };
+export { setDeepCleanPhase, deriveDeepCleanCompletionSummary, getDeepCleanUnitBatchStage, shouldAbortDeepCleanDirectApply };
 
 function selectedResourceKeys(inventory, quickSelection, specifiedCharacterKeys) {
     const characterKeys = [];
@@ -242,10 +248,6 @@ function frozenRunInput(selection, settings) {
     });
 }
 
-function scanStopped(lifecycle) {
-    return lifecycle.stopRequested || deepCleanRuntimeState.deepCleanSelection !== lifecycle;
-}
-
 async function freezeDeepCleanRun(options = {}) {
     const selection = getDeepCleanInitialSelection();
     if (!selection) return null;
@@ -284,9 +286,9 @@ async function freezeDeepCleanRun(options = {}) {
             context,
             fetchImpl: globalThis.fetch?.bind(globalThis),
             onProgress: ({ current, total }) => options.onProgress?.({ stage: 'read', current, total }),
-            shouldStop: () => scanStopped(lifecycle),
+            shouldStop: () => !isCurrentDeepCleanRun(lifecycle),
         });
-        if (scanStopped(lifecycle)) {
+        if (!isCurrentDeepCleanRun(lifecycle)) {
             markDeepCleanStopped(lifecycle);
             return null;
         }
@@ -294,7 +296,7 @@ async function freezeDeepCleanRun(options = {}) {
         logger.info(`[Deep Clean] frozen content items=${contentItems.length}`);
         return lifecycle;
     } catch (error) {
-        if (scanStopped(lifecycle)) return null;
+        if (!isCurrentDeepCleanRun(lifecycle)) return null;
         finalizeDeepCleanFailure(lifecycle, 'read', 'read_failed', { input });
         throw error;
     }
@@ -306,14 +308,14 @@ export async function runDeepCleanScan(options = {}) {
     try {
         options.onProgress?.({ stage: 'prepare' });
         lifecycle = await freezeDeepCleanRun(options);
-        if (!lifecycle || scanStopped(lifecycle)) return null;
+        if (!isCurrentDeepCleanRun(lifecycle)) return null;
         const frozenRun = lifecycle.run;
         options.onProgress?.({ stage: 'analyze', current: 0, total: frozenRun.contentItems.length });
         scanResult = await scanDeepCleanContentItems(frozenRun.input, frozenRun.contentItems, {
             onProgress: ({ current, total }) => options.onProgress?.({ stage: 'analyze', current, total }),
-            shouldStop: () => scanStopped(lifecycle),
+            shouldStop: () => !isCurrentDeepCleanRun(lifecycle),
         });
-        if (!scanResult || scanStopped(lifecycle)) {
+        if (!scanResult || !isCurrentDeepCleanRun(lifecycle)) {
             lifecycle.run = null;
             markDeepCleanStopped(lifecycle);
             return null;
@@ -326,22 +328,22 @@ export async function runDeepCleanScan(options = {}) {
         logger.info(`[Deep Clean] scan complete items=${scanResult.scannedItemCount} affected=${scanResult.affectedItemCount}`);
         return lifecycle.run;
     } catch (error) {
-        if (lifecycle && scanStopped(lifecycle)) return null;
+        if (lifecycle && !isCurrentDeepCleanRun(lifecycle)) return null;
         if (lifecycle) finalizeDeepCleanFailure(lifecycle, 'scan', 'scan_failed', { scanResult });
         throw error;
     }
 }
 
 async function processNextDeepCleanBatch(lifecycle, onProgress) {
-    while (!lifecycle.stopRequested) {
+    while (isCurrentDeepCleanRun(lifecycle)) {
         const batch = planDeepCleanBatch(lifecycle.run, lifecycle.nextAffectedItemCursor);
         if (!batch) return null;
         lifecycle.nextAffectedItemCursor += batch.itemIndexes.length;
         const processed = await processDeepCleanBatch(lifecycle.run, batch, {
             onProgress,
-            shouldStop: () => lifecycle.stopRequested,
+            shouldStop: () => !isCurrentDeepCleanRun(lifecycle),
         });
-        if (!processed || lifecycle.stopRequested) return null;
+        if (!processed || !isCurrentDeepCleanRun(lifecycle)) return null;
         lifecycle.processedRuns.push(processed.processedRun);
         reportBatchProgress(onProgress, batch, 'proposed-ready');
         if (processed.reviewItemIndexes.length > 0) return processed;
@@ -350,27 +352,22 @@ async function processNextDeepCleanBatch(lifecycle, onProgress) {
     return null;
 }
 
-export function setDeepCleanPhase(lifecycle, phase) {
-    if (deepCleanRuntimeState.deepCleanSelection !== lifecycle) return false;
-    deepCleanRuntimeState.deepCleanPhase = phase;
-    return true;
+export function markDeepCleanStopped(lifecycle) {
+    closeDeepCleanRun(lifecycle, 'stopped');
 }
 
-export function markDeepCleanStopped(lifecycle) {
+function closeDeepCleanRun(lifecycle, phase) {
     lifecycle.stopRequested = true;
     lifecycle.reviewController?.abort();
     cancelDeepCleanReviewComparisons(lifecycle.currentReviewSession);
     lifecycle.currentReviewSession = null;
     lifecycle.lookahead = null;
     lifecycle.diagnosticStartedAt = null;
-    if (deepCleanRuntimeState.deepCleanSelection === lifecycle) {
-        deepCleanRuntimeState.deepCleanSelection = null;
-        deepCleanRuntimeState.deepCleanPhase = 'stopped';
-    }
+    releaseDeepCleanRun(lifecycle, phase);
 }
 
 function startDeepCleanLookahead(lifecycle, onProgress) {
-    if (lifecycle.stopRequested
+    if (!isCurrentDeepCleanRun(lifecycle)
         || !lifecycle.currentReviewSession
         || lifecycle.lookahead
         || lifecycle.nextAffectedItemCursor >= lifecycle.run.scanResult.affectedItemIndexes.length) {
@@ -384,13 +381,13 @@ function startDeepCleanLookahead(lifecycle, onProgress) {
     };
     lifecycle.lookahead = lookahead;
     const updateProgress = (progress) => {
-        if (lifecycle.lookahead !== lookahead || lifecycle.stopRequested) return;
+        if (lifecycle.lookahead !== lookahead || !isCurrentDeepCleanRun(lifecycle)) return;
         lookahead.progress = progress;
         onProgress?.(progress);
     };
     lookahead.promise = processNextDeepCleanBatch(lifecycle, updateProgress)
         .then((processed) => {
-            if (lifecycle.lookahead !== lookahead || lifecycle.stopRequested || !processed) {
+            if (lifecycle.lookahead !== lookahead || !isCurrentDeepCleanRun(lifecycle) || !processed) {
                 if (lifecycle.lookahead === lookahead) lifecycle.lookahead = null;
                 return null;
             }
@@ -407,7 +404,7 @@ function startDeepCleanLookahead(lifecycle, onProgress) {
             return lookahead;
         })
         .catch((error) => {
-            if (lifecycle.lookahead === lookahead && !lifecycle.stopRequested) {
+            if (lifecycle.lookahead === lookahead && isCurrentDeepCleanRun(lifecycle)) {
                 lookahead.error = error;
                 lookahead.progress = {
                     ...lookahead.progress,
@@ -424,13 +421,13 @@ function startDeepCleanLookahead(lifecycle, onProgress) {
 export async function runDeepCleanProgramProcessing(options = {}) {
     if (deepCleanRuntimeState.deepCleanPhase !== 'scan-result') return null;
     const lifecycle = deepCleanRuntimeState.deepCleanSelection;
-    setDeepCleanPhase(lifecycle, 'batch-processing');
+    if (!setDeepCleanPhase(lifecycle, 'batch-processing')) return null;
     let directFailureCode = '';
     try {
         if (isDeepCleanDirectApply(lifecycle.run.input)) {
-            while (!lifecycle.stopRequested) {
+            while (isCurrentDeepCleanRun(lifecycle)) {
                 const processed = await processNextDeepCleanBatch(lifecycle, options.onProgress);
-                if (lifecycle.stopRequested) break;
+                if (!isCurrentDeepCleanRun(lifecycle)) break;
                 if (!processed) {
                     return { complete: true, summary: completeDeepCleanRun(lifecycle) };
                 }
@@ -442,9 +439,9 @@ export async function runDeepCleanProgramProcessing(options = {}) {
                     processed.processedRun,
                     processed.batch.itemIndexes,
                     {
-                        shouldStop: () => lifecycle.stopRequested,
+                        shouldStop: () => !isCurrentDeepCleanRun(lifecycle),
                         onProgress: ({ completed, total, ...progress }) => {
-                            if (lifecycle.stopRequested) return;
+                            if (!isCurrentDeepCleanRun(lifecycle)) return;
                             reportBatchProgress(options.onProgress, processed.batch, 'direct-applying', {
                                 ...progress,
                                 current: completed,
@@ -455,11 +452,11 @@ export async function runDeepCleanProgramProcessing(options = {}) {
                     },
                 );
                 directFailureCode = '';
+                if (!isCurrentDeepCleanRun(lifecycle)) break;
                 lifecycle.applyResults.push(result);
                 const applied = result.unitResults.filter((unit) => unit.status === 'applied').length;
                 const failed = result.unitResults.length - applied;
                 logger.info(`[Deep Clean] direct apply complete applied=${applied} failed=${failed}`);
-                if (lifecycle.stopRequested) break;
                 if (shouldAbortDeepCleanDirectApply(result.unitResults)) {
                     directFailureCode = 'direct_apply_all_failed';
                     const partial = result.unitResults.filter(unit => unit.partialWrite);
@@ -474,7 +471,7 @@ export async function runDeepCleanProgramProcessing(options = {}) {
             return null;
         }
         const processed = await processNextDeepCleanBatch(lifecycle, options.onProgress);
-        if (lifecycle.stopRequested) {
+        if (!isCurrentDeepCleanRun(lifecycle)) {
             markDeepCleanStopped(lifecycle);
             return null;
         }
@@ -486,17 +483,15 @@ export async function runDeepCleanProgramProcessing(options = {}) {
             signal: lifecycle.reviewController.signal,
         });
         lifecycle.reviewController = null;
-        if (lifecycle.stopRequested) return null;
+        if (!isCurrentDeepCleanRun(lifecycle)) return null;
         lifecycle.currentReviewSession = session;
         setDeepCleanPhase(lifecycle, 'review');
         logger.info(`[Deep Clean] Review Batch sourceChars=${processed.batch.sourceCharacterCount} reviewItems=${session.reviewItemIndexes.length}`);
         startDeepCleanLookahead(lifecycle, options.onLookaheadProgress);
         return session;
     } catch (error) {
-        if (lifecycle?.stopRequested) return null;
-        if (deepCleanRuntimeState.deepCleanSelection === lifecycle) {
-            finalizeDeepCleanFailure(lifecycle, directFailureCode ? 'direct-apply' : 'processing', directFailureCode || 'processing_failed');
-        }
+        if (!isCurrentDeepCleanRun(lifecycle)) return null;
+        finalizeDeepCleanFailure(lifecycle, directFailureCode ? 'direct-apply' : 'processing', directFailureCode || 'processing_failed');
         throw error;
     }
 }
@@ -512,10 +507,10 @@ export function getDeepCleanLookaheadProgress() {
 }
 
 function finalizeDeepCleanFailure(lifecycle, terminalStage, failureCode, values = {}) {
-    if (!Number.isFinite(lifecycle?.diagnosticStartedAt)) return null;
     const startedAt = lifecycle.diagnosticStartedAt;
     lifecycle.diagnosticStartedAt = null;
     try {
+        if (!Number.isFinite(startedAt)) return null;
         const input = values.input || lifecycle.run?.input || null;
         const scanResult = values.scanResult || lifecycle.run?.scanResult || null;
         const summary = values.summary || (lifecycle.run?.scanResult ? deriveDeepCleanCompletionSummary(lifecycle) : null);
@@ -531,16 +526,14 @@ function finalizeDeepCleanFailure(lifecycle, terminalStage, failureCode, values 
         recordDeepCleanFailure(record);
         return record;
     } finally {
-        const ownsRun = deepCleanRuntimeState.deepCleanSelection === lifecycle;
-        markDeepCleanStopped(lifecycle);
-        if (ownsRun) deepCleanRuntimeState.deepCleanPhase = 'error';
+        closeDeepCleanRun(lifecycle, 'error');
     }
 }
 
 function completeDeepCleanRun(lifecycle) {
     const summary = deriveDeepCleanCompletionSummary(lifecycle);
-    const ownsRun = deepCleanRuntimeState.deepCleanSelection === lifecycle;
-    if (Number.isFinite(lifecycle.diagnosticStartedAt)) {
+    try {
+        if (!Number.isFinite(lifecycle.diagnosticStartedAt)) return summary;
         const successful = !summary.hasFailures;
         const record = createDeepCleanSafeDiagnostic({
             startedAt: lifecycle.diagnosticStartedAt,
@@ -552,22 +545,12 @@ function completeDeepCleanRun(lifecycle) {
             summary,
         });
         lifecycle.diagnosticStartedAt = null;
-        try {
-            if (successful) recordDeepCleanSuccess(record);
-            else recordDeepCleanFailure(record);
-        } finally {
-            if (ownsRun) {
-                deepCleanRuntimeState.deepCleanSelection = null;
-                deepCleanRuntimeState.deepCleanPhase = 'complete';
-            }
-        }
-    } else {
-        if (ownsRun) {
-            deepCleanRuntimeState.deepCleanSelection = null;
-            deepCleanRuntimeState.deepCleanPhase = 'complete';
-        }
+        if (successful) recordDeepCleanSuccess(record);
+        else recordDeepCleanFailure(record);
+        return summary;
+    } finally {
+        releaseDeepCleanRun(lifecycle, 'complete');
     }
-    return summary;
 }
 
 export function requestDeepCleanStop() {
@@ -586,6 +569,13 @@ export function requestDeepCleanStop() {
     return deepCleanRuntimeState.deepCleanPhase;
 }
 
+function stoppedApplyResult(result) {
+    // A superseded apply must not replace the new workspace with a stopped screen.
+    return deepCleanRuntimeState.deepCleanPhase === 'stopped'
+        ? { ...result, stopped: true, nextSession: null }
+        : null;
+}
+
 export async function runDeepCleanApply(options = {}) {
     if (deepCleanRuntimeState.deepCleanPhase !== 'review') return null;
     const lifecycle = deepCleanRuntimeState.deepCleanSelection;
@@ -595,28 +585,20 @@ export async function runDeepCleanApply(options = {}) {
     const lookaheadPromise = lifecycle.lookahead?.promise;
     try {
         await waitForDeepCleanReviewEdits(reviewSession);
-        if (lifecycle.stopRequested) return { stopped: true, nextSession: null };
+        if (!isCurrentDeepCleanRun(lifecycle)) return stoppedApplyResult();
         const result = await persistDeepCleanReview(reviewSession, {
-            shouldStop: () => lifecycle.stopRequested,
+            shouldStop: () => !isCurrentDeepCleanRun(lifecycle),
             onProgress: options.onProgress,
         });
-        lifecycle.applyResults.push(result);
-        lifecycle.currentReviewSession = null;
-        const applied = result.unitResults.filter((unit) => unit.status === 'applied').length;
-        const failed = result.unitResults.length - applied;
-        logger.info(`[Deep Clean] apply complete applied=${applied} failed=${failed}`);
-        if (lifecycle.stopRequested) {
-            if (lookaheadPromise) await lookaheadPromise;
-            markDeepCleanStopped(lifecycle);
-            return { ...result, stopped: true, nextSession: null };
+        if (isCurrentDeepCleanRun(lifecycle)) {
+            lifecycle.applyResults.push(result);
+            lifecycle.currentReviewSession = null;
+            const applied = result.unitResults.filter((unit) => unit.status === 'applied').length;
+            const failed = result.unitResults.length - applied;
+            logger.info(`[Deep Clean] apply complete applied=${applied} failed=${failed}`);
         }
-
-        const lookahead = lifecycle.lookahead;
-        if (lookahead?.promise) await lookahead.promise;
-        if (lifecycle.stopRequested) {
-            markDeepCleanStopped(lifecycle);
-            return { ...result, stopped: true, nextSession: null };
-        }
+        if (lookaheadPromise) await lookaheadPromise;
+        if (!isCurrentDeepCleanRun(lifecycle)) return stoppedApplyResult(result);
         if (lifecycle.lookahead?.error) throw lifecycle.lookahead.error;
         if (lifecycle.lookahead?.processedRun) {
             const prepared = lifecycle.lookahead;
@@ -625,7 +607,7 @@ export async function runDeepCleanApply(options = {}) {
                 signal: lifecycle.reviewController.signal,
             });
             lifecycle.reviewController = null;
-            if (lifecycle.stopRequested) return { stopped: true, nextSession: null };
+            if (!isCurrentDeepCleanRun(lifecycle)) return stoppedApplyResult(result);
             lifecycle.lookahead = null;
             lifecycle.currentReviewSession = nextSession;
             setDeepCleanPhase(lifecycle, 'review');
@@ -634,13 +616,11 @@ export async function runDeepCleanApply(options = {}) {
         }
         return { ...result, nextSession: null, complete: true, summary: completeDeepCleanRun(lifecycle) };
     } catch (error) {
-        if (lifecycle.stopRequested) return { stopped: true, nextSession: null };
-        if (deepCleanRuntimeState.deepCleanSelection === lifecycle) {
-            if (lifecycle.lookahead?.error === error) {
-                finalizeDeepCleanFailure(lifecycle, 'lookahead-processing', 'lookahead_processing_failed');
-            } else {
-                finalizeDeepCleanFailure(lifecycle, 'review-apply', 'review_apply_failed');
-            }
+        if (!isCurrentDeepCleanRun(lifecycle)) return stoppedApplyResult();
+        if (lifecycle.lookahead?.error === error) {
+            finalizeDeepCleanFailure(lifecycle, 'lookahead-processing', 'lookahead_processing_failed');
+        } else {
+            finalizeDeepCleanFailure(lifecycle, 'review-apply', 'review_apply_failed');
         }
         throw error;
     }

@@ -319,12 +319,8 @@ test('switching chats while saving does not apply the receipt to the old or new 
     assert.equal(next.chat[0].mes, 'old text');
 });
 
-test('direct apply reports a confirmed write with a live conflict even if every unit needs review', async (t) => {
+async function setupDirectApply(t) {
     const host = installLiveChat(t);
-    t.mock.method(globalThis, 'fetch', fakeFetch([() => {
-        host.chat[0].mes = 'later edit';
-        return { ok: true, integrity: 'saved' };
-    }]));
     const sub = { enabled: true, mode: 'text', rewriteMode: 'program', targets: ['old'], replacements: ['new'] };
     const input = {
         processingMode: 'program', programApplyPolicy: 'direct', characterKeys: [], chats: [],
@@ -341,6 +337,37 @@ test('direct apply reports a confirmed write with a live conflict even if every 
         deepCleanRuntimeState.deepCleanSelection = null;
         deepCleanRuntimeState.deepCleanPhase = null;
     });
+    return host;
+}
+
+test('replacing the run after preparation blocks direct apply and further progress', async (t) => {
+    const host = await setupDirectApply(t);
+    const fetch = t.mock.method(globalThis, 'fetch', async () => ({ ok: true }));
+    const next = {};
+    const stages = [];
+    const result = await runDeepCleanProgramProcessing({
+        onProgress({ stage }) {
+            stages.push(stage);
+            if (stage === 'proposed-ready') {
+                deepCleanRuntimeState.deepCleanSelection = next;
+                deepCleanRuntimeState.deepCleanPhase = 'initial-selection';
+            }
+        },
+    });
+    assert.equal(result, null);
+    assert.deepEqual(stages, ['program-processing', 'proposed-ready']);
+    assert.equal(fetch.mock.callCount(), 0);
+    assert.equal(host.chat[0].mes, 'old text');
+    assert.equal(deepCleanRuntimeState.deepCleanSelection, next);
+    assert.equal(deepCleanRuntimeState.deepCleanPhase, 'initial-selection');
+});
+
+test('direct apply reports a confirmed write with a live conflict even if every unit needs review', async (t) => {
+    const host = await setupDirectApply(t);
+    t.mock.method(globalThis, 'fetch', fakeFetch([() => {
+        host.chat[0].mes = 'later edit';
+        return { ok: true, integrity: 'saved' };
+    }]));
     await assert.rejects(runDeepCleanProgramProcessing(), /已写入.*未同步/);
     assert.equal(deepCleanRuntimeState.deepCleanPhase, 'error');
     assert.equal(deepCleanRuntimeState.deepCleanSelection, null);

@@ -12,3 +12,19 @@ export function freezeDeepCleanValue(value) {
     Object.values(value).forEach((entry) => freezeDeepCleanValue(entry));
     return Object.freeze(value);
 }
+
+export function isCurrentDeepCleanRun(lifecycle) {
+    return !!lifecycle && !lifecycle.stopRequested && deepCleanRuntimeState.deepCleanSelection === lifecycle;
+}
+
+export function setDeepCleanPhase(lifecycle, phase) {
+    if (!isCurrentDeepCleanRun(lifecycle)) return false;
+    deepCleanRuntimeState.deepCleanPhase = phase;
+    return true;
+}
+
+export function releaseDeepCleanRun(lifecycle, phase) {
+    if (deepCleanRuntimeState.deepCleanSelection !== lifecycle) return;
+    deepCleanRuntimeState.deepCleanSelection = null;
+    deepCleanRuntimeState.deepCleanPhase = phase;
+}

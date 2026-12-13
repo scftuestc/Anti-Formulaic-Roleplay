@@ -242,6 +242,45 @@ test('a failed lookahead reports the error after review instead of returning a u
     assert.equal(deepCleanRuntimeState.deepCleanSelection, null);
 });
 
+for (const action of ['replace', 'stop', 'stop-and-reopen']) {
+    test(`review apply respects run ownership while waiting for edits: ${action}`, async (t) => {
+        const { runDeepCleanApply, requestDeepCleanStop } = await import('../src/deepClean/lifecycle.js');
+        installFakeHost();
+        const previous = lifecycleFixture({
+            currentReviewSession: { reviewItemIndexes: [] },
+            run: {
+                input: { processingMode: 'program', characterKeys: [], chats: [] },
+                scanResult: { affectedItemIndexes: [], affectedItemCount: 0, scannedItemCount: 0 },
+            },
+        });
+        deepCleanRuntimeState.deepCleanPhase = 'review';
+        deepCleanRuntimeState.deepCleanSelection = previous;
+        t.after(() => {
+            deepCleanRuntimeState.deepCleanPhase = null;
+            deepCleanRuntimeState.deepCleanSelection = null;
+        });
+        const progress = [];
+        const pending = runDeepCleanApply({ onProgress: value => progress.push(value) });
+        if (action !== 'replace') requestDeepCleanStop();
+        const next = lifecycleFixture();
+        if (action !== 'stop') {
+            deepCleanRuntimeState.deepCleanSelection = next;
+            deepCleanRuntimeState.deepCleanPhase = 'initial-selection';
+        }
+        const result = await pending;
+        assert.deepEqual(progress, []);
+        assert.deepEqual(previous.applyResults, []);
+        if (action === 'stop') {
+            assert.deepEqual(result, { stopped: true, nextSession: null });
+            assert.equal(deepCleanRuntimeState.deepCleanPhase, 'stopped');
+        } else {
+            assert.equal(result, null);
+            assert.equal(deepCleanRuntimeState.deepCleanSelection, next);
+            assert.equal(deepCleanRuntimeState.deepCleanPhase, 'initial-selection');
+        }
+    });
+}
+
 test('unit batch reporting distinguishes partial and total failure', async () => {
     const module = await import('../src/deepClean/lifecycle.js');
     assert.equal(module.getDeepCleanUnitBatchStage([{ status: 'applied' }]), 'batch-applied');
