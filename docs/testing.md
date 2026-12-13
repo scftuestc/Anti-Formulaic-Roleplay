@@ -75,7 +75,7 @@ node --test tests/persistence.mjs
 
 | 文件 | 覆盖重点 |
 |---|---|
-| [deep-clean-summary.mjs](../tests/deep-clean-summary.mjs) | run ownership、仅初始选择可取消、计数互斥、部分/全部失败、EJS、完成页文案 |
+| [deep-clean-summary.mjs](../tests/deep-clean-summary.mjs) | 两套宿主聊天目录错误与空列表、运行归属、仅初始选择可取消、计数互斥、部分/全部失败、EJS、完成页文案 |
 | [deep-clean-view.mjs](../tests/deep-clean-view.mjs) | 资源选择/搜索局部更新、选中顺序与输入复用；扫描/批处理/Apply 固定进度字段、冻结统计/身份缓存、阶段/批次回退和 Lookahead 跳过 |
 | [deep-clean-write-safety.mjs](../tests/deep-clean-write-safety.mjs) | 世界书/人设/聊天写前重读，角色整数组合并与精简镜像，写后校验、保存期间编辑、切聊天、Swipe 选择与显示缓存、Luker integrity、Direct Apply 已写入但未同步的提示 |
 | [deep-clean-v1-retry.mjs](../tests/deep-clean-v1-retry.mjs) | 仅 Shujuku V1 迁移时的整分支校验、后续保存失败重试一次、重试前重查 live chat、WASM 加载 |

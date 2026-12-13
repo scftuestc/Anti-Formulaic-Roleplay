@@ -2,6 +2,24 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { deepCleanRuntimeState } from '../src/deepClean/state.js';
+import { loadDeepCleanResourceInventory } from '../src/deepClean/inventory.js';
+import { resetHostGlobals } from './helpers/host.mjs';
+
+test('Luker chat listing distinguishes a failed index from an empty catalog', async (t) => {
+    resetHostGlobals();
+    t.after(resetHostGlobals);
+    const load = response => loadDeepCleanResourceInventory({
+        context: { characters: [{ avatar: 'fixture.png' }], getWorldInfoNames: () => [] },
+        fetchImpl: async path => ({ ok: true, json: async () => path === '/api/avatars/get' ? [] : response }),
+    });
+    globalThis.Luker = { getContext() {} };
+    await assert.rejects(load({ error: true }), /fixture\.png/);
+    assert.deepEqual((await load([])).chats, []);
+    assert.equal((await load([{ file_id: 'chat' }])).chats[0].chatId, 'chat');
+    delete globalThis.Luker;
+    assert.deepEqual((await load({ error: true })).chats, []);
+    await assert.rejects(load({ unexpected: true }), /fixture\.png/);
+});
 
 function lifecycleFixture(overrides = {}) {
     return {

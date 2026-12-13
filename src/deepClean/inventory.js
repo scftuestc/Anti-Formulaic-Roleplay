@@ -1,5 +1,6 @@
 /** Reads the selectable Deep Clean resource inventory; selection and session ownership remain elsewhere. */
 import { getDeepCleanHostOwnershipSnapshot, getSillyTavernContextSnapshot } from '../host/context.js';
+import { isLukerHost } from '../integrations/luker.js';
 import { requestHeaders } from './apply/io.js';
 
 function characterKeyOf(character) {
@@ -43,8 +44,10 @@ async function loadCharacterChats(context, fetchImpl, characterKey) {
     });
     if (!response?.ok) throw new Error(`Deep Clean Character Chat index request failed for ${characterKey}`);
     const chats = await response.json();
-    // SillyTavern returns { error: true } when the character has no chat directory.
-    return Array.isArray(chats) ? chats : [];
+    if (Array.isArray(chats)) return chats;
+    // Only SillyTavern uses this response for a missing chat directory.
+    if (!isLukerHost() && chats?.error === true && Object.keys(chats).length === 1) return [];
+    throw new Error(`无法读取角色 ${characterKey} 的聊天列表，请检查宿主日志后重试。`);
 }
 
 function chatIdOf(metadata) {
