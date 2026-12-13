@@ -233,7 +233,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | C-01 | 分支 key 只能是 `main`、`swipe:<n>` 或 `null`；`null` 不得被当作可写分支 | `chat/messageBranch.js` | `tests/message-branch.mjs`、`tests/host-order.mjs` |
 | C-02 | 阶段记录必须 canonical；`aiUnchanged` 只接受合法区间和 `boundary-risk`/`unchanged` | `diff/messageMeta.js` | `tests/unchanged-targets.mjs` |
 | C-03 | 阶段来源不可混用；Program 终稿从源文本重算，流式 AI 候选不得落盘 | `chat/cleanse.js`、`aiRewrite/apply.js`、`rules/engine.js` | `tests/streaming-final-text.mjs` |
-| C-04 | 一条消息的终稿只能有一个所有者：AI 或 Program；失败或被取消必须交还 Program，用户已编辑时不得回写 | `aiRewrite/runtime.js`、`host/lifecycleEvents.js` | `tests/finalization.mjs` |
+| C-04 | 一条消息的终稿只能有一个所有者：AI 或 Program；延迟结果按实际提交确认归属，部分目标保留原文也不得重复提交。失败或被取消必须交还 Program，用户已编辑时不得回写 | `aiRewrite/runtime.js`、`host/lifecycleEvents.js` | `tests/finalization.mjs` |
 | C-05 | 写回前必须校验消息、分支、当前正文和前一阶段；任一不符即 stale | `aiRewrite/apply.js`、`aiRewrite/task.js` | `tests/finalization.mjs`、`tests/boundary-writeback.mjs` |
 | C-06 | 用户编辑后自动任务必须 stale；不能只靠宿主尾部追加判断 | `host/lifecycleEvents.js`、`aiRewrite/task.js` | `tests/finalization.mjs` |
 | C-07 | 已撤回消息不得再次净化或 AI 改写；撤回保护在分支级，legacy 消息级保护要保留 | `diff/messageMeta.js`、`chat/cleanse.js` | `tests/unchanged-targets.mjs`、`tests/manual-rebase.mjs` |

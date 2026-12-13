@@ -284,7 +284,7 @@ function flushPendingAiRewriteApplyForMessageKey(messageKey) {
         : finishAiRewriteApply(entry.task, entry.accepted);
     return entry.mode === 'fallback'
         ? Number(result?.applied === true)
-        : Number(['applied', 'fallback-applied'].includes(result?.status));
+        : Number(result.applyResult?.committed === true || result.fallbackResult?.applied === true);
 }
 
 export function markAiRewriteFinalCleanseReady(payload) {

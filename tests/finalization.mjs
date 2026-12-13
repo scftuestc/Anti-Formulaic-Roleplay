@@ -16,6 +16,7 @@ import {
     validateAiRewriteMessageTarget,
 } from '../src/aiRewrite/runtime.js';
 import { getTaskFreshnessIssue } from '../src/aiRewrite/task.js';
+import { getMessageDiffMeta } from '../src/diff/messageMeta.js';
 import { clearAiRewriteDebugLog, getAiRewriteRuntimeLog } from '../src/aiRewrite/debug.js';
 import { defaultAiRewriteSettings } from '../src/settings/defaults.js';
 import {
@@ -110,6 +111,34 @@ test('failed deferred apply releases final ownership to the normal cleanse', asy
     } finally {
         restore();
     }
+});
+
+test('a deferred commit with an unchanged target keeps final ownership and the annotation', async (t) => {
+    const h = setup({ text: '甲极其认真。\n乙极其专注。' });
+    const original = h.msg.mes;
+    t.after(installTavernHelper(async () => '{"hit-1":"甲认真。","hit-2":"乙极其专注。"}'));
+    const { task } = buildAiRewriteTaskCheck(h.payload);
+    assert.equal(scheduleAiRewriteForMessage(h.payload, { preparedTask: task }), true);
+    await waitFor(() => h.session.requestState === 'succeeded');
+    assert.equal(h.msg.mes, original);
+    const ownsFinal = markAiRewriteFinalCleanseReady(h.payload);
+    assert.equal(h.msg.mes, '甲认真。\n乙极其专注。');
+    assert.equal(getMessageDiffMeta(h.msg).aiUnchanged[0].reason, 'unchanged');
+    assert.equal(ownsFinal, true);
+});
+
+test('a failed early request waits for the final source before applying Program fallback', async (t) => {
+    const h = setup();
+    const original = h.msg.mes;
+    t.after(installTavernHelper(async () => 'invalid json'));
+    const { task } = buildAiRewriteTaskCheck(h.payload);
+    assert.equal(scheduleAiRewriteForMessage(h.payload, { preparedTask: task }), true);
+    await waitFor(() => h.session.requestState === 'failed');
+    assert.equal(h.msg.mes, original);
+    assert.equal(getMessageDiffMeta(h.msg), null);
+    h.msg.mes += '追加。';
+    assert.equal(markAiRewriteFinalCleanseReady(h.payload), true);
+    assert.equal(h.msg.mes, '他认真认真地检查桌面。追加。');
 });
 
 test('fallback that cannot apply does not claim the final commit', () => {

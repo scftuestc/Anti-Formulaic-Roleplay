@@ -47,10 +47,10 @@
 
 - **现象**：AI 改写失败/过期/未应用，但普通规则没有接管终稿，消息停在旧内容或被错误标记。
 - **根因**：忽略 `flushPendingAiRewriteApplyForMessageKey` 的返回值，或在 fallback 未应用时无条件 `return true`。
-- **当前防护**：`aiRewrite/runtime.js` 的 `markAiRewriteFinalCleanseReady` 只在 `applied`/`fallback-applied` 时返回 true；失败时 Program 接管。运行中的请求在 AI 已占有终稿后被取消时，cancelled 分支会再执行一次 Program fallback；用户已编辑时由 freshness 检查拒绝。
+- **当前防护**：`aiRewrite/runtime.js` 的 `markAiRewriteFinalCleanseReady` 处理延迟结果时核对实际提交或回退是否成功。部分目标未改写或被拒绝时，已提交的结果仍拥有终稿。未提交才交还 Program。运行中的请求在 AI 已占有终稿后被取消时，cancelled 分支会再执行一次 Program fallback；用户已编辑时由 freshness 检查拒绝。
 - **回归**：`tests/finalization.mjs`。
 - **禁止**：只判断“有任务”而不判断“写回真的发生”；把 pending apply 的失败当作成功。
-- **剩余风险**：`partial`/`unchanged-targets` 与所有终稿状态的组合没有完全覆盖。
+- **剩余风险**：部分目标被边界检查拒绝时的真实宿主终稿顺序仍需手工核对。
 
 ## P-03 用户编辑后自动任务继续写回
 
