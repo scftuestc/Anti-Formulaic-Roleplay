@@ -79,3 +79,51 @@ test('inventory reads each persona connection once even with many characters and
     assert.equal(result.chats.at(-1).key, '0.png\0unsaved');
     assert.equal(reads, 1);
 });
+
+function pendingCatalog() {
+    const characters = Array.from({ length: 7 }, (_, i) => ({ avatar: i + '.png' }));
+    const pending = [];
+    const options = inventoryOptions({ characters }, ['p'], (key, signal) => new Promise((resolve, reject) => {
+        pending.push({ key, signal, resolve, reject });
+        signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
+    }));
+    return { characters, pending, options };
+}
+
+test('chat directories load in bounded groups and merge in host order even after out-of-order replies', async () => {
+    const { characters, pending, options } = pendingCatalog();
+    const inventory = loadDeepCleanResourceInventory(options);
+    for (let start = 0; start < characters.length; start += 3) {
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(pending.length, Math.min(start + 3, characters.length));
+        for (const task of pending.slice(start).reverse()) {
+            task.resolve([{ file_id: 'one', chat_metadata: { persona: 'p' } }, { file_id: 'two' }]);
+        }
+    }
+    const result = await inventory;
+    const keys = characters.map(item => item.avatar);
+    assert.deepEqual(result.chats.map(item => item.key), keys.flatMap(key => [key + '\0one', key + '\0two']));
+    assert.deepEqual(result.personas[0].characterKeys, keys);
+});
+
+test('a failed chat directory aborts its peers, keeps the original error and never starts the next group', async () => {
+    const { pending, options } = pendingCatalog();
+    const inventory = loadDeepCleanResourceInventory(options);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(pending.length, 3);
+    pending[1].resolve({ unexpected: true });
+    await assert.rejects(inventory, /1\.png/);
+    assert.equal(pending.length, 3);
+    assert.ok(pending.every(task => task.signal.aborted));
+});
+
+test('cancelling an inventory aborts every active directory without loading more characters', async () => {
+    const { pending, options } = pendingCatalog();
+    const controller = new AbortController();
+    const inventory = loadDeepCleanResourceInventory({ ...options, signal: controller.signal });
+    await new Promise(resolve => setImmediate(resolve));
+    controller.abort();
+    await assert.rejects(inventory, { name: 'AbortError' });
+    assert.equal(pending.length, 3);
+    assert.ok(pending.every(task => task.signal.aborted));
+});

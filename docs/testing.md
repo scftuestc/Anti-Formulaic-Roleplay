@@ -75,7 +75,7 @@ node --test tests/persistence.mjs
 
 | 文件 | 覆盖重点 |
 |---|---|
-| [deep-clean-inventory.mjs](../tests/deep-clean-inventory.mjs) | 角色与同名聊天去重、关联顺序、人设连接单次读取、实时聊天补录 |
+| [deep-clean-inventory.mjs](../tests/deep-clean-inventory.mjs) | 角色与同名聊天去重、关联顺序、人设连接单次读取、实时聊天补录、目录并发上限、乱序返回、失败与取消时中止同批请求 |
 | [deep-clean-summary.mjs](../tests/deep-clean-summary.mjs) | 两套宿主聊天目录错误与空列表、运行归属、仅初始选择可取消、AI 请求部分/全部失败、回退后的诊断、写入计数互斥、EJS |
 | [deep-clean-view.mjs](../tests/deep-clean-view.mjs) | 资源选择/搜索局部更新、选中顺序与输入复用。扫描/批处理/Apply 固定进度字段、冻结统计/身份缓存、阶段/批次回退和 Lookahead 跳过。完成页与诊断区分 AI 和写入结果，兼容旧诊断 |
 | [deep-clean-write-safety.mjs](../tests/deep-clean-write-safety.mjs) | 世界书/人设/聊天写前重读，角色整数组合并与精简镜像，写后校验、保存期间编辑、切聊天、Swipe 选择与显示缓存、Luker integrity、Direct Apply 已写入但未同步的提示 |

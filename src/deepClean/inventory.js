@@ -3,6 +3,9 @@ import { getDeepCleanHostOwnershipSnapshot, getSillyTavernContextSnapshot } from
 import { isLukerHost } from '../integrations/luker.js';
 import { requestHeaders } from './apply/io.js';
 
+// A directory may include metadata for every chat of one character.
+const chatDirectoryBatchSize = 3;
+
 function characterKeyOf(character) {
     return typeof character?.avatar === 'string' ? character.avatar : '';
 }
@@ -144,7 +147,9 @@ export async function loadDeepCleanResourceInventory(options = {}) {
         if (lore && !extraBooks.has(lore.name)) extraBooks.set(lore.name, lore.extraBooks);
     }
     const powerUser = context.powerUserSettings ?? {};
+    options.signal?.throwIfAborted();
     const personaKeys = await loadPersonaKeys(context, fetchImpl, options.signal);
+    options.signal?.throwIfAborted();
     const personas = indexResources(personaKeys, 'personaKey', powerUser.personas);
     const connections = indexPersonaConnections(personas, powerUser.persona_descriptions ?? {});
 
@@ -157,8 +162,8 @@ export async function loadDeepCleanResourceInventory(options = {}) {
         addRelation(worldBooks.get(metadata?.world_info), characterKey, key);
     }
 
-    for (const [characterKey, source] of sources) {
-        options.signal?.throwIfAborted();
+    function indexCharacter(characterKey, chatMetadataList) {
+        const source = sources.get(characterKey);
         addRelation(worldBooks.get(source.data?.extensions?.world), characterKey);
         const additionalBooks = extraBooks.get(characterFileKey(characterKey));
         if (Array.isArray(additionalBooks)) {
@@ -166,11 +171,28 @@ export async function loadDeepCleanResourceInventory(options = {}) {
         }
         for (const persona of connections.get(characterKey) ?? []) addRelation(persona, characterKey);
 
-        const chatMetadataList = await loadCharacterChats(context, fetchImpl, characterKey, options.signal);
         for (const metadata of chatMetadataList) {
             const chatId = chatIdOf(metadata);
             if (chatId) addChat(characterKey, chatId, metadata.chat_metadata);
         }
+    }
+
+    const controller = new AbortController();
+    const cancel = () => controller.abort();
+    options.signal?.addEventListener('abort', cancel, { once: true });
+    try {
+        for (let start = 0; start < characters.length; start += chatDirectoryBatchSize) {
+            const batch = characters.slice(start, start + chatDirectoryBatchSize);
+            const directories = await Promise.all(batch.map(({ characterKey }) =>
+                loadCharacterChats(context, fetchImpl, characterKey, controller.signal)));
+            controller.signal.throwIfAborted();
+            batch.forEach(({ characterKey }, index) => indexCharacter(characterKey, directories[index]));
+        }
+    } catch (error) {
+        controller.abort();
+        throw error;
+    } finally {
+        options.signal?.removeEventListener('abort', cancel);
     }
 
     const groupChat = isGroupChatOpen(context);
