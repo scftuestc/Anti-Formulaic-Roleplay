@@ -78,7 +78,7 @@ node --test tests/persistence.mjs
 | [deep-clean-inventory.mjs](../tests/deep-clean-inventory.mjs) | 角色与同名聊天去重、关联顺序、人设连接单次读取、实时聊天补录、目录并发上限、乱序返回、失败与取消时中止同批请求 |
 | [deep-clean-planning.mjs](../tests/deep-clean-planning.mjs) | AI 组批的长度边界、超长条目、正文投影和自定义模板。缺少连接、异常、超时与主动停止时的回退和进度。冻结候选索引复用、回退顺序、跨批隔离与审核时 AI 结果优先 |
 | [deep-clean-summary.mjs](../tests/deep-clean-summary.mjs) | 两套宿主聊天目录错误与空列表、运行归属、仅初始选择可取消、AI 请求部分/全部失败、回退后的诊断、写入计数互斥、EJS |
-| [deep-clean-view.mjs](../tests/deep-clean-view.mjs) | 资源选择/搜索局部更新、选中顺序与输入复用。扫描/批处理/Apply 固定进度字段、冻结统计/身份缓存、阶段/批次回退和 Lookahead 跳过。完成页与诊断区分 AI 和写入结果，兼容旧诊断 |
+| [deep-clean-view.mjs](../tests/deep-clean-view.mjs) | 资源选择/搜索局部更新、选中顺序与输入复用。扫描/批处理/Apply 固定进度字段、冻结统计/身份缓存、阶段/批次回退和 Lookahead 跳过。完成页资源标签转义与零值显示，区分 AI 和写入结果，兼容旧诊断 |
 | [deep-clean-write-safety.mjs](../tests/deep-clean-write-safety.mjs) | 世界书/人设/聊天写前重读，角色整数组合并与精简镜像，写后校验、保存期间编辑、切聊天、Swipe 选择与显示缓存、Luker integrity、Direct Apply 已写入但未同步的提示 |
 | [deep-clean-v1-retry.mjs](../tests/deep-clean-v1-retry.mjs) | 仅 Shujuku V1 迁移时的整分支校验、后续保存失败重试一次、重试前重查 live chat、WASM 加载 |
 | [shujuku-realtime.mjs](../tests/shujuku-realtime.mjs) | arm 后新增日志、处理中回调排空、`updateRow` 失败保留 pending、partial 报告、切聊天清理 |

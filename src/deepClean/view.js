@@ -1,18 +1,14 @@
 // Owns Deep Clean DOM projection only; it reads session and review state without owning lifecycle transitions or resource persistence.
 import { deepCleanRuntimeState } from './state.js';
 import { closeModal, openModal } from '../ui/modal.js';
+import { safeHtml } from '../ui/html.js';
 import { renderFullTextDiffBlocks } from '../diff/compare.js';
 import { resolveDeepCleanFinalProposedText } from './aiProcessing.js';
 import { getDeepCleanReviewEntry, resolveDeepCleanReviewedText, resolveDeepCleanReviewRunsText } from './review.js';
 import { offerDeepCleanTourFirstUse } from '../ui/tour.js';
 
 function deepCleanSafeHtml(value) {
-    return String(value ?? '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
+    return safeHtml(String(value ?? ''));
 }
 
 function deepCleanSearchValue(name) {

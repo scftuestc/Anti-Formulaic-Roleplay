@@ -225,6 +225,18 @@ test('completion separates failed AI items from successful fallback writes', () 
     } finally { fixture.restore(); }
 });
 
+test('completion escapes host resource labels once and preserves a zero key', () => {
+    const { fixture, content } = installProgressFixture();
+    try {
+        renderDeepCleanComplete({
+            characterResourceCount: 1, chatBranchResourceCount: 0, scannedItemCount: 1, affectedItemCount: 1,
+            hasFailures: true, appliedItemCount: 0, retainedOriginalItemCount: 0, failedItemCount: 1,
+            failedUnits: [{ resourceType: '<host>', resourceKey: 0, error: `"A" & 'B'` }],
+        });
+        assert.ok(content.html.includes('<strong>&lt;host&gt;</strong> 0：&quot;A&quot; &amp; &#39;B&#39;'));
+    } finally { fixture.restore(); }
+});
+
 test('diagnostics distinguish write failures from AI failures without reclassifying older records', () => {
     const fixture = installSelectionFixture();
     try {

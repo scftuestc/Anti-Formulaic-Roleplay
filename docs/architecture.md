@@ -262,7 +262,7 @@ index.js（唯一直接导入宿主模块的组合根）
 |---|---|---|
 | record 判断/JSON 克隆/ID | `src/util/primitives.js` 的 `isRecord`、`cloneJson`、`createId` | 手写 `typeof === 'object'` 判断或 `JSON.parse(JSON.stringify())` |
 | 正则转义 | `src/util/regex.js` 的 `escapeRegExp` | 复制转义表 |
-| HTML 转义 | `src/ui/html.js` 的 `safeHtml` | 各模块自写 replace 链 |
+| HTML 转义 | `src/ui/html.js` 的 `safeHtml`，需保留数字 0 时先转成字符串 | 各模块自写 replace 链 |
 | 句子边界 | `src/text/sentences.js` 的 `splitTextRangeIntoSentences` | 另起 `Intl.Segmenter` 或局部切句 |
 | 变量块 | `src/text/variableUpdates.js` | 新写 `<UpdateVariable>` 正则 |
 | 宿主对象 | `src/host/appContext.js`、`context.js`；TavernHelper 全局对象经 `integrations/tavernHelper.js` | 直接 import 宿主文件、在功能层散查 TavernHelper |
@@ -283,7 +283,6 @@ index.js（唯一直接导入宿主模块的组合根）
 - `src/presets/model.js` 的 `deepClone` 是 `cloneJson` 的兼容别名。
 - `src/aiRewrite/matching.js` 的 `escapeRegExp` 是兼容再导出。
 - `src/deepClean/apply/io.js` 再导出 `isRecord`/`cloneJson`，供 apply 层使用；新代码优先直接从 `util/primitives.js` 导入。
-- `src/deepClean/view.js` 仍有本地 HTML 转义实现；属于已确认重复，改动时优先收敛到 `ui/html.js`。
 - AI runtime 的 sticky 状态条与普通 toast 是两套机制；粘性状态条需要终止按钮和长驻能力，不要强行合并，但新增通知应优先复用 `ui/notifications.js`。
 
 ## 风险热点
