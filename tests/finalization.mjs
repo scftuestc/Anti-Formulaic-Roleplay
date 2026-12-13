@@ -11,6 +11,7 @@ import {
     markAiRewriteFinalCleanseReady,
     markAiRewriteTargetEdited,
     resetAiRewriteRuntimeState,
+    runAiRewriteForMessageNow,
     scheduleAiRewriteForMessage,
     validateAiRewriteMessageTarget,
 } from '../src/aiRewrite/runtime.js';
@@ -179,6 +180,43 @@ test('cancelling a running request that owns the final commit returns it to Prog
     } finally {
         cancelAiRewriteTask('test-cleanup');
         resolveGenerate?.('{}');
+        restore();
+    }
+});
+
+test('a retry keeps accepted groups and commits both results together', async () => {
+    const h = setup({ text: '甲极其认真。\n乙极其专注。', ai: { maxItemsPerRequest: 1, maxRetries: 1 } });
+    const original = h.msg.mes;
+    const calls = [];
+    const restore = installTavernHelper(async (config) => {
+        const id = config.ordered_prompts[0].content.match(/<rewrite_target id="([^"]+)"/)[1];
+        calls.push([id, h.msg.mes]);
+        if (calls.length === 2) throw new Error('temporary error');
+        return JSON.stringify({ [id]: id === 'hit-1' ? '甲认真。' : '乙专注。' });
+    });
+    try {
+        const result = await runAiRewriteForMessageNow(0, { manual: true });
+        assert.deepEqual(calls, [['hit-1', original], ['hit-2', original], ['hit-2', original]]);
+        assert.equal(result.status, 'applied');
+        assert.equal(h.msg.mes, '甲认真。\n乙专注。');
+    } finally {
+        restore();
+    }
+});
+
+test('an invalid response skips retries and applies the Program fallback once', async () => {
+    const h = setup({ ai: { maxRetries: 2 } });
+    let calls = 0;
+    const restore = installTavernHelper(async () => {
+        calls++;
+        return 'invalid json';
+    });
+    try {
+        const result = await runAiRewriteForMessageNow(0, { manual: true });
+        assert.equal(calls, 1);
+        assert.equal(result.status, 'fallback-applied');
+        assert.equal(h.msg.mes, '他认真认真地检查桌面。');
+    } finally {
         restore();
     }
 });

@@ -1,4 +1,3 @@
-import { defaultAiRewriteSettings } from '../settings/defaults.js';
 import { getAppContext } from '../host/appContext.js';
 import { streamingRuntimeState } from '../host/streamingState.js';
 import { aiRewriteState } from './state.js';
@@ -8,9 +7,9 @@ import { isMessageDiffReverted } from '../diff/messageMeta.js';
 import { getMessageDiffBranchKey } from '../chat/messageBranch.js';
 import { getCurrentChatIdentity } from '../host/context.js';
 import { generationLifecycle } from '../host/generationLifecycle.js';
-import { AiRewriteRequestFormatError, isAiRewriteRequestFormatError, isBadRequestError, requestAiRewrite, getAiRewriteTransport } from './generation.js';
+import { getAiRewriteTransport } from './generation.js';
+import { cancelActiveAiRewriteRequest, executeAiRewriteRequests, getActiveAiRewriteRequestTask, getAiRetryCount } from './execution.js';
 import { recordAiRewriteDebug } from './debug.js';
-import { getBoundaryRepairItems, repairBoundaryCopies } from './boundaryRepair.js';
 import {
     getAiSettings,
     getAiRewriteMessageKey,
@@ -22,8 +21,7 @@ import {
     validateAutomaticAiRewriteContent,
 } from './task.js';
 import { applyAcceptedRewrites, applyProgramFallbackRewrites } from './apply.js';
-import { groupRewriteItemsByPrompt, normalizeLimit, renderPrompt } from './planning.js';
-import { isAiRewriteResponseFormatError, parseAiResponse } from './response.js';
+import { groupRewriteItemsByPrompt, normalizeLimit } from './planning.js';
 import { extractCurrentAiRewriteScope, escapeRegExp, getAiXmlScopeTag } from './matching.js';
 import { buildAiRewriteTaskCheck } from './targets.js';
 
@@ -40,10 +38,6 @@ export {
 
 const streamingXmlTailLookbackChars = 64;
 const streamingXmlScanByMessageId = new Map();
-
-function getAiRetryCount(aiSettings) {
-    return normalizeLimit(aiSettings?.maxRetries, 2, 0, 5);
-}
 
 function getToastApi() {
     return globalThis?.toastr || (typeof window !== 'undefined' ? window.toastr : null);
@@ -136,7 +130,8 @@ function attachAiRewriteDismissAction(toast, task) {
 
 function terminateAiRewriteTask(task = null, options = {}) {
     const rewriteState = aiRewriteState;
-    const targetTask = task || rewriteState.statusTask || rewriteState.activeTask || null;
+    const activeTask = getActiveAiRewriteRequestTask();
+    const targetTask = task || rewriteState.statusTask || activeTask;
     if (isSameAiRewriteTask(rewriteState.pendingApply?.task, targetTask)) rewriteState.pendingApply = null;
     if (targetTask?.automatic === true) {
         generationLifecycle.markRequestTerminated(targetTask.generationId, 'cancelled', 'user-terminated');
@@ -145,9 +140,9 @@ function terminateAiRewriteTask(task = null, options = {}) {
     recordAiRewriteDebug('terminate-requested', {
         generationId: targetTask?.generationId || '',
         index: Number.isInteger(targetTask?.index) ? targetTask.index : null,
-        hasActiveController: !!rewriteState.activeController,
+        hasActiveController: !!activeTask,
     }, 'warn');
-    if (rewriteState.activeController && (!targetTask || isSameAiRewriteTask(rewriteState.activeTask, targetTask))) {
+    if (activeTask && (!targetTask || isSameAiRewriteTask(activeTask, targetTask))) {
         cancelAiRewriteTask('user-terminated');
     }
 }
@@ -246,10 +241,6 @@ function hasFinalCleanseAfterTaskStart(task) {
     const rewriteState = aiRewriteState;
     const readySequence = Number(rewriteState.finalCleanseByMessageKey.get(getTaskMessageKey(task))) || 0;
     return readySequence > (Number(task.finalCleanseSequence) || 0);
-}
-
-function isNonRetryableAiRewriteError(error) {
-    return isAiRewriteResponseFormatError(error) || isAiRewriteRequestFormatError(error);
 }
 
 function applyAiProgramFallback(taskLike, reason = '') {
@@ -538,17 +529,7 @@ export function cancelAiRewriteTask(reason = 'cancelled') {
             generationLifecycle.markRequestTerminated(scheduled.generationId, 'cancelled', reason);
         }
     }
-    if (state?.activeController) {
-        try {
-            state.activeController.abort(reason);
-        } catch (err) {
-            logger.warn('取消 AI 改写请求失败', err);
-        }
-    }
-    if (state) {
-        state.activeController = null;
-        state.activeTask = null;
-    }
+    cancelActiveAiRewriteRequest(reason);
 }
 
 function finishAutomaticTaskBeforeRun(payload, reason, state = 'stale') {
@@ -564,7 +545,7 @@ function finishAutomaticTaskBeforeRun(payload, reason, state = 'stale') {
     }
     if (aiRewriteState.pendingApply?.task?.generationId === generationId) aiRewriteState.pendingApply = null;
     if (aiRewriteState.runningTask?.generationId === generationId) aiRewriteState.runningTask = null;
-    if (aiRewriteState.activeTask?.generationId === generationId) cancelAiRewriteTask(reason);
+    if (getActiveAiRewriteRequestTask()?.generationId === generationId) cancelAiRewriteTask(reason);
     generationLifecycle.markRequestTerminated(generationId, state, reason);
     if (generationLifecycle.getSession(generationId) === session && session) {
         session.contentIdentity = null;
@@ -585,9 +566,10 @@ function finishAutomaticTaskBeforeRun(payload, reason, state = 'stale') {
 export function handleAiRewriteGenerationStarted(session = null) {
     streamingXmlScanByMessageId.clear();
     const state = aiRewriteState;
-    if (state?.activeController) {
+    const activeTask = getActiveAiRewriteRequestTask();
+    if (activeTask) {
         recordAiRewriteDebug('generation-started-cancelled-active', {
-            previousGenerationId: state.activeTask?.generationId || '',
+            previousGenerationId: activeTask.generationId || '',
             reason: 'superseded-by-new-generation',
             generationId: session?.generationId || '',
         });
@@ -747,108 +729,6 @@ export function maybeNotifyAiRewriteReadyFromStreamingText(messageId, text, life
     });
 }
 
-async function requestAcceptedRewritesOnce(task, rewriteState, attempt, maxAttempts, accepted, completedGroupKeys) {
-    const timeoutMs = normalizeLimit(task.aiSettings.timeoutMs, defaultAiRewriteSettings.timeoutMs, 1000, 120000);
-    const groups = groupRewriteItemsByPrompt(task.items, task.aiSettings);
-    for (const [groupOffset, group] of groups.entries()) {
-        if (completedGroupKeys.has(group.key)) {
-            recordAiRewriteDebug('request-group-skip', {
-                generationId: task.generationId || '',
-                attempt,
-                group: group.key,
-                reason: 'already-completed',
-            });
-            continue;
-        }
-        const freshnessIssueBeforeFetch = getTaskFreshnessIssue(task);
-        if (freshnessIssueBeforeFetch) {
-            recordAiRewriteDebug('request-stale-before-fetch', {
-                generationId: task.generationId || '',
-                reason: freshnessIssueBeforeFetch,
-            }, 'warn');
-            return { stale: true, accepted };
-        }
-
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort('timeout'), timeoutMs);
-        rewriteState.activeController = controller;
-        rewriteState.activeTask = task;
-        try {
-            const prompt = renderPrompt(task.snapshotText, group.items, task.settings, task.aiSettings, group.promptTemplate);
-            logger.info(`发送 AI 改写请求：第 ${attempt}/${maxAttempts} 次，句子目标 ${group.items.length} 个`);
-            recordAiRewriteDebug('request-group', {
-                generationId: task.generationId || '',
-                attempt,
-                maxAttempts,
-                group: group.key,
-                groupItemCount: group.items.length,
-                groupItemIds: group.items.map(item => item.id),
-                timeoutMs,
-            });
-            notifyAiRewriteProgress(task, groupOffset + 1, groups.length, attempt, maxAttempts);
-            const rawResponse = await requestAiRewrite(prompt, task.aiSettings, controller.signal, task);
-            const freshnessIssue = getTaskFreshnessIssue(task);
-            if (freshnessIssue) {
-                recordAiRewriteDebug('request-stale-after-fetch', { generationId: task.generationId || '', reason: freshnessIssue }, 'warn');
-                return { stale: true, accepted };
-            }
-            const groupAccepted = parseAiResponse(rawResponse, new Map(group.items.map((item) => [item.id, item])));
-            const repairItems = getBoundaryRepairItems(task, group.items, groupAccepted);
-            task.boundaryRepairGroups ??= new Set();
-            if (repairItems.length && !task.boundaryRepairGroups.has(group.key)) {
-                task.boundaryRepairGroups.add(group.key);
-                recordAiRewriteDebug('boundary-repair-start', { generationId: task.generationId || '', count: repairItems.length });
-                try {
-                    const repairedCount = await repairBoundaryCopies(task, group, groupAccepted,
-                        prompt => requestAiRewrite(prompt, task.aiSettings, controller.signal, task));
-                    recordAiRewriteDebug('boundary-repair-result', { repairedCount, requestedCount: repairItems.length });
-                } catch (error) {
-                    if (controller.signal.aborted) throw error;
-                    recordAiRewriteDebug('boundary-repair-failed', { reason: error?.message || 'request-failed' }, 'warn');
-                }
-                const issue = getTaskFreshnessIssue(task);
-                if (issue) return { stale: true, accepted };
-            }
-            groupAccepted.forEach((value, key) => accepted.set(key, value));
-            completedGroupKeys.add(group.key);
-        } catch (err) {
-            const abortReason = controller.signal.aborted ? String(controller.signal.reason || 'aborted') : '';
-            if (abortReason && abortReason !== 'timeout') {
-                logger.info(`AI 改写请求已取消: ${abortReason}`);
-                recordAiRewriteDebug('request-aborted', {
-                    generationId: task.generationId || '',
-                    attempt,
-                    group: group.key,
-                    reason: abortReason,
-                }, 'warn');
-                return { cancelled: true, cancelReason: abortReason, accepted };
-            }
-            const reason = abortReason === 'timeout' ? '请求超时' : (err?.message || '请求未完成');
-            recordAiRewriteDebug('request-error', {
-                generationId: task.generationId || '',
-                attempt,
-                group: group.key,
-                groupItemCount: group.items.length,
-                reason,
-            }, 'warn');
-            if (isAiRewriteResponseFormatError(err)) throw err;
-            if (isBadRequestError(err)) throw new AiRewriteRequestFormatError(reason, err);
-            const wrapped = new Error(reason);
-            wrapped.cause = err;
-            wrapped.attempt = attempt;
-            wrapped.maxAttempts = maxAttempts;
-            throw wrapped;
-        } finally {
-            clearTimeout(timeoutId);
-            if (rewriteState.activeTask === task && rewriteState.activeController === controller) {
-                rewriteState.activeController = null;
-                rewriteState.activeTask = null;
-            }
-        }
-    }
-    return { stale: false, accepted };
-}
-
 async function runAiRewriteForMessage(payload, options = {}) {
     if (payload?.automatic === true && options.claimRequest === true) {
         const claim = generationLifecycle.claimRequest(payload.generationId, payload.source || 'automatic');
@@ -901,7 +781,8 @@ async function runAiRewriteForMessage(payload, options = {}) {
         return;
     }
 
-    if (rewriteState.activeController && !isSameAiRewriteTask(rewriteState.activeTask, readyTask)) {
+    const activeTask = getActiveAiRewriteRequestTask();
+    if (activeTask && !isSameAiRewriteTask(activeTask, readyTask)) {
         cancelAiRewriteTask('superseded');
     }
 
@@ -932,58 +813,41 @@ async function runAiRewriteForMessage(payload, options = {}) {
     rewriteState.runningTask = task;
 
     try {
-        const maxAttempts = getAiRetryCount(aiSettings) + 1;
-        const accepted = new Map();
-        const completedGroupKeys = new Set();
-        for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-            try {
-                const result = await requestAcceptedRewritesOnce(task, rewriteState, attempt, maxAttempts, accepted, completedGroupKeys);
-                if (result?.cancelled) {
-                    if (task.automatic === true) generationLifecycle.markRequestFailed(task.generationId, 'request-cancelled');
-                    recordAiRewriteDebug('run-cancelled', {
+        const result = await executeAiRewriteRequests(task, notifyAiRewriteProgress);
+        if (result?.cancelled) {
+            if (task.automatic === true) generationLifecycle.markRequestFailed(task.generationId, 'request-cancelled');
+            recordAiRewriteDebug('run-cancelled', {
+                generationId: task.generationId || '',
+                reason: result.cancelReason || 'request-cancelled',
+            }, 'warn');
+            const session = generationLifecycle.getSession(task.generationId);
+            if (task.automatic === true
+                && session?.phase === 'finalizing'
+                && session.finalCleanseDeferredToAi === true) {
+                session.finalCleanseDeferredToAi = false;
+                const fallbackResult = applyAiProgramFallback(task, result.cancelReason || 'request-cancelled');
+                if (fallbackResult.applied) {
+                    notifyAiRewriteStatus('warning', 'AI 改写已取消', '已回退到 Program 规则完成终稿净化。', { timeOut: 6000 });
+                } else {
+                    recordAiRewriteDebug('fallback-skip', {
                         generationId: task.generationId || '',
-                        reason: result.cancelReason || 'request-cancelled',
+                        index: task.index,
+                        reason: fallbackResult.reason || 'fallback-not-applied',
                     }, 'warn');
-                    const session = generationLifecycle.getSession(task.generationId);
-                    if (task.automatic === true
-                        && session?.phase === 'finalizing'
-                        && session.finalCleanseDeferredToAi === true) {
-                        session.finalCleanseDeferredToAi = false;
-                        const fallbackResult = applyAiProgramFallback(task, result.cancelReason || 'request-cancelled');
-                        if (fallbackResult.applied) {
-                            notifyAiRewriteStatus('warning', 'AI 改写已取消', '已回退到 Program 规则完成终稿净化。', { timeOut: 6000 });
-                        } else {
-                            recordAiRewriteDebug('fallback-skip', {
-                                generationId: task.generationId || '',
-                                index: task.index,
-                                reason: fallbackResult.reason || 'fallback-not-applied',
-                            }, 'warn');
-                        }
-                    }
-                    return;
                 }
-                if (result?.stale) {
-                    const freshnessIssue = getTaskFreshnessIssue(task) || 'stale';
-                    if (task.automatic === true) generationLifecycle.markRequestFailed(task.generationId, freshnessIssue);
-                    recordAiRewriteDebug('run-stale', { generationId: task.generationId || '', reason: freshnessIssue }, 'warn');
-                    notifyAiRewriteStatus('error', 'AI 改写失败', '消息已变化，未写回', { timeOut: 8000, extendedTimeOut: 16000 });
-                    return;
-                }
-                break;
-            } catch (err) {
-                if (isNonRetryableAiRewriteError(err)) throw err;
-                if (attempt >= maxAttempts || !isTaskStillFresh(task)) throw err;
-                recordAiRewriteDebug('retry', {
-                    generationId: task.generationId || '',
-                    nextAttempt: attempt + 1,
-                    maxAttempts,
-                    reason: err?.message || '请求未完成',
-                }, 'warn');
             }
+            return;
+        }
+        if (result?.stale) {
+            const freshnessIssue = getTaskFreshnessIssue(task) || 'stale';
+            if (task.automatic === true) generationLifecycle.markRequestFailed(task.generationId, freshnessIssue);
+            recordAiRewriteDebug('run-stale', { generationId: task.generationId || '', reason: freshnessIssue }, 'warn');
+            notifyAiRewriteStatus('error', 'AI 改写失败', '消息已变化，未写回', { timeOut: 8000, extendedTimeOut: 16000 });
+            return;
         }
 
         if (task.automatic === true) generationLifecycle.markRequestSucceeded(task.generationId);
-        return finishOrDeferAiRewriteApply(task, accepted);
+        return finishOrDeferAiRewriteApply(task, result.accepted);
     } catch (err) {
         if (task.automatic === true) generationLifecycle.markRequestFailed(task.generationId, err?.message || 'request-failed');
         logger.warn('AI 改写失败', err);
@@ -1001,10 +865,6 @@ async function runAiRewriteForMessage(payload, options = {}) {
         if (rewriteState.runningTask === task) rewriteState.runningTask = null;
         if (isSameAiRewriteTask(rewriteState.statusDismissedTask, task)) {
             rewriteState.statusDismissedTask = null;
-        }
-        if (rewriteState.activeTask === task) {
-            rewriteState.activeController = null;
-            rewriteState.activeTask = null;
         }
     }
 }
