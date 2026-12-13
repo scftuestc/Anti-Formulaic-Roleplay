@@ -12,7 +12,7 @@
 | 句子切分/AI 目标 | `text/sentences.js`、`aiRewrite/matching.js` | C-05；P-14 | `text-sentences`、`manual-rebase`、`rewrite-targets`、`boundary-*` |
 | AI Prompt/响应协议 | `aiRewrite/planning.js`、`response.js`、`requestOptions.js`；默认全局提示词在 `settings/defaults.js` | C-14、C-26 | `request-options`、`boundary-writeback`、`ai-prompt` |
 | AI 回抄/边界 | `aiRewrite/boundary*.js`、`narrationCopies.js`、`adjacentContinuation.js` | C-05、C-14；P-14 | `boundary-dialogue`、`boundary-writeback`、`narration-copies`、`adjacent-continuation` |
-| AI 终稿/取消/写回保存 | `aiRewrite/runtime.js`、`apply.js`、`chat/cleanse.js` | C-03～C-06、C-10；P-01～P-04、P-07 | `finalization`、`streaming-final-text`、`incremental-save-count` |
+| AI 终稿/取消/写回保存 | `aiRewrite/runtime.js`、`apply.js`、`chat/cleanse.js` | C-03～C-06、C-10、C-28；P-01～P-04、P-07、P-23 | `finalization`、`streaming-final-text`、`incremental-save-count`、`streaming`、`sillytavern-lifecycle` |
 | 消息/Swipe | `chat/messageBranch.js`、`chat/display.js`、`host/lifecycleEvents.js` | C-01、C-05、C-09、C-21、C-22；P-03、P-06、P-22 | `message-branch`、`host-order`、`manual-rebase`、`display-notification-identity`、`diff-button-live` |
 | 聊天保存 | `chat/persistence.js`、`host/lifecycleEvents.js` | C-08～C-10；P-05～P-08 | `persistence`、`incremental-save-count`、`host-order` |
 | Difference/撤回 | `diff/messageMeta.js`、`state.js`、`compare.js`、`retention.js` | C-02、C-07；P-15 | `diff-compare`、`diff-document`、`unchanged-targets` |
@@ -60,7 +60,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | `index.js` | 组合根：导入宿主模块、注入 app context、设置迁移、UI、事件、实时拦截、预设绑定、聊天维护 | 无导出；由 manifest 加载 |
 | `src/events.js` | 顶层 UI 事件 binder 的组合根 | `bindEvents` |
 | `src/host/appContext.js` | 宿主引用的单例注入，唯一允许宿主对象进入功能层的入口 | `initAppContext`、`getAppContext`、`getCurrentChatMetadata` |
-| `src/integrations/tavernHelper.js` | 仅供普通 SillyTavern 的 TavernHelper 全局发现；Luker 在读取全局对象前拒绝访问 | `getTavernHelperGlobalApi`、`getTavernHelperGenerationApi` |
+| `src/integrations/tavernHelper.js` | 仅供普通 SillyTavern 的 TavernHelper 全局发现、分能力校验和最多 2 秒的就绪等待；Luker 在读取全局对象前拒绝访问 | `getTavernHelperGlobalApi`、`getTavernHelperGenerationApi`、`getTavernHelperModelApi`、`getTavernHelperScriptApi`、`waitForTavernHelper*Api` |
 | `src/integrations/legacyMaintenance.js` | 用户确认后的旧输入框脚本维护；不属于启动或常规运行路径 | `requestLegacyComposerButtonCleanup` |
 | `src/host/context.js` | 读取宿主上下文、聊天/角色/补全预设身份 | `getSillyTavernContextSnapshot`、`getCurrentChatIdentity`、`getCurrentCharacterContext` |
 | `src/host/generationLifecycle.js` | 一次生成的注册表：生成 ID、消息绑定、请求 claim、终稿去重、取消、内部写回确认 | `GenerationLifecycleRegistry`、`startGeneration`、`bindMessage`、`claimRequest`、`markFinalSource` |
@@ -90,13 +90,13 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/aiRewrite/task.js` | 设置快照、任务身份、内容新鲜度、手动尾部保留 | `snapshotAiRewriteTaskSettings`、`getTaskFreshnessIssue`、`resolveManualProgramTail` |
 | `src/aiRewrite/matching.js` | AI 规则编译、XML 范围、变量/注释/代码保护、命中与句子目标 | `collectAiMatches`、`buildRewriteItems`、`resolveRewriteTrackedRanges` |
 | `src/aiRewrite/planning.js` | Prompt 渲染、上下文窗口、`locked_context`、保护范围 | `groupRewriteItemsByPrompt`、`renderPrompt`、`renderMultiItemPromptPure` |
-| `src/aiRewrite/generation.js` | 传输选择与请求编排；普通 SillyTavern 保留 TavernHelper，Luker 使用隔离代理 | `getAiRewriteTransport`、`requestAiRewrite` |
+| `src/aiRewrite/generation.js` | 传输选择与请求编排；普通 SillyTavern 保留 TavernHelper 静默生成和按 ID 单次取消，Luker 使用隔离代理 | `getAiRewriteTransport`、`requestAiRewrite` |
 | `src/aiRewrite/isolatedRequest.js` | Luker/规则路由的 quiet chat-completions 代理、custom 模型列表和 SSE | `buildAiRewriteProxyBody`、`requestAiRewriteViaProxy`、`requestAiModelListViaProxy` |
 | `src/aiRewrite/requestOptions.js` | 附加/排除参数、YAML/JSON、原型污染防护 | `parseAiRequestOptions` |
 | `src/aiRewrite/response.js` | 严格 JSON 响应协议；识别宿主 `[API 错误]` 文本，不把错误当改写结果 | `parseAiResponse`、`validateAiRewriteResponse` |
 | `src/aiRewrite/apply.js` | 合成 AI/fallback 文本、重跑 Program、保留手写尾部、边界修剪、元数据与消息原子提交 | `applyAcceptedRewrites`、`applyProgramFallbackRewrites` |
 | `src/aiRewrite/boundaryDialogue.js`、`boundaryCompletion.js`、`narrationCopies.js`、`adjacentContinuation.js`、`boundaryRepair.js` | 回抄边界防护、锚定补全、二次纠正请求 | 各模块 `trim*` / `repair*` 入口 |
-| `src/aiRewrite/composerButton.js` | Luker 输入框原生“AI 改写”按钮投影；普通 SillyTavern 保留 TavernHelper 脚本；旧脚本清理由用户确认后的维护入口调用，点击复用现有手动改写事件 | `syncComposerButton`、`cleanupLegacyComposerButtonScript`、`bindComposerButtonAiRewriteEvent` |
+| `src/aiRewrite/composerButton.js` | Luker 输入框原生“AI 改写”按钮投影；普通 SillyTavern 保留 TavernHelper 脚本，异步同步失败恢复设置并保护同 ID 用户脚本；旧脚本清理由用户确认后的维护入口调用，点击复用现有手动改写事件 | `syncComposerButton`、`updateComposerButtonSetting`、`cleanupLegacyComposerButtonScript`、`bindComposerButtonAiRewriteEvent` |
 | `src/aiRewrite/debug.js`、`communicationMonitor.js` | 运行日志脱敏与本地分组；AI 上下文保留最近内存请求/响应供用户查看，请求遮蔽凭据且不持久化 | `recordAiRewriteDebug`、`formatAiCommunicationRecords` |
 
 ### 聊天、差异与保存
@@ -194,7 +194,7 @@ index.js（唯一直接导入宿主模块的组合根）
 
 `startDeepCleanRun` → 选择资源 → 冻结输入 → 读取 content items → 扫描 → Program 处理（可选 AI）→ Review/Direct Apply → 按资源 unit 写入 → 完成/停止/错误汇总。
 
-AI 请求超时来自冻结预设的 `timeoutMs`；每个请求使用独立 `generation_id`，停止时只作用于该请求。写入 unit 之间没有全局事务。世界书、人设、聊天在写入前重新读取并比对；部分失败必须如实报告，不能显示“全部完成”。
+AI 请求超时来自冻结预设的 `timeoutMs`；每个请求使用独立 `generation_id`，停止时只作用于该请求。程序 + AI 模式在冻结/读取资源前确认普通 SillyTavern 的酒馆助手生成和取消能力，失败保留初始选择。写入 unit 之间没有全局事务。世界书、人设、聊天在写入前重新读取并比对；部分失败必须如实报告，不能显示“全部完成”。
 
 ### 7. Shujuku
 
@@ -235,6 +235,7 @@ AI 请求超时来自冻结预设的 `timeoutMs`；每个请求使用独立 `gen
 | C-25 | Deep Clean AI 请求超时必须使用冻结预设的 `timeoutMs`，不得使用固定 300 秒；每个请求必须有独立非空 `generation_id`，空 id 不得调用 `stopGenerationById` | `deepClean/aiProcessing.js`、`aiRewrite/generation.js` | `tests/streaming.mjs` |
 | C-26 | 内置全局提示词升级必须保留旧内置文本用于精确迁移识别并递增 `aiRewritePromptProtocolVersion`；已知内置提示词迁移到当前默认，未知且未决的自定义提示词只能通过一次性确认迁移，不得静默覆盖 | `settings/defaults.js`、`settings/migration.js`、`presets/model.js` | `tests/ai-prompt.mjs` |
 | C-27 | 内置默认预设固定名为 `默认规则集`；新安装迁移激活它，升级只补建不覆盖用户预设；删除/重命名入口必须拒绝该名称；缺失时补建并在其仍为 active 时恢复规则 | `presets/builtin.js`、`settings/migration.js`、`presets/events.js` | `tests/builtin-preset.mjs` |
+| C-28 | 普通 SillyTavern 的后台 AI/Deep Clean 请求必须静默并使用独立非空 generation ID；取消只在传输层按 ID 停止一次；插件后台停止事件不得清除宿主主流式状态；正常请求必须具备生成和按 ID 取消能力，显式助手操作最多等待 2 秒，Luker 不得进入等待或读取 | `aiRewrite/generation.js`、`integrations/tavernHelper.js`、`host/lifecycleEvents.js` | `tests/streaming.mjs`、`tests/sillytavern-lifecycle.mjs`、`tests/tavern-helper-boundary.mjs` |
 
 ## 共享工具与 canonical 入口
 

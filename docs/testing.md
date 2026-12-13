@@ -53,10 +53,11 @@ node --test tests/persistence.mjs
 | 文件 | 覆盖重点 |
 |---|---|
 | [request-options.mjs](../tests/request-options.mjs) | provider 参数、false/0 保留、排除字段、流式开关、YAML 注入、请求快照 |
-| [streaming.mjs](../tests/streaming.mjs) | SSE 分片/UTF-8/CRLF、DONE、JSON fallback、abort、代理不读取 TavernHelper、普通 SillyTavern helper 停止、Deep Clean 预设超时/停止/独立 generation_id |
+| [streaming.mjs](../tests/streaming.mjs) | SSE 分片/UTF-8/CRLF、DONE、JSON fallback、abort、代理不读取 TavernHelper、普通 SillyTavern 静默生成与单次按 ID 停止、Deep Clean 传输预检/预设超时/停止/独立 generation_id |
+| [sillytavern-lifecycle.mjs](../tests/sillytavern-lifecycle.mjs) | 插件后台 generation ID 的停止事件不清除宿主主流式状态；其他/无 ID 停止事件保留原行为 |
 | [privacy.mjs](../tests/privacy.mjs) | 不保留 raw preview、Base URL/密钥脱敏、宿主 API 错误文本分类 |
 | [luker-host.mjs](../tests/luker-host.mjs) | Luker 检测/传输路由/custom 模型列表与鉴权、请求头脱敏/integrity、Tauri 已移除 |
-| [tavern-helper-boundary.mjs](../tests/tavern-helper-boundary.mjs) | Luker 在读取 TavernHelper 全局前拒绝发现；AI 配置和旧剪贴板回退不探测助手；普通 SillyTavern 保留全局/父窗口发现；功能层无散查 |
+| [tavern-helper-boundary.mjs](../tests/tavern-helper-boundary.mjs) | Luker 在读取 TavernHelper 全局前拒绝发现；AI 配置和旧剪贴板回退不探测助手；普通 SillyTavern 保留全局/父窗口发现；延迟能力就绪、2 秒超时与中止等待；功能层无散查 |
 | [diagnostics-clipboard.mjs](../tests/diagnostics-clipboard.mjs) | 诊断复制优先宿主剪贴板，不检查 TavernHelper；旧宿主回退与不可用错误 |
 | [log-time.mjs](../tests/log-time.mjs) | 本地时间显示、UTC 保留、按任务分组 |
 | [diagnostics-throttle.mjs](../tests/diagnostics-throttle.mjs) | 连续诊断事件合并 localStorage 写入、保留最近窗口 |
@@ -99,7 +100,7 @@ node --test tests/persistence.mjs
 | [ai-prompt.mjs](../tests/ai-prompt.mjs) | 默认全局提示词内容、协议版本、旧内置提示词迁移、自定义提示词保留 |
 | [removed-features.mjs](../tests/removed-features.mjs) | 单一诊断入口、无版本检查/反馈、已删除模块保持不存在 |
 | [display-notification-identity.mjs](../tests/display-notification-identity.mjs) | 延迟渲染/更新通知的聊天、消息、Swipe、正文、生成身份复核与显示释放 |
-| [composer-button.mjs](../tests/composer-button.mjs) | Luker 原生输入框按钮开关、稳定 DOM/局部重建、可访问名、一次点击复用现有事件、最新助手选择、无目标不请求；显式清理的 canonical 精确匹配、删除计数、不可用与失败传播；普通 SillyTavern 保留 helper 路径；合成 DOM 不替代宿主布局/传播验收 |
+| [composer-button.mjs](../tests/composer-button.mjs) | Luker 原生输入框按钮开关、稳定 DOM/局部重建、可访问名、一次点击复用现有事件、最新助手选择、无目标不请求；显式清理的 canonical 精确匹配、删除计数、不可用与失败传播；普通 SillyTavern 延迟 helper、异步同步失败恢复设置、同 ID 自定义脚本保护；合成 DOM 不替代宿主布局/传播验收 |
 | [legacy-maintenance.mjs](../tests/legacy-maintenance.mjs) | 旧脚本维护取消前不调用清理；确认后区分无变化、已清理、助手不可用和失败；工具页显式入口及启动无自动检查 |
 | [diff-button-live.mjs](../tests/diff-button-live.mjs) | 工具栏局部重建后的按钮投影、原生键盘控件和可访问名、原生按钮外观重置、消息外变更忽略、渲染事件只投影不改正文、编辑后清除 `display_text` 并按 `mes` 重渲染 |
 | [presets.mjs](../tests/presets.mjs) | 旧数组预设迁移/导入继承当前 AI 生成配置；自动角色/补全预设绑定在未保存改动时确认保存或跳过 |
@@ -148,15 +149,15 @@ node --test tests/persistence.mjs
 | 场景 | 要点 |
 |---|---|
 | 启动 | 首次加载、重复启动、设置迁移失败后可重试 |
-| 流式 AI | 提前请求、终稿所有权、取消、空响应、异常 JSON |
+| 流式 AI | 提前请求、终稿所有权、取消、空响应、异常 JSON；普通 SillyTavern 主聊天流式期间启动/取消插件 AI 不互相干扰，发送/停止按钮不被后台请求占用 |
 | 非流式 AI | 新 Swipe 槽未物化、延迟保存、终稿只跑 Program |
 | 用户编辑 | 自动任务 stale；手动改写保留编辑尾部 |
 | Swipe | 切换、删除、非流式槽位、Difference 元数据重编号 |
 | 聊天保存 | 保存中切聊天、关闭页面、失败重试、integrity 未变化 |
 | Difference | 片段/全文、撤回、重净化、相关规则、`aiUnchanged` 标记 |
-| Deep Clean | 初始选择取消、运行中停止、并发修改拒绝、部分失败、Direct Apply 全失败、V1 迁移失败提示 |
+| Deep Clean | 初始选择取消、运行中停止、并发修改拒绝、部分失败、Direct Apply 全失败、V1 迁移失败提示；普通 SillyTavern 缺少生成/取消能力时在读取资源前提示并保留初始选择，可切换仅程序 |
 | Shujuku | V1 样本、V2 追加、行/列/原值变化、arm 后新增日志 |
-| UI | 桌面/移动、auto/明/暗主题与不透明弹层、嵌套风险确认/toast 遮挡、双字号、真实 Esc/焦点恢复/滚动锁、减少动效；Luker 无 TavernHelper 的输入框按钮/模型拉取/复制，输入区局部与整体重建、快捷回复共存；Luker 安装酒馆助手时启动仍不读取其全局/脚本库，工具页确认后的 canonical 旧脚本清理、取消/失败提示、普通 SillyTavern helper 路径 |
+| UI | 桌面/移动、auto/明/暗主题与不透明弹层、嵌套风险确认/toast 遮挡、双字号、真实 Esc/焦点恢复/滚动锁、减少动效；Luker 无 TavernHelper 的输入框按钮/模型拉取/复制，输入区局部与整体重建、快捷回复共存；Luker 安装酒馆助手时启动仍不读取其全局/脚本库，工具页确认后的 canonical 旧脚本清理、取消/失败提示；普通 SillyTavern 延迟助手、按钮同步失败恢复、同 ID 用户脚本冲突、模型拉取与生成 |
 | 导览 | 主界面与 Deep Clean 动态目标、手机端可见性、正常/首次/错误层 Esc 只关闭导览并恢复入口焦点，不启动处理 |
 | 诊断 | 安全日志和 Deep Clean 诊断不含正文/密钥；AI 上下文仅内存显示请求凭据已遮蔽的请求/响应正文；分组复制、清空、不自动上传 |
 

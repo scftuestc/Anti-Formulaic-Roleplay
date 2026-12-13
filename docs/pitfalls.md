@@ -30,6 +30,7 @@
 | P-20 | 自动预设绑定不得绕过未保存检查 | `presets` |
 | P-21 | Deep Clean 超时必须用预设配置，停止必须用请求 id | `streaming` |
 | P-22 | 消息栏原生 button 会带出浏览器默认外观 | `diff-button-live` |
+| P-23 | SillyTavern 后台 AI 请求不得占用或干扰宿主生成状态 | `streaming`、`sillytavern-lifecycle`、`composer-button` |
 
 索引中的测试名均位于 `tests/`。正文保留证据和剩余风险；不要仅凭这一行的摘要修改防护条件。
 
@@ -242,6 +243,15 @@
 - **回归**：`tests/diff-button-live.mjs` 的原生键盘控件测试与 `reset native button chrome` 样式断言。
 - **禁止**：为消除外观把入口改回不可聚焦的 `div`/`role="button"` 点击模拟；依赖宿主主题替我们重置原生按钮外观。
 - **剩余风险**：真实 Luker 主题（尤其自定义主题）下的实际渲染、焦点轮廓和移动端间距未实测；静态 CSS 断言不能替代宿主查看。
+
+## P-23 SillyTavern 后台 AI 请求不得占用或干扰宿主生成状态
+
+- **现象**：普通 SillyTavern 的插件 AI 改写可能让宿主发送按钮进入停止状态，用户停止主聊天会连带取消插件请求；插件按 ID 停止后台请求时又会发出宿主 `GENERATION_STOPPED`，把仍在进行的主聊天流式状态清除。酒馆助手延迟初始化或脚本写入失败时，输入框按钮开关还可能与真实脚本状态不一致。
+- **根因**：`generateRaw` 默认 `bindToStopButton` 为 true，插件未传 `should_silence`；同一 AbortSignal 在编排与传输两层重复注册停止监听；宿主停止事件没有区分插件后台 generation ID；脚本同步未等待能力就绪，也未统一处理同步异常和异步拒绝。
+- **当前防护**：普通 SillyTavern 的 AI/Deep Clean 请求显式 `should_silence: true`；正常请求要求 `generateRaw + stopGenerationById`，空 ID 的低层调用保留；取消只由传输层按非空 ID 停止一次。带 `veridis-ai-rewrite-*` / `veridis-deep-clean-*` 的停止事件不得清除宿主主流式状态，其他或无 ID 事件保留原行为。显式助手操作通过统一适配器最多等待 2 秒；输入框脚本写入失败恢复用户刚才的设置，同 ID 用户自定义脚本不覆盖、不删除，冲突明确失败。Deep Clean 的程序 + AI 模式在冻结/读取资源前完成传输能力预检，保留初始选择供修正。
+- **回归**：`tests/streaming.mjs` 覆盖静默参数、完整请求单次取消、Deep Clean 预检；`tests/sillytavern-lifecycle.mjs` 覆盖后台/宿主停止事件隔离；`tests/tavern-helper-boundary.mjs` 覆盖延迟就绪、超时和取消等待；`tests/composer-button.mjs` 覆盖异步同步、设置回滚与用户脚本保护。
+- **禁止**：为统一双宿主而把普通 SillyTavern 改成本插件裸 quiet 代理；恢复非静默后台请求；在两层重复注册停止；忽略所有 `GENERATION_STOPPED`；为开启按钮覆盖同 ID 用户脚本；用无界轮询等待酒馆助手。
+- **剩余风险**：真实 SillyTavern 1.19.1 / 酒馆助手 4.13.0 的按钮状态、并发主生成与插件取消、延迟加载、模型供应商差异和脚本树持久化均未实测；合成事件与 fake timers 不替代宿主验收。
 
 ## 维护这份手册
 
