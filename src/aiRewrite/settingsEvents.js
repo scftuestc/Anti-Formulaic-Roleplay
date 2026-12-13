@@ -11,6 +11,7 @@ import { closeModal, openModal } from '../ui/modal.js';
 import { injectDiffButtons } from '../diff/view.js';
 import { syncPresetSaveStateUI } from '../presets/view.js';
 import { parseAiRequestOptions } from './requestOptions.js';
+import { safeAiRequestError } from './debug.js';
 import { requestAiModelListViaProxy } from './isolatedRequest.js';
 import { isLukerHost } from '../integrations/luker.js';
 import { waitForTavernHelperModelApi } from '../integrations/tavernHelper.js';
@@ -237,7 +238,7 @@ export function bindAiSettingsEvents() {
             return true;
         } catch (error) {
             if (requestId !== aiApiCheckSequence) return false;
-            const reason = error?.message || '请求失败';
+            const reason = safeAiRequestError(error).message;
             setAiApiCheckState('failed', `模型列表拉取失败：${reason}`);
             logger.warn(`${usesNativeModelList ? '宿主' : '酒馆助手'}模型列表拉取失败`, reason);
             return false;

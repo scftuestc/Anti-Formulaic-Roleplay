@@ -1,7 +1,7 @@
 /** Owns isolated-request config and single-request transport; runtime owns orchestration, timeouts, retries, and task cancellation. */
 import { normalizeAiSamplingSettings } from '../settings/defaults.js';
 import { logger } from '../log.js';
-import { recordAiRewriteDebug } from './debug.js';
+import { recordAiRewriteDebug, safeAiRequestError } from './debug.js';
 import { parseAiRequestOptions } from './requestOptions.js';
 import { aiRewriteProxyEndpoint, buildAiRewriteProxyBody, hasRuleRouter, requestAiRewriteViaProxy } from './isolatedRequest.js';
 import { isLukerHost } from '../integrations/luker.js';
@@ -59,7 +59,7 @@ export async function callAiRewriteGenerateRaw(requestConfig, signal, transport 
     const stopGeneration = () => {
         if (!generationId) return;
         try { tavernHelper.stopGenerationById?.(generationId); }
-        catch (error) { logger.warn('停止酒馆助手自定义 API 改写请求失败', error); }
+        catch (error) { logger.warn('停止酒馆助手自定义 API 改写请求失败', safeAiRequestError(error).message); }
     };
     signal?.addEventListener?.('abort', stopGeneration, { once: true });
     try {
@@ -132,7 +132,8 @@ export async function requestAiRewrite(prompt, aiSettings, signal, task = null) 
     let response;
     try {
         response = await callAiRewriteGenerateRaw(requestConfig, signal, transport, tavernHelper);
-    } catch (error) {
+    } catch (cause) {
+        const error = safeAiRequestError(isBadRequestError(cause) ? { status: 400 } : cause);
         recordAiCommunicationFailure({
             startedAt: communicationStartedAt,
             endedAt: Date.now(),

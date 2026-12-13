@@ -55,7 +55,7 @@ node --test tests/persistence.mjs
 | [request-options.mjs](../tests/request-options.mjs) | provider 参数、false/0 保留、排除字段、流式开关、YAML 注入、请求快照 |
 | [streaming.mjs](../tests/streaming.mjs) | SSE 分片/UTF-8/CRLF、DONE、JSON fallback、abort、代理不读取 TavernHelper、普通 SillyTavern 静默生成与单次按 ID 停止、Deep Clean 传输预检/预设超时/停止/独立 generation_id |
 | [sillytavern-lifecycle.mjs](../tests/sillytavern-lifecycle.mjs) | 插件后台 generation ID 的停止事件不清除宿主主流式状态；其他/无 ID 停止事件保留原行为 |
-| [privacy.mjs](../tests/privacy.mjs) | 不保留 raw preview、Base URL/密钥脱敏、宿主 API 错误文本分类 |
+| [privacy.mjs](../tests/privacy.mjs) | 无正文预览，异常 JSON、未知 ID 和旧解析错误不回显正文，代理与助手快照遮蔽连接地址，助手请求失败保留 HTTP 状态码 |
 | [luker-host.mjs](../tests/luker-host.mjs) | Luker 检测/传输路由/custom 模型列表与鉴权、请求头脱敏/integrity、Tauri 已移除 |
 | [tavern-helper-boundary.mjs](../tests/tavern-helper-boundary.mjs) | Luker 的配置检查和剪贴板回退不读取助手，普通 SillyTavern 支持本窗口/父窗口发现。模拟延迟就绪、自定义超时和中止等待，静态检查生成、设置、按钮及剪贴板入口 |
 | [diagnostics-clipboard.mjs](../tests/diagnostics-clipboard.mjs) | 诊断复制优先宿主剪贴板，不检查 TavernHelper；旧宿主回退与不可用错误 |

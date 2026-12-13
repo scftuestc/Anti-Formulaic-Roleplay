@@ -113,6 +113,16 @@ const debugResultDisplayLabels = {
 const firstDebugDisplayFields = ['generationId', 'messageId', 'requestState', 'source'];
 const validationDebugDisplayFields = ['validationMode', 'validationReason'];
 
+// Transport errors can echo the full URL, headers or provider body.
+export function safeAiRequestError(error) {
+    if (error?.name === 'AbortError') return new DOMException('请求已取消', 'AbortError');
+    const status = Number(error?.status ?? error?.statusCode ?? error?.response?.status);
+    if (Number.isInteger(status) && status >= 100 && status <= 599) {
+        return Object.assign(new Error(`请求失败 (HTTP ${status})`), { status });
+    }
+    return new Error('请求失败，请检查连接和接口配置');
+}
+
 function sanitizeDebugValue(value, depth = 0) {
     if (depth > 3) return '[depth-limit]';
     if (value === null || value === undefined) return value;
@@ -140,12 +150,21 @@ let debugStorageFlushScheduled = false;
 let debugStorageFlushing = false;
 let debugStorageRevision = 0;
 
+function parseStoredEvents(raw) {
+    const events = JSON.parse(raw || '[]');
+    if (!Array.isArray(events)) return [];
+    // Older parse failures stored SyntaxError.message alongside the reason.
+    for (const event of events) {
+        if (event?.stage === 'parse-failed' && event.details) delete event.details.error;
+    }
+    return events;
+}
+
 function readStoredDebugEvents() {
     if (storedDebugEventsCache) return storedDebugEventsCache;
     try {
         const raw = localStorage.getItem(debugLogStorageKey);
-        const parsed = JSON.parse(raw || '[]');
-        storedDebugEventsCache = Array.isArray(parsed) ? parsed : [];
+        storedDebugEventsCache = parseStoredEvents(raw);
     } catch {
         storedDebugEventsCache = [];
     }
@@ -156,8 +175,7 @@ function readStoredCriticalDebugEvents() {
     if (storedCriticalDebugEventsCache) return storedCriticalDebugEventsCache;
     try {
         const raw = localStorage.getItem(criticalDebugLogStorageKey);
-        const parsed = JSON.parse(raw || '[]');
-        storedCriticalDebugEventsCache = Array.isArray(parsed) ? parsed : [];
+        storedCriticalDebugEventsCache = parseStoredEvents(raw);
     } catch {
         storedCriticalDebugEventsCache = [];
     }

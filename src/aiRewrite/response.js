@@ -32,10 +32,10 @@ export function parseAiRewriteResponseObject(rawText) {
     let parsed;
     try {
         parsed = JSON.parse(candidate);
-    } catch (error) {
-        throw new AiRewriteResponseFormatError('API 返回的 JSON 无法解析', error, {
+    } catch {
+        // SyntaxError.message can include a fragment of the provider response.
+        throw new AiRewriteResponseFormatError('API 返回的 JSON 无法解析', null, {
             reason: 'json-parse-error',
-            error: error?.message || String(error),
             rawLength: String(rawText || '').length,
         });
     }
@@ -71,7 +71,7 @@ export function validateAiRewriteEntries(returnedEntries, itemById) {
     const accepted = new Map();
     for (const [rawId, rawValue] of returnedEntries) {
         const id = String(rawId || '');
-        if (!itemById.has(id)) throw new AiRewriteResponseFormatError(`API 返回未知改写 id：${id || '(空)'}`);
+        if (!itemById.has(id)) throw new AiRewriteResponseFormatError('API 返回未知改写 id');
         accepted.set(id, validateAiRewriteTargetValue(id, rawValue));
     }
     return accepted;

@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { parseAiRewriteResponseObject } from '../src/aiRewrite/response.js';
+import { parseAiResponse, parseAiRewriteResponseObject } from '../src/aiRewrite/response.js';
+import { clearAiCommunicationRecords, getAiCommunicationRecords, snapshotAiCommunicationRequest } from '../src/aiRewrite/communicationMonitor.js';
+import { requestAiRewrite } from '../src/aiRewrite/generation.js';
+import { installFakeHost, installTavernHelper } from './helpers/host.mjs';
 import { clearAiRewriteDebugLog, getAiRewriteRuntimeLog, recordAiRewriteDebug } from '../src/aiRewrite/debug.js';
 
 test('AI parse failures never retain the raw response preview', () => {
@@ -42,4 +45,56 @@ test('runtime diagnostics redact previews and base URLs', () => {
     assert.doesNotMatch(log, /sk-secret/u);
     assert.doesNotMatch(log, /user:pass/u);
     assert.match(log, /\[redacted\]/u);
+});
+
+test('invalid JSON and unknown IDs never echo provider text into errors or stored diagnostics', async (t) => {
+    installFakeHost();
+    const previous = globalThis.localStorage;
+    const writes = [];
+    globalThis.localStorage = {
+        getItem: () => JSON.stringify([{ stage: 'parse-failed', details: { error: 'markerPrivate' } }]),
+        removeItem() {},
+        setItem(key, value) { writes.push(value); },
+    };
+    clearAiRewriteDebugLog();
+    t.after(() => {
+        clearAiRewriteDebugLog();
+        if (previous === undefined) delete globalThis.localStorage;
+        else globalThis.localStorage = previous;
+    });
+    for (const raw of ['{"id":markerPrivate}', '{"markerPrivate":"x"}']) {
+        assert.throws(() => parseAiResponse(raw, new Map([['id', {}]])), error => {
+            assert.equal(error.name, 'AiRewriteResponseFormatError');
+            assert.doesNotMatch([error.message, error.cause, JSON.stringify(error.diagnostic)].join(), /markerPrivate/);
+            return true;
+        });
+    }
+    await Promise.resolve();
+    assert.match(writes.join(), /json-parse-error/);
+    assert.doesNotMatch(JSON.stringify([writes, getAiRewriteRuntimeLog(), globalThis.__veridisAiRewriteLog]), /markerPrivate/);
+});
+
+test('proxy and helper snapshots hide endpoint credentials without changing requests', () => {
+    const url = 'https://user:markerPrivate@fixture.invalid/v1?key=markerPrivate#markerPrivate';
+    for (const config of [{ custom_url: url }, { custom_api: { apiurl: url } }]) {
+        const before = structuredClone(config);
+        assert.doesNotMatch(snapshotAiCommunicationRequest(config), /markerPrivate/);
+        assert.deepEqual(config, before);
+    }
+});
+
+test('helper failures preserve HTTP status without exposing external error text', async (t) => {
+    installFakeHost();
+    clearAiCommunicationRecords();
+    t.after(clearAiCommunicationRecords);
+    t.after(installTavernHelper(async () => {
+        throw Object.assign(new Error('markerPrivate'), { status: 400, code: 'markerPrivate' });
+    }));
+    await assert.rejects(requestAiRewrite('fixture', { model: 'fixture' }), error => {
+        assert.equal(error.status, 400);
+        assert.doesNotMatch(error.message, /markerPrivate/);
+        return true;
+    });
+    assert.equal(getAiCommunicationRecords()[0].error.status, 400);
+    assert.doesNotMatch(JSON.stringify(getAiCommunicationRecords()), /markerPrivate/);
 });
