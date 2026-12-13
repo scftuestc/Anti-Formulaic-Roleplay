@@ -6,12 +6,14 @@ import { deepCleanRuntimeState } from '../src/deepClean/state.js';
 import {
     renderDeepCleanApplyProgress,
     renderDeepCleanBatchProgress,
+    renderDeepCleanComplete,
     renderDeepCleanInitialSelection,
     renderDeepCleanLookaheadProgress,
     renderDeepCleanScanProgress,
     updateDeepCleanSelectionProjection,
 } from '../src/deepClean/view.js';
 import { bindDeepCleanEvents } from '../src/deepClean/events.js';
+import { renderDiagnostics } from '../src/diagnostics/view.js';
 
 function makeSelection() {
     return {
@@ -204,6 +206,41 @@ function progressRun() {
         ],
     };
 }
+
+test('completion separates failed AI items from successful fallback writes', () => {
+    const { fixture, content } = installProgressFixture();
+    try {
+        renderDeepCleanComplete({
+            characterResourceCount: 1, chatBranchResourceCount: 0, scannedItemCount: 2, affectedItemCount: 2,
+            hasFailures: true,
+            appliedItemCount: 2, retainedOriginalItemCount: 0, failedItemCount: 0,
+            totalAiRequestCount: 1, successfulAiRequestCount: 0, partialAiRequestCount: 1, failedAiRequestCount: 0,
+            aiFailedItemCount: 1, aiFailedAppliedItemCount: 1, aiFailedOriginalItemCount: 0, oversizedAiItemCount: 0,
+        });
+        assert.match(content.html, /已完成，存在失败项/);
+        assert.match(content.html, /部分成功<\/dt>\s*<dd>1/);
+        assert.match(content.html, /AI 处理失败/);
+        assert.match(content.html, /已应用其他结果<\/dt>\s*<dd>1/);
+        assert.doesNotMatch(content.html, /AI 失败保留原文/);
+    } finally { fixture.restore(); }
+});
+
+test('diagnostics distinguish write failures from AI failures without reclassifying older records', () => {
+    const fixture = installSelectionFixture();
+    try {
+        const panel = fixture.register('#blai-diagnostics-workspace-content');
+        fixture.register('#blai-ai-debug-log').parent = panel;
+        fixture.register('#blai-ai-monitor-output').parent = panel;
+        renderDiagnostics({
+            latestFailure: { summary: { failedItemCount: 0, partialAiRequestCount: 1, failedAiRequestCount: 0, aiFailedItemCount: 2 } },
+            previousFailure: { summary: { failedItemCount: 3, failedAiRequestCount: 1 } },
+        });
+        assert.match(panel.innerHTML, /写入失败或需复核<\/dt><dd>0/);
+        assert.match(panel.innerHTML, /AI 请求部分成功<\/dt><dd>1/);
+        assert.match(panel.innerHTML, /AI 处理失败项<\/dt><dd>2/);
+        assert.match(panel.innerHTML, /<dt>失败项<\/dt><dd>3/);
+    } finally { fixture.restore(); }
+});
 
 test('scan progress patches fixed fields and rebuilds for a new stage', () => {
     const { fixture, content, nodes, syncSummary } = installProgressFixture();

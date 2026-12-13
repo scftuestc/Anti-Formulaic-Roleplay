@@ -3,7 +3,9 @@ import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { deepCleanRuntimeState } from '../src/deepClean/state.js';
 import { loadDeepCleanResourceInventory } from '../src/deepClean/inventory.js';
-import { resetHostGlobals } from './helpers/host.mjs';
+import { executeDeepCleanAiRequests } from '../src/deepClean/aiProcessing.js';
+import { getDeepCleanDiagnosticSlots } from '../src/deepClean/diagnostics.js';
+import { installFakeHost, installTavernHelper, resetHostGlobals } from './helpers/host.mjs';
 
 test('Luker chat listing distinguishes a failed index from an empty catalog', async (t) => {
     resetHostGlobals();
@@ -82,9 +84,9 @@ test('completion counts are mutually exclusive and list failed units', async () 
             scanResult: { affectedItemIndexes: [0, 1, 2], affectedItemCount: 3, scannedItemCount: 3 },
         },
         processedRuns: [{
-            aiRequestPlan: { requests: [], oversizedItemIndexes: [] },
-            aiFailedRequestIndexes: [],
-            aiFailedItemIndexes: [0],
+            aiRequestPlan: { requests: [{}], oversizedItemIndexes: [] },
+            aiFailedRequestIndexes: [0],
+            aiFailedItemIndexes: [0, 1],
         }],
         applyResults: [{
             unitResults: [
@@ -98,9 +100,90 @@ test('completion counts are mutually exclusive and list failed units', async () 
     assert.equal(summary.failedItemCount, 1);
     assert.equal(summary.retainedOriginalItemCount, 1);
     assert.equal(summary.appliedItemCount + summary.failedItemCount + summary.retainedOriginalItemCount, 3);
-    assert.equal(summary.aiFailedOriginalItemCount, 1);
+    assert.equal(summary.aiFailedItemCount, 2);
+    assert.equal(summary.aiFailedAppliedItemCount, 1);
+    assert.equal(summary.aiFailedOriginalItemCount, 0);
     assert.equal(summary.failedUnits.length, 1);
     assert.equal(summary.failedUnits[0].resourceKey, 'fixture.png/chat');
+});
+
+test('AI item validation distinguishes partial, failed and successful requests without discarding valid edits', async (t) => {
+    const { deriveDeepCleanCompletionSummary } = await import('../src/deepClean/lifecycle.js');
+    resetHostGlobals();
+    const responses = [{ 'item-0-hit-1': 'valid' }, {}, { 'item-3-hit-1': 'valid' }];
+    t.after(installTavernHelper(async () => JSON.stringify(responses.shift())));
+    const requestItem = itemIndex => ({
+        itemIndex, requestSource: 'x', sourceSegments: [{ start: 0, end: 1 }],
+        rewriteItems: [{ id: `item-${itemIndex}-hit-1`, text: 'x', relativeStart: 0, segmentIndex: 0, matches: [] }],
+    });
+    const run = {
+        input: {
+            preset: { aiRewrite: {} }, processingMode: 'program-ai', characterKeys: [], chats: [],
+            aiConnection: { baseUrl: 'https://fixture.invalid', apiKey: 'fixture', model: 'fixture' },
+        },
+        contentItems: [0, 1, 2, 3].map(() => ({ originalText: 'x' })),
+        scanResult: { affectedItemIndexes: [0, 1, 2, 3], affectedItemCount: 4, scannedItemCount: 4 },
+        programProposedResults: [],
+        aiRequestPlan: {
+            requests: [[0, 1], [2], [3]].map(indexes => ({ requestItems: indexes.map(requestItem) })),
+            oversizedItemIndexes: [],
+        },
+    };
+    const result = await executeDeepCleanAiRequests(run);
+    assert.deepEqual(result.aiProposedResults.map(item => item.itemIndex), [0, 3]);
+    assert.deepEqual(result.aiFailedItemIndexes, [1, 2]);
+    assert.deepEqual(result.aiFailedRequestIndexes, [1]);
+    const summary = deriveDeepCleanCompletionSummary(lifecycleFixture({
+        run, processedRuns: [{ ...run, ...result }],
+        applyResults: [{ unitResults: [{ status: 'applied', itemIndexes: [0, 1, 3] }] }],
+    }));
+    assert.equal(summary.totalAiRequestCount, 3);
+    assert.equal(summary.successfulAiRequestCount, 1);
+    assert.equal(summary.partialAiRequestCount, 1);
+    assert.equal(summary.failedAiRequestCount, 1);
+    assert.equal(summary.aiFailedItemCount, 2);
+    assert.equal(summary.aiFailedAppliedItemCount, 1);
+    assert.equal(summary.aiFailedOriginalItemCount, 1);
+    assert.equal(summary.appliedItemCount, 3);
+    assert.equal(summary.retainedOriginalItemCount, 1);
+    assert.equal(summary.failedItemCount, 0);
+});
+
+test('applied fallback after a partial AI failure still produces a safe failure diagnostic', async (t) => {
+    const { runDeepCleanApply } = await import('../src/deepClean/lifecycle.js');
+    installFakeHost();
+    const previous = globalThis.localStorage;
+    let stored;
+    globalThis.localStorage = { getItem: () => stored, setItem: (_, value) => { stored = value; } };
+    t.after(() => {
+        if (previous === undefined) delete globalThis.localStorage;
+        else globalThis.localStorage = previous;
+        deepCleanRuntimeState.deepCleanSelection = null;
+        deepCleanRuntimeState.deepCleanPhase = null;
+    });
+    deepCleanRuntimeState.deepCleanPhase = 'review';
+    deepCleanRuntimeState.deepCleanSelection = lifecycleFixture({
+        diagnosticStartedAt: Date.now(),
+        currentReviewSession: { reviewItemIndexes: [] },
+        run: {
+            input: { processingMode: 'program-ai', characterKeys: [], chats: [] },
+            scanResult: { affectedItemIndexes: [0, 1], affectedItemCount: 2, scannedItemCount: 2 },
+        },
+        processedRuns: [{
+            aiRequestPlan: { requests: [{ prompt: 'private-marker' }], oversizedItemIndexes: [] },
+            aiFailedRequestIndexes: [], aiPartialRequestIndexes: [0], aiFailedItemIndexes: [1],
+        }],
+        applyResults: [{ unitResults: [{ status: 'applied', itemIndexes: [0, 1] }] }],
+    });
+    const { summary } = await runDeepCleanApply();
+    assert.equal(summary.appliedItemCount, 2);
+    assert.equal(summary.hasFailures, true);
+    const { latestFailure, lastSuccess } = getDeepCleanDiagnosticSlots();
+    assert.equal(lastSuccess, null);
+    assert.equal(latestFailure.failureCode, 'completed_with_failures');
+    assert.equal(latestFailure.summary.partialAiRequestCount, 1);
+    assert.equal(latestFailure.summary.aiFailedItemCount, 1);
+    assert.doesNotMatch(stored, /private-marker/);
 });
 
 test('unit batch reporting distinguishes partial and total failure', async () => {

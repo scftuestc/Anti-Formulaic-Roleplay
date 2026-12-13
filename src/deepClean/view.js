@@ -547,14 +547,15 @@ export function renderDeepCleanComplete(summary) {
         </dl>
     `;
     const hasAiSummary = Object.hasOwn(summary, 'totalAiRequestCount');
+    const outcome = summary.hasFailures ? '已完成，存在失败项' : '已完成';
     setDeepCleanWorkspaceHeader('', '', '');
     $('#blai-deep-clean-content').removeAttr('data-deep-clean-progress-key').html(`
-        <section class="blai-deep-clean-state blai-deep-clean-complete-state" aria-label="深度净化已完成">
-            <i class="fas fa-check" aria-hidden="true"></i>
-            <h3>深度净化 · 已完成</h3>
-            <p>${summary.failedItemCount > 0
-        ? `所有批次均已处理，但有 ${summary.failedItemCount} 个 Item 失败或需复核；失败资源见下方。`
-        : '所有批次均已处理，冻结范围内的受影响 Content Items 已得到结果。'}</p>
+        <section class="blai-deep-clean-state blai-deep-clean-complete-state" aria-label="深度净化${outcome}">
+            <i class="fas ${summary.hasFailures ? 'fa-exclamation-triangle' : 'fa-check'}" aria-hidden="true"></i>
+            <h3>深度净化 · ${outcome}</h3>
+            <p>所有批次均已处理。${summary.failedItemCount > 0
+        ? `有 ${summary.failedItemCount} 项写入失败或需复核，详见下方资源列表。` : ''}
+                ${summary.aiFailedItemCount > 0 ? `有 ${summary.aiFailedItemCount} 项 AI 处理失败，最终写入结果单独统计。` : ''}</p>
             <div class="blai-deep-clean-completion-summary">
                 <section aria-labelledby="blai-deep-clean-completion-scope">
                     <h4 id="blai-deep-clean-completion-scope">处理范围</h4>
@@ -566,11 +567,11 @@ export function renderDeepCleanComplete(summary) {
     ])}
                 </section>
                 <section aria-labelledby="blai-deep-clean-completion-outcome">
-                    <h4 id="blai-deep-clean-completion-outcome">Item 结果</h4>
+                    <h4 id="blai-deep-clean-completion-outcome">最终写入结果</h4>
                     ${renderMetrics([
         ['成功应用', summary.appliedItemCount],
         ['保留原文', summary.retainedOriginalItemCount],
-        ['失败', summary.failedItemCount],
+        ['写入失败或需复核', summary.failedItemCount],
     ])}
                 </section>
                 ${Array.isArray(summary.failedUnits) && summary.failedUnits.length > 0 ? `
@@ -583,10 +584,13 @@ export function renderDeepCleanComplete(summary) {
                     <section aria-labelledby="blai-deep-clean-completion-ai">
                         <h4 id="blai-deep-clean-completion-ai">Program + AI</h4>
                         ${renderMetrics([
-        ['AI Requests', summary.totalAiRequestCount],
-        ['成功 Requests', summary.successfulAiRequestCount],
-        ['失败 Requests', summary.failedAiRequestCount],
-        ['AI 失败保留原文', summary.aiFailedOriginalItemCount],
+        ['AI 请求总数', summary.totalAiRequestCount],
+        ['全部成功', summary.successfulAiRequestCount],
+        ['部分成功', summary.partialAiRequestCount],
+        ['失败请求', summary.failedAiRequestCount],
+        ['AI 处理失败项', summary.aiFailedItemCount],
+        ['其中已应用其他结果', summary.aiFailedAppliedItemCount],
+        ['其中保留原文', summary.aiFailedOriginalItemCount],
         ['超长未执行 AI', summary.oversizedAiItemCount],
     ], 'is-ai')}
                     </section>

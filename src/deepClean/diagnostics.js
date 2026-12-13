@@ -10,6 +10,17 @@ const failureCodes = new Set([
     'review_apply_failed',
     'completed_with_failures',
 ]);
+const scanCounts = ['scannedItemCount', 'affectedItemCount', 'programHitCount', 'aiHitCount'];
+const completionCounts = [
+    'appliedItemCount',
+    'retainedOriginalItemCount',
+    'failedItemCount',
+    'totalAiRequestCount',
+    'partialAiRequestCount',
+    'failedAiRequestCount',
+    'aiFailedItemCount',
+    'oversizedAiItemCount',
+];
 
 function emptyStore() {
     return { schemaVersion: 1, lastSuccess: null, recentFailures: [] };
@@ -58,18 +69,7 @@ export function projectDeepCleanSafeDiagnostic(record) {
         ]);
     }
     if (record.summary && typeof record.summary === 'object') {
-        projected.summary = copyExistingNumbers(record.summary, [
-            'scannedItemCount',
-            'affectedItemCount',
-            'programHitCount',
-            'aiHitCount',
-            'appliedItemCount',
-            'retainedOriginalItemCount',
-            'failedItemCount',
-            'totalAiRequestCount',
-            'failedAiRequestCount',
-            'oversizedAiItemCount',
-        ]);
+        projected.summary = copyExistingNumbers(record.summary, [...scanCounts, ...completionCounts]);
     }
     return projected;
 }
@@ -110,20 +110,8 @@ export function createDeepCleanSafeDiagnostic({
         };
     }
     const diagnosticSummary = {
-        ...copyExistingNumbers(scanResult, [
-            'scannedItemCount',
-            'affectedItemCount',
-            'programHitCount',
-            'aiHitCount',
-        ]),
-        ...copyExistingNumbers(summary, [
-            'appliedItemCount',
-            'retainedOriginalItemCount',
-            'failedItemCount',
-            'totalAiRequestCount',
-            'failedAiRequestCount',
-            'oversizedAiItemCount',
-        ]),
+        ...copyExistingNumbers(scanResult, scanCounts),
+        ...copyExistingNumbers(summary, completionCounts),
     };
     if (Object.keys(diagnosticSummary).length > 0) record.summary = diagnosticSummary;
     return projectDeepCleanSafeDiagnostic(record);

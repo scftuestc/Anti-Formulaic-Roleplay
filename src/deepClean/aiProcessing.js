@@ -129,11 +129,13 @@ export async function executeDeepCleanAiRequests(run, { onProgress, shouldStop }
     let programProposedResults = Array.isArray(run.programProposedResults) ? [...run.programProposedResults] : [];
     const failedItemIndexes = new Set();
     const failedRequestIndexes = [];
+    const partialRequestIndexes = [];
     const stoppedResult = () => ({
         aiProposedResults,
         programProposedResults,
         aiFailedItemIndexes: [...failedItemIndexes].sort((left, right) => left - right),
         aiFailedRequestIndexes: [...failedRequestIndexes],
+        aiPartialRequestIndexes: [...partialRequestIndexes],
         stopped: true,
     });
     const isStopped = () => {
@@ -181,6 +183,7 @@ export async function executeDeepCleanAiRequests(run, { onProgress, shouldStop }
             const parsed = parseAiRewriteResponseObject(responseText);
             const entriesByItemIndex = partitionResponseEntries(parsed, reconstructed.requestItems);
 
+            let invalidItems = 0;
             for (const requestItem of reconstructed.requestItems) {
                 try {
                     const itemById = new Map(requestItem.rewriteItems.map((item) => [item.id, item]));
@@ -192,9 +195,14 @@ export async function executeDeepCleanAiRequests(run, { onProgress, shouldStop }
                     const aiCandidate = applyAcceptedItemRewrites(programSource, requestItem, accepted);
                     if (aiCandidate !== programSource) aiProposedResults.push({ itemIndex: requestItem.itemIndex, aiCandidate });
                 } catch {
+                    invalidItems++;
                     failedItemIndexes.add(requestItem.itemIndex);
                     programProposedResults = applyPlannedProgramFallback(run, programProposedResults, requestItem);
                 }
+            }
+            if (invalidItems > 0) {
+                if (invalidItems === reconstructed.requestItems.length) failedRequestIndexes.push(requestIndex);
+                else partialRequestIndexes.push(requestIndex);
             }
         } catch {
             if (isStopped()) return stoppedResult();
@@ -226,5 +234,6 @@ export async function executeDeepCleanAiRequests(run, { onProgress, shouldStop }
         programProposedResults,
         aiFailedItemIndexes: [...failedItemIndexes].sort((left, right) => left - right),
         aiFailedRequestIndexes: failedRequestIndexes,
+        aiPartialRequestIndexes: partialRequestIndexes,
     };
 }

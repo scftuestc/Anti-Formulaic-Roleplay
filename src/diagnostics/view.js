@@ -30,6 +30,7 @@ function aiContextPanel() {
 
 function diagnosticSummaryRows(record) {
     const summary = record?.summary || {};
+    const separateAiFailures = Object.hasOwn(summary, 'aiFailedItemCount');
     const rows = [
         ['时间', record?.endedAt],
         ['时长', Number.isFinite(record?.durationMs) ? `${record.durationMs} ms` : '—'],
@@ -42,10 +43,13 @@ function diagnosticSummaryRows(record) {
         ['扫描项', summary.scannedItemCount ?? '—'],
         ['受影响项', summary.affectedItemCount ?? '—'],
         ['已应用项', summary.appliedItemCount ?? '—'],
-        ['失败项', summary.failedItemCount ?? '—'],
+        [separateAiFailures ? '写入失败或需复核' : '失败项', summary.failedItemCount ?? '—'],
     );
     if (Object.hasOwn(summary, 'failedAiRequestCount')) {
         rows.push(['AI 请求失败', summary.failedAiRequestCount]);
+    }
+    if (separateAiFailures) {
+        rows.push(['AI 请求部分成功', summary.partialAiRequestCount], ['AI 处理失败项', summary.aiFailedItemCount]);
     }
     return rows;
 }
@@ -66,7 +70,7 @@ function diagnosticSlot(slot, title, record) {
                 <button type="button" data-diagnostics-expand="${slot}" aria-expanded="false">展开安全 JSON</button>
             </div>
             <dl>
-                ${diagnosticSummaryRows(record).map(([label, value]) => `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`).join('')}
+                ${diagnosticSummaryRows(record).map(([label, value]) => `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(String(value ?? '—'))}</dd></div>`).join('')}
             </dl>
             <pre data-diagnostics-json="${slot}" tabindex="0" hidden></pre>
         </section>
