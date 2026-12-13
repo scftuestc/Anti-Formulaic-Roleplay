@@ -20,7 +20,7 @@
 | 消息栏透视按钮 | `diff/view.js`、`dom/observer.js`、`host/lifecycleEvents.js`、`styles/diff.css` | P-22 | `diff-button-live` |
 | 聊天保存 | `host/context.js`、`chat/persistence.js`、`host/lifecycleEvents.js` | C-08～C-10；P-05～P-08 | `persistence`、`incremental-save-count`、`host-order` |
 | Difference/撤回 | `diff/events.js`、`messageMeta.js`、`state.js`、`compare.js`、`retention.js` | C-02、C-07，P-15 | `diff-compare`、`diff-document`、`unchanged-targets`、`manual-rebase` |
-| Deep Clean | `deepClean/lifecycle.js`、`inventory.js`、`contentItems.js`、`view.js`、`aiPlanning.js`、`aiProcessing.js`、`deepClean/apply/*` | C-11、C-15～C-18、C-25、C-28，P-09～P-12、P-21、P-23 | `deep-clean-inventory`、`deep-clean-planning`、`deep-clean-summary`、`deep-clean-view`、`deep-clean-write-safety`、`deep-clean-v1-retry`、`streaming` |
+| Deep Clean | `deepClean/lifecycle.js`、`batches.js`、`summary.js`，其他入口见[模块所有权](#deep-clean-与-shujuku) | C-11、C-15～C-18、C-25、C-28，P-09～P-12、P-21、P-23 | `deep-clean-inventory`、`deep-clean-planning`、`deep-clean-summary`、`deep-clean-view`、`deep-clean-write-safety`、`deep-clean-v1-retry`、`streaming` |
 | Shujuku | `shujuku/storageEvidence.js`、`realtime.js`、`shujuku/deepClean/replay.js`、`v1.js` | C-16、C-24，P-10、P-17 | `deep-clean-v1-retry`、`shujuku-realtime`，V2 回放改动先补测试 |
 | 启动/设置迁移 | 根目录 `index.js`、`host/bootGuard.js`、`settings/defaults.js`、`migration.js` | C-23、C-26、C-27，[兼容规则](development.md#设置与持久数据兼容) | `boot-guard`、`settings-cleanup`、`request-options`、`ai-prompt`、`builtin-preset`、`theme` |
 | 预设 | `presets/application.js`、`model.js`、`bindings.js`、`builtin.js`、`view.js`、`events.js` | C-19、C-27，P-20 | `presets`、`builtin-preset`、`preset-save-state` |
@@ -131,7 +131,8 @@ index.js（唯一直接导入宿主模块的组合根）
 
 | 路径 | 职责 | 关键入口 |
 |---|---|---|
-| `src/deepClean/lifecycle.js` | Deep Clean 状态机、ownership、分批、Review/Direct 与终态诊断；`cancelDeepCleanInitialSelection` 只清理未冻结的初始选择，运行中必须走明确停止 | `startDeepCleanRun`、`cancelDeepCleanInitialSelection`、`runDeepCleanScan`、`runDeepCleanApply` |
+| `src/deepClean/lifecycle.js` | Deep Clean 状态机、运行归属、批次推进、Review/Direct 与终态诊断；`cancelDeepCleanInitialSelection` 只清理未冻结的初始选择，运行中必须走明确停止 | `startDeepCleanRun`、`cancelDeepCleanInitialSelection`、`runDeepCleanScan`、`runDeepCleanApply` |
+| `src/deepClean/batches.js` | 分批范围、Shujuku V1 跨批检查与单批候选处理。审核每批源文本上限 90,000，仅程序直接应用为 100,000。单条超限独占一批 | `planDeepCleanBatch`、`assertLateV1FitsOneApplyBatch`、`processDeepCleanBatch` |
 | `src/deepClean/summary.js` | 批次写入状态、Direct Apply 全失败判定和跨批次统计。独立统计 AI 请求结果和最终写入 | `getDeepCleanUnitBatchStage`、`shouldAbortDeepCleanDirectApply`、`deriveDeepCleanCompletionSummary` |
 | `src/deepClean/view.js` | Deep Clean DOM 投影；资源勾选/搜索只更新局部列表，进度按 run/阶段/批次复用固定字段，冻结统计与身份仅作弱引用展示缓存；阶段、批次或字段失配必须完整重建 | `renderDeepCleanInitialSelection`、`renderDeepCleanScanProgress`、`renderDeepCleanBatchProgress`、`renderDeepCleanApplyProgress` |
 | `src/deepClean/inventory.js` | 每批至多并发读取 3 个角色聊天目录，按宿主顺序建索引，失败或取消时中止同批请求。重复键保留首项，当前聊天补充实时关联。Luker 无聊天返回空数组，收到 `{ error: true }` 时报告角色索引失败。仅普通 SillyTavern 将该响应兼容为聊天目录不存在 | `loadDeepCleanResourceInventory` |

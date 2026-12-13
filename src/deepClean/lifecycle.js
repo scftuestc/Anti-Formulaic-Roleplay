@@ -1,18 +1,23 @@
 // Owns the Deep Clean lifecycle: Initial Selection → Freeze/resource read → Scan → Processing → Review or Program Direct Apply → Apply → Complete/Stopped/Error; it coordinates existing stage owners without implementing resource-specific persistence.
 import { defaultAiRewriteSettings, extensionName } from '../settings/defaults.js';
 import { getAppContext } from '../host/appContext.js';
-import { deepCleanRuntimeState } from './state.js';
+import { deepCleanRuntimeState, freezeDeepCleanValue } from './state.js';
 import { logger } from '../log.js';
 import { getSillyTavernContextSnapshot } from '../host/context.js';
 import { normalizeOptionalXmlTagNameInput } from '../scope/model.js';
 import { readDeepCleanContentItems } from './contentItems.js';
 import { loadDeepCleanResourceInventory } from './inventory.js';
-import { processDeepCleanProgramCandidates } from './programProcessing.js';
-import { planDeepCleanAiRequests } from './aiPlanning.js';
-import { executeDeepCleanAiRequests, getDeepCleanAiTransportIssue } from './aiProcessing.js';
+import { getDeepCleanAiTransportIssue } from './aiProcessing.js';
+import {
+    assertLateV1FitsOneApplyBatch,
+    isDeepCleanDirectApply,
+    planDeepCleanBatch,
+    processDeepCleanBatch,
+    reportBatchProgress,
+} from './batches.js';
 import { scanDeepCleanContentItems } from './scan.js';
 import { persistDeepCleanProposedBatch, persistDeepCleanReview } from './apply/index.js';
-import { createDeepCleanReviewSession, getDeepCleanReviewItemIndexes, waitForDeepCleanReviewEdits, cancelDeepCleanReviewComparisons } from './review.js';
+import { createDeepCleanReviewSession, waitForDeepCleanReviewEdits, cancelDeepCleanReviewComparisons } from './review.js';
 import {
     createDeepCleanSafeDiagnostic,
     recordDeepCleanFailure,
@@ -21,39 +26,6 @@ import {
 import { deriveDeepCleanCompletionSummary, getDeepCleanUnitBatchStage, shouldAbortDeepCleanDirectApply } from './summary.js';
 
 export { deriveDeepCleanCompletionSummary, getDeepCleanUnitBatchStage, shouldAbortDeepCleanDirectApply };
-
-const reviewBatchCharacterLimit = 90_000;
-const programDirectBatchCharacterLimit = 100_000;
-
-function assertLateV1FitsOneApplyBatch(input, contentItems, affectedItemIndexes) {
-    const characterLimit = input.processingMode === 'program' && input.programApplyPolicy === 'direct'
-        ? programDirectBatchCharacterLimit
-        : reviewBatchCharacterLimit;
-    const ownerBatch = new Map();
-    let batchIndex = 0;
-    let batchItemCount = 0;
-    let sourceCharacterCount = 0;
-    for (const itemIndex of affectedItemIndexes) {
-        const item = contentItems[itemIndex];
-        const itemLength = item.originalText.length;
-        if (batchItemCount > 0 && sourceCharacterCount + itemLength > characterLimit) {
-            batchIndex += 1;
-            batchItemCount = 0;
-            sourceCharacterCount = 0;
-        }
-        if (item.kind === 'shujuku-cell' && item.storageProtocol === 'v1') {
-            const locator = item.locator || {};
-            const owner = `${locator.characterKey}\u0000${locator.chatId}\u0000${locator.isolationKey}`;
-            const existingBatch = ownerBatch.get(owner);
-            if (existingBatch !== undefined && existingBatch !== batchIndex) {
-                throw new Error(`Deep Clean Shujuku V1 Cells exceed one Apply batch: ${locator.characterKey}/${locator.chatId}/${locator.isolationKey}`);
-            }
-            ownerBatch.set(owner, batchIndex);
-        }
-        batchItemCount += 1;
-        sourceCharacterCount += itemLength;
-    }
-}
 
 function selectedResourceKeys(inventory, quickSelection, specifiedCharacterKeys) {
     const characterKeys = [];
@@ -232,13 +204,6 @@ export function setDeepCleanLocalOption(option, value) {
     return selection;
 }
 
-function freezeValue(value) {
-    if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
-    if (value instanceof RegExp) return value;
-    Object.values(value).forEach((entry) => freezeValue(entry));
-    return Object.freeze(value);
-}
-
 function frozenRunInput(selection, settings) {
     const preset = settings?.presets?.[selection.presetName];
     if (!preset) throw new Error('Deep Clean selected preset no longer exists');
@@ -248,7 +213,7 @@ function frozenRunInput(selection, settings) {
         if (!chat) throw new Error(`Deep Clean selected Chat no longer exists: ${key}`);
         return { characterKey: chat.characterKey, chatId: chat.chatId };
     });
-    return freezeValue({
+    return freezeDeepCleanValue({
         presetName: selection.presetName,
         preset: structuredClone(preset),
         processingMode: selection.processingMode,
@@ -325,7 +290,7 @@ async function freezeDeepCleanRun(options = {}) {
             markDeepCleanStopped(lifecycle);
             return null;
         }
-        lifecycle.run = freezeValue({ input, contentItems });
+        lifecycle.run = freezeDeepCleanValue({ input, contentItems });
         logger.info(`[Deep Clean] frozen content items=${contentItems.length}`);
         return lifecycle;
     } catch (error) {
@@ -353,13 +318,10 @@ export async function runDeepCleanScan(options = {}) {
             markDeepCleanStopped(lifecycle);
             return null;
         }
-        assertLateV1FitsOneApplyBatch(frozenRun.input, frozenRun.contentItems, scanResult.affectedItemIndexes);
+        const scannedRun = { ...frozenRun, scanResult };
+        assertLateV1FitsOneApplyBatch(scannedRun);
         options.onProgress?.({ stage: 'summarize' });
-        lifecycle.run = freezeValue({
-            input: frozenRun.input,
-            contentItems: frozenRun.contentItems,
-            scanResult,
-        });
+        lifecycle.run = freezeDeepCleanValue(scannedRun);
         if (!setDeepCleanPhase(lifecycle, 'scan-result')) return null;
         logger.info(`[Deep Clean] scan complete items=${scanResult.scannedItemCount} affected=${scanResult.affectedItemCount}`);
         return lifecycle.run;
@@ -370,84 +332,18 @@ export async function runDeepCleanScan(options = {}) {
     }
 }
 
-function takeNextDeepCleanBatch(lifecycle) {
-    const affectedItemIndexes = lifecycle.run.scanResult.affectedItemIndexes;
-    const characterLimit = lifecycle.run.input.processingMode === 'program'
-        && lifecycle.run.input.programApplyPolicy === 'direct'
-        ? programDirectBatchCharacterLimit
-        : reviewBatchCharacterLimit;
-    const itemIndexes = [];
-    let sourceCharacterCount = 0;
-    while (lifecycle.nextAffectedItemCursor < affectedItemIndexes.length) {
-        const itemIndex = affectedItemIndexes[lifecycle.nextAffectedItemCursor];
-        const itemLength = lifecycle.run.contentItems[itemIndex].originalText.length;
-        if (itemIndexes.length > 0 && sourceCharacterCount + itemLength > characterLimit) break;
-        itemIndexes.push(itemIndex);
-        sourceCharacterCount += itemLength;
-        lifecycle.nextAffectedItemCursor++;
-    }
-    return itemIndexes.length > 0 ? freezeValue({ itemIndexes, sourceCharacterCount }) : null;
-}
-
-function reportBatchProgress(onProgress, batch, stage, progress = {}) {
-    onProgress?.({
-        stage,
-        itemIndexes: batch.itemIndexes,
-        itemCount: batch.itemIndexes.length,
-        sourceCharacterCount: batch.sourceCharacterCount,
-        ...progress,
-    });
-}
-
-async function processDeepCleanBatch(lifecycle, batch, onProgress) {
-    if (lifecycle.stopRequested) return null;
-    const run = lifecycle.run;
-    reportBatchProgress(onProgress, batch, 'program-processing');
-    const programProposedResults = processDeepCleanProgramCandidates(
-        run.input,
-        run.contentItems,
-        run.scanResult,
-        batch.itemIndexes,
-    );
-    if (lifecycle.stopRequested) return null;
-
-    let processedRun = {
-        input: run.input,
-        contentItems: run.contentItems,
-        scanResult: run.scanResult,
-        reviewBatch: batch,
-        programProposedResults: freezeValue(programProposedResults),
-    };
-    if (run.input.processingMode === 'program-ai') {
-        reportBatchProgress(onProgress, batch, 'ai-planning');
-        const aiRequestPlan = planDeepCleanAiRequests(processedRun, batch.itemIndexes);
-        if (lifecycle.stopRequested) return null;
-        processedRun = { ...processedRun, aiRequestPlan };
-        const aiResult = await executeDeepCleanAiRequests(processedRun, {
-            shouldStop: () => lifecycle.stopRequested,
-            onProgress: (progress) => reportBatchProgress(onProgress, batch, 'ai-processing', progress),
-        });
-        if (aiResult.stopped || lifecycle.stopRequested) return null;
-        processedRun = { ...processedRun, ...aiResult };
-    }
-    if (lifecycle.stopRequested) return null;
-    processedRun = freezeValue(processedRun);
-    const reviewItemIndexes = getDeepCleanReviewItemIndexes(processedRun, batch.itemIndexes);
-    lifecycle.processedRuns.push(processedRun);
-    reportBatchProgress(onProgress, batch, 'proposed-ready');
-    return {
-        batch,
-        processedRun,
-        reviewItemIndexes,
-    };
-}
-
 async function processNextDeepCleanBatch(lifecycle, onProgress) {
     while (!lifecycle.stopRequested) {
-        const batch = takeNextDeepCleanBatch(lifecycle);
+        const batch = planDeepCleanBatch(lifecycle.run, lifecycle.nextAffectedItemCursor);
         if (!batch) return null;
-        const processed = await processDeepCleanBatch(lifecycle, batch, onProgress);
-        if (!processed) return null;
+        lifecycle.nextAffectedItemCursor += batch.itemIndexes.length;
+        const processed = await processDeepCleanBatch(lifecycle.run, batch, {
+            onProgress,
+            shouldStop: () => lifecycle.stopRequested,
+        });
+        if (!processed || lifecycle.stopRequested) return null;
+        lifecycle.processedRuns.push(processed.processedRun);
+        reportBatchProgress(onProgress, batch, 'proposed-ready');
         if (processed.reviewItemIndexes.length > 0) return processed;
         logger.info(`[Deep Clean] skipped unchanged Batch items=${batch.itemIndexes.length}`);
     }
@@ -530,8 +426,7 @@ export async function runDeepCleanProgramProcessing(options = {}) {
     const lifecycle = deepCleanRuntimeState.deepCleanSelection;
     setDeepCleanPhase(lifecycle, 'batch-processing');
     try {
-        if (lifecycle.run.input.processingMode === 'program'
-            && lifecycle.run.input.programApplyPolicy === 'direct') {
+        if (isDeepCleanDirectApply(lifecycle.run.input)) {
             while (!lifecycle.stopRequested) {
                 const processed = await processNextDeepCleanBatch(lifecycle, options.onProgress);
                 if (lifecycle.stopRequested) break;

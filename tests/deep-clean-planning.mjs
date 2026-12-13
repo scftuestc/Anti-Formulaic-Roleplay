@@ -22,6 +22,43 @@ function planningRun(sources, promptTemplate) {
     };
 }
 
+test('review and direct batches keep scan order, exact limits and unsplit oversized items', async () => {
+    const { planDeepCleanBatch } = await import('../src/deepClean/batches.js');
+    const run = {
+        input: { processingMode: 'program', programApplyPolicy: 'review' },
+        contentItems: [10_000, 90_000, 100_001, 1].map(length => ({ originalText: 'x'.repeat(length) })),
+        scanResult: { affectedItemIndexes: [1, 0, 2, 3] },
+    };
+    assert.deepEqual(planDeepCleanBatch(run, 0).itemIndexes, [1]);
+    run.input.programApplyPolicy = 'direct';
+    const first = planDeepCleanBatch(run, 0);
+    assert.deepEqual(first, { itemIndexes: [1, 0], sourceCharacterCount: 100_000 });
+    assert.ok(Object.isFrozen(first) && Object.isFrozen(first.itemIndexes));
+    assert.deepEqual(planDeepCleanBatch(run, 2).itemIndexes, [2]);
+    assert.deepEqual(planDeepCleanBatch(run, 3).itemIndexes, [3]);
+    assert.equal(planDeepCleanBatch(run, 4), null);
+    run.input.processingMode = 'program-ai';
+    assert.deepEqual(planDeepCleanBatch(run, 0).itemIndexes, [1]);
+    assert.deepEqual(run.scanResult.affectedItemIndexes, [1, 0, 2, 3]);
+});
+
+test('V1 preflight uses the apply boundary for each chat and isolation key', async () => {
+    const { assertLateV1FitsOneApplyBatch } = await import('../src/deepClean/batches.js');
+    const run = {
+        input: { processingMode: 'program', programApplyPolicy: 'direct' },
+        contentItems: [90_000, 10_000].map(length => ({
+            originalText: 'x'.repeat(length), kind: 'shujuku-cell', storageProtocol: 'v1',
+            locator: { characterKey: 'fixture', chatId: 'chat', isolationKey: 'a' },
+        })),
+        scanResult: { affectedItemIndexes: [0, 1] },
+    };
+    assert.doesNotThrow(() => assertLateV1FitsOneApplyBatch(run));
+    run.input.programApplyPolicy = 'review';
+    assert.throws(() => assertLateV1FitsOneApplyBatch(run), /exceed one Apply batch/);
+    run.contentItems[1].locator.isolationKey = 'b';
+    assert.doesNotThrow(() => assertLateV1FitsOneApplyBatch(run));
+});
+
 test('source budget keeps exact fits, isolates long items and skips oversized prompts without splitting items', () => {
     const run = planningRun([20_000, 50_000, 20_000, 1, 40_001, 5].map(size => 'x'.repeat(size)));
     const plan = planDeepCleanAiRequests(run);

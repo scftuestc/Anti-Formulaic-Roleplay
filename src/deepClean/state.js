@@ -5,3 +5,10 @@ export const deepCleanRuntimeState = {
     deepCleanInitialController: null,
     deepCleanAiController: null,
 };
+
+export function freezeDeepCleanValue(value) {
+    if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
+    if (value instanceof RegExp) return value;
+    Object.values(value).forEach((entry) => freezeDeepCleanValue(entry));
+    return Object.freeze(value);
+}
