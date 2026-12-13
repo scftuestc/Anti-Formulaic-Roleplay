@@ -334,6 +334,7 @@ test('direct apply reports a confirmed write with a live conflict even if every 
     const scanResult = await scanDeepCleanContentItems(input, contentItems);
     deepCleanRuntimeState.deepCleanSelection = {
         run: { input, contentItems, scanResult }, nextAffectedItemCursor: 0, processedRuns: [], applyResults: [],
+        diagnosticStartedAt: Date.now(),
     };
     deepCleanRuntimeState.deepCleanPhase = 'scan-result';
     t.after(() => {
@@ -341,6 +342,8 @@ test('direct apply reports a confirmed write with a live conflict even if every 
         deepCleanRuntimeState.deepCleanPhase = null;
     });
     await assert.rejects(runDeepCleanProgramProcessing(), /已写入.*未同步/);
+    assert.equal(deepCleanRuntimeState.deepCleanPhase, 'error');
+    assert.equal(deepCleanRuntimeState.deepCleanSelection, null);
     assert.equal(host.chat[0].mes, 'later edit');
 });
 

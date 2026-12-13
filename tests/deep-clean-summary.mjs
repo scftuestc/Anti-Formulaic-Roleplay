@@ -220,6 +220,28 @@ test('completion aggregates AI requests across batches and counts each affected 
     assert.deepEqual(lifecycle.applyResults[0].unitResults[0].itemIndexes, [0, 1]);
 });
 
+test('a failed lookahead reports the error after review instead of returning a user stop', async (t) => {
+    const { runDeepCleanApply } = await import('../src/deepClean/lifecycle.js');
+    installFakeHost();
+    deepCleanRuntimeState.deepCleanPhase = 'review';
+    deepCleanRuntimeState.deepCleanSelection = lifecycleFixture({
+        diagnosticStartedAt: Date.now(),
+        currentReviewSession: { reviewItemIndexes: [] },
+        lookahead: { error: new Error('fixture lookahead failure') },
+        run: {
+            input: { processingMode: 'program', characterKeys: [], chats: [] },
+            scanResult: { affectedItemIndexes: [], affectedItemCount: 0, scannedItemCount: 0 },
+        },
+    });
+    t.after(() => {
+        deepCleanRuntimeState.deepCleanPhase = null;
+        deepCleanRuntimeState.deepCleanSelection = null;
+    });
+    await assert.rejects(runDeepCleanApply(), /fixture lookahead failure/);
+    assert.equal(deepCleanRuntimeState.deepCleanPhase, 'error');
+    assert.equal(deepCleanRuntimeState.deepCleanSelection, null);
+});
+
 test('unit batch reporting distinguishes partial and total failure', async () => {
     const module = await import('../src/deepClean/lifecycle.js');
     assert.equal(module.getDeepCleanUnitBatchStage([{ status: 'applied' }]), 'batch-applied');

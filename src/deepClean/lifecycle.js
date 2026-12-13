@@ -425,6 +425,7 @@ export async function runDeepCleanProgramProcessing(options = {}) {
     if (deepCleanRuntimeState.deepCleanPhase !== 'scan-result') return null;
     const lifecycle = deepCleanRuntimeState.deepCleanSelection;
     setDeepCleanPhase(lifecycle, 'batch-processing');
+    let directFailureCode = '';
     try {
         if (isDeepCleanDirectApply(lifecycle.run.input)) {
             while (!lifecycle.stopRequested) {
@@ -436,37 +437,31 @@ export async function runDeepCleanProgramProcessing(options = {}) {
                 reportBatchProgress(options.onProgress, processed.batch, 'direct-applying', {
                     completedBatchCount: lifecycle.applyResults.length,
                 });
-                let result;
-                try {
-                    result = await persistDeepCleanProposedBatch(
-                        processed.processedRun,
-                        processed.batch.itemIndexes,
-                        {
-                            shouldStop: () => lifecycle.stopRequested,
-                            onProgress: ({ completed, total, ...progress }) => {
-                                if (lifecycle.stopRequested) return;
-                                reportBatchProgress(options.onProgress, processed.batch, 'direct-applying', {
-                                    ...progress,
-                                    current: completed,
-                                    total,
-                                    completedBatchCount: lifecycle.applyResults.length,
-                                });
-                            },
+                directFailureCode = 'direct_apply_failed';
+                const result = await persistDeepCleanProposedBatch(
+                    processed.processedRun,
+                    processed.batch.itemIndexes,
+                    {
+                        shouldStop: () => lifecycle.stopRequested,
+                        onProgress: ({ completed, total, ...progress }) => {
+                            if (lifecycle.stopRequested) return;
+                            reportBatchProgress(options.onProgress, processed.batch, 'direct-applying', {
+                                ...progress,
+                                current: completed,
+                                total,
+                                completedBatchCount: lifecycle.applyResults.length,
+                            });
                         },
-                    );
-                } catch (error) {
-                    if (lifecycle.stopRequested) return null;
-                    if (deepCleanRuntimeState.deepCleanSelection !== lifecycle) throw error;
-                    finalizeDeepCleanFailure(lifecycle, 'direct-apply', 'direct_apply_failed');
-                    throw error;
-                }
+                    },
+                );
+                directFailureCode = '';
                 lifecycle.applyResults.push(result);
                 const applied = result.unitResults.filter((unit) => unit.status === 'applied').length;
                 const failed = result.unitResults.length - applied;
                 logger.info(`[Deep Clean] direct apply complete applied=${applied} failed=${failed}`);
                 if (lifecycle.stopRequested) break;
                 if (shouldAbortDeepCleanDirectApply(result.unitResults)) {
-                    finalizeDeepCleanFailure(lifecycle, 'direct-apply', 'direct_apply_all_failed');
+                    directFailureCode = 'direct_apply_all_failed';
                     const partial = result.unitResults.filter(unit => unit.partialWrite);
                     if (partial.length) throw new Error(partial.map(unit => `${unit.resourceKey}：${unit.error}`).join('\n'));
                     throw new Error('Deep Clean direct apply failed for every unit');
@@ -500,7 +495,7 @@ export async function runDeepCleanProgramProcessing(options = {}) {
     } catch (error) {
         if (lifecycle?.stopRequested) return null;
         if (deepCleanRuntimeState.deepCleanSelection === lifecycle) {
-            finalizeDeepCleanFailure(lifecycle, 'processing', 'processing_failed');
+            finalizeDeepCleanFailure(lifecycle, directFailureCode ? 'direct-apply' : 'processing', directFailureCode || 'processing_failed');
         }
         throw error;
     }
@@ -622,11 +617,7 @@ export async function runDeepCleanApply(options = {}) {
             markDeepCleanStopped(lifecycle);
             return { ...result, stopped: true, nextSession: null };
         }
-        if (lifecycle.lookahead?.error) {
-            const error = lifecycle.lookahead.error;
-            finalizeDeepCleanFailure(lifecycle, 'lookahead-processing', 'lookahead_processing_failed');
-            throw error;
-        }
+        if (lifecycle.lookahead?.error) throw lifecycle.lookahead.error;
         if (lifecycle.lookahead?.processedRun) {
             const prepared = lifecycle.lookahead;
             lifecycle.reviewController = new AbortController();
@@ -645,7 +636,11 @@ export async function runDeepCleanApply(options = {}) {
     } catch (error) {
         if (lifecycle.stopRequested) return { stopped: true, nextSession: null };
         if (deepCleanRuntimeState.deepCleanSelection === lifecycle) {
-            finalizeDeepCleanFailure(lifecycle, 'review-apply', 'review_apply_failed');
+            if (lifecycle.lookahead?.error === error) {
+                finalizeDeepCleanFailure(lifecycle, 'lookahead-processing', 'lookahead_processing_failed');
+            } else {
+                finalizeDeepCleanFailure(lifecycle, 'review-apply', 'review_apply_failed');
+            }
         }
         throw error;
     }

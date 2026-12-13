@@ -131,9 +131,9 @@
 ## P-11 Deep Clean 部分失败却报告“全部完成”
 
 - **现象**：有 unit 失败，但完成页显示全部成功；applied/failed/retained 计数重叠。
-- **根因**：计数集合不互斥；`unprocessed` 被硬编码；Direct Apply 不检查全部失败。
-- **当前防护**：同一 AI 请求仅部分条目通过校验时保留有效结果，全部未通过则计为请求失败。`deriveDeepCleanCompletionSummary` 独立统计最终写入结果和 `failedUnits`。完成页和诊断共用 `hasFailures`，回退成功也会报告 AI 失败。`shouldAbortDeepCleanDirectApply` 在写入全部失败时中止。
-- **回归**：`tests/deep-clean-summary.mjs`、`tests/deep-clean-view.mjs`。
+- **根因**：计数集合不互斥；`unprocessed` 被硬编码；Direct Apply 不检查全部失败。若在内层先记录失败并执行停止清理，外层会把错误误判为主动停止。
+- **当前防护**：同一 AI 请求仅部分条目通过校验时保留有效结果，全部未通过则计为请求失败。`deriveDeepCleanCompletionSummary` 独立统计最终写入结果和 `failedUnits`。完成页和诊断共用 `hasFailures`，回退成功也会报告 AI 失败。`shouldAbortDeepCleanDirectApply` 在写入全部失败时中止。直接写入与预处理错误由各自的外层异常处理统一记录并上报。
+- **回归**：`tests/deep-clean-summary.mjs`、`tests/deep-clean-view.mjs`、`tests/deep-clean-write-safety.mjs`。
 - **禁止**：把写入失败归入保留原文，或把所有 AI 失败项都算成保留原文。
 - **剩余风险**：失败资源列表和重试体验仍可能受真实宿主数据影响。
 
