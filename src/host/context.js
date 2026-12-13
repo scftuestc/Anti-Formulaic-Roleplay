@@ -70,18 +70,27 @@ export function getCurrentChatIdentity() {
         chatMetadata?.chatId,
         chatMetadata?.chat_id,
     ];
+    // Character chat filenames are only unique within their owner. In a
+    // group, the speaking character can change without switching chats.
+    const groupId = String(hostContext.groupId ?? '').trim();
+    const characterId = String(hostContext.characterId ?? '').trim();
+    const avatar = characterId && hostContext.characters?.[characterId]?.avatar;
+    const scope = groupId ? ['group', groupId]
+        : avatar ? ['avatar', avatar]
+            : characterId ? ['character', characterId] : null;
+    const scoped = key => scope ? `owner:${JSON.stringify([...scope, key])}` : key;
     for (const candidate of hostCandidates) {
         if (candidate !== null && candidate !== undefined && String(candidate).trim()) {
-            return `host:${String(candidate).trim()}`;
+            return scoped(`host:${String(candidate).trim()}`);
         }
     }
 
-    const chat = appContext?.chat;
+    const chat = hostContext.chat ?? appContext?.chat;
     if (!chat || typeof chat !== 'object') return '';
     if (!fallbackChatIdentityByReference.has(chat)) {
         fallbackChatIdentityByReference.set(chat, `chat-ref:${++fallbackChatIdentitySequence}`);
     }
-    return fallbackChatIdentityByReference.get(chat);
+    return scoped(fallbackChatIdentityByReference.get(chat));
 }
 
 export function getCurrentCharacterContext() {

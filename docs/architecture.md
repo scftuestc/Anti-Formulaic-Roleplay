@@ -1,6 +1,6 @@
 # 当前架构与领域契约
 
-> 类型：手册 | 状态：current | 最后核对：2026-12-13 | 适用：dev / manifest 3.9.x
+> 类型：手册 | 状态：current | 最后核对：2026-12-14 | 适用：dev / manifest 3.9.x
 
 这是按任务查询的代码地图，不是必读全文。先用下面的导航找到 owner、P-xx 陷阱、C-xx 契约和测试，再读相关源码；代码、测试及模块顶部的 `Owns ...` 注释是最终事实。
 
@@ -18,7 +18,7 @@
 | AI 终稿/取消/写回保存 | `aiRewrite/runtime.js`、`task.js`、`apply.js`、`host/lifecycleEvents.js`、`chat/cleanse.js` | C-03～C-06、C-10、C-28，P-01～P-04、P-07、P-23 | `finalization`、`streaming-final-text`、`incremental-save-count`、`streaming`、`sillytavern-lifecycle` |
 | 消息/Swipe | `chat/messageBranch.js`、`chat/display.js`、`host/lifecycleEvents.js` | C-01、C-05、C-09、C-21、C-22，P-03、P-06 | `message-branch`、`host-order`、`manual-rebase`、`display-notification-identity`、`diff-button-live` |
 | 消息栏透视按钮 | `diff/view.js`、`dom/observer.js`、`host/lifecycleEvents.js`、`styles/diff.css` | P-22 | `diff-button-live` |
-| 聊天保存 | `chat/persistence.js`、`host/lifecycleEvents.js` | C-08～C-10；P-05～P-08 | `persistence`、`incremental-save-count`、`host-order` |
+| 聊天保存 | `host/context.js`、`chat/persistence.js`、`host/lifecycleEvents.js` | C-08～C-10；P-05～P-08 | `persistence`、`incremental-save-count`、`host-order` |
 | Difference/撤回 | `diff/events.js`、`messageMeta.js`、`state.js`、`compare.js`、`retention.js` | C-02、C-07，P-15 | `diff-compare`、`diff-document`、`unchanged-targets`、`manual-rebase` |
 | Deep Clean | `deepClean/lifecycle.js`、`contentItems.js`、`view.js`、`aiProcessing.js`、`deepClean/apply/*` | C-11、C-15～C-18、C-25、C-28，P-09～P-12、P-21、P-23 | `deep-clean-summary`、`deep-clean-view`、`deep-clean-write-safety`、`deep-clean-v1-retry`、`streaming` |
 | Shujuku | `shujuku/storageEvidence.js`、`realtime.js`、`shujuku/deepClean/replay.js`、`v1.js` | C-16、C-24，P-10、P-17 | `deep-clean-v1-retry`、`shujuku-realtime`，V2 回放改动先补测试 |
@@ -218,7 +218,7 @@ index.js（唯一直接导入宿主模块的组合根）
 
 ### 8. 保存
 
-普通聊天修改 → `queueIncrementalChatSave`（或在宿主 Swipe 槽物化前使用延迟版本）→ 按聊天身份合并/派发（不同聊天不合并）→ 调用宿主保存 → 比较 integrity 只作为“是否确认变化”的观测 → 失败重试一次 → 页面卸载时 flush。无法跟随切换的待保存必须记录 `discarded-chat-switch`，不得静默消失。
+普通聊天修改 → 入队时绑定聊天身份（含延迟 Swipe）→ 同一会话内合并/派发 → 调用宿主保存，明确失败时仅在原会话重试一次 → 比较同一会话的 integrity。卸载时 flush。切换后无法派发的任务记录 `discarded-chat-switch`，已发出但无法核实的回执记 `unconfirmed`。
 
 ## 不可破坏的领域契约
 

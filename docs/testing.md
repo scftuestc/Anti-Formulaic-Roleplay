@@ -1,6 +1,6 @@
 # 测试与验收手册
 
-> 类型：手册 | 状态：current | 最后核对：2026-12-13 | 适用：dev / manifest 3.9.x
+> 类型：手册 | 状态：current | 最后核对：2026-12-14 | 适用：dev / manifest 3.9.x
 
 按 [architecture 的修改导航](architecture.md#修改导航)定位任务要跑的测试；完整 C-xx 契约到回归测试的映射集中在该文档的契约表，本页不重复。
 
@@ -66,7 +66,7 @@ node --test tests/persistence.mjs
 
 | 文件 | 覆盖重点 |
 |---|---|
-| [persistence.mjs](../tests/persistence.mjs) | 请求合并、flush、延迟 Swipe 保存、跨聊天派发与 `discarded-chat-switch`、重试一次、integrity success/unconfirmed/failed、卸载 flush |
+| [persistence.mjs](../tests/persistence.mjs) | 合并、同名聊天与重开隔离、延迟 Swipe 和卸载 flush、切换后丢弃记录、同步/异步失败重试、integrity 缺失与跨聊天回执 |
 | [incremental-save-count.mjs](../tests/incremental-save-count.mjs) | 一次净化/一次 AI apply 只入队一次保存，包括 retention 变化 |
 | [host-order.mjs](../tests/host-order.mjs) | 流式/非流式 Swipe 槽顺序、宿主填充前延迟保存、>0 索引的 pending 槽分支 |
 | [message-branch.mjs](../tests/message-branch.mjs) | 非 record 消息拒绝、string/object Swipe 语义、Swipe extra 只镜像 `display_text` 并保留其他分支字段 |
@@ -153,7 +153,7 @@ node --test tests/persistence.mjs
 | 非流式 AI | 终稿事件上调度符合条件的 AI 任务，核对成功写回、失败回退 Program 和用户编辑后放弃旧结果。新 Swipe 槽未物化时延迟保存 |
 | 用户编辑 | 自动任务 stale；手动改写保留编辑尾部 |
 | Swipe | 切换、删除、非流式槽位、Difference 元数据重编号 |
-| 聊天保存 | 保存中切聊天、关闭页面、失败重试、integrity 未变化 |
+| 聊天保存 | 保存或延迟 Swipe 期间切换到同名聊天、重开原聊天、关闭页面、失败重试、integrity 未变化或缺失 |
 | Difference | 片段/全文、撤回、重净化、相关规则、`aiUnchanged` 标记 |
 | Deep Clean | 初始选择取消、运行中停止、并发修改拒绝、部分失败、Direct Apply 全失败、V1 迁移失败提示。保存期间编辑或切 Swipe 后核对实时正文、显示缓存及需复核提示。普通 SillyTavern 缺少生成/取消能力时在读取资源前提示并保留初始选择，可切换仅程序 |
 | Shujuku | V1 样本、V2 追加、行/列/原值变化、arm 后新增日志 |

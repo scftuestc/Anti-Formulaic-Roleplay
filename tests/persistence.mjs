@@ -17,6 +17,95 @@ async function reset() {
     module.resetIncrementalChatSaveState?.();
 }
 
+function saveEvents() {
+    return getAiRewriteRuntimeLog().filter(event => event.stage === 'incremental-save').map(event => event.details);
+}
+
+test('same-named chats are scoped to the character avatar or group, including reused host arrays', () => {
+    const { host } = installFakeHost({ context: { characterId: 0, characters: [{ avatar: 'a.png' }] } });
+    const first = getCurrentChatIdentity();
+    host.characters[0] = { avatar: 'b.png' };
+    const second = getCurrentChatIdentity();
+    host.groupId = 'b.png';
+    const group = getCurrentChatIdentity();
+    host.characterId = 1;
+    assert.equal(getCurrentChatIdentity(), group);
+    host.groupId = 'other';
+    assert.equal(new Set([first, second, group, getCurrentChatIdentity()]).size, 4);
+});
+
+test('a rejected save cannot retry against another owner or a reopened chat', async () => {
+    const module = await persistence();
+    for (const reopen of [false, true]) {
+        await reset();
+        clearAiRewriteDebugLog();
+        const calls = [];
+        const { host } = installFakeHost({
+            context: { characterId: 0, characters: [{ avatar: 'a.png' }, { avatar: 'b.png' }] },
+            saveChat: async () => {
+                calls.push(host.characterId);
+                if (calls.length === 1) throw new Error('fixture failure');
+            },
+        });
+        queueIncrementalChatSave();
+        host.characterId = 1;
+        if (reopen) {
+            module.resetIncrementalChatSaveState();
+            host.characterId = 0;
+        }
+        await module.flushIncrementalChatSave();
+        assert.deepEqual(calls, [0]);
+        assert.ok(saveEvents().some(event => event.outcome === 'discarded-chat-switch'));
+    }
+});
+
+test('a resolved false result is retried once and cannot confirm a save', async () => {
+    await reset();
+    clearAiRewriteDebugLog();
+    let calls = 0;
+    const chatMetadata = { integrity: 'first' };
+    installFakeHost({ context: { chatMetadata }, saveChat: async () => {
+        if (++calls === 1) return false;
+        chatMetadata.integrity = 'second';
+    } });
+    queueIncrementalChatSave();
+    await (await persistence()).flushIncrementalChatSave();
+    assert.equal(calls, 2);
+    assert.deepEqual(saveEvents().map(event => event.outcome), ['success']);
+});
+
+test('a different chat or a missing integrity cannot confirm an in-flight save', async () => {
+    for (const switched of [true, false]) {
+        await reset();
+        clearAiRewriteDebugLog();
+        const { host } = installFakeHost({ context: { chatMetadata: { integrity: 'first' } } });
+        queueIncrementalChatSave();
+        if (switched) host.chatId = 'other';
+        host.chatMetadata = { integrity: switched ? 'second' : '' };
+        await (await persistence()).flushIncrementalChatSave();
+        assert.equal(saveEvents()[0].outcome, 'unconfirmed');
+        assert.equal(saveEvents()[0].integrityChanged, false);
+    }
+});
+
+for (const path of ['timer', 'flush', 'chat-changed', 'replacement']) {
+    test(`deferred Swipe save keeps its original chat on ${path}`, async () => {
+        const module = await persistence();
+        await reset();
+        clearAiRewriteDebugLog();
+        const calls = [];
+        const { host } = installFakeHost({ saveChat: async () => calls.push(host.chatId) });
+        module.queueIncrementalChatSaveAfterHostSwipeSlot();
+        host.chatId = 'other';
+        if (path === 'timer') await tick();
+        if (path === 'chat-changed') module.resetIncrementalChatSaveState();
+        if (path === 'replacement') module.queueIncrementalChatSaveAfterHostSwipeSlot();
+        await module.flushIncrementalChatSave();
+        assert.deepEqual(calls, path === 'replacement' ? ['other'] : []);
+        assert.equal(saveEvents().filter(event => event.outcome === 'discarded-chat-switch').length, 1);
+    });
+}
+
 test('queued saves coalesce while a save is in flight', async () => {
     await reset();
     installDocumentStub();

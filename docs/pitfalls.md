@@ -1,6 +1,6 @@
 # 复发陷阱与防护手册
 
-> 类型：手册/经验库 | 状态：current | 最后核对：2026-12-13 | 适用：dev / manifest 3.9.x
+> 类型：手册/经验库 | 状态：current | 最后核对：2026-12-14 | 适用：dev / manifest 3.9.x
 
 按 architecture 的修改导航或下方索引定位 P-xx，只展开相关条目。每条依次记录现象、根因、防护、回归、禁止捷径和剩余风险；代码和测试是最终事实。
 
@@ -74,7 +74,7 @@
 
 - **现象**：净化后快速切聊天，旧内容被写入新聊天；关闭页面丢失最后一次修改。
 - **根因**：异步保存没有聊天身份校验；`CHAT_CHANGED` 触发时宿主已经切换，不能在事件里补存旧聊天。
-- **当前防护**：`chat/persistence.js` 按身份合并和派发保存：不同聊天不合并，新聊天在切换前调用宿主以冻结保存上下文；无法跟随切换的 pending 记录 `discarded-chat-switch`，不再静默失败；`flushIncrementalChatSave` 会把延迟 Swipe 计时器纳入工作并等待在途/待保存；`host/lifecycleEvents.js` 在 `pagehide`/`beforeunload` flush。
+- **当前防护**：`host/context.js` 用群组 ID 或角色头像标识（缺少时用角色 ID）区分同名聊天。保存队列在 `CHAT_CHANGED` 时递增会话序号，防止重开同一聊天后误用旧任务。延迟 Swipe、待保存和重试均核对入队身份，切换后跳过并记录 `discarded-chat-switch`。`pagehide`/`beforeunload` 的 flush 也处理延迟任务并等待在途保存。
 - **回归**：`tests/persistence.mjs`、`tests/host-order.mjs`。
 - **禁止**：在切换事件中保存旧聊天；每个调用点直接 `saveChat`；移除身份守卫；把不同聊天的待保存合并成一条。
 - **剩余风险**：同一聊天在保存途中再次入队、且在保存返回前切换聊天时，仍只能放弃并记录，无法补存；宿主是否在调用时冻结保存上下文需真实 Luker 验证。
@@ -101,7 +101,7 @@
 
 - **现象**：`saveChat` 返回 undefined 或没有抛错，但 Luker integrity 没变，实际没有确认落盘。
 - **根因**：Luker 的 `saveChatConditional` 可能内部吞错；integrity 是服务端确认信号，不是普通的返回布尔值。
-- **当前防护**：`chat/persistence.js` 保存前后读取 integrity；只有 integrity 确实变化才记 `success`，无 integrity 或未变化记 `unconfirmed`。没有可用保存函数记 `unavailable`；返回 `false` 或抛错会重试一次，第二次仍未确认记 `failed`，不无限循环。
+- **当前防护**：只有保存前后属于同一会话且两次 integrity 均非空、值不同才记 `success`。切换后收到回执、缺失或未变化时记 `unconfirmed`。缺少保存函数记 `unavailable`。同步或异步返回 `false`、抛错或拒绝时只在原会话重试一次，再失败记 `failed`。
 - **回归**：`tests/persistence.mjs` 覆盖保存函数缺失、返回 `false`、抛错重试和 integrity 观测。
 - **禁止**：只看函数是否抛错；把 `saveChat` 返回 undefined 当作成功；把 integrity 未变化直接认定为失败并反复重试；把诊断结果展示给用户时泄漏聊天正文。
 - **剩余风险**：无 integrity 环境只能报告 `unconfirmed`，无法得到强确认。
