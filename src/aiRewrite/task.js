@@ -114,6 +114,18 @@ export function validateAutomaticAiRewriteContent(taskLike, options = {}) {
     };
 }
 
+export function getAiRewriteMessageKey(index, branchKey = 'main') {
+    return `${Number(index)}:${String(branchKey || 'main')}`;
+}
+
+export function markAiRewriteTargetEdited(index, branchKey = 'main') {
+    if (!Number.isInteger(index) || index < 0) return false;
+    const key = getAiRewriteMessageKey(index, branchKey);
+    aiRewriteState.editedMessageKeys.add(key);
+    recordAiRewriteDebug('target-edited', { index, branchKey }, 'warn');
+    return true;
+}
+
 export function getTaskFreshnessIssue(task) {
     const { chat } = getAppContext();
     const msg = Array.isArray(chat) ? chat[task.index] : null;
@@ -128,7 +140,7 @@ export function getTaskFreshnessIssue(task) {
     if (getMessageDiffBranchKey(msg) !== task.branchKey) return 'branch-changed';
     if (typeof msg.mes !== 'string') return 'message-text-missing';
     if (task.automatic === true
-        && aiRewriteState.editedMessageKeys.has(`${Number(task.index)}:${String(task.branchKey || 'main')}`)
+        && aiRewriteState.editedMessageKeys.has(getAiRewriteMessageKey(task.index, task.branchKey))
         && typeof task.claimedMessageText === 'string'
         && msg.mes !== task.claimedMessageText) {
         return 'message-text-changed';

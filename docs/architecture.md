@@ -15,7 +15,7 @@
 | 宿主识别/AI 传输/模型列表 | `integrations/luker.js`、`tavernHelper.js`、`aiRewrite/generation.js`、`isolatedRequest.js`、`settingsEvents.js` | [硬边界](#硬边界) 6，C-25、C-28，P-21、P-23 | `luker-host`、`tavern-helper-boundary`、`streaming`、`sillytavern-lifecycle` |
 | 输入框按钮/旧脚本维护 | `aiRewrite/composerButton.js`、`integrations/legacyMaintenance.js`、`src/events.js` | [硬边界](#硬边界) 9，P-23 | `composer-button`、`legacy-maintenance`、`tavern-helper-boundary`、`boot-guard` |
 | AI 回抄/边界 | `aiRewrite/boundary*.js`、`narrationCopies.js`、`adjacentContinuation.js` | C-05、C-14；P-14 | `boundary-dialogue`、`boundary-writeback`、`narration-copies`、`adjacent-continuation` |
-| AI 终稿/取消/写回保存 | `aiRewrite/runtime.js`、`task.js`、`apply.js`、`host/lifecycleEvents.js`、`chat/cleanse.js` | C-03～C-06、C-10、C-28，P-01～P-04、P-07、P-23 | `finalization`、`streaming-final-text`、`incremental-save-count`、`streaming`、`sillytavern-lifecycle` |
+| AI 终稿/取消/写回保存 | `aiRewrite/runtime.js`、`targets.js`、`task.js`、`apply.js`、`host/lifecycleEvents.js`、`chat/cleanse.js` | C-03～C-06、C-10、C-28，P-01～P-04、P-07、P-23 | `finalization`、`streaming-final-text`、`incremental-save-count`、`streaming`、`sillytavern-lifecycle` |
 | 消息/Swipe | `chat/messageBranch.js`、`chat/display.js`、`host/lifecycleEvents.js` | C-01、C-05、C-09、C-21、C-22，P-03、P-06 | `message-branch`、`host-order`、`manual-rebase`、`display-notification-identity`、`diff-button-live` |
 | 消息栏透视按钮 | `diff/view.js`、`dom/observer.js`、`host/lifecycleEvents.js`、`styles/diff.css` | P-22 | `diff-button-live` |
 | 聊天保存 | `host/context.js`、`chat/persistence.js`、`host/lifecycleEvents.js` | C-08～C-10；P-05～P-08 | `persistence`、`incremental-save-count`、`host-order` |
@@ -94,7 +94,8 @@ index.js（唯一直接导入宿主模块的组合根）
 |---|---|---|
 | `src/aiRewrite/index.js` | AI 子系统的公开门面 | runtime/task/debug 的稳定 API |
 | `src/aiRewrite/runtime.js` | 自动/手动编排、任务去重、超时/取消、流式提前请求、终稿所有权、pending apply | `markAiRewriteFinalCleanseReady`、`requestManualAiRewriteForMessage`、`scheduleAiRewriteForMessage`、`cancelAiRewriteTask` |
-| `src/aiRewrite/task.js` | 设置快照、配置与生成能力同步检查、任务身份、内容新鲜度、手动尾部保留 | `snapshotAiRewriteTaskSettings`、`getAiConfigIssue`、`getTaskFreshnessIssue`、`resolveManualProgramTail` |
+| `src/aiRewrite/targets.js` | 自动与手动改写候选、冻结消息与分支身份、确认及查询活动目标 | `buildAiRewriteTaskCheck`、`validateAiRewriteMessageTarget`、`hasInvalidAiRewriteTarget` |
+| `src/aiRewrite/task.js` | 设置快照、配置与生成能力同步检查、分支编辑标记、任务身份、内容新鲜度、手动尾部保留 | `snapshotAiRewriteTaskSettings`、`getAiConfigIssue`、`getTaskFreshnessIssue`、`resolveManualProgramTail` |
 | `src/aiRewrite/matching.js` | AI 规则编译、XML 范围、变量/注释/代码保护、命中与句子目标 | `collectAiMatches`、`buildRewriteItems`、`resolveRewriteTrackedRanges` |
 | `src/aiRewrite/planning.js` | Prompt 渲染、上下文窗口、`locked_context`、保护范围 | `groupRewriteItemsByPrompt`、`renderPrompt`、`renderMultiItemPromptPure` |
 | `src/aiRewrite/generation.js` | 改写请求编排、传输选择和按 ID 取消，Deep Clean 复用底层调用 | `getAiRewriteTransport`、`requestAiRewrite`、`callAiRewriteGenerateRaw` |
@@ -232,7 +233,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | C-03 | 阶段来源不可混用；Program 终稿从源文本重算，流式 AI 候选不得落盘 | `chat/cleanse.js`、`aiRewrite/apply.js`、`rules/engine.js` | `tests/streaming-final-text.mjs` |
 | C-04 | 一条消息的终稿只能有一个所有者：AI 或 Program；失败或被取消必须交还 Program，用户已编辑时不得回写 | `aiRewrite/runtime.js`、`host/lifecycleEvents.js` | `tests/finalization.mjs` |
 | C-05 | 写回前必须校验消息、分支、当前正文和前一阶段；任一不符即 stale | `aiRewrite/apply.js`、`aiRewrite/task.js` | `tests/finalization.mjs`、`tests/boundary-writeback.mjs` |
-| C-06 | 用户编辑后自动任务必须 stale；不能只靠宿主尾部追加判断 | `host/lifecycleEvents.js`、`aiRewrite/runtime.js` | `tests/finalization.mjs` |
+| C-06 | 用户编辑后自动任务必须 stale；不能只靠宿主尾部追加判断 | `host/lifecycleEvents.js`、`aiRewrite/task.js` | `tests/finalization.mjs` |
 | C-07 | 已撤回消息不得再次净化或 AI 改写；撤回保护在分支级，legacy 消息级保护要保留 | `diff/messageMeta.js`、`chat/cleanse.js` | `tests/unchanged-targets.mjs`、`tests/manual-rebase.mjs` |
 | C-08 | 保存队列按聊天身份合并与守卫：不同聊天不得互相覆盖或静默丢弃；延迟 Swipe 保存纳入 flush；失败最多重试一次；卸载 flush | `chat/persistence.js` | `tests/persistence.mjs`、`tests/host-order.mjs` |
 | C-09 | Luker 新 Swipe 槽未物化时只能写 `mes`，保存要等宿主填充 | `chat/messageBranch.js`、`chat/persistence.js` | `tests/host-order.mjs` |

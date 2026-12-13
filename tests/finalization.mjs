@@ -5,9 +5,14 @@ import { generationLifecycle } from '../src/host/generationLifecycle.js';
 import {
     buildAiRewriteTaskCheck,
     cancelAiRewriteTask,
+    getActiveAiRewriteBranchKeyForMessage,
+    hasInvalidAiRewriteTarget,
+    isLiveAiRewriteTargetMessage,
     markAiRewriteFinalCleanseReady,
+    markAiRewriteTargetEdited,
     resetAiRewriteRuntimeState,
     scheduleAiRewriteForMessage,
+    validateAiRewriteMessageTarget,
 } from '../src/aiRewrite/runtime.js';
 import { getTaskFreshnessIssue } from '../src/aiRewrite/task.js';
 import { clearAiRewriteDebugLog, getAiRewriteRuntimeLog } from '../src/aiRewrite/debug.js';
@@ -174,6 +179,34 @@ test('cancelling a running request that owns the final commit returns it to Prog
     } finally {
         cancelAiRewriteTask('test-cleanup');
         resolveGenerate?.('{}');
+        restore();
+    }
+});
+
+test('a frozen automatic target follows the message reference and original Swipe until reset', () => {
+    const h = setup();
+    const restore = installReply({ calls: 0 });
+    try {
+        h.msg.swipes = [h.msg.mes, h.msg.mes];
+        h.msg.swipe_id = 0;
+        assert.equal(isLiveAiRewriteTargetMessage(h.msg), false);
+        const { task } = buildAiRewriteTaskCheck(h.payload);
+        assert.equal(getActiveAiRewriteBranchKeyForMessage(h.msg), 'swipe:0');
+        assert.equal(validateAiRewriteMessageTarget(h.payload).ok, true);
+        markAiRewriteTargetEdited(0, 'swipe:1');
+        h.msg.mes += '追加内容。';
+        assert.equal(getTaskFreshnessIssue(task), '');
+        h.msg.swipe_id = 1;
+        assert.equal(validateAiRewriteMessageTarget(h.payload).reason, 'branch-changed');
+        assert.equal(getActiveAiRewriteBranchKeyForMessage(h.msg), 'swipe:0');
+        h.chat[0] = { ...h.msg };
+        assert.equal(hasInvalidAiRewriteTarget(h.chat), true);
+        assert.equal(isLiveAiRewriteTargetMessage(h.chat[0]), false);
+        assert.equal(validateAiRewriteMessageTarget(h.payload).reason, 'message-reference-changed');
+        resetAiRewriteRuntimeState();
+        assert.equal(isLiveAiRewriteTargetMessage(h.msg), false);
+        assert.equal(hasInvalidAiRewriteTarget(h.chat), false);
+    } finally {
         restore();
     }
 });
