@@ -9,7 +9,7 @@ import {
     countProcessorMatches,
 } from '../src/rules/engine.js';
 import { compileRegexTarget } from '../src/rules/regex.js';
-import { collectAiMatches } from '../src/aiRewrite/matching.js';
+import { collectAiMatches, compileAiMatchers } from '../src/aiRewrite/matching.js';
 import { findRelatedRulesForDiffChange } from '../src/diff/relatedRules.js';
 
 test('replacement lists drop separators and trailing blank lines', () => {
@@ -77,6 +77,41 @@ test('sticky regex flags are normalized away before matching', () => {
     }], { warn() {} }).dataProcessors;
     assert.equal(countProcessorMatches('a a', processors), 2);
     assert.equal(applyCompiledReplacements('a a', processors), 'X X');
+});
+
+test('Program and AI use the validated matcher for each target without repeating empty-string probes', (t) => {
+    const probes = [];
+    const testPattern = RegExp.prototype.test;
+    t.mock.method(RegExp.prototype, 'test', function (text) {
+        if (text === '' && this.source === 'probe') probes.push(this);
+        return testPattern.call(this, text);
+    });
+    for (const mode of ['simple', 'regex']) {
+        const rule = { mode, targets: ['probe'], replacements: ['ok'] };
+        const { dataProcessors } = compileProcessors([{ subRules: [rule] }]);
+        const matchers = compileAiMatchers({ rules: [{ subRules: [{ ...rule, rewriteMode: 'ai' }] }] });
+        assert.equal(probes.length, 2);
+        assert.equal(dataProcessors[0].regex, probes[0]);
+        assert.equal(matchers[0].regex, probes[1]);
+        assert.notEqual(matchers[0].regex, dataProcessors[0].regex);
+        assert.equal(applyCompiledReplacements('probe probe', dataProcessors), 'ok ok');
+        probes.length = 0;
+    }
+});
+
+test('reused AI matchers keep captures inside each body and leave no scan position behind', () => {
+    const subRules = [
+        { mode: 'regex', targets: ['/(?<hit>A)/iy', '/(?=a)/'], rewriteMode: 'ai' },
+        { mode: 'simple', targets: ['B?', 'a|b'], rewriteMode: 'ai' },
+    ];
+    const compiledMatchers = compileAiMatchers({ rules: [{ subRules }] });
+    assert.equal(compiledMatchers.length, 2);
+    const source = 'A<content>A</content>A<content>a</content>';
+    for (let i = 0; i < 2; i++) {
+        const hits = collectAiMatches(source, {}, { xmlScopeTag: 'content' }, { compiledMatchers });
+        assert.deepEqual(hits.map(hit => hit.groups.hit), ['A', 'a']);
+        assert.ok(compiledMatchers.every(({ regex }) => regex.lastIndex === 0));
+    }
 });
 
 test('zero-width lookaround targets are rejected', () => {

@@ -28,18 +28,14 @@ function normalizeRegexLiteralFlags(rawFlags) {
     return { ok: true, flags: normalizedFlags };
 }
 
-function hasZeroWidthMatch(regex) {
+// matchAll snapshots lastIndex and advances past zero-width hits by code point in Unicode mode.
+export function* iterateRuleMatches(source, regex, start = 0, end = source.length) {
+    regex.lastIndex = start;
+    const matches = source.matchAll(regex);
     regex.lastIndex = 0;
-    try {
-        let match;
-        while ((match = regex.exec(ZERO_WIDTH_PROBE_TEXT)) !== null) {
-            if (match[0].length === 0) return true;
-            if (regex.lastIndex === match.index) regex.lastIndex += 1;
-            if (regex.lastIndex > ZERO_WIDTH_PROBE_TEXT.length) break;
-        }
-        return false;
-    } finally {
-        regex.lastIndex = 0;
+    for (const match of matches) {
+        if (match.index >= end) break;
+        if (match[0] && match.index + match[0].length <= end) yield match;
     }
 }
 
@@ -57,12 +53,10 @@ export function compileRegexTarget(target) {
         flags = normalized.flags;
     }
     try {
-        let regex = new RegExp(pattern, flags);
-        const matchesEmptyString = regex.test('');
-        regex.lastIndex = 0;
-        if (matchesEmptyString) return { ok: false, error: { message: '会匹配空字符串，存在风险，请改写规则。' } };
-        if (hasZeroWidthMatch(regex)) {
-            return { ok: false, error: { message: '会匹配零宽位置，存在插入风险，请改写规则。' } };
+        const regex = new RegExp(pattern, flags);
+        if (regex.test('')) return { ok: false, error: { message: '会匹配空字符串，存在风险，请改写规则。' } };
+        for (const match of ZERO_WIDTH_PROBE_TEXT.matchAll(regex)) {
+            if (!match[0]) return { ok: false, error: { message: '会匹配零宽位置，存在插入风险，请改写规则。' } };
         }
         return { ok: true, value: { source, pattern, flags, regex } };
     } catch (e) {

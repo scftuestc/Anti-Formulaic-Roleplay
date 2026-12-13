@@ -2,7 +2,7 @@ import { extensionName } from '../settings/defaults.js';
 import { getAppContext } from '../host/appContext.js';
 import { programRuntimeState } from './state.js';
 import { logger } from '../log.js';
-import { buildSimpleWildcardPattern, compileRegexTarget } from './regex.js';
+import { buildSimpleWildcardPattern, compileRegexTarget, iterateRuleMatches } from './regex.js';
 import { escapeRegExp } from '../util/regex.js';
 import { collectMvuStatusPlaceholderRanges, findNextScopeTagMatch, mergeScopeTagsWithBuiltins } from '../scope/model.js';
 
@@ -58,7 +58,7 @@ export function compileSimpleTargetPattern(target) {
         if (regex.test('')) {
             return { ok: false, error: { message: '会匹配空字符串，存在风险，请改写规则。' } };
         }
-        return { ok: true, value: { pattern } };
+        return { ok: true, value: { pattern, regex } };
     } catch (error) {
         return { ok: false, error: { message: error?.message || '简易规则语法错误。' } };
     }
@@ -91,10 +91,6 @@ function createProcessorBucket() {
 function addTextTargetToBucket(bucket, target, replacements) {
     bucket.textTargets.push(target);
     bucket.wordToReplacements[target] = replacements;
-}
-
-function addProcessorToBucket(bucket, processor) {
-    bucket.processors.push(processor);
 }
 
 function finalizeProcessorBucket(bucket) {
@@ -138,38 +134,17 @@ function compileReplacementProcessors(rules, options, includeAi) {
                         addTextTargetToBucket(dataBucket, t, replacements);
                     }
                 }
-            } else if (mode === 'regex') {
-                for (const t of targets) {
-                    if (t) {
-                        const compiled = compileRegexTarget(t);
-                        if (!compiled.ok) {
-                            warn(`忽略非法正则表达式: ${t} (${compiled.error.message})`);
-                            continue;
-                        }
-                        const processorBase = {
-                            replacements,
-                            kind: 'regex',
-                        };
-                        addProcessorToBucket(dataBucket, {
-                            ...processorBase,
-                            regex: new RegExp(compiled.value.regex.source, compiled.value.regex.flags),
-                        });
+            } else if (mode === 'regex' || mode === 'simple') {
+                const compile = mode === 'regex' ? compileRegexTarget : compileSimpleTargetPattern;
+                for (const target of targets) {
+                    if (!target) continue;
+                    const compiled = compile(target);
+                    if (!compiled.ok) {
+                        const label = mode === 'regex' ? '忽略非法正则表达式' : '简易规则解析失败';
+                        warn(`${label}: ${target} (${compiled.error.message})`);
+                        continue;
                     }
-                }
-            } else if (mode === 'simple') {
-                for (const t of targets) {
-                    if (t) {
-                        const compiled = compileSimpleTargetPattern(t);
-                        if (!compiled.ok) {
-                            warn(`简易规则解析失败: ${t} (${compiled.error.message})`);
-                            continue;
-                        }
-                        addProcessorToBucket(dataBucket, {
-                            regex: new RegExp(compiled.value.pattern, 'gmu'),
-                            replacements,
-                            kind: 'simple',
-                        });
-                    }
+                    dataBucket.processors.push({ regex: compiled.value.regex, replacements, kind: mode });
                 }
             }
         }
@@ -397,9 +372,7 @@ export function countProcessorMatches(originalText, processors = []) {
 
     (Array.isArray(processors) ? processors : []).forEach((processor) => {
         if (!processor?.regex) return;
-        processor.regex.lastIndex = 0;
-        for (const match of originalText.matchAll(processor.regex)) {
-            if (!match[0]) continue;
+        for (const match of iterateRuleMatches(originalText, processor.regex)) {
             if (!protectedRanges.some((range) => match.index < range.end && range.start < match.index + match[0].length)) hitCount++;
         }
     });

@@ -7,8 +7,8 @@
 
 import { splitTextRangeIntoSentences as splitEditableRangeIntoSentences } from '../text/sentences.js';
 import { logger } from '../log.js';
-import { buildSimpleTargetPattern, buildTargetLiteralPattern, pickReplacement, resolveProcessorReplacement } from '../rules/engine.js';
-import { compileRegexTarget } from '../rules/regex.js';
+import { compileSimpleTargetPattern, buildTargetLiteralPattern, pickReplacement, resolveProcessorReplacement } from '../rules/engine.js';
+import { compileRegexTarget, iterateRuleMatches } from '../rules/regex.js';
 import { collectMvuStatusPlaceholderRanges, normalizeOptionalXmlTagNameInput } from '../scope/model.js';
 import { collectXmlCommentRanges, maskXmlCommentRanges } from './commentProtection.js';
 import { collectScopeRanges } from './planning.js';
@@ -128,10 +128,8 @@ function subtractRanges(sourceRanges, excludedRanges) {
 function collectCodeRanges(text) {
     const ranges = [];
     const fenceRegex = /```[\s\S]*?```/g;
-    let fenceMatch;
-    while ((fenceMatch = fenceRegex.exec(text)) !== null) {
+    for (const fenceMatch of text.matchAll(fenceRegex)) {
         ranges.push({ start: fenceMatch.index, end: fenceMatch.index + fenceMatch[0].length });
-        if (fenceMatch[0].length === 0) fenceRegex.lastIndex += 1;
     }
 
     for (let index = 0; index < text.length; index++) {
@@ -172,31 +170,17 @@ export function compileAiMatchers(settings) {
                 const normalizedTarget = String(target || '');
                 if (!normalizedTarget) return;
                 try {
-                    if (mode === 'regex') {
-                        const compiled = compileRegexTarget(normalizedTarget);
+                    if (mode === 'regex' || mode === 'simple') {
+                        const compile = mode === 'regex' ? compileRegexTarget : compileSimpleTargetPattern;
+                        const compiled = compile(normalizedTarget);
                         if (!compiled.ok) {
-                            logger.warn(`AI 改写忽略非法正则表达式: ${normalizedTarget} (${compiled.error.message})`);
+                            logger.warn(`AI 改写忽略非法规则: ${normalizedTarget} (${compiled.error.message})`);
                             return;
                         }
-                        const regex = new RegExp(compiled.value.regex.source, compiled.value.regex.flags);
-                        if (regex.test('')) {
-                            logger.warn(`AI 改写忽略空匹配正则: ${normalizedTarget}`);
-                            return;
-                        }
-                        regex.lastIndex = 0;
-                        matchers.push({ ...base, target: normalizedTarget, regex });
+                        matchers.push({ ...base, target: normalizedTarget, regex: compiled.value.regex });
                         return;
                     }
-
-                    const pattern = mode === 'simple'
-                        ? buildSimpleTargetPattern(normalizedTarget)
-                        : buildTargetLiteralPattern(normalizedTarget);
-                    const regex = new RegExp(pattern, 'gmu');
-                    if (regex.test('')) {
-                        logger.warn(`AI 改写忽略空匹配规则: ${normalizedTarget}`);
-                        return;
-                    }
-                    regex.lastIndex = 0;
+                    const regex = new RegExp(buildTargetLiteralPattern(normalizedTarget), 'gmu');
                     matchers.push({ ...base, target: normalizedTarget, regex });
                 } catch (err) {
                     logger.warn(`AI 改写规则解析失败: ${normalizedTarget}`, err);
@@ -237,13 +221,10 @@ export function collectAiMatches(text, settings, aiSettings, options = {}) {
         : compileAiMatchers(settings);
     for (const matcher of matchers) {
         for (const segment of segments) {
-            matcher.regex.lastIndex = segment.start;
-            for (const match of source.matchAll(matcher.regex)) {
-                const matchedText = String(match[0] || '');
+            for (const match of iterateRuleMatches(source, matcher.regex, segment.start, segment.end)) {
+                const matchedText = match[0];
                 const start = match.index;
                 const end = start + matchedText.length;
-                if (start >= segment.end) break;
-                if (!matchedText || end > segment.end) continue;
                 if (isAllowedByScope(start, end)
                     && !rangeOverlapsAny(start, end, placeholderRanges)
                     && !rangeOverlapsAny(start, end, codeRanges)

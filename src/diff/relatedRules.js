@@ -1,4 +1,4 @@
-import { compileRegexTarget } from '../rules/regex.js';
+import { compileRegexTarget, iterateRuleMatches } from '../rules/regex.js';
 import { compileSimpleTargetPattern } from '../rules/engine.js';
 
 const maxCandidateCount = 10;
@@ -62,9 +62,7 @@ function regexOverlapsSelectedOldRange(regex, change = {}) {
     const selected = getSelectedOldRange(change);
     if (!selected) return false;
     try {
-        regex.lastIndex = 0;
-        for (const match of selected.source.matchAll(regex)) {
-            if (!match[0]) continue;
+        for (const match of iterateRuleMatches(selected.source, regex)) {
             const matchStart = match.index;
             const matchEnd = match.index + match[0].length;
             const overlaps = selected.start === selected.end
@@ -88,16 +86,6 @@ function chooseStrongerEvidence(current, candidate) {
         return candidate;
     }
     return current;
-}
-
-function compileSimpleTarget(target = '') {
-    const compiled = compileSimpleTargetPattern(target);
-    if (!compiled.ok) return null;
-    try {
-        return new RegExp(compiled.value.pattern, 'gmu');
-    } catch (_err) {
-        return null;
-    }
 }
 
 function getModeLabel(mode = 'text') {
@@ -179,8 +167,9 @@ function scoreSimpleRule(targets = [], change = {}, reasons = []) {
     let best = scoreEvidence(0, 0, reasons);
 
     for (const target of targets) {
-        const regex = compileSimpleTarget(target);
-        if (!regex) continue;
+        const compiled = compileSimpleTargetPattern(target);
+        if (!compiled.ok) continue;
+        const regex = compiled.value.regex;
         if (regexOverlapsSelectedOldRange(regex, change)) {
             best = chooseStrongerEvidence(best, scoreEvidence(evidenceStrength.local, 96, reasons));
             addReason(reasons, '简易规则命中选中差异范围');
