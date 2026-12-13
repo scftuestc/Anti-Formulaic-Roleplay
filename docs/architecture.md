@@ -20,7 +20,7 @@
 | 消息栏透视按钮 | `diff/view.js`、`dom/observer.js`、`host/lifecycleEvents.js`、`styles/diff.css` | P-22 | `diff-button-live` |
 | 聊天保存 | `host/context.js`、`chat/persistence.js`、`host/lifecycleEvents.js` | C-08～C-10；P-05～P-08 | `persistence`、`incremental-save-count`、`host-order` |
 | Difference/撤回 | `diff/events.js`、`messageMeta.js`、`state.js`、`compare.js`、`retention.js` | C-02、C-07，P-15 | `diff-compare`、`diff-document`、`unchanged-targets`、`manual-rebase` |
-| Deep Clean | `deepClean/lifecycle.js`、`contentItems.js`、`view.js`、`aiProcessing.js`、`deepClean/apply/*` | C-11、C-15～C-18、C-25、C-28，P-09～P-12、P-21、P-23 | `deep-clean-summary`、`deep-clean-view`、`deep-clean-write-safety`、`deep-clean-v1-retry`、`streaming` |
+| Deep Clean | `deepClean/lifecycle.js`、`inventory.js`、`contentItems.js`、`view.js`、`aiPlanning.js`、`aiProcessing.js`、`deepClean/apply/*` | C-11、C-15～C-18、C-25、C-28，P-09～P-12、P-21、P-23 | `deep-clean-inventory`、`deep-clean-planning`、`deep-clean-summary`、`deep-clean-view`、`deep-clean-write-safety`、`deep-clean-v1-retry`、`streaming` |
 | Shujuku | `shujuku/storageEvidence.js`、`realtime.js`、`shujuku/deepClean/replay.js`、`v1.js` | C-16、C-24，P-10、P-17 | `deep-clean-v1-retry`、`shujuku-realtime`，V2 回放改动先补测试 |
 | 启动/设置迁移 | 根目录 `index.js`、`host/bootGuard.js`、`settings/defaults.js`、`migration.js` | C-23、C-26、C-27，[兼容规则](development.md#设置与持久数据兼容) | `boot-guard`、`settings-cleanup`、`request-options`、`ai-prompt`、`builtin-preset`、`theme` |
 | 预设 | `presets/application.js`、`model.js`、`bindings.js`、`builtin.js`、`view.js`、`events.js` | C-19、C-27，P-20 | `presets`、`builtin-preset`、`preset-save-state` |
@@ -212,6 +212,8 @@ index.js（唯一直接导入宿主模块的组合根）
 `startDeepCleanRun` → 选择资源 → 冻结输入 → 读取 content items → 扫描 → Program 处理（可选 AI）→ Review/Direct Apply → 按资源 unit 写入 → 完成/停止/错误汇总。
 
 程序 + AI 模式仅在选用助手传输时等待生成与取消能力，预检失败保留初始选择，不冻结或读取资源。请求超时与取消见 C-25、C-28。写入 unit 之间没有全局事务。各资源写前复核范围见 [P-09](pitfalls.md#p-09-deep-clean-只校验目标条目就整文件写回)。服务器已接受写入但校验或实时同步失败时，保留需复核提示。
+
+`aiPlanning.js` 按条目顺序扩展候选批次，超限时二分查找能放下的最长前缀。多条来源合计最多 40,000，单条可独立超出此限制。完整提示词用 `renderMultiItemPromptPure` 实际渲染，以字符串 `length` 计，最多 50,000。单条提示词超限时保留程序回退所需的投影，不拆分条目。
 
 ### 7. Shujuku
 

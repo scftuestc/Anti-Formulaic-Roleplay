@@ -76,6 +76,7 @@ node --test tests/persistence.mjs
 | 文件 | 覆盖重点 |
 |---|---|
 | [deep-clean-inventory.mjs](../tests/deep-clean-inventory.mjs) | 角色与同名聊天去重、关联顺序、人设连接单次读取、实时聊天补录、目录并发上限、乱序返回、失败与取消时中止同批请求 |
+| [deep-clean-planning.mjs](../tests/deep-clean-planning.mjs) | AI 组批的来源与完整提示词长度边界、超长条目、正文投影、自定义模板、条目顺序和候选读取次数 |
 | [deep-clean-summary.mjs](../tests/deep-clean-summary.mjs) | 两套宿主聊天目录错误与空列表、运行归属、仅初始选择可取消、AI 请求部分/全部失败、回退后的诊断、写入计数互斥、EJS |
 | [deep-clean-view.mjs](../tests/deep-clean-view.mjs) | 资源选择/搜索局部更新、选中顺序与输入复用。扫描/批处理/Apply 固定进度字段、冻结统计/身份缓存、阶段/批次回退和 Lookahead 跳过。完成页与诊断区分 AI 和写入结果，兼容旧诊断 |
 | [deep-clean-write-safety.mjs](../tests/deep-clean-write-safety.mjs) | 世界书/人设/聊天写前重读，角色整数组合并与精简镜像，写后校验、保存期间编辑、切聊天、Swipe 选择与显示缓存、Luker integrity、Direct Apply 已写入但未同步的提示 |
@@ -118,7 +119,7 @@ node --test tests/persistence.mjs
 2. **预设**：导出排除连接字段、导入后的完整 UI 编辑器流程、全局默认与角色/补全预设的优先级。
 3. **范围与保护**：`protect`/`cleanse-inside` 范围标签、未闭合标签、嵌套标签、代码块/注释/变量块/MVU 的交互缺组合测试。
 4. **DOM 保护**：`dom/observer.js` 已测 Diff 按钮投影和消息外 mutation；宿主输入重写、theater/Shadow DOM 观察与卸载清理仍缺直接测试。`dom/protection.js` 的宿主选择器和跳过用户消息行为也缺直接测试。
-5. **Deep Clean 编排**：`scan.js`、`programProcessing.js`、`aiPlanning.js`、`review.js`、`apply/index.js` 缺完整流程测试。
+5. **Deep Clean 编排**：AI 组批已有独立测试，仍缺从扫描、程序候选、组批到 Review 和 Apply 的完整流程测试。
 6. **角色卡写入**：已覆盖合并数组的并发修改。多个标量字段同时合并、真实宿主代理对象和服务端写入竞态仍需验证。
 7. **Deep Clean Review 编辑**：可编辑比较的取消、竞争和等待编辑完成缺测试。
 8. **终稿组合**：`partial`、`unchanged-targets` 等所有 pending apply 结果与 final cleanse 的组合未完全覆盖。

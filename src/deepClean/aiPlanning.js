@@ -1,6 +1,5 @@
 import { renderMultiItemPromptPure } from '../aiRewrite/planning.js';
 import { collectAiXmlScopeSegments } from '../aiRewrite/matching.js';
-import { buildAiRewriteGenerateRawConfig } from '../aiRewrite/generation.js';
 import { getPresetAiRewriteSettings } from '../presets/model.js';
 import { getDeepCleanItemAiScopeSettings } from './scan.js';
 
@@ -67,17 +66,15 @@ function createPlanningContext(run) {
     return {
         input: run.input,
         contentItems: run.contentItems,
-        programProposedResults: Array.isArray(run.programProposedResults) ? run.programProposedResults : [],
         promptSettings: getFrozenPromptSettings(run.input),
         promptScopeSettings: getPromptScopeSettings(run.input),
     };
 }
 
-function buildRequestItem(context, itemIndex) {
+function buildRequestItem(context, itemIndex, programResult) {
     const item = context.contentItems[itemIndex];
     if (!item || item.aiEligible !== true || item.protectionReason) return null;
 
-    const programResult = context.programProposedResults.find((entry) => entry?.itemIndex === itemIndex);
     const effectiveSource = String(programResult?.programCandidate ?? item.originalText ?? '');
     const programRewriteItems = Array.isArray(programResult?.rewriteItems) ? programResult.rewriteItems : [];
     if (programRewriteItems.length === 0) return null;
@@ -106,14 +103,12 @@ function buildRequestItem(context, itemIndex) {
 }
 
 function renderRequestItems(context, requestItems) {
-    const prompt = renderMultiItemPromptPure(
+    return renderMultiItemPromptPure(
         requestItems,
         context.promptScopeSettings,
         context.promptSettings,
         context.promptSettings.promptTemplate,
     );
-    return buildAiRewriteGenerateRawConfig(prompt, context.promptSettings)
-        .ordered_prompts[0].content;
 }
 
 export function renderDeepCleanAiRequest(run, request) {
@@ -123,6 +118,34 @@ export function renderDeepCleanAiRequest(run, request) {
         prompt: renderRequestItems(context, requestItems),
         requestItems,
     };
+}
+
+function findBatchEnd(context, items, start) {
+    // Each single item already fits. Double the prefix until a budget binds,
+    // then check the exact rendered prompt only within the last interval.
+    const fits = end => renderRequestItems(context, items.slice(start, end)).length <= completePromptLimit;
+    let accepted = start + 1;
+    let sourceLength = items[start].requestSource.length;
+    while (accepted < items.length) {
+        const target = Math.min(items.length, start + 2 * (accepted - start));
+        let end = accepted;
+        while (end < target && sourceLength + items[end].requestSource.length <= normalSourceLimit) {
+            sourceLength += items[end].requestSource.length;
+            end++;
+        }
+        if (end === accepted) break;
+        if (fits(end)) {
+            accepted = end;
+            continue;
+        }
+        while (end - accepted > 1) {
+            const middle = Math.floor((accepted + end) / 2);
+            if (fits(middle)) accepted = middle;
+            else end = middle;
+        }
+        break;
+    }
+    return accepted;
 }
 
 export function planDeepCleanAiRequests(run, itemIndexes = null) {
@@ -135,12 +158,13 @@ export function planDeepCleanAiRequests(run, itemIndexes = null) {
     const oversizedItemIndexes = [];
     const oversizedRequestItems = [];
     const requestItems = [];
+    const candidates = new Map((run.programProposedResults ?? []).map(entry => [entry.itemIndex, entry]));
 
     const planningItemIndexes = Array.isArray(itemIndexes)
         ? itemIndexes
         : context.contentItems.map((_, itemIndex) => itemIndex);
     for (const itemIndex of planningItemIndexes) {
-        const requestItem = buildRequestItem(context, itemIndex);
+        const requestItem = buildRequestItem(context, itemIndex, candidates.get(itemIndex));
         if (!requestItem) continue;
 
         const singlePrompt = renderRequestItems(context, [requestItem]);
@@ -154,34 +178,13 @@ export function planDeepCleanAiRequests(run, itemIndexes = null) {
 
     let cursor = 0;
     while (cursor < requestItems.length) {
-        const currentItems = [];
-        let currentSourceLength = 0;
-        while (cursor < requestItems.length) {
-            const requestItem = requestItems[cursor];
-            const nextSourceLength = currentSourceLength + requestItem.requestSource.length;
-            if (currentItems.length > 0 && nextSourceLength > normalSourceLimit) break;
-            currentItems.push(requestItem);
-            currentSourceLength = nextSourceLength;
-            cursor += 1;
-            if (currentItems.length === 1 && currentSourceLength > normalSourceLimit) break;
-        }
-
-        let completePrompt = renderRequestItems(context, currentItems);
-        while (currentItems.length > 1 && completePrompt.length > completePromptLimit) {
-            currentItems.pop();
-            cursor -= 1;
-            completePrompt = renderRequestItems(context, currentItems);
-        }
-
-        if (completePrompt.length > completePromptLimit) {
-            oversizedItemIndexes.push(currentItems[0].itemIndex);
-            oversizedRequestItems.push(currentItems[0]);
-            continue;
-        }
+        const end = findBatchEnd(context, requestItems, cursor);
+        const currentItems = requestItems.slice(cursor, end);
         requests.push({
             itemIndexes: currentItems.map((item) => item.itemIndex),
             requestItems: currentItems,
         });
+        cursor = end;
     }
 
     return { requests, oversizedItemIndexes, oversizedRequestItems };
