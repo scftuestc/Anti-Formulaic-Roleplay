@@ -81,7 +81,7 @@ node --test tests/persistence.mjs
 | [deep-clean-view.mjs](../tests/deep-clean-view.mjs) | 资源选择/搜索局部更新、选中顺序与输入复用。扫描/批处理/Apply 固定进度字段、冻结统计/身份缓存、阶段/批次回退和 Lookahead 跳过。完成页资源标签转义与零值显示，区分 AI 和写入结果，兼容旧诊断 |
 | [deep-clean-write-safety.mjs](../tests/deep-clean-write-safety.mjs) | 世界书/人设/聊天写前重读，角色整数组合并与精简镜像，写后校验、保存期间编辑、切聊天、Swipe 选择与显示缓存、Luker integrity、批次准备后替换运行时阻止旧写入，启用诊断时 Direct Apply 已写入但未同步的错误上报 |
 | [deep-clean-v1-retry.mjs](../tests/deep-clean-v1-retry.mjs) | 仅 Shujuku V1 迁移时的整分支校验、后续保存失败重试一次、重试前重查 live chat、WASM 加载 |
-| [shujuku-replay.mjs](../tests/shujuku-replay.mjs) | V2 多隔离区、最近完整检查点与表时间线、SQL 别名、参数与异常关库、两版 Schema 迁移、列重排、缺省列和隐藏列、定位冲突、追加 revision 和重读 |
+| [shujuku-replay.mjs](../tests/shujuku-replay.mjs) | V2 多隔离区单次收集和独立回放、最近完整检查点与表时间线、SQL 别名、参数与异常关库、两版 Schema 迁移、列重排、缺省列和隐藏列、定位冲突、追加 revision 和重读 |
 | [shujuku-realtime.mjs](../tests/shujuku-realtime.mjs) | arm 后新增日志、处理中回调排空、`updateRow` 失败保留 pending、partial 报告、切聊天清理 |
 
 ### UI、启动与产品边界

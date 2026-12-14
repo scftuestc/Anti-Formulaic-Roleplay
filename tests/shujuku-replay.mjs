@@ -257,3 +257,26 @@ test('V2 flushes pending SQL before checkpoints and closes each database once', 
     assert.deepEqual(await readCurrentShujukuV2Cells([message(root)]), [cell('label', 'rebased'), cell('memo', 'new')]);
     assert.equal(close.mock.callCount(), 3); // Two SQL batches and the final projection.
 });
+
+test('V2 requires an independent full root for each isolation on read and append', async () => {
+    const target = message(frame(sheet()));
+    target.TavernDB_ACU_IsolatedData.b = { storageFrame: frame(null, entry(1)) };
+    const chat = [{}, target];
+    const before = structuredClone(chat);
+    await assert.rejects(readCurrentShujukuV2Cells(chat), /full-checkpoint replay root: b/);
+    await assert.rejects(applyCurrentShujukuV2CellChanges(chat, [change('label', 'A', 'X', 'b')]), /unavailable: b/);
+    assert.deepEqual(chat, before);
+});
+
+test('V2 collects all isolations from a serialized message in one pass', async () => {
+    const slots = { a: { storageFrame: frame(sheet()) }, b: { storageFrame: frame(sheet('X')) } };
+    let reads = 0;
+    const chat = [{}, { is_user: false, get TavernDB_ACU_IsolatedData() {
+        reads += 1;
+        return JSON.stringify(slots);
+    } }];
+    assert.deepEqual(await readCurrentShujukuV2Cells(chat), [
+        cell('label', 'A'), cell('memo', 'B'), cell('label', 'X', 'b'), cell('memo', 'B', 'b'),
+    ]);
+    assert.equal(reads, 1);
+});
