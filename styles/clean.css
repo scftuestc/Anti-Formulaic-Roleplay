@@ -1974,6 +1974,12 @@
     max-width: 34em;
 }
 
+#blai-deep-clean-workspace .blai-deep-clean-stopped-state {
+    align-content: safe center;
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+}
+
 #blai-deep-clean-workspace .blai-deep-clean-error-state > i, #blai-deep-clean-workspace .blai-deep-clean-error-state .blai-deep-clean-error {
     color: var(--status-danger);
 }

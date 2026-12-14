@@ -12,7 +12,7 @@ export function shouldAbortDeepCleanDirectApply(unitResults) {
     return getDeepCleanUnitBatchStage(unitResults) === 'batch-failed';
 }
 
-export function deriveDeepCleanCompletionSummary(lifecycle) {
+export function deriveDeepCleanCompletionSummary(lifecycle, { stopped = false } = {}) {
     const run = lifecycle?.run;
     if (!run?.input || !run.scanResult || !Array.isArray(lifecycle.processedRuns)) {
         throw new Error('Deep Clean completion summary state is unavailable');
@@ -39,11 +39,11 @@ export function deriveDeepCleanCompletionSummary(lifecycle) {
     }
 
     // An AI failure can still lead to a reviewed program edit or no write at all.
-    const affectedItemIndexes = new Set(run.scanResult.affectedItemIndexes);
     const exclusiveFailedItemIndexes = new Set(
         [...failedItemIndexes].filter((itemIndex) => !appliedItemIndexes.has(itemIndex)),
     );
-    const retainedItemIndexes = [...affectedItemIndexes].filter((itemIndex) => (
+    // Unvisited items have no write outcome when a run stops.
+    const retainedItemIndexes = stopped ? null : [...new Set(run.scanResult.affectedItemIndexes)].filter((itemIndex) => (
         !appliedItemIndexes.has(itemIndex) && !exclusiveFailedItemIndexes.has(itemIndex)
     ));
     const summary = {
@@ -52,11 +52,11 @@ export function deriveDeepCleanCompletionSummary(lifecycle) {
         scannedItemCount: run.scanResult.scannedItemCount,
         affectedItemCount: run.scanResult.affectedItemCount,
         appliedItemCount: appliedItemIndexes.size,
-        retainedOriginalItemCount: retainedItemIndexes.length,
         failedItemCount: exclusiveFailedItemIndexes.size,
         failedUnitCount: failedUnits.length,
         failedUnits,
     };
+    if (retainedItemIndexes) summary.retainedOriginalItemCount = retainedItemIndexes.length;
 
     if (run.input.processingMode === 'program-ai') {
         const aiFailedItemIndexes = new Set();
@@ -78,9 +78,9 @@ export function deriveDeepCleanCompletionSummary(lifecycle) {
             failedAiRequestCount,
             aiFailedItemCount: aiFailedItemIndexes.size,
             aiFailedAppliedItemCount: [...aiFailedItemIndexes].filter(index => appliedItemIndexes.has(index)).length,
-            aiFailedOriginalItemCount: retainedItemIndexes.filter(index => aiFailedItemIndexes.has(index)).length,
             oversizedAiItemCount: oversizedItemIndexes.size,
         });
+        if (retainedItemIndexes) summary.aiFailedOriginalItemCount = retainedItemIndexes.filter(index => aiFailedItemIndexes.has(index)).length;
     }
 
     summary.hasFailures = failedUnits.length > 0 || summary.failedAiRequestCount > 0 || summary.partialAiRequestCount > 0;

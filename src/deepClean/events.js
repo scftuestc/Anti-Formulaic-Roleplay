@@ -115,7 +115,6 @@ $(document).off('click', '#blai-deep-clean-scan').on('click', '#blai-deep-clean-
             onProgress: renderDeepCleanScanProgress,
         });
         if (run?.scanResult) renderDeepCleanScanResult(run.scanResult);
-        else if (deepCleanRuntimeState.deepCleanPhase === 'stopped') renderDeepCleanStopped();
     } catch (error) {
         if (getDeepCleanInitialSelection()) {
             renderDeepCleanSelection();
@@ -134,8 +133,7 @@ $(document).off('click', '#blai-deep-clean-process-program').on('click', '#blai-
             onLookaheadProgress: renderDeepCleanLookaheadProgress,
         });
         if (result?.complete) renderDeepCleanComplete(result.summary);
-        else if (result) renderDeepCleanReview(result, getDeepCleanLookaheadProgress());
-        else if (deepCleanRuntimeState.deepCleanPhase === 'stopped') renderDeepCleanStopped();
+        else if (result && !result.stopped) renderDeepCleanReview(result, getDeepCleanLookaheadProgress());
     } catch (error) {
         logger.error('[Deep Clean] Batch processing failed', error);
         showDeepCleanInitialSelectionError(error);
@@ -214,8 +212,9 @@ $(document).off('click', '[data-deep-clean-review-nav]').on('click', '[data-deep
 
 $(document).off('click', '#blai-deep-clean-stop').on('click', '#blai-deep-clean-stop', function() {
     $(this).prop('disabled', true);
-    const stoppedPhase = requestDeepCleanStop();
-    if (stoppedPhase === 'stopped') renderDeepCleanStopped();
+    if (requestDeepCleanStop(renderDeepCleanStopped) === 'stopping') {
+        $(this).text('正在停止，等待当前操作返回…');
+    }
 });
 
 $(document).off('click', '#blai-deep-clean-apply').on('click', '#blai-deep-clean-apply', async function() {
@@ -229,8 +228,7 @@ $(document).off('click', '#blai-deep-clean-apply').on('click', '#blai-deep-clean
             onProgress: renderDeepCleanApplyProgress,
             onLookaheadProgress: renderDeepCleanLookaheadProgress,
         });
-        if (result?.stopped) renderDeepCleanStopped();
-        else if (result?.nextSession) renderDeepCleanReview(result.nextSession, getDeepCleanLookaheadProgress());
+        if (result?.nextSession) renderDeepCleanReview(result.nextSession, getDeepCleanLookaheadProgress());
         else if (result?.complete) renderDeepCleanComplete(result.summary);
     } catch (error) {
         logger.error('[Deep Clean] apply failed', error);

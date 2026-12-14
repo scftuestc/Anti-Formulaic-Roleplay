@@ -6,7 +6,7 @@ import { applyCharacterUnit } from '../src/deepClean/apply/character.js';
 import { applyPersonaUnit } from '../src/deepClean/apply/persona.js';
 import { applyBranchUnit } from '../src/deepClean/apply/chat.js';
 import { persistDeepCleanProposedBatch } from '../src/deepClean/apply/index.js';
-import { runDeepCleanProgramProcessing } from '../src/deepClean/lifecycle.js';
+import { requestDeepCleanStop, runDeepCleanApply, runDeepCleanProgramProcessing } from '../src/deepClean/lifecycle.js';
 import { clearDeepCleanDiagnostics, getDeepCleanDiagnosticSlots } from '../src/deepClean/diagnostics.js';
 import { deepCleanRuntimeState } from '../src/deepClean/state.js';
 import { scanDeepCleanContentItems } from '../src/deepClean/scan.js';
@@ -321,14 +321,14 @@ test('switching chats while saving does not apply the receipt to the old or new 
     assert.equal(next.chat[0].mes, 'old text');
 });
 
-async function setupDirectApply(t) {
+async function setupDirectApply(t, items = [chatChange]) {
     const host = installLiveChat(t);
     const sub = { enabled: true, mode: 'text', rewriteMode: 'program', targets: ['old'], replacements: ['new'] };
     const input = {
         processingMode: 'program', programApplyPolicy: 'direct', characterKeys: [], chats: [],
         preset: { rules: [{ enabled: true, subRules: [sub] }] },
     };
-    const contentItems = [{ ...chatChange, programEligible: true }];
+    const contentItems = items.map(item => ({ ...item, programEligible: true }));
     const scanResult = await scanDeepCleanContentItems(input, contentItems);
     deepCleanRuntimeState.deepCleanSelection = {
         run: { input, contentItems, scanResult }, nextAffectedItemCursor: 0, processedRuns: [], applyResults: [],
@@ -372,6 +372,143 @@ function installDiagnosticStorage(t, descriptor) {
         else delete globalThis.localStorage;
     });
 }
+
+const bookItem = {
+    ...worldBookChange, kind: 'external-world-book-entry',
+    locator: { ...worldBookChange.locator, worldBookKey: 'fixture-book' },
+};
+
+function prepareReview(lifecycle) {
+    lifecycle.run.input.programApplyPolicy = 'review';
+    deepCleanRuntimeState.deepCleanPhase = 'review';
+    const { contentItems } = lifecycle.run;
+    lifecycle.currentReviewSession = {
+        processedRun: lifecycle.run,
+        reviewItemIndexes: contentItems.map((_, index) => index),
+        reviewItems: contentItems.map((item, itemIndex) => ({
+            itemIndex, blocks: [{ type: 'equal', runs: [{ text: item.reviewedText }] }],
+        })),
+    };
+}
+
+for (const mode of ['direct', 'review']) {
+    for (const receipt of ['saved', 'rejected', 'conflict']) {
+        test(`${mode} stop waits for the ${receipt} receipt and skips the next resource`, async t => {
+            const host = await setupDirectApply(t, [chatChange, bookItem]);
+            const lifecycle = deepCleanRuntimeState.deepCleanSelection;
+            if (mode === 'review') prepareReview(lifecycle);
+            let stored;
+            installDiagnosticStorage(t, { value: { getItem: () => stored, setItem: (_, value) => { stored = value; } } });
+            let stopPhase;
+            let lateProgress = 0;
+            const fetch = fakeFetch([() => {
+                stopPhase = requestDeepCleanStop();
+                if (receipt === 'conflict') host.chat[0].mes = 'later edit';
+                return { ok: receipt !== 'rejected', integrity: 'saved' };
+            }]);
+            t.mock.method(globalThis, 'fetch', fetch);
+            const apply = mode === 'review' ? runDeepCleanApply : runDeepCleanProgramProcessing;
+            const result = await apply({ onProgress() { if (stopPhase) lateProgress++; } });
+            assert.equal(stopPhase, 'stopping');
+            assert.equal(deepCleanRuntimeState.deepCleanPhase, 'stopped');
+            assert.equal(deepCleanRuntimeState.deepCleanSelection, null);
+            assert.deepEqual(fetch.calls.map(call => call.path), ['/api/chats/save']);
+            assert.equal(lateProgress, 0);
+            assert.equal(result.stopped, true);
+            assert.equal(result.summary.appliedItemCount, receipt === 'saved' ? 1 : 0);
+            assert.equal(result.summary.failedItemCount, receipt === 'saved' ? 0 : 1);
+            assert.equal(result.summary.retainedOriginalItemCount, undefined);
+            assert.equal(lifecycle.applyResults.length, 1);
+            const [unit] = result.unitResults;
+            assert.equal(unit.status, receipt === 'saved' ? 'applied' : 'failed');
+            assert.equal(!!unit.partialWrite, receipt === 'conflict');
+            assert.equal(host.chat[0].mes, receipt === 'saved' ? 'new text' : receipt === 'conflict' ? 'later edit' : 'old text');
+            assert.equal(host.chatMetadata.integrity, receipt === 'saved' ? 'saved' : 'fixture-integrity');
+            if (receipt === 'saved') assert.equal(stored, undefined);
+            else {
+                const { latestFailure, previousFailure } = getDeepCleanDiagnosticSlots();
+                assert.equal(previousFailure, null);
+                assert.equal(latestFailure.failureCode, 'stopped_with_failures');
+                assert.equal(latestFailure.summary.failedItemCount, 1);
+                assert.doesNotMatch(stored, /fixture-chat|later edit|未同步/);
+            }
+        });
+    }
+
+    test(`${mode} replaced during a pending stop cannot publish after the next run also stops`, async t => {
+        const host = await setupDirectApply(t);
+        const lifecycle = deepCleanRuntimeState.deepCleanSelection;
+        if (mode === 'review') prepareReview(lifecycle);
+        const next = { applyResults: [] };
+        let writes = 0;
+        const screens = [];
+        installDiagnosticStorage(t, { value: { getItem: () => null, setItem: () => { writes++; } } });
+        t.mock.method(globalThis, 'fetch', fakeFetch([() => {
+            requestDeepCleanStop(() => screens.push('old'));
+            deepCleanRuntimeState.deepCleanSelection = next;
+            deepCleanRuntimeState.deepCleanPhase = 'initial-selection';
+            requestDeepCleanStop(() => screens.push('new'));
+            host.chat[0].mes = 'later edit';
+            return { ok: true, integrity: 'saved' };
+        }]));
+        const result = mode === 'review' ? await runDeepCleanApply() : await runDeepCleanProgramProcessing();
+        assert.equal(result, null);
+        assert.equal(deepCleanRuntimeState.deepCleanSelection, null);
+        assert.equal(deepCleanRuntimeState.deepCleanPhase, 'stopped');
+        assert.deepEqual(screens, ['new']);
+        assert.deepEqual(next.applyResults, []);
+        assert.equal(writes, 0);
+        assert.equal(host.chat[0].mes, 'later edit');
+        assert.equal(lifecycle.applyResults[0].unitResults[0].partialWrite, true);
+    });
+}
+
+test('review stop settles the issued save without waiting for the next AI batch', async t => {
+    await setupDirectApply(t);
+    const lifecycle = deepCleanRuntimeState.deepCleanSelection;
+    prepareReview(lifecycle);
+    lifecycle.run.input.processingMode = 'program-ai';
+    lifecycle.processedRuns.push({
+        aiRequestPlan: { requests: [{}], oversizedItemIndexes: [] },
+        aiFailedRequestIndexes: [0], aiFailedItemIndexes: [0],
+    });
+    lifecycle.lookahead = { promise: new Promise(() => {}) };
+    const controller = new AbortController();
+    deepCleanRuntimeState.deepCleanAiController = controller;
+    t.after(() => { deepCleanRuntimeState.deepCleanAiController = null; });
+    let stored;
+    installDiagnosticStorage(t, { value: { getItem: () => stored, setItem: (_, value) => { stored = value; } } });
+    t.mock.method(globalThis, 'fetch', fakeFetch([() => {
+        requestDeepCleanStop();
+        return { ok: true, integrity: 'saved' };
+    }]));
+    const { summary } = await runDeepCleanApply();
+    assert.equal(controller.signal.aborted, true);
+    assert.equal(summary.appliedItemCount, 1);
+    assert.equal(summary.aiFailedItemCount, 1);
+    assert.equal(summary.aiFailedOriginalItemCount, undefined);
+    const { latestFailure } = getDeepCleanDiagnosticSlots();
+    assert.equal(latestFailure.terminalStage, 'stopped');
+    assert.equal(latestFailure.summary.failedAiRequestCount, 1);
+});
+
+test('stopping during the second world book read retains the earlier chat receipt only', async t => {
+    const host = await setupDirectApply(t, [chatChange, bookItem]);
+    const cache = [];
+    initAppContext({ getSillyTavernContext: () => host, setWorldInfoCache: (...args) => cache.push(args) });
+    const fetch = fakeFetch([{ ok: true, integrity: 'saved' }, worldBook, () => {
+        requestDeepCleanStop();
+        return worldBook;
+    }]);
+    t.mock.method(globalThis, 'fetch', fetch);
+    const result = await runDeepCleanProgramProcessing();
+    assert.deepEqual(fetch.calls.map(call => call.path), ['/api/chats/save', '/api/worldinfo/get', '/api/worldinfo/get']);
+    assert.deepEqual(cache, []);
+    assert.equal(result.stopped, true);
+    assert.equal(result.summary.appliedItemCount, 1);
+    assert.equal(result.summary.failedItemCount, 0);
+    assert.equal(result.unitResults.length, 1);
+});
 
 test('a denied diagnostic clear reports failure', () => {
     const storage = { removeItem() { throw new Error('access denied'); } };
@@ -447,10 +584,7 @@ test('stopping during each resource re-read skips the write without counting a f
         ['characters', character, { ...greeting, locator: { ...greeting.locator, characterKey: character.avatar } }],
         ['chats', chatBranch('old text'), chatChange],
         ['settings', personaSettings(), { ...personaChange, kind: 'persona-description' }],
-        ['worldinfo', worldBook, {
-            ...worldBookChange, kind: 'external-world-book-entry',
-            locator: { ...worldBookChange.locator, worldBookKey: 'fixture-book' },
-        }],
+        ['worldinfo', worldBook, bookItem],
     ]) {
         let stopped = false;
         const progress = [];

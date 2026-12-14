@@ -4,6 +4,7 @@ export const deepCleanRuntimeState = {
     deepCleanSelection: null,
     deepCleanInitialController: null,
     deepCleanAiController: null,
+    deepCleanStopToken: null,
 };
 
 export function freezeDeepCleanValue(value) {

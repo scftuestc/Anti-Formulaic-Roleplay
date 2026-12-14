@@ -132,10 +132,13 @@
 
 - **现象**：有 unit 失败，但完成页显示全部成功；applied/failed/retained 计数重叠。
 - **根因**：计数集合不互斥；`unprocessed` 被硬编码；Direct Apply 不检查全部失败。若在内层先记录失败并执行停止清理，外层会把错误误判为主动停止。
-- **当前防护**：同一 AI 请求仅部分条目通过校验时保留有效结果，全部未通过则计为请求失败。`deriveDeepCleanCompletionSummary` 独立统计最终写入结果和 `failedUnits`。完成页和诊断共用 `hasFailures`，回退成功也会报告 AI 失败。`shouldAbortDeepCleanDirectApply` 在写入全部失败时中止。直接写入与预处理错误由各自的外层异常处理统一记录并上报。诊断保留 `direct_apply_all_failed`，本地存储不可用或配额耗尽时仍返回执行汇总或原始错误。
+- **当前防护**
+  - 同一 AI 请求仅部分条目通过时保留有效结果，全部未通过则计为请求失败。`deriveDeepCleanCompletionSummary` 单独统计写入结果和 `failedUnits`。完成页和诊断共用 `hasFailures`，回退成功也报告 AI 失败。
+  - `shouldAbortDeepCleanDirectApply` 在写入全部失败时中止。直接写入与预处理错误由外层统一上报。诊断保留 `direct_apply_all_failed`，本地存储不可用或配额耗尽时仍返回汇总或原始错误。
+  - 直接应用和审核应用停止时等待当前单元返回，按回执区分已应用、失败或需复核。因停止而取消的写入不计失败。停止时有失败才记 `stopped_with_failures`，主动停止不覆盖最近成功记录。
 - **回归**：`tests/deep-clean-summary.mjs`、`tests/deep-clean-view.mjs`、`tests/deep-clean-write-safety.mjs`。
 - **禁止**：把写入失败归入保留原文，或把所有 AI 失败项都算成保留原文。
-- **剩余风险**：停止时已发出的请求可能丢失回执，见 [O-011](decisions.md#o-011-deep-clean-停止与结果报告)。
+- **剩余风险**：停止无法撤销已发请求。宿主长时间无响应时仍需等待，连接中断后应核对实际存档再决定是否重新扫描。见 [D-015](decisions.md#d-015-deep-clean-停止后保留写入回执)。
 
 ## P-12 EJS 模板被当作普通正文
 

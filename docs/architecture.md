@@ -227,6 +227,8 @@ index.js（唯一直接导入宿主模块的组合根）
 
 程序 + AI 模式仅在选用助手传输时等待生成与取消能力，预检失败保留初始选择，不冻结或读取资源。请求超时与取消见 C-25、C-28。写入 unit 之间没有全局事务。各资源写前复核范围见 [P-09](pitfalls.md#p-09-deep-clean-只校验目标条目就整文件写回)。服务器已接受写入但校验或实时同步失败时，保留需复核提示。
 
+直接应用和审核应用共用 `persistApplyBatch`。写入期间请求停止，当前运行进入 `stopping`，阻止后续保存并取消 AI 预处理。当前单元返回后核对回执，汇总各批已有结果，再释放运行并显示停止页。被替换的运行只能收集自己的回执，不能更新新工作区或写入终态诊断。
+
 `aiPlanning.js` 按条目顺序扩展候选批次，超限时二分查找能放下的最长前缀。多条来源合计最多 40,000，单条可独立超出此限制。完整提示词用 `renderMultiItemPromptPure` 实际渲染，以字符串 `length` 计，最多 50,000。单条提示词超限时保留程序回退所需的投影，不拆分条目。
 
 ### 7. Shujuku
@@ -260,8 +262,8 @@ index.js（唯一直接导入宿主模块的组合根）
 | C-14 | AI 响应必须是单个 JSON 对象，id 数量/未知 id/值类型严格校验；宿主 `[API 错误]` 文本必须识别为格式错误，不得当作改写结果 | `aiRewrite/response.js` | `tests/boundary-writeback.mjs`、`tests/privacy.mjs` |
 | C-15 | Deep Clean 世界书/人设/聊天写前重读并比较完整指纹。聊天按实际来源复核实时分支或存档，Luker 读写都要求 integrity。保存后冲突保留实时编辑并报告需复核 | `deepClean/apply/*` | `tests/deep-clean-write-safety.mjs` |
 | C-16 | Shujuku V1 迁移保存失败只能重试一次；重试前必须重查 live chat；第二次失败必须提示不要重复迁移 | `deepClean/apply/chat.js`、`shujuku/deepClean/v1.js` | `tests/deep-clean-v1-retry.mjs` |
-| C-17 | Deep Clean 分开统计 AI 请求（成功、部分成功、失败）和最终写入（应用、保留、失败或需复核），两组各自互斥。回退写入成功仍报告 AI 失败。Direct Apply 写入全失败中止 | `deepClean/aiProcessing.js`、`deepClean/summary.js`、`deepClean/lifecycle.js` | `tests/deep-clean-summary.mjs`、`tests/deep-clean-view.mjs` |
-| C-18 | 初始选择取消或被替换时中止目录请求和助手预检。冻结前核对选择，读取、扫描、批处理、预处理与写入单元之间核对运行归属。每次实际保存前再次检查，包括 V1 迁移、后续修改和重试。旧任务不得开始下一次写入、发布进度、结果或覆盖新工作区 | `deepClean/selection.js`、`deepClean/state.js`、`deepClean/lifecycle.js` | `tests/deep-clean-summary.mjs`、`tests/streaming.mjs`、`tests/deep-clean-write-safety.mjs`、`tests/deep-clean-v1-retry.mjs` |
+| C-17 | Deep Clean 分开统计 AI 请求（成功、部分成功、失败）和最终写入（应用、保留、失败或需复核），两组各自互斥。回退写入成功仍报告 AI 失败。Direct Apply 写入全失败中止。停止时不把未处理项计入保留原文 | `deepClean/aiProcessing.js`、`deepClean/summary.js`、`deepClean/lifecycle.js` | `tests/deep-clean-summary.mjs`、`tests/deep-clean-view.mjs` |
+| C-18 | 初始选择取消或被替换时中止目录请求和助手预检。冻结前核对选择，读取、扫描、批处理、预处理与写入单元之间核对运行归属。每次实际保存前再次检查，包括 V1 迁移、后续修改和重试。旧任务不得开始下一次写入、发布进度、结果或覆盖新工作区 | `deepClean/selection.js`、`deepClean/state.js`、`deepClean/lifecycle.js`、`deepClean/apply/*` | `tests/deep-clean-summary.mjs`、`tests/streaming.mjs`、`tests/deep-clean-write-safety.mjs`、`tests/deep-clean-v1-retry.mjs` |
 | C-19 | 每套预设保存规则和 AI 生成设置（采样、超时、重试、批量与上下文限制、提示词）。连接地址、密钥、模型等不随规则集切换或导出。旧数组迁移或导入时继承当前生成设置。规则或生成设置偏离已保存快照时显示未保存，自动绑定覆盖前先检查，手动保存后复位 | `presets/application.js`、`presets/model.js`、`presets/view.js`、`presets/events.js` | `tests/presets.mjs`、`tests/preset-save-state.mjs`，导出见[缺测区](testing.md#已知缺测区) |
 | C-20 | 已移除的 TauriTavern、匿名反馈、版本检查、manifest helper 不得重新出现 | 产品边界 | `tests/removed-features.mjs`、`tests/luker-host.mjs` |
 | C-21 | Swipe extra 同步只允许镜像或删除 `display_text`，不得覆盖其他扩展的分支字段 | `chat/messageBranch.js` | `tests/message-branch.mjs` |

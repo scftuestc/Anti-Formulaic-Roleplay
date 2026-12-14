@@ -517,13 +517,28 @@ export function renderDeepCleanLookaheadProgress(progress = null) {
     if (target.html() !== html) target.html(html);
 }
 
-export function renderDeepCleanStopped() {
+function deepCleanFailedUnitsHtml(units) {
+    if (!units?.length) return '';
+    return `
+        <section aria-labelledby="blai-deep-clean-completion-failures">
+            <h4 id="blai-deep-clean-completion-failures">失败 / 需复核资源</h4>
+            <ul>${units.map((unit) => `<li><strong>${deepCleanSafeHtml(unit.resourceType)}</strong> ${deepCleanSafeHtml(unit.resourceKey)}${unit.error ? `：${deepCleanSafeHtml(unit.error)}` : ''}</li>`).join('')}</ul>
+        </section>
+    `;
+}
+
+export function renderDeepCleanStopped(summary) {
     setDeepCleanWorkspaceHeader('', '', '');
     $('#blai-deep-clean-content').removeAttr('data-deep-clean-progress-key').html(`
         <section class="blai-deep-clean-state blai-deep-clean-stopped-state" aria-label="深度净化已停止">
             <i class="fas fa-stop-circle" aria-hidden="true"></i>
             <h3>深度净化 · 已停止</h3>
-            <p>未正式应用的当前审核批次与预处理结果已丢弃；之前成功应用的结果保持不变。</p>
+            <p>已保存的修改不会回滚。未应用的修改已丢弃。</p>
+            ${summary ? `<p>成功应用 ${summary.appliedItemCount} 项，写入失败或需复核 ${summary.failedItemCount} 项。</p>` : ''}
+            ${summary?.aiFailedItemCount ? `<p>AI 处理失败 ${summary.aiFailedItemCount} 项，写入结果单独统计。</p>` : ''}
+            ${summary?.failedUnits.length ? `
+                <div class="blai-deep-clean-completion-summary">${deepCleanFailedUnitsHtml(summary.failedUnits)}</div>
+            ` : ''}
             <button id="blai-deep-clean-close" type="button">关闭</button>
         </section>
     `);
@@ -568,12 +583,7 @@ export function renderDeepCleanComplete(summary) {
         ['写入失败或需复核', summary.failedItemCount],
     ])}
                 </section>
-                ${Array.isArray(summary.failedUnits) && summary.failedUnits.length > 0 ? `
-                    <section aria-labelledby="blai-deep-clean-completion-failures">
-                        <h4 id="blai-deep-clean-completion-failures">失败 / 需复核资源</h4>
-                        <ul>${summary.failedUnits.map((unit) => `<li><strong>${deepCleanSafeHtml(unit.resourceType)}</strong> ${deepCleanSafeHtml(unit.resourceKey)}${unit.error ? `：${deepCleanSafeHtml(unit.error)}` : ''}</li>`).join('')}</ul>
-                    </section>
-                ` : ''}
+                ${deepCleanFailedUnitsHtml(summary.failedUnits)}
                 ${hasAiSummary ? `
                     <section aria-labelledby="blai-deep-clean-completion-ai">
                         <h4 id="blai-deep-clean-completion-ai">Program + AI</h4>

@@ -1,6 +1,6 @@
 // Owns privacy-safe Deep Clean diagnostic projection and its dedicated local retention slots.
 export const deepCleanDiagnosticsStorageKey = 'ultimate_purifier_ai_rewrite_deep_clean_diagnostics_v1';
-const terminalStages = new Set(['read', 'scan', 'processing', 'lookahead-processing', 'direct-apply', 'review-apply', 'complete']);
+const terminalStages = new Set(['read', 'scan', 'processing', 'lookahead-processing', 'direct-apply', 'review-apply', 'complete', 'stopped']);
 const failureCodes = new Set([
     'read_failed',
     'scan_failed',
@@ -10,6 +10,7 @@ const failureCodes = new Set([
     'direct_apply_all_failed',
     'review_apply_failed',
     'completed_with_failures',
+    'stopped_with_failures',
 ]);
 const scanCounts = ['scannedItemCount', 'affectedItemCount', 'programHitCount', 'aiHitCount'];
 const completionCounts = [

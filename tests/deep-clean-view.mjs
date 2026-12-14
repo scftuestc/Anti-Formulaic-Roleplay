@@ -207,6 +207,49 @@ function progressRun() {
     };
 }
 
+test('stopping a review save shows the pending state, previous receipts and escaped failures once', async t => {
+    const { fixture, content } = installProgressFixture();
+    t.after(() => fixture.restore());
+    bindDeepCleanEvents();
+    const stop = fixture.register('#blai-deep-clean-stop', 'button');
+    const apply = fixture.register('#blai-deep-clean-apply', 'button');
+    initAppContext({ getSillyTavernContext: () => ({}), setWorldInfoCache() {} });
+    const run = {
+        input: { processingMode: 'program', programApplyPolicy: 'review', characterKeys: [], chats: [] },
+        scanResult: { affectedItemIndexes: [0, 1, 2], affectedItemCount: 3, scannedItemCount: 3 },
+        contentItems: [{
+            kind: 'external-world-book-entry', originalText: 'old',
+            locator: { worldBookKey: '<book>', entryKey: 'a' },
+        }],
+    };
+    deepCleanRuntimeState.deepCleanPhase = 'review';
+    deepCleanRuntimeState.deepCleanSelection = {
+        run, processedRuns: [],
+        applyResults: [{ unitResults: [{ status: 'applied', itemIndexes: [1] }] }],
+        currentReviewSession: {
+            processedRun: run, reviewItemIndexes: [0],
+            reviewItems: [{ itemIndex: 0, blocks: [{ type: 'equal', runs: [{ text: 'new' }] }] }],
+        },
+    };
+    let pendingText;
+    let pendingWrites;
+    t.mock.method(globalThis, 'fetch', async path => {
+        if (path === '/api/worldinfo/get') return { ok: true, json: async () => ({ entries: { a: { content: 'old' } } }) };
+        fixture.handlers.get('click:#blai-deep-clean-stop').call(stop);
+        pendingText = stop.text;
+        pendingWrites = content.htmlWrites;
+        return { ok: false, status: 409 };
+    });
+    await fixture.handlers.get('click:#blai-deep-clean-apply').call(apply);
+    assert.match(pendingText, /正在停止/);
+    assert.equal(content.htmlWrites, pendingWrites + 1);
+    assert.match(content.html, /已停止/);
+    assert.match(content.html, /成功应用 1 项/);
+    assert.match(content.html, /写入失败或需复核 1 项/);
+    assert.match(content.html, /&lt;book&gt;.*409/);
+    assert.doesNotMatch(content.html, /<book>|所有批次均已处理|保留原文|NaN/);
+});
+
 test('completion separates failed AI items from successful fallback writes', () => {
     const { fixture, content } = installProgressFixture();
     try {

@@ -22,6 +22,7 @@
 | D-012 | 产品可改名，内部设置/DOM/消息命名空间保持兼容 | accepted |
 | D-013 | 选择性吸收 main，不恢复已删除功能 | accepted |
 | D-014 | AI 请求/响应正文不做 localStorage 持久化 | accepted |
+| D-015 | Deep Clean 停止后保留写入回执 | accepted |
 
 ---
 
@@ -145,6 +146,13 @@
 
 ---
 
+## D-015 Deep Clean 停止后保留写入回执
+
+- **背景**：O-011 复现了重读期间停止后仍发起保存、已发请求返回后丢失结果，以及诊断异常覆盖实际结果。
+- **决定**：每次保存前核对运行归属。直接应用和审核应用停止后等当前单元结算，保留已发请求的回执与写后校验，禁止后续写入和重试。诊断存储失败不能改变执行结果。
+- **后果**：已确认的修改不会回滚。V1 迁移已保存而修改未完成时提示复核。等待期间不启动新批次，停止页不把未处理内容计入保留原文。
+- **证据**：`fd1f05a`、`fd3ddf7`、`src/deepClean/lifecycle.js` 的 `requestDeepCleanStop` 和 `persistApplyBatch`、`tests/deep-clean-write-safety.mjs`、`tests/deep-clean-view.mjs`。
+
 ## 开放问题
 
 以下不是已定决策，不得作为实现依据；改动前先补证据并更新相应条目。
@@ -223,6 +231,7 @@
 - 在 `applyWorldBookUnit` 第二次读取返回前停止，模拟宿主仍收到编辑请求。`persistDeepCleanChanges` 只在单元之间检查归属，直接应用返回后旧运行不再收集结果。
 - `diagnostics.js` 写入本地存储遇到配额错误时，直接应用成功可能不返回汇总，失败时原错误可能被覆盖。诊断允许值还缺少 `direct_apply_all_failed`。
 - 如何在实际写入或重试前确认归属，保留已发出请求的回执，并让诊断存储失败不影响业务结果？
+- **2026-12-14 已解决**。见 [D-015](#d-015-deep-clean-停止后保留写入回执)。真实宿主和 Shujuku 存档未实测。
 
 ### O-012 Shujuku 隐藏表与写后约束
 
