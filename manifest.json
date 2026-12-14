@@ -4,7 +4,7 @@
     "js": "index.js",
     "css": "style.css",
     "author": "Veridis",
-    "version": "3.10.0",
+    "version": "3.10.1",
     "description": "用规则和 AI 替换八股化、模板化表达，保留原意与正文结构。",
-    "update_note": "3.10.0：Luker 启动与常规运行不读取酒馆助手，旧脚本清理由用户确认；普通 SillyTavern 后台请求静默并隔离取消，按钮同步失败恢复原设置。加强 AI 终稿归属、跨聊天保存和 Deep Clean 并发写入保护，修正部分失败与过期运行处理，并优化规则匹配、资源扫描和 AI 组批性能。"
+    "update_note": "3.10.1：加固 Shujuku 回放、列映射、隔离区版本和冲突写入，修复 Deep Clean 停止期间归属与回执处理；优化流式 Program 预览、规则整句重试和 Shujuku 投影；改善窄屏工具页按钮布局。"
 }
