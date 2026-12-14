@@ -45,7 +45,7 @@ node --test tests/persistence.mjs
 | [boundary-writeback.mjs](../tests/boundary-writeback.mjs) | runtime/apply/messageMeta 组合、纠正失败后的局部写回 |
 | [rewrite-targets.mjs](../tests/rewrite-targets.mjs) | 多 XML 内容段的改写目标不跨段、目标缓存结果与原文范围一致 |
 | [finalization.mjs](../tests/finalization.mjs) | 延迟提交保留未改写标记与终稿归属、失败回退等待宿主尾部、用户编辑后 stale、Swipe 与消息引用变化、重置后解除目标绑定、分组重试与格式错误回退、关闭提示后继续执行、旧弹窗终止失效、定时任务与待提交结果取消、运行中请求取消后交还 Program |
-| [streaming-final-text.mjs](../tests/streaming-final-text.mjs) | Program 终稿跳过 AI 替换候选，模拟 Luker 自动续写中间轮、异常退出、延后发事件的终稿及普通宿主结束回调 |
+| [streaming-final-text.mjs](../tests/streaming-final-text.mjs) | 同帧合并、过期预览失效、无帧接口回退、XML 提前调度、Program 终稿排除 AI 候选，模拟 Luker 自动续写中间轮、异常退出、延后发事件的终稿及普通宿主结束回调 |
 | [manual-rebase.mjs](../tests/manual-rebase.mjs) | 手动改写、编辑后 rebase、取消/过期、空正文、三种 Swipe 形态 |
 
 ### 传输、参数、隐私与日志
@@ -152,7 +152,7 @@ node --test tests/persistence.mjs
 | 场景 | 要点 |
 |---|---|
 | 启动 | 首次加载、重复启动、守卫内初始化失败后再次触发、按钮同步失败后继续启动。设置迁移发生在守卫外 |
-| 流式 AI | 提前请求、终稿所有权、取消、空响应、异常 JSON。Luker 自动续写中间轮不提交或保存，合并终稿只处理一次。普通 SillyTavern 主聊天流式期间启动/取消插件 AI 不互相干扰，发送/停止按钮不被后台请求占用 |
+| 流式 AI | 高频预览与跨段正则、停止或切换后无旧帧回绘、提前请求、终稿所有权、取消、空响应、异常 JSON。Luker 自动续写中间轮不提交或保存，合并终稿只处理一次。普通 SillyTavern 主聊天流式期间启动/取消插件 AI 不互相干扰，发送/停止按钮不被后台请求占用 |
 | 非流式 AI | 终稿事件上调度符合条件的 AI 任务，核对成功写回、失败回退 Program 和用户编辑后放弃旧结果。新 Swipe 槽未物化时延迟保存 |
 | 用户编辑 | 自动任务 stale；手动改写保留编辑尾部 |
 | Swipe | 切换、删除、非流式槽位、Difference 元数据重编号 |

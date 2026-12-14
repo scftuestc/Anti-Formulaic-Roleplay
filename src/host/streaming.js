@@ -1,4 +1,4 @@
-/** Runs Program once after each host-committed Original frame and publishes the generation's latest pair. Final mutation belongs to cleanse/AI apply. */
+// Owns processor hooks and visual Program previews. Final mutation belongs to cleanse/AI apply.
 import { getAppContext } from './appContext.js';
 import { streamingRuntimeState } from './streamingState.js';
 import { renderStreamingProgram } from '../dom/streaming.js';
@@ -43,6 +43,48 @@ function projectStreamingDiffButton(messageId) {
     injectDiffButtonsStreamingSafe([index]);
 }
 
+function createStreamingPreview(processor, session) {
+    let pending = null;
+
+    function cancel() {
+        if (!pending) return;
+        globalThis.cancelAnimationFrame?.(pending.id);
+        pending = null;
+    }
+
+    function render(messageId, text) {
+        const programText = applyStreamingProgram(text, session.streamingChoices);
+        if (programText === text) return;
+        renderStreamingProgram(messageId, programText);
+        projectStreamingDiffButton(messageId);
+    }
+
+    function update(messageId, text, swipeId, isFinal) {
+        if (isFinal || typeof globalThis.requestAnimationFrame !== 'function') {
+            render(messageId, text);
+            return;
+        }
+        if (pending) {
+            pending.text = text;
+            pending.swipeId = swipeId;
+            return;
+        }
+        const frame = { text, swipeId };
+        pending = frame;
+        frame.id = globalThis.requestAnimationFrame(() => {
+            if (pending !== frame) return;
+            pending = null;
+            if (!streamingRuntimeState.isStreamingGeneration || session.phase !== 'active'
+                || getCurrentStreamingProcessor() !== processor) return;
+            const target = generationLifecycle.validate(session.generationId, { chat: getAppContext().chat });
+            if (!target.ok || target.message.swipe_id !== frame.swipeId || target.message.mes !== frame.text) return;
+            render(messageId, frame.text);
+        });
+    }
+
+    return { update, cancel };
+}
+
 function installStreamingProcessorProgram(finalizeCommittedMessage) {
     const processor = getCurrentStreamingProcessor();
     if (!processor || typeof processor.onProgressStreaming !== 'function') return false;
@@ -53,6 +95,7 @@ function installStreamingProcessorProgram(finalizeCommittedMessage) {
     const originalOnError = processor.onErrorStreaming;
     const originalMarkUIGenStopped = processor.markUIGenStopped;
     const processorSession = generationLifecycle.getActive();
+    const preview = createStreamingPreview(processor, processorSession);
     const processorGenerationId = processorSession?.generationId || '';
     const processorChatId = processorSession?.chatId || '';
     // Luker also sends isFinal for truncated rounds. Only suppressEmit marks
@@ -71,6 +114,7 @@ function installStreamingProcessorProgram(finalizeCommittedMessage) {
         }
     };
     processor.onErrorStreaming = function(...args) {
+        preview.cancel();
         if (this.type !== 'swipe' && this.type !== 'impersonate' && this.type !== 'continue') {
             const errorMessageId = this.messageId;
             const { chat } = getAppContext();
@@ -101,6 +145,7 @@ function installStreamingProcessorProgram(finalizeCommittedMessage) {
         const rawText = typeof text === 'string' ? text : String(text ?? '');
         const numericMessageId = Number.isInteger(messageId) && messageId >= 0 ? messageId : -1;
 
+        if (isFinal === true) preview.cancel();
         const result = await originalOnProgress.call(this, messageId, rawText, isFinal);
         if (this.type !== 'impersonate' && numericMessageId >= 0) {
             const { chat } = getAppContext();
@@ -112,11 +157,7 @@ function installStreamingProcessorProgram(finalizeCommittedMessage) {
                 generationId: processorGenerationId, chatId: processorChatId, chat, source: 'streaming-committed',
             });
             if (!resolution.ok) return result;
-            const programText = applyStreamingProgram(committedText, processorSession.streamingChoices);
-            if (programText !== committedText) {
-                renderStreamingProgram(numericMessageId, programText);
-                projectStreamingDiffButton(numericMessageId);
-            }
+            preview.update(numericMessageId, committedText, committedMessage.swipe_id, isFinal === true);
             if (intermediate) return result;
             if (isFinal === true) processorSession.streamingChoices.length = 0;
             if (committedText) {
