@@ -81,7 +81,7 @@ node --test tests/persistence.mjs
 | [deep-clean-view.mjs](../tests/deep-clean-view.mjs) | 资源选择/搜索局部更新、选中顺序与输入复用。扫描/批处理/Apply 固定进度字段、冻结统计/身份缓存、阶段/批次回退和 Lookahead 跳过。完成页资源标签转义与零值显示，区分 AI 和写入结果，兼容旧诊断 |
 | [deep-clean-write-safety.mjs](../tests/deep-clean-write-safety.mjs) | 世界书/人设/聊天写前重读，角色整数组合并与精简镜像，写后校验、保存期间编辑、切聊天、Swipe 选择与显示缓存、Luker integrity、批次准备后替换运行时阻止旧写入，启用诊断时 Direct Apply 已写入但未同步的错误上报 |
 | [deep-clean-v1-retry.mjs](../tests/deep-clean-v1-retry.mjs) | V1 单次重建只投影一次、迁移前复查原值、仅迁移时的整分支校验、后续保存失败重试一次、重试前重查 live chat、WASM 加载 |
-| [shujuku-replay.mjs](../tests/shujuku-replay.mjs) | Late-V1 种子行校验，V2 多隔离区单次收集和独立回放、最近完整检查点与表时间线、SQL 别名、参数与异常关库、两版 Schema 迁移、列重排、缺省列、宿主隐藏位置与物理列冲突、显示表头写集、定位冲突、追加 revision 和重读 |
+| [shujuku-replay.mjs](../tests/shujuku-replay.mjs) | Late-V1 种子行校验，V2 多隔离区单次收集和独立回放、最近完整检查点、新旧时间线混排、结构事件行合并与追加顺序、SQL 别名、参数与异常关库、两版 Schema 迁移、列重排、缺省列、宿主隐藏位置与物理列冲突、显示表头写集、定位冲突、追加 revision 和重读 |
 | [shujuku-realtime.mjs](../tests/shujuku-realtime.mjs) | arm 后新增日志、处理中回调排空、`updateRow` 失败保留 pending、partial 报告、切聊天清理 |
 
 ### UI、启动与产品边界
@@ -159,7 +159,7 @@ node --test tests/persistence.mjs
 | 聊天保存 | 保存或延迟 Swipe 期间切换到同名聊天、重开原聊天、关闭页面、失败重试、integrity 未变化或缺失 |
 | Difference | 片段/全文、撤回、重净化、相关规则、`aiUnchanged` 标记 |
 | Deep Clean | 初始选择取消、运行中停止、并发修改拒绝、部分失败、Direct Apply 全失败、V1 迁移失败提示。保存期间编辑或切 Swipe 后核对实时正文、显示缓存及需复核提示。普通 SillyTavern 缺少生成/取消能力时在读取资源前提示并保留初始选择，可切换仅程序 |
-| Shujuku | V1 样本、V2 追加、行/列/原值变化、arm 后新增日志 |
+| Shujuku | V1 样本、V2 同楼隐藏再恢复、列重排后的隐藏状态、追加后用宿主重读、行/列/原值变化、arm 后新增日志 |
 | UI | 桌面/移动、auto/明/暗主题与不透明弹层、嵌套风险确认/toast 遮挡、双字号、Esc/焦点恢复/滚动锁、减少动效 |
 | Luker | 有无酒馆助手都不读取助手全局。检查原生按钮、输入区局部和整体重建、快捷回复共存、模型列表与复制。工具页确认旧脚本维护后应提示不可用，不改脚本库 |
 | SillyTavern | 检查助手延迟就绪、按钮开关同步失败回滚、同 ID 用户脚本冲突。分别在有无规则路由时检查生成和模型列表，路径见[硬边界](architecture.md#硬边界)第 6 条 |

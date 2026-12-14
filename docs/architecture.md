@@ -231,7 +231,10 @@ index.js（唯一直接导入宿主模块的组合根）
 
 ### 7. Shujuku
 
-读取时从最近 full checkpoint 回放 V2 日志。连续 SQL 操作复用内存库，遇到表检查点、结构化操作或回放结束时导出并关闭，异常退出也释放实例。读写按 SQLite 校验的物理列定位，保留源列顺序。Shujuku 按 DDL 位置或表头隐藏的列、入库映射命中隐藏物理名的列均排除。`manual_crud` 的 `writeSet.columnKey` 使用显示表头。Late-V1 只在一次重建内复用列映射和单元格。迁移前重新读取并重建证据，校验冻结目标后生成 V2 checkpoint。写入按 isolation 分组，追加 revision 链，单元格写入前重新校验 sheet/row/column/原值。实时路径只处理 arm 之后新增的日志；处理期间到达的 callback 会排空重跑，失败保留 pending 等待下次 callback，部分写入报告 `partial` 而不是 `no-changes`。
+- V2 从最近的 full checkpoint 开始回放。按 Shujuku 2.1.5 的 `getOrderedFrameSheetCheckpointRecords_ACU` 合并旧 `perSheetCheckpoints` 和新 `sheetTimelineEvents`。无时间线的快照先应用，再按 `afterSeq` 穿插日志，同序先处理旧快照，新事件按 `ordinal` 排序。连续 SQL 复用内存库，遇到表检查点、结构化操作或回放结束时导出并关闭，异常退出也释放实例。
+- 读写按 SQLite 校验的物理列定位，保留源列顺序。Shujuku 按 DDL 位置或表头隐藏的列、入库映射命中隐藏物理名的列均排除。`manual_crud` 的 `writeSet.columnKey` 使用显示表头。写入按 isolation 分组，追加 revision 前复核表、行、列和原值。
+- Late-V1 只在一次重建内复用列映射和单元格。迁移前重新读取并重建证据，校验冻结目标后生成 V2 checkpoint。
+- 实时路径只处理 arm 后新增的日志。处理期间到达的 callback 会排空重跑，失败保留 pending 等待下次 callback，部分写入报告 `partial`。
 
 ### 8. 保存
 

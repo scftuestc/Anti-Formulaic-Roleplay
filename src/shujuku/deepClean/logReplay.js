@@ -3,7 +3,7 @@ import { hasShujukuV2TableEvidence, parseShujukuIsolatedData } from '../storageE
 import { cloneJson, isRecord } from '../../util/primitives.js';
 import { applySchemaMigration } from './schemaMigration.js';
 import { runSqlOperation } from './sqlMutations.js';
-import { assertCanonicalSheet, assertCanonicalState, createSqlRuntime, materializeRuntime } from './sqlRuntime.js';
+import { assertCanonicalSheet, assertCanonicalState, canonicalizeDisplayName, createSqlRuntime, materializeRuntime } from './sqlRuntime.js';
 
 const SUPPORTED_OPERATION_KINDS = new Set([
     'sql_batch',
@@ -133,25 +133,62 @@ async function applyStructuredOperation(state, operation) {
     return nextState;
 }
 
-function validatedSheetCheckpoints(frame) {
-    if (frame.perSheetCheckpoints === undefined) return [];
-    if (!isRecord(frame.perSheetCheckpoints)) throw new Error('Deep Clean Shujuku per-sheet checkpoints are invalid');
-    return Object.entries(frame.perSheetCheckpoints).map(([sheetKey, checkpoint]) => {
-        if (!sheetKey.startsWith('sheet_') || !isRecord(checkpoint) || checkpoint.kind !== 'sheet_full'
-            || checkpoint.sheetKey !== sheetKey || !isRecord(checkpoint.data)) {
+// Older writers could reserve the next log seq for a hide without writing a log.
+// Only move that barrier when entry timestamps prove which logs preceded it.
+function legacyAfterSeq(checkpoint, entries) {
+    const { afterSeq } = checkpoint.timeline;
+    const { createdAt } = checkpoint;
+    if (!afterSeq || !Number.isFinite(createdAt)) return afterSeq;
+    let lastCommitted;
+    for (const entry of entries) {
+        if (entry.seq > afterSeq) break;
+        if (entry.seq === afterSeq) {
+            if (!Number.isFinite(entry.createdAt) || entry.createdAt <= createdAt) return afterSeq;
+        } else {
+            if (!Number.isFinite(entry.createdAt)) return afterSeq;
+            if (entry.createdAt <= createdAt) lastCommitted = entry.seq;
+        }
+    }
+    return lastCommitted ?? afterSeq;
+}
+
+function validatedSheetCheckpoints(frame, entries) {
+    const { perSheetCheckpoints = {}, sheetTimelineEvents = [] } = frame;
+    if (!isRecord(perSheetCheckpoints)) throw new Error('Deep Clean Shujuku per-sheet checkpoints are invalid');
+    if (!Array.isArray(sheetTimelineEvents)) throw new Error('Deep Clean Shujuku sheet timeline events are invalid');
+    const records = Object.entries(perSheetCheckpoints).map(([sheetKey, checkpoint]) => ({ sheetKey, checkpoint }));
+    const ordinals = new Set();
+    for (const event of sheetTimelineEvents) {
+        const { ordinal, checkpoint } = event ?? {};
+        if (!Number.isSafeInteger(ordinal) || ordinal < 0 || ordinals.has(ordinal) || !checkpoint?.timeline) {
+            throw new Error('Deep Clean Shujuku sheet timeline event is invalid');
+        }
+        ordinals.add(ordinal);
+        records.push({ sheetKey: checkpoint.sheetKey, checkpoint, ordinal });
+    }
+    return records.map(({ sheetKey, checkpoint, ordinal }) => {
+        if (typeof sheetKey !== 'string' || !sheetKey.startsWith('sheet_') || !isRecord(checkpoint)
+            || checkpoint.kind !== 'sheet_full' || checkpoint.sheetKey !== sheetKey || !isRecord(checkpoint.data)) {
             throw new Error(`Deep Clean Shujuku per-sheet checkpoint is invalid: ${sheetKey}`);
         }
-        if (checkpoint.timeline !== undefined) {
-            const timeline = checkpoint.timeline;
-            if (!isRecord(timeline)
-                || !['sheet_introduction', 'sheet_rebase', 'sheet_reveal', 'sheet_hide'].includes(timeline.kind)
-                || !Number.isInteger(timeline.afterSeq) || timeline.afterSeq < 0) {
-                throw new Error(`Deep Clean Shujuku sheet timeline is invalid: ${sheetKey}`);
-            }
-        }
         assertCanonicalSheet(checkpoint.data, sheetKey);
-        return cloneJson(checkpoint);
-    }).sort((left, right) => left.sheetKey.localeCompare(right.sheetKey));
+        const { timeline } = checkpoint;
+        if (timeline === undefined) return { checkpoint, afterSeq: -1 };
+        if (!isRecord(timeline)
+            || !['sheet_introduction', 'sheet_rebase', 'sheet_reveal', 'sheet_hide'].includes(timeline.kind)
+            || !Number.isInteger(timeline.afterSeq) || timeline.afterSeq < 0
+            || (timeline.activateAtMessageIndex !== undefined
+                && (!Number.isInteger(timeline.activateAtMessageIndex) || timeline.activateAtMessageIndex < 0))) {
+            throw new Error(`Deep Clean Shujuku sheet timeline is invalid: ${sheetKey}`);
+        }
+        const afterSeq = ordinal === undefined ? legacyAfterSeq(checkpoint, entries) : timeline.afterSeq;
+        return { checkpoint, afterSeq, ordinal };
+    }).sort((a, b) => {
+        if (a.afterSeq !== b.afterSeq) return a.afterSeq - b.afterSeq;
+        if (a.afterSeq < 0) return 0;
+        if (a.ordinal !== undefined || b.ordinal !== undefined) return (a.ordinal ?? -1) - (b.ordinal ?? -1);
+        return a.checkpoint.createdAt - b.checkpoint.createdAt;
+    });
 }
 
 function canonicalLogEntries(frame) {
@@ -165,14 +202,35 @@ function canonicalLogEntries(frame) {
     });
 }
 
+function replaySheetSnapshot(previous, checkpoint) {
+    const sheet = cloneJson(checkpoint.data);
+    if (!previous || !checkpoint.timeline || checkpoint.reason !== 'schema_change') return sheet;
+
+    // A schema event can contain only headers or a subset of rows. Do not
+    // guess how to retain dropped columns or match renamed columns by alias.
+    const oldHeaders = previous.content[0].map(canonicalizeDisplayName);
+    const newHeaders = sheet.content[0].map(canonicalizeDisplayName);
+    const indexes = newHeaders.map(header => oldHeaders.indexOf(header));
+    if (new Set(newHeaders).size !== newHeaders.length || oldHeaders.some((_, i) => !indexes.includes(i))) {
+        throw new Error(`Deep Clean Shujuku schema event requires unsupported column reuse: ${checkpoint.sheetKey}`);
+    }
+    const rows = new Map();
+    for (const row of previous.content.slice(1)) {
+        rows.set(String(row[0]).trim(), indexes.map(index => row[index] ?? null));
+    }
+    for (const row of sheet.content.slice(1)) rows.set(String(row[0]).trim(), row);
+    sheet.content = [sheet.content[0], ...rows.values()];
+    return sheet;
+}
+
 function applySheetCheckpoints(state, checkpoints, lifecycle) {
     const candidate = cloneJson(state);
-    checkpoints.forEach((checkpoint) => {
+    checkpoints.forEach(({ checkpoint }) => {
         if (checkpoint.timeline?.kind === 'sheet_hide') {
             delete candidate[checkpoint.sheetKey];
             lifecycle.set(checkpoint.sheetKey, 'hidden');
         } else {
-            candidate[checkpoint.sheetKey] = cloneJson(checkpoint.data);
+            candidate[checkpoint.sheetKey] = replaySheetSnapshot(candidate[checkpoint.sheetKey], checkpoint);
             lifecycle.set(checkpoint.sheetKey, 'active');
         }
     });
@@ -180,7 +238,7 @@ function applySheetCheckpoints(state, checkpoints, lifecycle) {
     return candidate;
 }
 
-export async function replayIsolationSlot(frameRefs = []) {
+export async function replayIsolationSlot(frameRefs = [], appendSheetKeys) {
     const baseIndex = latestFullCheckpointIndex(frameRefs);
     if (baseIndex < 0) return null;
     assertCurrentWriterReplaySegment(frameRefs, baseIndex);
@@ -200,18 +258,24 @@ export async function replayIsolationSlot(frameRefs = []) {
     try {
         for (let frameIndex = baseIndex; frameIndex < frameRefs.length; frameIndex += 1) {
             const frame = frameRefs[frameIndex].frame;
-            const checkpoints = validatedSheetCheckpoints(frame);
-            const pending = checkpoints.filter(item => item.timeline !== undefined);
-            const applyCheckpoints = (due) => {
-                if (due.length === 0) return;
+            const entries = canonicalLogEntries(frame);
+            const checkpoints = validatedSheetCheckpoints(frame, entries);
+            if (appendSheetKeys && frameIndex === frameRefs.length - 1) {
+                const lastSeq = entries.at(-1)?.seq ?? 0;
+                if (checkpoints.some(({ afterSeq, checkpoint }) => afterSeq > lastSeq && appendSheetKeys.has(checkpoint.sheetKey))) {
+                    throw new Error('Deep Clean Shujuku append would precede a pending sheet timeline event');
+                }
+            }
+            let cursor = 0;
+            const applyBefore = (seq) => {
+                const start = cursor;
+                while (cursor < checkpoints.length && checkpoints[cursor].afterSeq < seq) cursor += 1;
+                if (cursor === start) return;
                 flushSql();
-                state = applySheetCheckpoints(state, due, lifecycle);
+                state = applySheetCheckpoints(state, checkpoints.slice(start, cursor), lifecycle);
             };
-            applyCheckpoints(checkpoints.filter(item => item.timeline === undefined));
-            for (const entry of canonicalLogEntries(frame)) {
-                const due = pending.filter(item => item.timeline.afterSeq < entry.seq);
-                applyCheckpoints(due);
-                due.forEach(item => pending.splice(pending.indexOf(item), 1));
+            for (const entry of entries) {
+                applyBefore(entry.seq);
                 for (const operation of entry.operations) {
                     if (operation.kind === 'sql_batch' || operation.kind === 'sql_sheet_batch') {
                         if (!Array.isArray(operation.statements)) throw new Error(`Deep Clean Shujuku ${operation.kind} has no statements`);
@@ -223,7 +287,7 @@ export async function replayIsolationSlot(frameRefs = []) {
                     }
                 }
             }
-            applyCheckpoints(pending);
+            applyBefore(Infinity);
         }
         flushSql();
     } finally {

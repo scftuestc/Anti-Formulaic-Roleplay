@@ -125,7 +125,7 @@ function countPersistedAiFloor(chat, targetMessageIndex) {
 }
 
 async function applyIsolationCellChanges(chat, isolationKey, changes, frames) {
-    const replay = await replayIsolationSlot(frames);
+    const replay = await replayIsolationSlot(frames, new Set(changes.map(change => change.locator.sheetKey)));
     if (!replay) {
         throw new Error(`Deep Clean Shujuku current-v2 replay is unavailable: ${isolationKey}`);
     }

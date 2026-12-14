@@ -318,3 +318,95 @@ test('Late-V1 validates seed rows without projecting them as stored cells', asyn
     snapshot.seedRows[0][0] = null;
     await assert.rejects(projectLateV1ShujukuCells(state, 'a'), /seedRows requires a business value/);
 });
+
+function timelineEvent(ordinal, kind, afterSeq, data = sheet()) {
+    return {
+        ordinal,
+        checkpoint: {
+            kind: 'sheet_full', sheetKey, data, reason: 'schema_change',
+            timeline: { kind, afterSeq, activateAtMessageIndex: 0 },
+        },
+    };
+}
+
+test('V2 orders repeated sheet events by afterSeq then ordinal across SQL, hide and reveal', async () => {
+    const root = frame(sheet(), entry(1, { kind: 'sql_batch', statements: ["UPDATE notes SET label = 'old'"] }),
+        entry(2, { kind: 'sql_batch', statements: ["UPDATE notes SET memo = 'latest'"] }));
+    root.sheetTimelineEvents = [
+        timelineEvent(2, 'sheet_reveal', 1, sheet('new')),
+        timelineEvent(1, 'sheet_hide', 1),
+    ];
+    const chat = [{}, message(root)];
+    const before = structuredClone(chat);
+    assert.deepEqual(await readCurrentShujukuV2Cells(chat), [cell('label', 'new'), cell('memo', 'latest')]);
+    assert.deepEqual(chat, before);
+    root.sheetTimelineEvents.unshift(timelineEvent(0, 'sheet_hide', 2));
+    assert.deepEqual(await readCurrentShujukuV2Cells(chat), []);
+    await assert.rejects(applyCurrentShujukuV2CellChanges(chat, [change('label', 'old', 'x')]), /not active/);
+    assert.equal(root.logEntries.length, 2);
+});
+
+test('V2 normalizes legacy timeline barriers before same-seq events and appends without changing history', async () => {
+    const root = frame(sheet(), { ...entry(1), createdAt: 2 });
+    const hide = timelineEvent(0, 'sheet_hide', 2).checkpoint;
+    root.perSheetCheckpoints = { [sheetKey]: { ...hide, createdAt: 3 } };
+    root.sheetTimelineEvents = [timelineEvent(0, 'sheet_reveal', 1, sheet('revealed'))];
+    const chat = [{}, message(root)];
+    const before = structuredClone(root);
+    assert.deepEqual(await readCurrentShujukuV2Cells(chat), [cell('label', 'revealed'), cell('memo', 'B')]);
+    await applyCurrentShujukuV2CellChanges(chat, [change('label', 'revealed', 'updated')]);
+    const saved = chat[1].TavernDB_ACU_IsolatedData.a.storageFrame;
+    assert.deepEqual(saved.perSheetCheckpoints, before.perSheetCheckpoints);
+    assert.deepEqual(saved.sheetTimelineEvents, before.sheetTimelineEvents);
+    assert.deepEqual(await readCurrentShujukuV2Cells(chat), [cell('label', 'updated'), cell('memo', 'B')]);
+});
+
+test('V2 schema timeline retains prior rows by header and merges checkpoint rows by row_id', async () => {
+    const previous = sheet();
+    previous.content.push(['2', 'keep', 'keep too']);
+    const next = sheet();
+    next.content = [['row_id', 'memo', 'label'], ['1', 'new memo', 'new label']];
+    const root = frame(previous);
+    root.sheetTimelineEvents = [timelineEvent(0, 'sheet_rebase', 0, next)];
+    const chat = [{}, message(root)];
+    assert.deepEqual(await readCurrentShujukuV2Cells(chat), [
+        cell('memo', 'new memo'), cell('label', 'new label'),
+        cell('memo', 'keep too', 'a', '2'), cell('label', 'keep', 'a', '2'),
+    ]);
+    next.content.pop();
+    assert.deepEqual((await readCurrentShujukuV2Cells(chat)).slice(0, 2), [cell('memo', 'B'), cell('label', 'A')]);
+    next.content[0].pop();
+    await assert.rejects(readCurrentShujukuV2Cells(chat), /column reuse/);
+});
+
+test('V2 rejects malformed frame events before scanning or appending to a stale snapshot', async () => {
+    const valid = timelineEvent(0, 'sheet_hide', 0);
+    for (const badEvents of [
+        {}, [null], [valid, valid], [{ ...valid, ordinal: -1 }], [{ ...valid, ordinal: 0.2 }],
+        [{ ordinal: 0 }], [{ ordinal: 0, checkpoint: { ...valid.checkpoint, timeline: undefined } }],
+        [timelineEvent(0, 'invalid', 0)], [timelineEvent(1, 'sheet_reveal', -1)],
+        [{ ordinal: 0, checkpoint: { ...valid.checkpoint, timeline: { ...valid.checkpoint.timeline, activateAtMessageIndex: -1 } } }],
+    ]) {
+        const chat = [{}, message({ ...frame(sheet()), sheetTimelineEvents: badEvents })];
+        const before = structuredClone(chat);
+        await assert.rejects(readCurrentShujukuV2Cells(chat), /timeline|checkpoint/i);
+        await assert.rejects(applyCurrentShujukuV2CellChanges(chat, [change('label', 'A', 'x')]), /timeline|checkpoint/i);
+        assert.deepEqual(chat, before);
+    }
+});
+
+test('V2 reads a late introduction but refuses an append that would precede it', async () => {
+    const root = frame(sheet());
+    root.checkpoint.data = {};
+    root.sheetTimelineEvents = [timelineEvent(0, 'sheet_introduction', 1)];
+    const chat = [{}, message(root)];
+    const before = structuredClone(chat);
+    assert.deepEqual(await readCurrentShujukuV2Cells(chat), [cell('label', 'A'), cell('memo', 'B')]);
+    await assert.rejects(applyCurrentShujukuV2CellChanges(chat, [change('label', 'A', 'x')]), /timeline/);
+    assert.deepEqual(chat, before);
+});
+
+test('V2 does not skip malformed timeline-only evidence after a valid root', async () => {
+    const chat = [{}, message(frame(sheet())), message({ sheetTimelineEvents: [timelineEvent(0, 'sheet_hide', 0)] })];
+    await assert.rejects(readCurrentShujukuV2Cells(chat), /frame is unsupported/);
+});

@@ -32,6 +32,7 @@ export function hasShujukuV2TableEvidence(slot) {
         frame.version === 2
         || frame.checkpoint !== undefined
         || frame.perSheetCheckpoints !== undefined
+        || frame.sheetTimelineEvents !== undefined
         || (Array.isArray(frame.logEntries) && frame.logEntries.length > 0)
         || frame.manualRefillProgress !== undefined
         || (frame.headRevision !== undefined
