@@ -225,7 +225,7 @@ index.js（唯一直接导入宿主模块的组合根）
 
 ### 7. Shujuku
 
-读取时从最近 full checkpoint 回放 V2 日志并投影业务列；Late-V1 先严格重建证据，再迁移为 V2 checkpoint。写入按 isolation 分组，追加 revision 链，单元格写入前重新校验 sheet/row/column/原值。实时路径只处理 arm 之后新增的日志；处理期间到达的 callback 会排空重跑，失败保留 pending 等待下次 callback，部分写入报告 `partial` 而不是 `no-changes`。
+读取时从最近 full checkpoint 回放 V2 日志。读写业务列共用 SQLite 建表时校验的表头与物理列映射，保留源列顺序，排除隐藏列；Late-V1 先严格重建证据，再迁移为 V2 checkpoint。写入按 isolation 分组，追加 revision 链，单元格写入前重新校验 sheet/row/column/原值。实时路径只处理 arm 之后新增的日志；处理期间到达的 callback 会排空重跑，失败保留 pending 等待下次 callback，部分写入报告 `partial` 而不是 `no-changes`。
 
 ### 8. 保存
 

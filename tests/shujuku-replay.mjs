@@ -197,3 +197,29 @@ for (const contractVersion of [1, 2]) {
         }
     });
 }
+
+test('V2 binds reordered display headers to physical columns for both hidden fields and writes', async () => {
+    const snapshot = sheet();
+    snapshot.sourceData = {
+        ddl: 'CREATE TABLE notes (\nrow_id INTEGER PRIMARY KEY,\nlabel TEXT, -- Title\nmemo TEXT\n);',
+        hiddenPhysicalColumns: ['memo'],
+    };
+    snapshot.content = [['row_id', 'memo', 'Title'], ['1', 'private', 'visible']];
+    const chat = [{}, message(frame(snapshot))];
+    assert.deepEqual(await readCurrentShujukuV2Cells(chat), [cell('label', 'visible')]);
+    await assert.rejects(applyCurrentShujukuV2CellChanges(chat, [change('memo', 'private', 'x')]), /column is missing/);
+    await applyCurrentShujukuV2CellChanges(chat, [change('label', 'visible', 'updated')]);
+    const { storageFrame } = chat[1].TavernDB_ACU_IsolatedData.a;
+    assert.deepEqual(storageFrame.logEntries[0].operations[0].cells, ['1', 'private', 'updated']);
+    assert.deepEqual(await readCurrentShujukuV2Cells(chat), [cell('label', 'updated')]);
+});
+
+test('V2 retains physical column identity when the snapshot omits a nullable DDL column', async () => {
+    const snapshot = sheet();
+    snapshot.sourceData.ddl = 'CREATE TABLE notes (\nrow_id INTEGER PRIMARY KEY,\nmemo TEXT,\nlabel TEXT -- Title\n);';
+    snapshot.content = [['row_id', 'Title'], ['1', 'visible']];
+    const chat = [{}, message(frame(snapshot))];
+    assert.deepEqual(await readCurrentShujukuV2Cells(chat), [cell('label', 'visible')]);
+    await applyCurrentShujukuV2CellChanges(chat, [change('label', 'visible', 'updated')]);
+    assert.deepEqual(await readCurrentShujukuV2Cells(chat), [cell('label', 'updated')]);
+});

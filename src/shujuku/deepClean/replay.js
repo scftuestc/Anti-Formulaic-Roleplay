@@ -789,7 +789,7 @@ function hydrateState(SQL, state) {
                     tableName,
                 ],
             );
-            sheets.set(sheetKey, { tableName, schema });
+            sheets.set(sheetKey, { schema, insertPlan });
         });
         return { db, sheets };
     } catch (error) {
@@ -1886,35 +1886,29 @@ async function replayIsolationSlot(frameRefs, baseIndex) {
 async function describeStateSchemas(state) {
     const runtime = await createSqlRuntime(state);
     try {
-        return new Map([...runtime.sheets.entries()].map(([sheetKey, metadata]) => [sheetKey, metadata.schema.map((column) => column.name)]));
+        return runtime.sheets;
     } finally {
         runtime.db.close();
     }
 }
 
-function projectBusinessColumns(sheet, ddlColumns) {
+function projectBusinessColumns(sheet, metadata) {
+    if (!metadata) return null;
     const headers = sheet.content[0].map((value) => String(value ?? ''));
     const rawHidden = sheet.sourceData?.hiddenPhysicalColumns;
     if (rawHidden !== undefined && !Array.isArray(rawHidden)) return null;
     const hidden = (rawHidden || []).map((value) => String(value ?? '').trim()).filter(Boolean);
     const hiddenCanonical = hidden.map((value) => value.toLowerCase());
     if (new Set(hiddenCanonical).size !== hiddenCanonical.length || hiddenCanonical.includes('row_id')) return null;
-    const canMapByIndex = ddlColumns.length === headers.length;
-    const physicalNames = canMapByIndex ? ddlColumns : headers;
-    const knownPhysical = new Set([
-        ...physicalNames.map((value) => value.toLowerCase()),
-        ...(canMapByIndex ? [] : ddlColumns.map((value) => value.toLowerCase())),
-    ]);
+    const knownPhysical = new Set(metadata.schema.map(column => column.name.toLowerCase()));
     if (hidden.some((value) => !knownPhysical.has(value.toLowerCase()))) return null;
     const hiddenSet = new Set(hiddenCanonical);
-    const columns = headers.map((header, sourceIndex) => {
-        const physicalName = physicalNames[sourceIndex] || header;
-        const ddlName = canMapByIndex ? '' : (ddlColumns[sourceIndex] || '');
-        const isHidden = hiddenSet.has(physicalName.toLowerCase())
-            || (!!ddlName && hiddenSet.has(ddlName.toLowerCase()))
-            || (!!header && hiddenSet.has(header.toLowerCase()));
-        return { sourceIndex, physicalName, isHidden };
-    }).filter((column) => column.sourceIndex > 0 && !column.isHidden && column.physicalName !== 'row_id');
+    // Hydration already matched display headers to DDL columns, including gaps and reordering.
+    const columns = metadata.insertPlan
+        .filter(({ column, sourceIndex }) => sourceIndex > 0 && column.name !== 'row_id'
+            && !hiddenSet.has(column.name.toLowerCase()) && !hiddenSet.has(headers[sourceIndex].toLowerCase()))
+        .map(({ column, sourceIndex }) => ({ sourceIndex, physicalName: column.name }))
+        .sort((left, right) => left.sourceIndex - right.sourceIndex);
     const keys = columns.map((column) => column.physicalName.trim());
     if (keys.some((key) => !key) || new Set(keys).size !== keys.length) return null;
     return columns;
@@ -1931,7 +1925,7 @@ async function cellsFromReplay(replay, isolationKey, options = {}) {
             if (options.strict === true) throw error;
             continue;
         }
-        const columns = projectBusinessColumns(sheet, schemas.get(sheetKey) || []);
+        const columns = projectBusinessColumns(sheet, schemas.get(sheetKey));
         if (!columns) {
             if (options.strict === true) {
                 throw new Error(`Deep Clean Shujuku physical column projection is ambiguous: ${sheetKey}`);
@@ -2060,7 +2054,7 @@ async function applyIsolationCellChanges(chat, isolationKey, changes) {
             throw new Error(`Deep Clean Shujuku target sheet is not active: ${sheetKey}`);
         }
         assertCanonicalSheet(sheet, sheetKey);
-        const columns = projectBusinessColumns(sheet, schemas.get(sheetKey) || []);
+        const columns = projectBusinessColumns(sheet, schemas.get(sheetKey));
         const column = columns?.find((candidate) => candidate.physicalName === columnKey);
         if (!column) throw new Error(`Deep Clean Shujuku physical column is missing: ${sheetKey}/${columnKey}`);
 
