@@ -144,7 +144,11 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/deepClean/apply/index.js` | 按资源分组写入单元并聚合结果 | `persistDeepCleanReview`、`persistDeepCleanProposedBatch` |
 | `src/deepClean/apply/chat.js`、`worldBook.js`、`persona.js`、`character.js` | 各资源的实际写入、重读与并发校验 | `applyBranchUnit` 等 |
 | `src/shujuku/realtime.js` | 最新回复的 Shujuku 实时单元格改写 | `markLatestMessageShujukuRewritePending`、`registerShujukuTableUpdateCallback` |
-| `src/shujuku/deepClean/replay.js` | V2 持久日志回放、业务列投影、单元格变更 | `readCurrentShujukuV2Cells`、`applyCurrentShujukuV2CellChanges` |
+| `src/shujuku/deepClean/replay.js` | V2 持久日志回放、业务列投影、单元格变更 | `projectLateV1ShujukuCells`、`readCurrentShujukuV2Cells`、`applyCurrentShujukuV2CellChanges` |
+| `src/shujuku/deepClean/ddl.js` | SQL 结构与 DDL 解析、表头匹配 | `parseDdlColumnInfos`、`matchesHeader` |
+| `src/shujuku/deepClean/sqlRuntime.js` | 校验快照、创建与导出内存 SQLite 库、列映射 | `createSqlRuntime`、`materializeRuntime`、`createInsertPlan` |
+| `src/shujuku/deepClean/sqlMutations.js` | 日志 SQL 分句、表列别名重绑定与事务执行 | `runSqlOperation` |
+| `src/shujuku/deepClean/schemaMigration.js` | V2 日志中表结构迁移的两版契约、摘要和候选校验 | `applySchemaMigration` |
 | `src/shujuku/deepClean/v1.js` | Late-V1 证据、Guide 解析、迁移到 V2 | `readLateShujukuV1Cells`、`prepareLateShujukuV1Migration` |
 | `src/shujuku/storageEvidence.js` | V1/V2/top-level legacy 证据分类 | `hasShujukuV1TableEvidence`、`hasShujukuV2TableEvidence` |
 
