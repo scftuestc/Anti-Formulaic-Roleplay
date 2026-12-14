@@ -6,6 +6,7 @@ import { applyCharacterUnit } from '../src/deepClean/apply/character.js';
 import { applyPersonaUnit } from '../src/deepClean/apply/persona.js';
 import { applyBranchUnit } from '../src/deepClean/apply/chat.js';
 import { runDeepCleanProgramProcessing } from '../src/deepClean/lifecycle.js';
+import { clearDeepCleanDiagnostics, getDeepCleanDiagnosticSlots } from '../src/deepClean/diagnostics.js';
 import { deepCleanRuntimeState } from '../src/deepClean/state.js';
 import { scanDeepCleanContentItems } from '../src/deepClean/scan.js';
 import { resetHostGlobals } from './helpers/host.mjs';
@@ -362,8 +363,49 @@ test('replacing the run after preparation blocks direct apply and further progre
     assert.equal(deepCleanRuntimeState.deepCleanPhase, 'initial-selection');
 });
 
+function installDiagnosticStorage(t, descriptor) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, ...descriptor });
+    t.after(() => {
+        if (previous) Object.defineProperty(globalThis, 'localStorage', previous);
+        else delete globalThis.localStorage;
+    });
+}
+
+test('a denied diagnostic clear reports failure', () => {
+    const storage = { removeItem() { throw new Error('access denied'); } };
+    assert.equal(clearDeepCleanDiagnostics(storage), false);
+});
+
+for (const failure of ['access denied', 'quota exceeded']) {
+    test(`diagnostic storage ${failure} preserves the direct apply receipt and original error`, async t => {
+        const host = await setupDirectApply(t);
+        const unavailable = () => { throw new Error(failure); };
+        installDiagnosticStorage(t, failure === 'access denied'
+            ? { get: unavailable }
+            : { value: { getItem: () => null, setItem: unavailable } });
+        const fetch = fakeFetch([{ ok: true, integrity: 'saved' }, { ok: false }]);
+        t.mock.method(globalThis, 'fetch', fetch);
+
+        const result = await runDeepCleanProgramProcessing();
+        assert.equal(result.summary.appliedItemCount, 1);
+        assert.equal(host.chatMetadata.integrity, 'saved');
+        assert.equal(deepCleanRuntimeState.deepCleanPhase, 'complete');
+        assert.equal(getDeepCleanDiagnosticSlots().lastSuccess, null);
+        if (failure === 'access denied') assert.equal(clearDeepCleanDiagnostics(), false);
+
+        await setupDirectApply(t);
+        await assert.rejects(runDeepCleanProgramProcessing(), /direct apply failed for every unit/);
+        assert.equal(deepCleanRuntimeState.deepCleanPhase, 'error');
+        assert.equal(deepCleanRuntimeState.deepCleanSelection, null);
+        assert.equal(fetch.calls.length, 2);
+    });
+}
+
 test('direct apply reports a confirmed write with a live conflict even if every unit needs review', async (t) => {
     const host = await setupDirectApply(t);
+    let stored;
+    installDiagnosticStorage(t, { value: { getItem: () => stored, setItem: (_, value) => { stored = value; } } });
     t.mock.method(globalThis, 'fetch', fakeFetch([() => {
         host.chat[0].mes = 'later edit';
         return { ok: true, integrity: 'saved' };
@@ -372,6 +414,10 @@ test('direct apply reports a confirmed write with a live conflict even if every 
     assert.equal(deepCleanRuntimeState.deepCleanPhase, 'error');
     assert.equal(deepCleanRuntimeState.deepCleanSelection, null);
     assert.equal(host.chat[0].mes, 'later edit');
+    const { latestFailure } = getDeepCleanDiagnosticSlots();
+    assert.equal(latestFailure.failureCode, 'direct_apply_all_failed');
+    assert.equal(latestFailure.summary.failedItemCount, 1);
+    assert.doesNotMatch(stored, /fixture-chat|later edit|未同步/);
 });
 
 function chatBranch(text) {

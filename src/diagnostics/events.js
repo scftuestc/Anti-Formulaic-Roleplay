@@ -11,7 +11,7 @@ import {
 } from './view.js';
 import { getAiRewriteDebugLogText } from './runtimeLog.js';
 import { clearAiCommunicationRecords } from '../aiRewrite/communicationMonitor.js';
-import { confirmAction } from '../ui/notifications.js';
+import { confirmAction, showToast } from '../ui/notifications.js';
 import { logger } from '../log.js';
 import { copyDiagnosticText } from './clipboard.js';
 
@@ -50,7 +50,10 @@ export function bindDiagnosticsEvents() {
 
     $(document).off('click', '#blai-diagnostics-clear-deep-clean').on('click', '#blai-diagnostics-clear-deep-clean', async () => {
         if (!await confirmAction('仅清除本地 Deep Clean 诊断记录？')) return;
-        clearDeepCleanDiagnostics();
+        if (!clearDeepCleanDiagnostics()) {
+            showToast('未能清除 Deep Clean 诊断', '请检查本地存储权限。');
+            return;
+        }
         renderDiagnostics(getDeepCleanDiagnosticSlots());
     });
 }

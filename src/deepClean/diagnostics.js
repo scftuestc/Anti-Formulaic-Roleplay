@@ -7,6 +7,7 @@ const failureCodes = new Set([
     'processing_failed',
     'lookahead_processing_failed',
     'direct_apply_failed',
+    'direct_apply_all_failed',
     'review_apply_failed',
     'completed_with_failures',
 ]);
@@ -117,9 +118,13 @@ export function createDeepCleanSafeDiagnostic({
     return projectDeepCleanSafeDiagnostic(record);
 }
 
-export function readDeepCleanDiagnostics(storage = globalThis.localStorage) {
+function resolveStorage(storage) {
+    return storage === undefined ? globalThis.localStorage : storage;
+}
+
+export function readDeepCleanDiagnostics(storage) {
     try {
-        const parsed = JSON.parse(storage?.getItem(deepCleanDiagnosticsStorageKey) || 'null');
+        const parsed = JSON.parse(resolveStorage(storage)?.getItem(deepCleanDiagnosticsStorageKey) || 'null');
         if (parsed?.schemaVersion !== 1) return emptyStore();
         return {
             schemaVersion: 1,
@@ -135,18 +140,25 @@ export function readDeepCleanDiagnostics(storage = globalThis.localStorage) {
 }
 
 function writeStore(store, storage) {
-    storage?.setItem(deepCleanDiagnosticsStorageKey, JSON.stringify(store));
-    return store;
+    try {
+        const target = resolveStorage(storage);
+        if (!target) return null;
+        target.setItem(deepCleanDiagnosticsStorageKey, JSON.stringify(store));
+        return store;
+    } catch {
+        // Storage policy or quota must not change the outcome of a resource write.
+        return null;
+    }
 }
 
-export function recordDeepCleanSuccess(record, storage = globalThis.localStorage) {
+export function recordDeepCleanSuccess(record, storage) {
     const safeRecord = projectDeepCleanSafeDiagnostic(record);
     if (!safeRecord || safeRecord.outcome !== 'success') throw new Error('A safe Deep Clean success diagnostic is required.');
     const store = readDeepCleanDiagnostics(storage);
     return writeStore({ ...store, lastSuccess: safeRecord }, storage);
 }
 
-export function recordDeepCleanFailure(record, storage = globalThis.localStorage) {
+export function recordDeepCleanFailure(record, storage) {
     const safeRecord = projectDeepCleanSafeDiagnostic(record);
     if (!safeRecord || safeRecord.outcome !== 'failure') throw new Error('A safe Deep Clean failure diagnostic is required.');
     const store = readDeepCleanDiagnostics(storage);
@@ -156,7 +168,7 @@ export function recordDeepCleanFailure(record, storage = globalThis.localStorage
     }, storage);
 }
 
-export function getDeepCleanDiagnosticSlots(storage = globalThis.localStorage) {
+export function getDeepCleanDiagnosticSlots(storage) {
     const store = readDeepCleanDiagnostics(storage);
     return {
         latestFailure: store.recentFailures[0] || null,
@@ -165,6 +177,13 @@ export function getDeepCleanDiagnosticSlots(storage = globalThis.localStorage) {
     };
 }
 
-export function clearDeepCleanDiagnostics(storage = globalThis.localStorage) {
-    storage?.removeItem(deepCleanDiagnosticsStorageKey);
+export function clearDeepCleanDiagnostics(storage) {
+    try {
+        const target = resolveStorage(storage);
+        if (!target) return false;
+        target.removeItem(deepCleanDiagnosticsStorageKey);
+        return true;
+    } catch {
+        return false;
+    }
 }
