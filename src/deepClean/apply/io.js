@@ -6,6 +6,13 @@ export { cloneJson, isRecord };
 // The server accepted a write. Retrying the whole unit could lose later edits.
 export class DeepCleanPartialWriteError extends Error {}
 
+// A cancelled write has no receipt. Already issued requests still finish verification.
+export class DeepCleanWriteStopped extends Error {}
+
+export function assertDeepCleanWriteAllowed(shouldStop) {
+    if (shouldStop?.()) throw new DeepCleanWriteStopped('已停止后续写入。');
+}
+
 function normalizeStableValue(value) {
     if (Array.isArray(value)) return value.map(normalizeStableValue);
     if (isRecord(value)) {

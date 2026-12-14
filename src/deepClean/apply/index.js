@@ -7,7 +7,7 @@ import { applyCharacterUnit } from './character.js';
 import { applyBranchUnit, currentOpenCharacterBranch } from './chat.js';
 import { applyPersonaUnit } from './persona.js';
 import { applyWorldBookUnit } from './worldBook.js';
-import { DeepCleanPartialWriteError } from './io.js';
+import { DeepCleanPartialWriteError, DeepCleanWriteStopped } from './io.js';
 
 function collectReviewedChanges(reviewSession) {
     const changes = [];
@@ -98,7 +98,7 @@ async function persistDeepCleanChanges(changes, resultOwner, options = {}) {
             resourceType: 'character',
             resourceKey: characterKey,
             changes,
-            run: () => applyCharacterUnit(fetchImpl, context, characterKey, changes),
+            run: () => applyCharacterUnit(fetchImpl, context, characterKey, changes, options.shouldStop),
         })),
         ...[...grouped.branches].map(([key, changes]) => {
             const [characterKey, chatId] = key.split('\u0000');
@@ -106,20 +106,20 @@ async function persistDeepCleanChanges(changes, resultOwner, options = {}) {
                 resourceType: 'chat-branch',
                 resourceKey: `${characterKey} :: ${chatId}`,
                 changes,
-                run: () => applyBranchUnit(fetchImpl, context, characterKey, chatId, changes),
+                run: () => applyBranchUnit(fetchImpl, context, characterKey, chatId, changes, options.shouldStop),
             };
         }),
         ...(grouped.personas.length > 0 ? [{
             resourceType: 'persona-settings',
             resourceKey: 'global-settings',
             changes: grouped.personas,
-            run: () => applyPersonaUnit(fetchImpl, context, grouped.personas),
+            run: () => applyPersonaUnit(fetchImpl, context, grouped.personas, options.shouldStop),
         }] : []),
         ...[...grouped.worldBooks].map(([worldBookKey, changes]) => ({
             resourceType: 'world-book',
             resourceKey: worldBookKey,
             changes,
-            run: () => applyWorldBookUnit(fetchImpl, context, worldBookKey, changes),
+            run: () => applyWorldBookUnit(fetchImpl, context, worldBookKey, changes, options.shouldStop),
         })),
     ];
     const unitResults = [];
@@ -135,6 +135,7 @@ async function persistDeepCleanChanges(changes, resultOwner, options = {}) {
         try {
             await unit.run();
         } catch (error) {
+            if (error instanceof DeepCleanWriteStopped) break;
             result.status = 'failed';
             result.error = errorText(error);
             if (error instanceof DeepCleanPartialWriteError) result.partialWrite = true;

@@ -1,9 +1,9 @@
 // Owns Persona-description persistence through SillyTavern settings and post-save live Persona synchronization.
 
 import { getDeepCleanHostOwnershipSnapshot, getSillyTavernContextSnapshot } from '../../host/context.js';
-import { DeepCleanPartialWriteError, isRecord, postJson, stableStringify } from './io.js';
+import { assertDeepCleanWriteAllowed, DeepCleanPartialWriteError, isRecord, postJson, stableStringify } from './io.js';
 
-export async function applyPersonaUnit(fetchImpl, context, changes) {
+export async function applyPersonaUnit(fetchImpl, context, changes, shouldStop) {
     const response = await postJson(
         fetchImpl,
         context,
@@ -63,6 +63,7 @@ export async function applyPersonaUnit(fetchImpl, context, changes) {
         throw new Error('Deep Clean 人设设置在冻结期间已变更');
     }
 
+    assertDeepCleanWriteAllowed(shouldStop);
     const saved = await postJson(
         fetchImpl,
         context,

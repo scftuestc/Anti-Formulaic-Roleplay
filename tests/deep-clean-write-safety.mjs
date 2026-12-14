@@ -5,6 +5,7 @@ import { applyWorldBookUnit } from '../src/deepClean/apply/worldBook.js';
 import { applyCharacterUnit } from '../src/deepClean/apply/character.js';
 import { applyPersonaUnit } from '../src/deepClean/apply/persona.js';
 import { applyBranchUnit } from '../src/deepClean/apply/chat.js';
+import { persistDeepCleanProposedBatch } from '../src/deepClean/apply/index.js';
 import { runDeepCleanProgramProcessing } from '../src/deepClean/lifecycle.js';
 import { clearDeepCleanDiagnostics, getDeepCleanDiagnosticSlots } from '../src/deepClean/diagnostics.js';
 import { deepCleanRuntimeState } from '../src/deepClean/state.js';
@@ -431,6 +432,41 @@ function chatBranch(text) {
         },
     ];
 }
+
+test('stopping during each resource re-read skips the write without counting a failure', async () => {
+    resetHostGlobals();
+    const character = installCharacterHost();
+    const persona = installPersonaHost();
+    const cache = [];
+    initAppContext({
+        getSillyTavernContext: () => ({ ...persona, characters: [character] }),
+        getCurrentPersonaIdentity: () => 'p1',
+        setWorldInfoCache: (...args) => cache.push(args),
+    });
+    for (const [resource, original, item] of [
+        ['characters', character, { ...greeting, locator: { ...greeting.locator, characterKey: character.avatar } }],
+        ['chats', chatBranch('old text'), chatChange],
+        ['settings', personaSettings(), { ...personaChange, kind: 'persona-description' }],
+        ['worldinfo', worldBook, {
+            ...worldBookChange, kind: 'external-world-book-entry',
+            locator: { ...worldBookChange.locator, worldBookKey: 'fixture-book' },
+        }],
+    ]) {
+        let stopped = false;
+        const progress = [];
+        const fetchImpl = fakeFetch([original, () => { stopped = true; return original; }]);
+        const { unitResults } = await persistDeepCleanProposedBatch({
+            contentItems: [item],
+            programProposedResults: [{ itemIndex: 0, programCandidate: item.reviewedText }],
+        }, [0], { context, fetchImpl, shouldStop: () => stopped, onProgress: p => progress.push(p) });
+        assert.deepEqual(fetchImpl.calls.map(call => call.path), Array(2).fill(`/api/${resource}/get`));
+        assert.deepEqual(unitResults, []);
+        assert.deepEqual(progress, [{ completed: 0, total: 1 }]);
+    }
+    assert.deepEqual(cache, []);
+    assert.equal(character.data.alternate_greetings[0], 'old');
+    assert.equal(persona.powerUserSettings.persona_descriptions.p1.description, 'old p1');
+});
 
 test('chat write rejects a branch changed after the initial read', async () => {
     resetHostGlobals();

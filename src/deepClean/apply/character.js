@@ -1,7 +1,7 @@
 // Owns Character-card persistence and post-save live Character synchronization, including embedded Character World Book entries.
 
 import { getSillyTavernContextSnapshot } from '../../host/context.js';
-import { cloneJson, DeepCleanPartialWriteError, isRecord, postJson, postResponse, stableStringify } from './io.js';
+import { assertDeepCleanWriteAllowed, cloneJson, DeepCleanPartialWriteError, isRecord, postJson, postResponse, stableStringify } from './io.js';
 
 async function readCharacter(fetchImpl, context, characterKey) {
     const character = await postJson(
@@ -80,7 +80,7 @@ function syncCharacterLiveMirror(live, kinds, verified) {
     }
 }
 
-export async function applyCharacterUnit(fetchImpl, context, characterKey, changes) {
+export async function applyCharacterUnit(fetchImpl, context, characterKey, changes, shouldStop) {
     const liveCharacter = findCharacterLiveMirror(characterKey);
     if (!liveCharacter) throw new Error(`Deep Clean 角色实时镜像缺失或重复：${characterKey}`);
     const kinds = new Set(changes.map((change) => change.kind));
@@ -123,6 +123,7 @@ export async function applyCharacterUnit(fetchImpl, context, characterKey, chang
         || (liveCharacter.shallow !== true && liveFingerprint !== initialFingerprint)) {
         throw new Error(`Deep Clean 角色在应用期间被修改，已取消写入：${characterKey}`);
     }
+    assertDeepCleanWriteAllowed(shouldStop);
     await postResponse(
         fetchImpl,
         context,

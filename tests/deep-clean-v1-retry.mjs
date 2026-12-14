@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { initAppContext } from '../src/host/appContext.js';
 import { applyBranchUnit } from '../src/deepClean/apply/chat.js';
+import { persistDeepCleanProposedBatch } from '../src/deepClean/apply/index.js';
 import { prepareLateShujukuV1Migration, readLateShujukuV1Cells } from '../src/shujuku/deepClean/v1.js';
 import initSqlJs from '../vendor/sql.js/sql-wasm.mjs';
 import { resetHostGlobals } from './helpers/host.mjs';
@@ -119,6 +120,39 @@ test('V1-only migration checks the whole branch even without ordinary text chang
     await assert.rejects(applyBranchUnit(fetchImpl, context, 'fixture.png', chatId, [change]), /应用期间被修改/);
     assert.deepEqual(fetchImpl.calls.map(call => call.path), ['/api/chats/get', '/api/chats/get']);
 });
+
+for (const [stopAt, saves] of [
+    ['migration re-read', 0], ['migration receipt', 1], ['mutation re-read', 1],
+    ['mutation failure', 2], ['retry re-read', 2],
+]) {
+    test(`V1 stop at ${stopAt} prevents further writes and identifies an applied migration`, async () => {
+        resetHostGlobals();
+        initAppContext({ getSillyTavernContext: () => ({ groupId: null, characters: [] }) });
+        const migrated = await migratedBranch();
+        let stopped = false;
+        const step = (stage, value) => () => {
+            if (stage === stopAt) stopped = true;
+            return value;
+        };
+        const fetchImpl = fakeFetch([
+            v1Branch(), step('migration re-read', v1Branch()),
+            step('migration receipt', { ok: true, integrity: 'migration-integrity' }),
+            migrated, step('mutation re-read', migrated), step('mutation failure', { ok: false }),
+            migrated, step('retry re-read', migrated), { ok: true, integrity: 'mutation-integrity' },
+        ]);
+        const { unitResults } = await persistDeepCleanProposedBatch({
+            contentItems: [{ ...change, locator: { ...change.locator, characterKey: 'fixture.png', chatId } }],
+            programProposedResults: [{ itemIndex: 0, programCandidate: change.reviewedText }],
+        }, [0], { fetchImpl, context, shouldStop: () => stopped });
+        assert.equal(fetchImpl.calls.filter(call => call.path === '/api/chats/save').length, saves);
+        assert.equal(unitResults.length, saves ? 1 : 0);
+        if (saves) {
+            assert.equal(unitResults[0].status, 'failed');
+            assert.equal(unitResults[0].partialWrite, true);
+            assert.match(unitResults[0].error, /迁移已写入.*不要重复迁移/);
+        }
+    });
+}
 
 test('V1 mutation save retries once after the mutation write fails', async () => {
     resetHostGlobals();

@@ -6,7 +6,7 @@ import { recordAiRewriteDebug } from '../../diagnostics/runtimeLog.js';
 import { isLukerHost } from '../../integrations/luker.js';
 import { applyCurrentShujukuV2CellChanges } from '../../shujuku/deepClean/replay.js';
 import { prepareLateShujukuV1Migration } from '../../shujuku/deepClean/v1.js';
-import { cloneJson, DeepCleanPartialWriteError, isRecord, postJson, stableStringify } from './io.js';
+import { assertDeepCleanWriteAllowed, cloneJson, DeepCleanPartialWriteError, isRecord, postJson, stableStringify } from './io.js';
 
 export function currentOpenCharacterBranch(context) {
     const groupId = context?.groupId;
@@ -201,7 +201,7 @@ function prepareOrdinaryChatChanges(branch, changes) {
     actions.forEach((apply) => apply());
 }
 
-export async function applyBranchUnit(fetchImpl, context, characterKey, chatId, changes) {
+export async function applyBranchUnit(fetchImpl, context, characterKey, chatId, changes, shouldStop) {
     let live = captureLiveBranch(characterKey, chatId);
     let branch = live ? cloneJson(live.branch) : await readStoredBranch(fetchImpl, context, characterKey, chatId);
     if (live) assertLukerChatIntegrity(branch, characterKey, chatId);
@@ -221,6 +221,7 @@ export async function applyBranchUnit(fetchImpl, context, characterKey, chatId, 
         const migration = await prepareLateShujukuV1Migration(branch, v1Shujuku, { chatId, context });
         if (!live) await checkStoredBranch(fetchImpl, context, characterKey, chatId, fingerprint);
         checkLiveBranch(live, characterKey, chatId);
+        assertDeepCleanWriteAllowed(shouldStop);
         const result = await saveChatBranch(fetchImpl, context, characterKey, chatId, branch, 'Deep Clean Shujuku V1 迁移保存失败');
         const current = checkLiveBranch(live, characterKey, chatId, result);
         if (current) {
@@ -237,17 +238,21 @@ export async function applyBranchUnit(fetchImpl, context, characterKey, chatId, 
     try {
         const maxAttempts = migrating ? 2 : 1;
         for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-            if (migrating) branch = await readStoredBranch(fetchImpl, context, characterKey, chatId);
+            if (migrating) {
+                assertDeepCleanWriteAllowed(shouldStop);
+                branch = await readStoredBranch(fetchImpl, context, characterKey, chatId);
+            }
             const fingerprint = migrating || !live ? stableStringify(branch) : null;
             prepareOrdinaryChatChanges(branch, ordinary);
             shujukuMessageIndexes = await applyCurrentShujukuV2CellChanges(branch, shujuku);
             if (fingerprint !== null) await checkStoredBranch(fetchImpl, context, characterKey, chatId, fingerprint);
             checkLiveBranch(live, characterKey, chatId);
+            assertDeepCleanWriteAllowed(shouldStop);
             try {
                 result = await saveChatBranch(fetchImpl, context, characterKey, chatId, branch, 'Deep Clean 聊天分支保存失败');
                 break;
             } catch (error) {
-                if (attempt === maxAttempts) throw error;
+                if (attempt === maxAttempts || shouldStop?.()) throw error;
                 recordAiRewriteDebug('v1-migration-applied-mutation-failed', { characterKey, chatId }, 'warn');
             }
         }

@@ -1,7 +1,7 @@
 // Owns external World Book entry persistence and World Info cache synchronization.
 
 import { getAppContext } from '../../host/appContext.js';
-import { cloneJson, isRecord, postJson, stableStringify } from './io.js';
+import { assertDeepCleanWriteAllowed, cloneJson, isRecord, postJson, stableStringify } from './io.js';
 
 async function readWorldBook(fetchImpl, context, worldBookKey) {
     const worldBook = await postJson(
@@ -17,7 +17,7 @@ async function readWorldBook(fetchImpl, context, worldBookKey) {
     return worldBook;
 }
 
-export async function applyWorldBookUnit(fetchImpl, context, worldBookKey, changes) {
+export async function applyWorldBookUnit(fetchImpl, context, worldBookKey, changes, shouldStop) {
     const setWorldInfoCache = getAppContext().setWorldInfoCache;
     if (typeof setWorldInfoCache !== 'function') throw new Error('Deep Clean 世界书缓存不可用');
     const initialWorldBook = await readWorldBook(fetchImpl, context, worldBookKey);
@@ -36,6 +36,7 @@ export async function applyWorldBookUnit(fetchImpl, context, worldBookKey, chang
         throw new Error(`Deep Clean 世界书在冻结期间已变更: ${worldBookKey}`);
     }
 
+    assertDeepCleanWriteAllowed(shouldStop);
     const saved = await postJson(
         fetchImpl,
         context,
