@@ -1,0 +1,199 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { test } from 'node:test';
+import initSqlJs from '../vendor/sql.js/sql-wasm.mjs';
+import { applyCurrentShujukuV2CellChanges, readCurrentShujukuV2Cells } from '../src/shujuku/deepClean/replay.js';
+
+await initSqlJs({ wasmBinary: await readFile(new URL('../vendor/sql.js/sql-wasm.wasm', import.meta.url)) });
+const sheetKey = 'sheet_notes';
+const ddl = 'CREATE TABLE notes (row_id INTEGER PRIMARY KEY, label TEXT, memo TEXT);';
+
+function sheet(label = 'A') {
+    return {
+        uid: sheetKey, name: 'Log', sourceData: { ddl },
+        content: [['row_id', 'label', 'memo'], ['1', label, 'B']],
+    };
+}
+
+function frame(data, ...logEntries) {
+    return {
+        version: 2, logEntries, headRevision: 'prior',
+        ...(data && { checkpoint: { kind: 'full', data: { [sheetKey]: data } } }),
+    };
+}
+
+function message(storageFrame, isolationKey = 'a') {
+    return { is_user: false, TavernDB_ACU_IsolatedData: { [isolationKey]: { storageFrame } } };
+}
+
+function entry(seq, ...operations) {
+    return { seq, operations };
+}
+
+function cell(columnKey, originalText, isolationKey = 'a', rowId = '1') {
+    return { isolationKey, sheetKey, rowId, columnKey, originalText };
+}
+
+function change(columnKey, originalText, reviewedText, isolationKey) {
+    const { originalText: source, ...locator } = cell(columnKey, originalText, isolationKey);
+    return { locator, originalText: source, reviewedText };
+}
+
+test('V2 replays only the latest full root per isolation and excludes user frames and hidden fields', async () => {
+    const snapshot = sheet();
+    snapshot.sourceData.hiddenPhysicalColumns = ['MEMO'];
+    const first = message(frame(snapshot, entry(1,
+        { kind: 'row_upsert', sheetKey, rowId: '2', cells: ['2', 'C', 'D'] },
+    )));
+    first.TavernDB_ACU_IsolatedData = JSON.stringify(first.TavernDB_ACU_IsolatedData);
+    const chat = [
+        {}, message(frame(sheet(), entry(0, { kind: 'unsupported' }))),
+        message(frame(sheet('X')), 'b'), first,
+        { ...message(frame(sheet('ignore'))), is_user: true },
+        message(frame(null, entry(2, { kind: 'row_delete', sheetKey, rowId: '1' }))),
+    ];
+    const original = structuredClone(chat);
+    assert.deepEqual(await readCurrentShujukuV2Cells(chat), [
+        cell('label', 'C', 'a', '2'), cell('label', 'X', 'b'), cell('memo', 'B', 'b'),
+    ]);
+    assert.deepEqual(chat, original);
+});
+
+test('V2 applies timed sheet checkpoints between log entries and hides inactive sheets', async () => {
+    const checkpoint = { kind: 'sheet_full', sheetKey, data: sheet('rebased'), timeline: { afterSeq: 1, kind: 'sheet_rebase' } };
+    const root = frame(sheet(), entry(1, { kind: 'sheet_replace', sheetKey, sheet: sheet('old') }),
+        entry(2, { kind: 'meta_update', sheetKey, meta: { sourceData: { hiddenPhysicalColumns: ['memo'] } } }));
+    root.perSheetCheckpoints = { [sheetKey]: checkpoint };
+    assert.deepEqual(await readCurrentShujukuV2Cells([message(root)]), [cell('label', 'rebased')]);
+    checkpoint.timeline = { afterSeq: 2, kind: 'sheet_hide' };
+    assert.deepEqual(await readCurrentShujukuV2Cells([message(root)]), []);
+});
+
+test('V2 rejects unsupported replay segments, malformed rows and ambiguous projections', async () => {
+    for (const [root, error] of [
+        [frame(null), /full-checkpoint/],
+        [frame(sheet(), entry(2), entry(2)), /ordering/],
+        [frame(sheet(), { seq: 1, patches: [{}] }), /patch replay/],
+        [frame(sheet(), entry(1, { kind: 'table_edit_dsl' })), /unsupported/],
+        [frame(sheet(), entry(1, { kind: 'sheet_schema_migrate', contractVersion: 3 })), /contract/],
+        [frame(sheet(), entry(1, { kind: 'row_upsert', sheetKey, rowId: '2', cells: ['1', 'C', 'D'] })), /identity mismatch/],
+        [frame(sheet(), entry(1, { kind: 'meta_update', sheetKey, meta: { sourceData: { ddl } } })), /cannot change DDL/],
+        [frame({ ...sheet(), sourceData: { ddl, hiddenPhysicalColumns: ['unknown'] } }), /ambiguous/],
+    ]) {
+        await assert.rejects(readCurrentShujukuV2Cells([message(root)]), error);
+    }
+});
+
+test('V2 SQL replay resolves historical table and display names and preserves quoted values across batches', async () => {
+    const snapshot = sheet();
+    snapshot.sourceData.ddl = 'CREATE TABLE notes (\nrow_id INTEGER PRIMARY KEY,\nlabel TEXT, -- Title\nmemo TEXT\n);';
+    snapshot.content[0][1] = 'Title';
+    const root = frame(snapshot, entry(1, {
+        kind: 'sql_sheet_batch', sheetKey, tableName: 'historical',
+        statements: ["UPDATE historical SET Title = 'Title; historical' WHERE row_id = 1;"],
+    }), entry(2, {
+        kind: 'sql_batch', statements: ['UPDATE notes SET memo = ? WHERE row_id = 1'], params: [['updated']],
+    }), entry(3, { kind: 'meta_update', sheetKey, meta: { orderNo: 2 } }));
+    assert.deepEqual(await readCurrentShujukuV2Cells([message(root)]), [
+        cell('label', 'Title; historical'), cell('memo', 'updated'),
+    ]);
+});
+
+test('V2 appends one ordered row per isolation, links revisions and round-trips all changes', async () => {
+    const target = message(frame(null, entry(4)));
+    target.TavernDB_ACU_IsolatedData.b = { storageFrame: frame(sheet('X')) };
+    const chat = [{}, message(frame(sheet())), { is_user: true }, target];
+    const prior = structuredClone(chat);
+    assert.deepEqual(await applyCurrentShujukuV2CellChanges(chat, [
+        change('memo', 'B', 'E'), change('label', 'X', 'Y', 'b'), change('label', 'A', 'D'),
+    ]), [3]);
+    assert.deepEqual(chat.slice(0, 3), prior.slice(0, 3));
+    const { storageFrame } = target.TavernDB_ACU_IsolatedData.a;
+    const last = storageFrame.logEntries.at(-1);
+    assert.equal(last.seq, 5);
+    assert.equal(last.parentRevision, 'prior');
+    assert.equal(last.baseRevision, 'prior');
+    assert.equal(last.commitRevision, '5:' + last.entryId);
+    assert.equal(storageFrame.headRevision, last.commitRevision);
+    assert.equal(last.aiFloor, 2);
+    assert.equal(last.targetMessageIndex, 2);
+    assert.deepEqual(last.operations, [{ kind: 'row_upsert', sheetKey, rowId: '1', cells: ['1', 'D', 'E'] }]);
+    assert.deepEqual(last.writeSet.map(item => item.columnKey), ['label', 'memo']);
+    assert.deepEqual(await readCurrentShujukuV2Cells(chat), [
+        cell('label', 'D'), cell('memo', 'E'), cell('label', 'Y', 'b'), cell('memo', 'B', 'b'),
+    ]);
+});
+
+test('V2 rejects a stale, duplicate or missing target before appending to its frame', async () => {
+    const chat = [{}, message(frame(sheet()))];
+    const before = structuredClone(chat);
+    const valid = change('label', 'A', 'D');
+    const missing = key => ({ ...valid, locator: { ...valid.locator, [key]: 'missing' } });
+    for (const [invalid, error] of [
+        [change('memo', 'stale', 'E'), /changed after Freeze/],
+        [valid, /duplicated/],
+        [missing('columnKey'), /column is missing/],
+        [missing('rowId'), /row is missing/],
+        [missing('sheetKey'), /locator is invalid/],
+    ]) {
+        await assert.rejects(applyCurrentShujukuV2CellChanges(chat, [valid, invalid]), error);
+        assert.deepEqual(chat, before);
+    }
+});
+
+function descriptor(descriptorVersion, withTag) {
+    const headers = ['row_id', 'label', 'memo'];
+    const definitions = ['row_id INTEGER PRIMARY KEY', 'label TEXT', 'memo TEXT'];
+    const defaultExpression = descriptorVersion === 2 && withTag ? "'x,y'" : null;
+    if (withTag) {
+        headers.push('tag');
+        definitions.push(defaultExpression ? 'tag TEXT DEFAULT ' + defaultExpression : 'tag TEXT');
+    }
+    const sql = 'CREATE TABLE notes (' + definitions.join(', ') + ');';
+    return {
+        descriptorVersion, uid: sheetKey, tableName: 'notes', headers, ddl: sql, normalizedSql: sql,
+        columns: headers.map((physicalName, index) => ({
+            index, physicalName, displayHeader: physicalName, normalizedDefinition: definitions[index],
+            ...(descriptorVersion === 2 && { defaultExpression: physicalName === 'tag' ? defaultExpression : null }),
+        })),
+        tableConstraints: [], tableSuffix: '',
+    };
+}
+
+function schemaDigest(schema) {
+    const sortedJson = JSON.stringify(schema, (_, value) => {
+        if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+        return Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]]));
+    });
+    return 'sha256:' + createHash('sha256').update(sortedJson).digest('hex');
+}
+
+for (const contractVersion of [1, 2]) {
+    test('V2 validates schema contract ' + contractVersion + ' before replaying added columns', async () => {
+        const beforeSchema = descriptor(contractVersion, false);
+        const targetSchema = descriptor(contractVersion, true);
+        const operation = {
+            kind: 'sheet_schema_migrate', contractVersion, sheetKey, beforeSchema, targetSchema,
+            beforeSchemaDigest: schemaDigest(beforeSchema), targetSchemaDigest: schemaDigest(targetSchema),
+            migrationPolicy: { destructiveChangeConfirmed: false },
+            ...(contractVersion === 1 ? {
+                columnChanges: [{ kind: 'add', physicalName: 'tag', header: 'tag', index: 3 }],
+            } : {
+                fills: { tag: { kind: 'ddl_literal_default', literal: { kind: 'string', sql: "'x,y'", value: 'x,y' } } },
+                dryRun: { convertedRowCount: 0, failedRowCount: 0, lossyRowCount: 0 },
+            }),
+        };
+        const replay = overrides => readCurrentShujukuV2Cells([message(frame(sheet(), entry(1, { ...operation, ...overrides })))]);
+        const expected = [cell('label', 'A'), cell('memo', 'B')];
+        if (contractVersion === 2) expected.push(cell('tag', 'x,y'));
+        assert.deepEqual(await replay({}), expected);
+        await assert.rejects(replay({ targetSchemaDigest: 'stale' }), /digest mismatch/);
+        if (contractVersion === 1) {
+            await assert.rejects(replay({ columnChanges: [] }), /columnChanges mismatch/);
+        } else {
+            await assert.rejects(replay({ fills: {} }), /one fill/);
+            await assert.rejects(replay({ dryRun: {} }), /dry-run mismatch/);
+        }
+    });
+}

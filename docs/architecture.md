@@ -21,7 +21,7 @@
 | 聊天保存 | `host/context.js`、`chat/persistence.js`、`host/lifecycleEvents.js` | C-08～C-10；P-05～P-08 | `persistence`、`incremental-save-count`、`host-order` |
 | Difference/撤回 | `diff/events.js`、`messageMeta.js`、`state.js`、`compare.js`、`retention.js` | C-02、C-07，P-15 | `diff-compare`、`diff-document`、`unchanged-targets`、`manual-rebase` |
 | Deep Clean | `deepClean/lifecycle.js`、`batches.js`、`summary.js`，其他入口见[模块所有权](#deep-clean-与-shujuku) | C-11、C-15～C-18、C-25、C-28，P-09～P-12、P-21、P-23 | `deep-clean-inventory`、`deep-clean-planning`、`deep-clean-summary`、`deep-clean-view`、`deep-clean-write-safety`、`deep-clean-v1-retry`、`streaming` |
-| Shujuku | `shujuku/storageEvidence.js`、`realtime.js`、`shujuku/deepClean/replay.js`、`v1.js` | C-16、C-24，P-10、P-17 | `deep-clean-v1-retry`、`shujuku-realtime`，V2 回放改动先补测试 |
+| Shujuku | `shujuku/storageEvidence.js`、`realtime.js`、`shujuku/deepClean/replay.js`、`v1.js` | C-16、C-24，P-10、P-17 | `deep-clean-v1-retry`、`shujuku-realtime`、`shujuku-replay` |
 | 启动/设置迁移 | 根目录 `index.js`、`host/bootGuard.js`、`settings/defaults.js`、`migration.js` | C-23、C-26、C-27，[兼容规则](development.md#设置与持久数据兼容) | `boot-guard`、`settings-cleanup`、`request-options`、`ai-prompt`、`builtin-preset`、`theme` |
 | 预设 | `presets/application.js`、`model.js`、`bindings.js`、`builtin.js`、`view.js`、`events.js` | C-19、C-27，P-20 | `presets`、`builtin-preset`、`preset-save-state` |
 | 诊断/隐私 | `aiRewrite/debug.js`、`communicationMonitor.js`、`deepClean/diagnostics.js`、`diagnostics/clipboard.js` | [硬边界](#硬边界) 6、10 | `privacy`、`log-time`、`luker-host`、`diagnostics-clipboard`、`diagnostics-throttle` |
@@ -296,7 +296,7 @@ index.js（唯一直接导入宿主模块的组合根）
 ## 风险热点
 
 1. `aiRewrite/boundary*`、`narrationCopies.js`、`adjacentContinuation.js`：启发式密度最高；每次改动必须跑全部边界测试并验证不修改源文本。
-2. Shujuku 实时回调已有 `tests/shujuku-realtime.mjs`，V2 持久日志回放仍缺直接测试。真实存档风险见 P-17。
+2. Shujuku 回放和实时回调分别由 `tests/shujuku-replay.mjs`、`tests/shujuku-realtime.mjs` 覆盖。复杂 SQL 与真实存档风险见 P-17。
 3. `aiRewrite/finalization.js` 的 pendingApply、final cleanse 和取消状态：组合多，失败分支必须交还 Program。
 4. `host/streaming.js`：直接补丁宿主 processor，与宿主版本强耦合；不要在 UI 层重复安装。
 5. `chat/persistence.js`：身份、在途合并、integrity、Swipe 延迟保存互相影响。

@@ -24,7 +24,7 @@
 | P-14 | 边界回抄只做有证据的裁剪，不能越修越激进 | `boundary-*`、`narration-copies` 等 |
 | P-15 | Diff 是持久 schema，字段和迁移必须全链路同步 | `unchanged-targets` 等 |
 | P-16 | 不得借合并/重构复活已删除功能 | `removed-features`、`luker-host` |
-| P-17 | Shujuku V2 回放是高风险缺测区 | `shujuku-realtime`；V2 回放先补测试 |
+| P-17 | Shujuku V2 回放和真实存档兼容风险 | `shujuku-replay`、`shujuku-realtime` |
 | P-18 | 用户正则没有 ReDoS 隔离，不得声称已有防护 | 无专项测试 |
 | P-19 | 顶层事件绑定和原生对话框是已知技术债 | `event-bindings`、`guided-tour`，命名空间冲突仍缺测 |
 | P-20 | 自动预设绑定不得绕过未保存检查 | `presets` |
@@ -194,11 +194,11 @@
 ## P-17 Shujuku V2 和真实数据格式风险
 
 - **现象**：本地逻辑通过，但真实存档回放失败、写入到错误 sheet/row/column，或日志 revision 不连续。
-- **根因**：V2 依赖 checkpoint + log 回放、业务列投影、revision 链和真实隔离数据；V2 回放仍缺直接测试。
+- **根因**：V2 依赖 checkpoint + log 回放、业务列投影、revision 链和真实隔离数据。合成数据只能覆盖部分协议组合。
 - **当前防护**：`storageEvidence.js` 分类证据；`replay.js` 回放并校验 header/row/column/原值；`realtime.js` 只处理 arm 后新增日志并校验 revision 连续；处理期间到达的 callback 会排空重跑，`updateRow` 失败保留 pending，部分写入记录 `partial`。
-- **回归**：`tests/shujuku-realtime.mjs` 覆盖 arm 后回调解交织、失败重试、partial 报告和切聊天清理；`tests/deep-clean-v1-retry.mjs` 覆盖 V1 迁移；V2 回放仍无直接回归。
+- **回归**：`tests/shujuku-realtime.mjs` 覆盖 arm 后回调解交织、失败重试、partial 报告和切聊天清理；`tests/deep-clean-v1-retry.mjs` 覆盖 V1 迁移；`tests/shujuku-replay.mjs` 覆盖 V2 回放、迁移契约、冲突拒写与 revision 追加。
 - **禁止**：用“本地 fixture 通过”宣布兼容；简化 revision 校验；直接按 rowIndex 写；把部分写入记成 `no-changes`。
-- **剩余风险**：高。任何 Shujuku 改动都应在真实存档副本上验证，并优先补 V2 回放测试。
+- **剩余风险**：高。任何 Shujuku 改动都应在真实存档副本上验证，对新格式先补回放测试。
 
 ## P-18 用户正则没有 ReDoS 隔离
 
