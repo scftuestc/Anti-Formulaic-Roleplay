@@ -520,8 +520,8 @@ async function reconstructLateV1(chat, options = {}) {
     normalizeLegacyUpdateConfig(state);
     const projected = overlayGuide(state, guide);
     assertCleanRows(projected);
-    await projectLateV1ShujukuCells(projected, evidence.isolationKey);
-    return { ...evidence, state: projected };
+    const cells = await projectLateV1ShujukuCells(projected, evidence.isolationKey);
+    return { ...evidence, state: projected, cells };
 }
 
 export async function readLateShujukuV1Cells(chat, options = {}) {
@@ -531,7 +531,7 @@ export async function readLateShujukuV1Cells(chat, options = {}) {
     const effectiveSkip = resolveEffectiveSkip(replay.state, globalSkip);
     const targetMessageIndex = migrationTarget(chat, effectiveSkip);
     collectMigrationEvidence(chat, replay.isolationKey, replay.state, targetMessageIndex);
-    return projectLateV1ShujukuCells(replay.state, replay.isolationKey);
+    return replay.cells;
 }
 
 function fingerprint(value) {
@@ -695,8 +695,7 @@ function cleanLegacyFields(chat, isolationKey) {
 export async function prepareLateShujukuV1Migration(chat, changes, options = {}) {
     const replay = await reconstructLateV1(chat, options);
     if (!replay) throw new Error('Deep Clean Shujuku V1 fresh reconstruction is unavailable');
-    const cells = await projectLateV1ShujukuCells(replay.state, replay.isolationKey);
-    validateFrozenTargets(cells, changes, replay.isolationKey);
+    validateFrozenTargets(replay.cells, changes, replay.isolationKey);
 
     const globalSkip = readGlobalSkipUpdateFloors(options.context, replay.isolationKey);
     const effectiveSkip = resolveEffectiveSkip(replay.state, globalSkip);

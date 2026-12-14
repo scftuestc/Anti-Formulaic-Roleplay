@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { initAppContext } from '../src/host/appContext.js';
 import { applyBranchUnit } from '../src/deepClean/apply/chat.js';
-import { prepareLateShujukuV1Migration } from '../src/shujuku/deepClean/v1.js';
+import { prepareLateShujukuV1Migration, readLateShujukuV1Cells } from '../src/shujuku/deepClean/v1.js';
+import initSqlJs from '../vendor/sql.js/sql-wasm.mjs';
 import { resetHostGlobals } from './helpers/host.mjs';
 
 const settingsNamespace = 'shujuku_v120__userscript_settings_v1';
@@ -205,4 +206,21 @@ test('V1 mutation save reports an applied migration when the retry also fails', 
         /迁移已写入|migration was already applied/i,
     );
     assert.equal(fetchImpl.calls.filter((call) => call.path === '/api/chats/save').length, 3);
+});
+
+test('Late-V1 projects once per reconstruction and rechecks edited cells before migration', async t => {
+    const branch = v1Branch();
+    const options = { chatId, context };
+    const original = await readLateShujukuV1Cells(branch, options);
+    assert.deepEqual(original, [{ ...change.locator, originalText: change.originalText }]);
+    const SQL = await initSqlJs();
+    const close = t.mock.method(SQL.Database.prototype, 'close');
+    const snapshot = branch[1].TavernDB_ACU_IsolatedData[isolationKey].independentData[sheetKey];
+    snapshot.content[1][1] = 'edited';
+    const before = structuredClone(branch);
+    assert.deepEqual(await readLateShujukuV1Cells(branch, options), [{ ...change.locator, originalText: 'edited' }]);
+    assert.equal(close.mock.callCount(), 1);
+    await assert.rejects(prepareLateShujukuV1Migration(branch, [change], options), /changed after Freeze/);
+    assert.equal(close.mock.callCount(), 2);
+    assert.deepEqual(branch, before);
 });

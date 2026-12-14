@@ -3,7 +3,7 @@ import { parseShujukuIsolatedData } from '../storageEvidence.js';
 import { cloneJson, isRecord } from '../../util/primitives.js';
 import { normalizeSqlStructure, parseDdlColumnComments } from './ddl.js';
 import { collectIsolationFrames, replayIsolationSlot } from './logReplay.js';
-import { assertCanonicalSheet, assertCanonicalState, createInsertPlan, createSqlRuntime, describeStateSchemas } from './sqlRuntime.js';
+import { assertCanonicalSheet, assertCanonicalState, createInsertPlan, describeStateSchemas } from './sqlRuntime.js';
 
 function projectBusinessColumns(sheet, metadata) {
     if (!metadata) return null;
@@ -27,24 +27,12 @@ function projectBusinessColumns(sheet, metadata) {
     return columns;
 }
 
-async function cellsFromReplay(replay, isolationKey, options = {}) {
-    const schemas = await describeStateSchemas(replay.state);
+function cellsFromReplay(replay, isolationKey, schemas) {
     const cells = [];
     for (const [sheetKey, sheet] of Object.entries(replay.state)) {
         if (!sheetKey.startsWith('sheet_') || replay.lifecycle.get(sheetKey) !== 'active') continue;
-        try {
-            assertCanonicalSheet(sheet, sheetKey);
-        } catch (error) {
-            if (options.strict === true) throw error;
-            continue;
-        }
         const columns = projectBusinessColumns(sheet, schemas.get(sheetKey));
-        if (!columns) {
-            if (options.strict === true) {
-                throw new Error(`Deep Clean Shujuku physical column projection is ambiguous: ${sheetKey}`);
-            }
-            continue;
-        }
+        if (!columns) throw new Error(`Deep Clean Shujuku physical column projection is ambiguous: ${sheetKey}`);
         sheet.content.slice(1).forEach((row) => {
             const rowId = String(row[0]).trim();
             columns.forEach((column) => {
@@ -65,37 +53,33 @@ async function cellsFromReplay(replay, isolationKey, options = {}) {
 
 export async function projectLateV1ShujukuCells(state, isolationKey) {
     assertCanonicalState(state);
-    const runtime = await createSqlRuntime(state);
-    try {
-        for (const [sheetKey, metadata] of runtime.sheets) {
-            const sheet = state[sheetKey];
-            const seedRows = sheet?.seedRows;
-            if (seedRows === undefined) continue;
-            if (!Array.isArray(seedRows)) {
-                throw new Error(`Deep Clean Shujuku V1 seedRows is invalid: ${sheetKey}`);
-            }
-            const comments = parseDdlColumnComments(normalizeSqlStructure(String(sheet?.sourceData?.ddl || '')));
-            const projectionInput = {
-                ...sheet,
-                content: [sheet.content[0], ...sheet.content.slice(1), ...seedRows],
-            };
-            const insertPlan = createInsertPlan(projectionInput, metadata.schema, comments);
-            for (const row of seedRows) {
-                for (const { column, sourceIndex } of insertPlan) {
-                    if ((column.primaryKey || (column.notNull && column.defaultValue === null))
-                        && (row[sourceIndex] === null || row[sourceIndex] === undefined)) {
-                        throw new Error(`Deep Clean Shujuku V1 seedRows requires a business value: ${sheetKey}/${column.name}`);
-                    }
+    const schemas = await describeStateSchemas(state);
+    for (const [sheetKey, metadata] of schemas) {
+        const sheet = state[sheetKey];
+        const seedRows = sheet?.seedRows;
+        if (seedRows === undefined) continue;
+        if (!Array.isArray(seedRows)) {
+            throw new Error(`Deep Clean Shujuku V1 seedRows is invalid: ${sheetKey}`);
+        }
+        const comments = parseDdlColumnComments(normalizeSqlStructure(String(sheet?.sourceData?.ddl || '')));
+        const projectionInput = {
+            ...sheet,
+            content: [...sheet.content, ...seedRows],
+        };
+        const insertPlan = createInsertPlan(projectionInput, metadata.schema, comments);
+        for (const row of seedRows) {
+            for (const { column, sourceIndex } of insertPlan) {
+                if ((column.primaryKey || (column.notNull && column.defaultValue === null))
+                    && (row[sourceIndex] === null || row[sourceIndex] === undefined)) {
+                    throw new Error(`Deep Clean Shujuku V1 seedRows requires a business value: ${sheetKey}/${column.name}`);
                 }
             }
         }
-    } finally {
-        runtime.db.close();
     }
     const lifecycle = new Map(
         Object.keys(state).filter((key) => key.startsWith('sheet_')).map((key) => [key, 'active']),
     );
-    return cellsFromReplay({ state, lifecycle }, isolationKey, { strict: true });
+    return cellsFromReplay({ state, lifecycle }, isolationKey, schemas);
 }
 
 export async function readCurrentShujukuV2Cells(chat) {
@@ -106,7 +90,8 @@ export async function readCurrentShujukuV2Cells(chat) {
         if (!replay) {
             throw new Error(`Deep Clean Shujuku V2 has no usable full-checkpoint replay root: ${isolationKey}`);
         }
-        cells.push(...await cellsFromReplay(replay, isolationKey, { strict: true }));
+        const schemas = await describeStateSchemas(replay.state);
+        cells.push(...cellsFromReplay(replay, isolationKey, schemas));
     }
     return cells;
 }

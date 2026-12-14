@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import initSqlJs from '../vendor/sql.js/sql-wasm.mjs';
-import { applyCurrentShujukuV2CellChanges, readCurrentShujukuV2Cells } from '../src/shujuku/deepClean/replay.js';
+import { applyCurrentShujukuV2CellChanges, projectLateV1ShujukuCells, readCurrentShujukuV2Cells } from '../src/shujuku/deepClean/replay.js';
 
 await initSqlJs({ wasmBinary: await readFile(new URL('../vendor/sql.js/sql-wasm.wasm', import.meta.url)) });
 const sheetKey = 'sheet_notes';
@@ -279,4 +279,13 @@ test('V2 collects all isolations from a serialized message in one pass', async (
         cell('label', 'A'), cell('memo', 'B'), cell('label', 'X', 'b'), cell('memo', 'B', 'b'),
     ]);
     assert.equal(reads, 1);
+});
+
+test('Late-V1 validates seed rows without projecting them as stored cells', async () => {
+    const snapshot = sheet();
+    snapshot.seedRows = [['2', 'seed', 'row']];
+    const state = { [sheetKey]: snapshot };
+    assert.deepEqual(await projectLateV1ShujukuCells(state, 'a'), [cell('label', 'A'), cell('memo', 'B')]);
+    snapshot.seedRows[0][0] = null;
+    await assert.rejects(projectLateV1ShujukuCells(state, 'a'), /seedRows requires a business value/);
 });
