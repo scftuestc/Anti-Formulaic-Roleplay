@@ -223,3 +223,37 @@ test('V2 retains physical column identity when the snapshot omits a nullable DDL
     await applyCurrentShujukuV2CellChanges(chat, [change('label', 'visible', 'updated')]);
     assert.deepEqual(await readCurrentShujukuV2Cells(chat), [cell('label', 'updated')]);
 });
+
+test('V2 closes the SQLite database when SQL or a later checkpoint fails', async t => {
+    const SQL = await initSqlJs();
+    const close = t.mock.method(SQL.Database.prototype, 'close');
+    const sql = statement => ({ kind: 'sql_batch', statements: [statement] });
+    const update = sql("UPDATE notes SET label = 'pending'");
+    const invalidCheckpoint = { ...frame(null), perSheetCheckpoints: { [sheetKey]: {} } };
+    const failures = [
+        [[message(frame(sheet(), entry(1, update, sql('UPDATE notes SET absent = 1'))))], /no such column/],
+        [[message(frame(sheet(), entry(1, update))), message(invalidCheckpoint)], /checkpoint is invalid/],
+    ];
+    for (const [chat, error] of failures) {
+        const before = structuredClone(chat);
+        const count = close.mock.callCount();
+        await assert.rejects(readCurrentShujukuV2Cells(chat), error);
+        assert.deepEqual(chat, before);
+        assert.equal(close.mock.callCount(), count + 1);
+    }
+});
+
+test('V2 flushes pending SQL before checkpoints and closes each database once', async t => {
+    const SQL = await initSqlJs();
+    const close = t.mock.method(SQL.Database.prototype, 'close');
+    const update = value => ({ kind: 'sql_batch', statements: ['UPDATE notes SET memo = ?'], params: [[value]] });
+    const root = frame(sheet(), entry(1, update('old')), entry(2, update('new')));
+    root.perSheetCheckpoints = {
+        [sheetKey]: {
+            kind: 'sheet_full', sheetKey, data: sheet('rebased'),
+            timeline: { kind: 'sheet_rebase', afterSeq: 1 },
+        },
+    };
+    assert.deepEqual(await readCurrentShujukuV2Cells([message(root)]), [cell('label', 'rebased'), cell('memo', 'new')]);
+    assert.equal(close.mock.callCount(), 3); // Two SQL batches and the final projection.
+});

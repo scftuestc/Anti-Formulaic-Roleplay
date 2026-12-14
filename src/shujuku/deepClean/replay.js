@@ -750,12 +750,12 @@ function sqlLiteral(value, columnName) {
 
 function hydrateState(SQL, state) {
     assertCanonicalState(state);
-    const db = new SQL.Database();
-    db.run('PRAGMA foreign_keys = ON;');
-    db.run(META_TABLE_DDL);
     const physicalNames = resolvePhysicalTableNames(state);
     const sheets = new Map();
+    const db = new SQL.Database();
     try {
+        db.run('PRAGMA foreign_keys = ON;');
+        db.run(META_TABLE_DDL);
         Object.keys(state).filter((sheetKey) => sheetKey.startsWith('sheet_')).forEach((sheetKey) => {
             const sheet = state[sheetKey];
             const tableName = physicalNames.get(sheetKey);
@@ -1752,20 +1752,15 @@ function applyRowOperation(state, operation) {
     else sheet.content.push(cells);
 }
 
-async function applyStructuredOperation(state, operation, runtime) {
-    if (operation.kind === 'sql_batch' || operation.kind === 'sql_sheet_batch') {
-        const nextRuntime = runtime || await createSqlRuntime(state);
-        if (!Array.isArray(operation.statements)) throw new Error(`Deep Clean Shujuku ${operation.kind} has no statements`);
-        runSqlOperation(nextRuntime, state, operation);
-        return { state, runtime: nextRuntime };
-    }
-    const nextState = runtime ? materializeRuntime(runtime, state) : cloneJson(state);
+async function applyStructuredOperation(state, operation) {
     if (operation.kind === 'data_replace') {
         if (!isRecord(operation.data)) throw new Error('Deep Clean Shujuku data_replace has no data');
         const data = cloneJson(operation.data);
         assertCanonicalState(data);
-        return { state: data, runtime: null };
+        return data;
     }
+    if (operation.kind === 'sheet_schema_migrate') return applySchemaMigration(state, operation);
+    const nextState = cloneJson(state);
     if (operation.kind === 'sheet_replace') {
         if (!operation.sheetKey?.startsWith('sheet_') || !isRecord(operation.sheet)) {
             throw new Error('Deep Clean Shujuku sheet_replace is invalid');
@@ -1785,11 +1780,9 @@ async function applyStructuredOperation(state, operation, runtime) {
         if (operation.meta.sourceData !== undefined) {
             sheet.sourceData = { ...cloneJson(sheet.sourceData || {}), ...cloneJson(operation.meta.sourceData) };
         }
-    } else if (operation.kind === 'sheet_schema_migrate') {
-        return { state: await applySchemaMigration(nextState, operation), runtime: null };
     }
     assertCanonicalState(nextState);
-    return { state: nextState, runtime: null };
+    return nextState;
 }
 
 function validatedSheetCheckpoints(frame) {
@@ -1845,40 +1838,46 @@ async function replayIsolationSlot(frameRefs, baseIndex) {
     assertCanonicalState(state);
     const lifecycle = new Map(Object.keys(state).filter((key) => key.startsWith('sheet_')).map((key) => [key, 'active']));
     let runtime = null;
+    const flushSql = () => {
+        if (!runtime) return;
+        const pending = runtime;
+        runtime = null;
+        state = materializeRuntime(pending, state);
+    };
 
-    for (let frameIndex = baseIndex; frameIndex < frameRefs.length; frameIndex += 1) {
-        const frame = frameRefs[frameIndex].frame;
-        const checkpoints = validatedSheetCheckpoints(frame);
-        const untimed = checkpoints.filter((item) => item.timeline === undefined);
-        if (untimed.length > 0) {
-            if (runtime) {
-                state = materializeRuntime(runtime, state);
-                runtime = null;
+    try {
+        for (let frameIndex = baseIndex; frameIndex < frameRefs.length; frameIndex += 1) {
+            const frame = frameRefs[frameIndex].frame;
+            const checkpoints = validatedSheetCheckpoints(frame);
+            const pending = checkpoints.filter(item => item.timeline !== undefined);
+            const applyCheckpoints = (due) => {
+                if (due.length === 0) return;
+                flushSql();
+                state = applySheetCheckpoints(state, due, lifecycle);
+            };
+            applyCheckpoints(checkpoints.filter(item => item.timeline === undefined));
+            for (const entry of canonicalLogEntries(frame)) {
+                const due = pending.filter(item => item.timeline.afterSeq < entry.seq);
+                applyCheckpoints(due);
+                due.forEach(item => pending.splice(pending.indexOf(item), 1));
+                for (const operation of entry.operations) {
+                    if (operation.kind === 'sql_batch' || operation.kind === 'sql_sheet_batch') {
+                        if (!Array.isArray(operation.statements)) throw new Error(`Deep Clean Shujuku ${operation.kind} has no statements`);
+                        runtime ??= await createSqlRuntime(state);
+                        runSqlOperation(runtime, state, operation);
+                    } else {
+                        flushSql();
+                        state = await applyStructuredOperation(state, operation);
+                    }
+                }
             }
-            state = applySheetCheckpoints(state, untimed, lifecycle);
+            applyCheckpoints(pending);
         }
-        const pending = checkpoints.filter((item) => item.timeline !== undefined);
-        const applyDue = (nextSeq) => {
-            const due = pending.filter((item) => item.timeline.afterSeq < nextSeq);
-            if (due.length === 0) return;
-            if (runtime) {
-                state = materializeRuntime(runtime, state);
-                runtime = null;
-            }
-            state = applySheetCheckpoints(state, due, lifecycle);
-            due.forEach((item) => pending.splice(pending.indexOf(item), 1));
-        };
-        for (const entry of canonicalLogEntries(frame)) {
-            applyDue(entry.seq);
-            for (const operation of entry.operations) {
-                const applied = await applyStructuredOperation(state, operation, runtime);
-                state = applied.state;
-                runtime = applied.runtime;
-            }
-        }
-        applyDue(Number.POSITIVE_INFINITY);
+        flushSql();
+    } finally {
+        // Materialization closes its database. A failed operation may leave a batch pending.
+        runtime?.db.close();
     }
-    if (runtime) state = materializeRuntime(runtime, state);
     assertCanonicalState(state);
     return { state, lifecycle };
 }
