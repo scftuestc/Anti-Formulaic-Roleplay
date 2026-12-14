@@ -591,14 +591,10 @@
     order: 3;
 }}
 
-@media (max-width: 600px) {#blai-purifier-popup .blai-tools-diagnostics-entry {
+@media (max-width: 600px) {#blai-purifier-popup .blai-tools-action-row {
     align-items: stretch;
     flex-direction: column;
     gap: 12px;
-}}
-
-@media (max-width: 600px) {#blai-purifier-popup .blai-tools-diagnostics-action {
-    width: 100%;
 }}
 
 @media (prefers-reduced-motion: reduce) {#blai-purifier-popup .blai-tools-binding-disclosure i, #blai-purifier-popup .blai-tools-switch-track, #blai-purifier-popup .blai-tools-switch-track > span, #blai-purifier-popup .blai-tools-diagnostics-action {

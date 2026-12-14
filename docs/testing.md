@@ -93,7 +93,7 @@ node --test tests/persistence.mjs
 | [theme-surfaces.mjs](../tests/theme-surfaces.mjs) | `auto` 主题不透明宿主 tint、模态卡不继承玻璃透明度 |
 | [theme.mjs](../tests/theme.mjs) | 主题非法值归一、现有 surface 投影、切换循环与保存次数、迁移确认前的启动主题应用 |
 | [rules-focus.mjs](../tests/rules-focus.mjs) | 新增规则后滚动当前页面板、卡片高亮、映射列表滚动条 |
-| [ui-markup.mjs](../tests/ui-markup.mjs) | modal/工作区 ARIA、关闭按钮与移动端图标按钮可访问名、焦点样式、无引用 AI 组件样式与已移除简繁 UI 缺失 |
+| [ui-markup.mjs](../tests/ui-markup.mjs) | modal/工作区 ARIA、关闭按钮与移动端图标按钮可访问名、工具页旧版维护与诊断操作行的窄屏布局、焦点样式、无引用 AI 组件样式与已移除简繁 UI 缺失 |
 | [ui-layers.mjs](../tests/ui-layers.mjs) | 搜索/编辑器、Difference/相关规则、共享风险确认与 toast 的层级关系；响应式规则不得分散覆盖根节点层级，失效内联/open-class 残留保持移除 |
 | [ui-flows.mjs](../tests/ui-flows.mjs) | 编辑器取消与来源返回、工作区焦点循环/恢复、嵌套 Esc、Deep Clean 关闭不停止活动运行、主窗口子弹窗清理 |
 | [guided-tour.mjs](../tests/guided-tour.mjs) | 内置规则集/保存/透视入口文案，导览与底层工作区的 Escape 协调、首次欢迎和错误层关闭后的焦点恢复 |
@@ -161,6 +161,7 @@ node --test tests/persistence.mjs
 | Deep Clean | 初始选择取消、运行中停止、并发修改拒绝、部分失败、Direct Apply 全失败、V1 迁移失败提示。保存期间编辑或切 Swipe 后核对实时正文、显示缓存及需复核提示。普通 SillyTavern 缺少生成/取消能力时在读取资源前提示并保留初始选择，可切换仅程序 |
 | Shujuku | V1 样本、V2 同楼隐藏再恢复、列重排后的隐藏状态、追加后用宿主重读、行/列/原值变化、arm 后新增日志 |
 | UI | 桌面/移动、auto/明/暗主题与不透明弹层、嵌套风险确认/toast 遮挡、双字号、Esc/焦点恢复/滚动锁、减少动效 |
+| 工具页窄屏 | 宽度 320–600px 时，分别以 100% 和 160% 字号检查“旧版维护”和“诊断”。说明应正常换行，按钮在说明下方占满行宽，无重叠或横向溢出。超过 600px 后恢复左右排列 |
 | Luker | 有无酒馆助手都不读取助手全局。检查原生按钮、输入区局部和整体重建、快捷回复共存、模型列表与复制。工具页确认旧脚本维护后应提示不可用，不改脚本库 |
 | SillyTavern | 检查助手延迟就绪、按钮开关同步失败回滚、同 ID 用户脚本冲突。分别在有无规则路由时检查生成和模型列表，路径见[硬边界](architecture.md#硬边界)第 6 条 |
 | SillyTavern 旧脚本维护 | 取消时不调用清理。确认后仅删除完全匹配的自有脚本，保留用户修改，核对无匹配、删除数量、缺少读写能力和失败提示 |

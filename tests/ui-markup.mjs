@@ -74,6 +74,17 @@ test('modal focus styles cover selects and the risk indicator', () => {
     assert.match(css, /body\.blai-modal-open/u);
 });
 
+test('mobile tools stack cleanup and diagnostics buttons below their descriptions', () => {
+    const rows = markup.matchAll(/<div class="[^"]*\bblai-tools-action-row\b[^"]*">\s*<div[^>]*>[\s\S]*?<\/div>\s*<button id="([^"]+)"/gu);
+    const actions = Array.from(rows, match => match[1]);
+    for (const id of ['blai-legacy-composer-cleanup', 'blai-tools-diagnostics-open']) {
+        assert.ok(actions.includes(id), id + ' needs a responsive action row');
+    }
+    const mobileRow = toolsCss.match(/@media\s*\(max-width:\s*600px\)\s*\{\s*#blai-purifier-popup \.blai-tools-action-row\s*\{([^}]*)\}/u);
+    assert.match(mobileRow?.[1] ?? '', /flex-direction:\s*column/u);
+    assert.match(mobileRow?.[1] ?? '', /align-items:\s*stretch/u);
+});
+
 test('unreferenced AI component styles stay removed', () => {
     assert.doesNotMatch(aiCss, /blai-ai-rewrite-badge|blai-ai-inline-option|blai-ai-copy-button/u);
 });
