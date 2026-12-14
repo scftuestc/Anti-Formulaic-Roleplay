@@ -212,6 +212,30 @@
 - **影响**：终稿所有权和用户可见结果。
 - **状态**：需要补测试后再判断。
 
+### O-010 终稿回退与新 Swipe 保存时机
+
+- 2026-12-14 对照 `f4f3092` 与 `af6a0ae` 的模拟宿主。两版中，AI 先返回、用户再编辑时，`flushPendingAiRewriteApplyForMessageKey` 丢弃旧结果后，`host/lifecycleEvents.js` 仍会对手改内容执行 Program。若宿主终稿移除了 AI 目标，AI 后返回时又可能漏掉独立的 Program 命中。
+- Luker 在消息和渲染事件后才填充新 Swipe。AI 配置不完整触发回退时，`aiRewrite/apply.js` 立即入队。普通净化只延迟一轮定时器，异步监听器仍可能让保存快照包含空槽。
+- 如何区分禁止改写、交回 Program 和已提交三种结果，并在统一保存入口确认槽位已填充？
+
+### O-011 Deep Clean 停止与结果报告
+
+- 在 `applyWorldBookUnit` 第二次读取返回前停止，模拟宿主仍收到编辑请求。`persistDeepCleanChanges` 只在单元之间检查归属，直接应用返回后旧运行不再收集结果。
+- `diagnostics.js` 写入本地存储遇到配额错误时，直接应用成功可能不返回汇总，失败时原错误可能被覆盖。诊断允许值还缺少 `direct_apply_all_failed`。
+- 如何在实际写入或重试前确认归属，保留已发出请求的回执，并让诊断存储失败不影响业务结果？
+
+### O-012 Shujuku 隐藏表与写后约束
+
+- 补充 O-004。已有 V2 回放与实时测试。离线对照 Shujuku 2.1.5，历史快照中同名或别名表并存时，宿主先归并再隐藏。`logReplay.js` 只按事件键删除，旧键下的单元格仍可被选中和改写。
+- `applyCurrentShujukuV2CellChanges` 在赋值前校验 SQLite 结构。合成数据中将一行的唯一列改为另一行已有的值，模拟保存成功，随后 `readCurrentShujukuV2Cells` 因唯一约束失败。
+- 如何对无法归并的表阻止读写，并在保存前校验整批最终值，同时允许合法的值交换？
+
+### O-013 旧诊断与调试输出
+
+- `parseStoredEvents` 删除旧 `parse-failed.details.error`，旧请求错误与重试的 `details.reason` 仍可能携带外部异常文本。模拟升级后可在诊断显示和下一次存储写入中读到旧标记。
+- `performIncrementalCleanse` 序列化整个选项对象。日志级别为 4 时，`diffSourceMes` 中的正文会进入控制台。
+- 如何限定旧记录可保留的错误字段，并为普通净化日志补充正文不外泄的回归？
+
 ---
 
 ## 维护规则

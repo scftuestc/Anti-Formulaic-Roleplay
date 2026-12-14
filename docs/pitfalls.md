@@ -50,7 +50,7 @@
 - **当前防护**：`aiRewrite/finalization.js` 的 `resolveAiRewriteFinalCleanse` 处理延迟结果时核对实际提交或回退是否成功。部分目标未改写或被拒绝时，已提交的结果仍拥有终稿。未提交才交还 Program。运行中的请求在 AI 已占有终稿后被取消时，cancelled 分支会再执行一次 Program fallback；用户已编辑时由 freshness 检查拒绝。
 - **回归**：`tests/finalization.mjs`。
 - **禁止**：只判断“有任务”而不判断“写回真的发生”；把 pending apply 的失败当作成功。
-- **剩余风险**：部分目标被边界检查拒绝时的真实宿主终稿顺序仍需手工核对。
+- **剩余风险**：宿主终稿移除 AI 目标时，请求返回顺序可能影响独立 Program 规则是否执行，见 [O-010](decisions.md#o-010-终稿回退与新-swipe-保存时机)。部分目标被边界检查拒绝时仍需核对真实宿主顺序。
 
 ## P-03 用户编辑后自动任务继续写回
 
@@ -59,7 +59,7 @@
 - **当前防护**：`MESSAGE_EDITED` 标记 `editedMessageKeys`，写回前只在“曾编辑且正文确实变化”时判 stale；`aiRewrite/task.js` 的 `getTaskFreshnessIssue` 统一判定。
 - **回归**：`tests/finalization.mjs` 的“automatic targets become stale after a user edit”。
 - **禁止**：绕过任务身份直接写消息；仅凭文本长度或尾部变化判断安全。
-- **剩余风险**：其他扩展直接改 `mes` 但不触发 `MESSAGE_EDITED` 时无法证明安全。
+- **剩余风险**：丢弃已过期的 AI 延迟结果后，普通净化仍可能改写手动编辑的正文，见 [O-010](decisions.md#o-010-终稿回退与新-swipe-保存时机)。其他扩展直接改 `mes` 但不触发 `MESSAGE_EDITED` 时无法证明安全。
 
 ## P-04 定时任务无法取消或异常后悬挂
 
@@ -86,7 +86,7 @@
 - **当前防护**：`chat/messageBranch.js` 的 `hasPendingHostSwipeSlot` 识别绑定目标；`getMessageDiffBranchKey` 返回 `swipe:<id>`；`commitCurrentMessageText` 只写 `msg.mes`；`queueIncrementalChatSaveAfterHostSwipeSlot` 延迟一个 macrotask。
 - **回归**：`tests/host-order.mjs`。
 - **禁止**：直接写未物化的槽；把 pending slot 当成 `null` 分支拒绝；把延迟保存改成同步保存。
-- **剩余风险**：宿主事件顺序变化时测试夹具可能失真，需要真实 Luker 手工验收。
+- **剩余风险**：AI 回退可直接入队，普通净化的定时器也可能早于异步监听器结束。两条路径都要在 Luker 核对保存时的槽值，见 [O-010](decisions.md#o-010-终稿回退与新-swipe-保存时机)。
 
 ## P-07 retention 与 cleanse 双重入队
 
@@ -135,7 +135,7 @@
 - **当前防护**：同一 AI 请求仅部分条目通过校验时保留有效结果，全部未通过则计为请求失败。`deriveDeepCleanCompletionSummary` 独立统计最终写入结果和 `failedUnits`。完成页和诊断共用 `hasFailures`，回退成功也会报告 AI 失败。`shouldAbortDeepCleanDirectApply` 在写入全部失败时中止。直接写入与预处理错误由各自的外层异常处理统一记录并上报。
 - **回归**：`tests/deep-clean-summary.mjs`、`tests/deep-clean-view.mjs`、`tests/deep-clean-write-safety.mjs`。
 - **禁止**：把写入失败归入保留原文，或把所有 AI 失败项都算成保留原文。
-- **剩余风险**：失败资源列表和重试体验仍可能受真实宿主数据影响。
+- **剩余风险**：停止时已进入的单元仍可能发起写入，诊断存储异常也可能影响结果上报，见 [O-011](decisions.md#o-011-deep-clean-停止与结果报告)。
 
 ## P-12 EJS 模板被当作普通正文
 
@@ -202,7 +202,7 @@
   - `realtime.js` 只处理 arm 后新增日志并校验 revision 连续。处理期间到达的 callback 会排空重跑，`updateRow` 失败保留 pending，部分写入记录 `partial`。
 - **回归**：`tests/shujuku-realtime.mjs` 覆盖 arm 后回调解交织、失败重试、partial 报告和切聊天清理；`tests/deep-clean-v1-retry.mjs` 覆盖 V1 迁移；`tests/shujuku-replay.mjs` 覆盖 V2 回放、迁移契约、冲突拒写与 revision 追加。
 - **禁止**：用“本地 fixture 通过”宣布兼容；只读 `perSheetCheckpoints` 或按表名排序事件；简化 revision 校验；按行号或 DDL 列顺序猜测单元格位置；把部分写入记成 `no-changes`。
-- **剩余风险**：高。任何 Shujuku 改动都应在真实存档副本上验证，对新格式先补回放测试。
+- **剩余风险**：历史双键表的隐藏和改值后的 SQLite 约束仍有缺口，见 [O-012](decisions.md#o-012-shujuku-隐藏表与写后约束)。任何 Shujuku 改动都应在真实存档副本上验证，对新格式先补回放测试。
 
 ## P-18 用户正则没有 ReDoS 隔离
 
