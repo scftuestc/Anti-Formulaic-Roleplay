@@ -6,7 +6,7 @@ import { defaultAiRewriteSettings, defaultSettings, extensionName } from '../src
 import { migrateOldData } from '../src/settings/migration.js';
 import { compileProcessors } from '../src/rules/engine.js';
 import { countEnabledAiSubRules } from '../src/rules/model.js';
-import { compileRegexTarget } from '../src/rules/regex.js';
+import { compileRegexTarget, iterateRuleMatches } from '../src/rules/regex.js';
 import {
     buildBuiltinPresetEntry,
     buildBuiltinPresetPrompt,
@@ -116,6 +116,30 @@ test('every enabled regex target compiles without warnings or zero-width matches
         for (const sub of rule.subRules || []) {
             assert.equal(Object.hasOwn(sub, 'isEditing'), false);
         }
+    }
+});
+
+test('built-in whole-sentence targets keep captures at XML and sentence boundaries without retrying each suffix', () => {
+    const samples = [
+        ['思维机械化', ['念头被掐灭', '记忆被存档', '档案被更新']],
+        ['胃部情绪速记', ['心口一沉']],
+        ['动作后追加旁白评判', ['这个动作说明']],
+        ['抽象概念承担动作', ['这个念头在心口搁']],
+    ];
+    const subRules = builtinDefaultRules.flatMap(rule => rule.subRules);
+    for (const [remark, phrases] of samples) {
+        const targets = subRules.find(sub => sub.remark === remark).targets;
+        phrases.forEach((phrase, index) => {
+            const { regex } = compileRegexTarget(targets[index]).value;
+            const sentence = '前缀' + phrase + '后缀。';
+            const start = '<story>'.length;
+            const text = '<story>' + sentence + '</story>';
+            const matches = [...iterateRuleMatches(text, regex, start, start + sentence.length)];
+            assert.deepEqual(matches.map(m => [m.index, m[0], m[1]]), [[start, sentence, sentence]]);
+            assert.deepEqual([...iterateRuleMatches(sentence, regex, 1)], []);
+            const joined = sentence + '旁句！' + sentence + '\n' + sentence;
+            assert.deepEqual(joined.match(regex), [sentence, sentence, sentence]);
+        });
     }
 });
 
