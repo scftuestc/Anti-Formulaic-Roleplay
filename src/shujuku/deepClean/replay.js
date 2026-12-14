@@ -13,14 +13,18 @@ function projectBusinessColumns(sheet, metadata) {
     const hidden = (rawHidden || []).map((value) => String(value ?? '').trim()).filter(Boolean);
     const hiddenCanonical = hidden.map((value) => value.toLowerCase());
     if (new Set(hiddenCanonical).size !== hiddenCanonical.length || hiddenCanonical.includes('row_id')) return null;
-    const knownPhysical = new Set(metadata.schema.map(column => column.name.toLowerCase()));
-    if (hidden.some((value) => !knownPhysical.has(value.toLowerCase()))) return null;
+    const ddlNames = metadata.schema.map(column => column.name.toLowerCase());
+    const headerNames = headers.map(header => header.toLowerCase());
+    const knownNames = new Set(ddlNames.length === headers.length ? ddlNames : ddlNames.concat(headerNames));
+    if (hiddenCanonical.some(name => !knownNames.has(name))) return null;
     const hiddenSet = new Set(hiddenCanonical);
-    // Hydration already matched display headers to DDL columns, including gaps and reordering.
+    // Shujuku visibility checks the source slot and header. Also exclude the SQL
+    // identity when reordered headers make it differ from that slot.
     const columns = metadata.insertPlan
         .filter(({ column, sourceIndex }) => sourceIndex > 0 && column.name !== 'row_id'
-            && !hiddenSet.has(column.name.toLowerCase()) && !hiddenSet.has(headers[sourceIndex].toLowerCase()))
-        .map(({ column, sourceIndex }) => ({ sourceIndex, physicalName: column.name }))
+            && !hiddenSet.has(ddlNames[sourceIndex]) && !hiddenSet.has(headerNames[sourceIndex])
+            && !hiddenSet.has(column.name.toLowerCase()))
+        .map(({ column, sourceIndex }) => ({ sourceIndex, physicalName: column.name, header: headers[sourceIndex] }))
         .sort((left, right) => left.sourceIndex - right.sourceIndex);
     const keys = columns.map((column) => column.physicalName.trim());
     if (keys.some((key) => !key) || new Set(keys).size !== keys.length) return null;
@@ -157,7 +161,8 @@ async function applyIsolationCellChanges(chat, isolationKey, changes, frames) {
         if (typeof row[column.sourceIndex] !== 'string' || row[column.sourceIndex] !== change.originalText) {
             throw new Error(`Deep Clean Shujuku Cell changed after Freeze: ${sheetKey}/${rowId}/${columnKey}`);
         }
-        targets.push({ change, sheetKey, rowId, columnKey, row, columnIndex: column.sourceIndex });
+        // Shujuku manual CRUD conflict keys use the display header, not our physical locator.
+        targets.push({ change, sheetKey, rowId, columnKey: column.header, row, columnIndex: column.sourceIndex });
     }
 
     targets.forEach((target) => {

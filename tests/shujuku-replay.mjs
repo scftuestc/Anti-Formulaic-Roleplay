@@ -198,20 +198,36 @@ for (const contractVersion of [1, 2]) {
     });
 }
 
-test('V2 binds reordered display headers to physical columns for both hidden fields and writes', async () => {
+test('V2 locates reordered columns by physical identity and records the display header in the CRUD write set', async () => {
     const snapshot = sheet();
     snapshot.sourceData = {
         ddl: 'CREATE TABLE notes (\nrow_id INTEGER PRIMARY KEY,\nlabel TEXT, -- Title\nmemo TEXT\n);',
-        hiddenPhysicalColumns: ['memo'],
     };
-    snapshot.content = [['row_id', 'memo', 'Title'], ['1', 'private', 'visible']];
+    snapshot.content = [['row_id', 'memo', 'Title'], ['1', 'other', 'visible']];
     const chat = [{}, message(frame(snapshot))];
-    assert.deepEqual(await readCurrentShujukuV2Cells(chat), [cell('label', 'visible')]);
-    await assert.rejects(applyCurrentShujukuV2CellChanges(chat, [change('memo', 'private', 'x')]), /column is missing/);
+    assert.deepEqual(await readCurrentShujukuV2Cells(chat), [cell('memo', 'other'), cell('label', 'visible')]);
     await applyCurrentShujukuV2CellChanges(chat, [change('label', 'visible', 'updated')]);
     const { storageFrame } = chat[1].TavernDB_ACU_IsolatedData.a;
-    assert.deepEqual(storageFrame.logEntries[0].operations[0].cells, ['1', 'private', 'updated']);
-    assert.deepEqual(await readCurrentShujukuV2Cells(chat), [cell('label', 'updated')]);
+    assert.deepEqual(storageFrame.logEntries[0].operations[0].cells, ['1', 'other', 'updated']);
+    assert.deepEqual(storageFrame.logEntries[0].writeSet, [{ kind: 'cell', sheetKey, rowId: '1', columnKey: 'Title' }]);
+    assert.deepEqual(await readCurrentShujukuV2Cells(chat), [cell('memo', 'other'), cell('label', 'updated')]);
+});
+
+test('V1 and V2 exclude both host-hidden slots and hidden SQL columns when headers move', async () => {
+    const snapshot = sheet();
+    snapshot.sourceData.ddl = 'CREATE TABLE notes (\nrow_id INTEGER PRIMARY KEY,\nlabel TEXT, -- Title\nmemo TEXT,\ntag TEXT\n);';
+    snapshot.content = [['row_id', 'memo', 'Title', 'tag'], ['1', 'A', 'B', 'visible']];
+    const chat = [{}, message(frame(snapshot))];
+    for (const hidden of ['MEMO', 'label']) {
+        snapshot.sourceData.hiddenPhysicalColumns = [hidden];
+        const before = structuredClone(chat);
+        assert.deepEqual(await readCurrentShujukuV2Cells(chat), [cell('tag', 'visible')]);
+        assert.deepEqual(await projectLateV1ShujukuCells({ [sheetKey]: snapshot }, 'a'), [cell('tag', 'visible')]);
+        for (const target of [change('memo', 'A', 'x'), change('label', 'B', 'x')]) {
+            await assert.rejects(applyCurrentShujukuV2CellChanges(chat, [target]), /column is missing/);
+        }
+        assert.deepEqual(chat, before);
+    }
 });
 
 test('V2 retains physical column identity when the snapshot omits a nullable DDL column', async () => {
@@ -222,6 +238,19 @@ test('V2 retains physical column identity when the snapshot omits a nullable DDL
     assert.deepEqual(await readCurrentShujukuV2Cells(chat), [cell('label', 'visible')]);
     await applyCurrentShujukuV2CellChanges(chat, [change('label', 'visible', 'updated')]);
     assert.deepEqual(await readCurrentShujukuV2Cells(chat), [cell('label', 'updated')]);
+});
+
+test('V2 accepts hidden display headers on short snapshots and respects the host DDL slot fallback', async () => {
+    const snapshot = sheet();
+    snapshot.sourceData.ddl = 'CREATE TABLE notes (\nrow_id INTEGER PRIMARY KEY,\nmemo TEXT,\nlabel TEXT -- Title\n);';
+    snapshot.content = [['row_id', 'Title'], ['1', 'A']];
+    const chat = [{}, message(frame(snapshot))];
+    for (const hidden of ['Title', 'memo', 'label']) {
+        snapshot.sourceData.hiddenPhysicalColumns = [hidden];
+        assert.deepEqual(await readCurrentShujukuV2Cells(chat), []);
+        await assert.rejects(applyCurrentShujukuV2CellChanges(chat, [change('label', 'A', 'x')]), /column is missing/);
+    }
+    assert.equal(chat[1].TavernDB_ACU_IsolatedData.a.storageFrame.logEntries.length, 0);
 });
 
 test('V2 closes the SQLite database when SQL or a later checkpoint fails', async t => {
