@@ -18,30 +18,41 @@ const SUPPORTED_OPERATION_KINDS = new Set([
 
 export function collectIsolationFrames(chat) {
     const groups = new Map();
+    // Private checkpoint cutoffs count runtime messages, excluding the persisted chat header.
+    const offset = isRecord(chat[0]?.chat_metadata) ? 1 : 0;
     chat.forEach((message, messageIndex) => {
-        if (!isRecord(message) || message.is_user === true) return;
+        if (messageIndex < offset || !isRecord(message) || message.is_user === true) return;
         const container = parseShujukuIsolatedData(message.TavernDB_ACU_IsolatedData);
         if (!container) return;
         for (const [isolationKey, slot] of Object.entries(container)) {
             if (!hasShujukuV2TableEvidence(slot)) continue;
-            if (!groups.has(isolationKey)) groups.set(isolationKey, []);
-            groups.get(isolationKey).push({ messageIndex, frame: slot.storageFrame });
+            let group = groups.get(isolationKey);
+            if (!group) {
+                group = { frames: [], headRevision: null, transitionThrough: -1 };
+                groups.set(isolationKey, group);
+            }
+            for (const root of [slot.compatTransitionCheckpoint, slot.spv79TransitionCheckpoint]) {
+                const cutoff = root?.cutoff?.messageIndex;
+                if (Number.isInteger(cutoff) && cutoff >= 0) {
+                    group.transitionThrough = Math.max(group.transitionThrough, cutoff + offset);
+                }
+            }
+            const frame = slot.storageFrame;
+            // A full checkpoint replaces earlier replay inputs, but a frame without
+            // its own revision still inherits the last head of this isolation.
+            if (frame?.version === 2 && Array.isArray(frame.logEntries)) {
+                group.headRevision = frame.headRevision ?? group.headRevision;
+            }
+            const full = frame?.checkpoint?.kind === 'full';
+            if (full) group.frames.length = 0;
+            if (full || group.frames.length) group.frames.push({ messageIndex, frame });
         }
     });
     return groups;
 }
 
-function latestFullCheckpointIndex(frameRefs) {
-    for (let index = frameRefs.length - 1; index >= 0; index -= 1) {
-        const checkpoint = frameRefs[index].frame?.checkpoint;
-        if (isRecord(checkpoint) && checkpoint.kind === 'full' && isRecord(checkpoint.data)) return index;
-    }
-    return -1;
-}
-
-function assertCurrentWriterReplaySegment(frameRefs, baseIndex) {
-    for (let frameIndex = baseIndex; frameIndex < frameRefs.length; frameIndex += 1) {
-        const { frame, messageIndex } = frameRefs[frameIndex];
+function assertCurrentWriterReplaySegment(frameRefs) {
+    for (const { frame, messageIndex } of frameRefs) {
         if (!isRecord(frame) || frame.version !== 2 || !Array.isArray(frame.logEntries)) {
             throw new Error(`Deep Clean Shujuku V2 replay frame is unsupported: message ${messageIndex}`);
         }
@@ -238,12 +249,19 @@ function applySheetCheckpoints(state, checkpoints, lifecycle) {
     return candidate;
 }
 
-export async function replayIsolationSlot(frameRefs = [], appendSheetKeys) {
-    const baseIndex = latestFullCheckpointIndex(frameRefs);
-    if (baseIndex < 0) return null;
-    assertCurrentWriterReplaySegment(frameRefs, baseIndex);
-
-    const checkpoint = frameRefs[baseIndex].frame.checkpoint;
+export async function replayIsolationSlot(group, appendSheetKeys) {
+    if (!group?.frames.length) return null;
+    const { frames, headRevision, transitionThrough } = group;
+    const targetMessageIndex = frames.at(-1).messageIndex;
+    if (frames[0].messageIndex <= transitionThrough) {
+        throw new Error('Deep Clean Shujuku active transition checkpoint is unsupported');
+    }
+    if (appendSheetKeys && headRevision !== null && typeof headRevision !== 'string') {
+        throw new Error('Deep Clean Shujuku parent revision is invalid');
+    }
+    assertCurrentWriterReplaySegment(frames);
+    const { checkpoint } = frames[0].frame;
+    if (!isRecord(checkpoint.data)) throw new Error('Deep Clean Shujuku latest full checkpoint is invalid');
     let state = cloneJson(checkpoint.data);
     assertCanonicalState(state);
     const lifecycle = new Map(Object.keys(state).filter((key) => key.startsWith('sheet_')).map((key) => [key, 'active']));
@@ -256,11 +274,10 @@ export async function replayIsolationSlot(frameRefs = [], appendSheetKeys) {
     };
 
     try {
-        for (let frameIndex = baseIndex; frameIndex < frameRefs.length; frameIndex += 1) {
-            const frame = frameRefs[frameIndex].frame;
+        for (const { frame, messageIndex } of frames) {
             const entries = canonicalLogEntries(frame);
             const checkpoints = validatedSheetCheckpoints(frame, entries);
-            if (appendSheetKeys && frameIndex === frameRefs.length - 1) {
+            if (appendSheetKeys && messageIndex === targetMessageIndex) {
                 const lastSeq = entries.at(-1)?.seq ?? 0;
                 if (checkpoints.some(({ afterSeq, checkpoint }) => afterSeq > lastSeq && appendSheetKeys.has(checkpoint.sheetKey))) {
                     throw new Error('Deep Clean Shujuku append would precede a pending sheet timeline event');
@@ -295,5 +312,5 @@ export async function replayIsolationSlot(frameRefs = [], appendSheetKeys) {
         runtime?.db.close();
     }
     assertCanonicalState(state);
-    return { state, lifecycle, targetMessageIndex: frameRefs[frameRefs.length - 1].messageIndex };
+    return { state, lifecycle, headRevision, targetMessageIndex };
 }

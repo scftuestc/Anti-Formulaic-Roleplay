@@ -26,7 +26,8 @@ export function parseShujukuIsolatedData(raw) {
 
 export function hasShujukuV2TableEvidence(slot) {
     if (!isRecord(slot)) return false;
-    if (slot._acu_storage_version === 2) return true;
+    if (slot._acu_storage_version === 2
+        || isRecord(slot.compatTransitionCheckpoint) || isRecord(slot.spv79TransitionCheckpoint)) return true;
     const frame = slot.storageFrame;
     return isRecord(frame) && (
         frame.version === 2

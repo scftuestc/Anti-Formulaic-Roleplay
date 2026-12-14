@@ -410,3 +410,70 @@ test('V2 does not skip malformed timeline-only evidence after a valid root', asy
     const chat = [{}, message(frame(sheet())), message({ sheetTimelineEvents: [timelineEvent(0, 'sheet_hide', 0)] })];
     await assert.rejects(readCurrentShujukuV2Cells(chat), /frame is unsupported/);
 });
+
+test('V2 appends to a headless frame using the last revision in the same isolation', async () => {
+    const tail = frame(null);
+    delete tail.headRevision;
+    const chat = [
+        { chat_metadata: {} }, message(frame(sheet())), message({ ...frame(null), headRevision: 'next' }),
+        message({ ...frame(sheet()), headRevision: 'unrelated' }, 'b'), message(tail),
+    ];
+    await applyCurrentShujukuV2CellChanges(chat, [change('label', 'A', 'x')]);
+    const saved = chat.at(-1).TavernDB_ACU_IsolatedData.a.storageFrame;
+    assert.equal(saved.logEntries[0].parentRevision, 'next');
+    assert.equal(saved.logEntries[0].baseRevision, 'next');
+    assert.equal(saved.logEntries[0].seq, 1);
+    assert.deepEqual(await readCurrentShujukuV2Cells(chat), [
+        cell('label', 'x'), cell('memo', 'B'), cell('label', 'A', 'b'), cell('memo', 'B', 'b'),
+    ]);
+});
+
+test('V2 refuses a broken latest full checkpoint instead of falling back to stale rows', async () => {
+    const broken = frame(null);
+    broken.checkpoint = { kind: 'full', data: null };
+    const chat = [{ chat_metadata: {} }, message(frame(sheet())), message(broken)];
+    const before = structuredClone(chat);
+    await assert.rejects(readCurrentShujukuV2Cells(chat), /checkpoint/);
+    await assert.rejects(applyCurrentShujukuV2CellChanges(chat, [change('label', 'A', 'x')]), /checkpoint/);
+    assert.deepEqual(chat, before);
+    chat.push(message(frame(sheet('fresh'))));
+    assert.equal((await readCurrentShujukuV2Cells(chat))[0].originalText, 'fresh');
+});
+
+test('V2 never edits a full snapshot superseded by a private transition cutoff', async () => {
+    for (const [key, kind] of [
+        ['compatTransitionCheckpoint', 'compat_replay_transition'],
+        ['spv79TransitionCheckpoint', 'spv79_duplicate_row_id_transition'],
+    ]) {
+        const chat = [{ chat_metadata: {} }, message(frame(sheet())), message(frame(sheet()))];
+        chat[1].TavernDB_ACU_IsolatedData.a[key] = {
+            version: 1, kind, createdAt: 10, tolerances: [],
+            cutoff: { messageIndex: 1, seq: 0, operationIndex: -1 },
+            data: { [sheetKey]: sheet('private') },
+        };
+        const before = structuredClone(chat);
+        await assert.rejects(readCurrentShujukuV2Cells(chat), /transition checkpoint/);
+        await assert.rejects(applyCurrentShujukuV2CellChanges(chat, [change('label', 'A', 'x')]), /transition checkpoint/);
+        assert.deepEqual(chat, before);
+        chat.push(message(frame(sheet('new full'))));
+        assert.equal((await readCurrentShujukuV2Cells(chat))[0].originalText, 'new full');
+    }
+});
+
+test('V2 retains the prior isolation head across a new full root with no revision', async () => {
+    const chat = [
+        { chat_metadata: {} }, message(frame(sheet(), entry(1, { kind: 'unsupported' }))),
+        message({ ...frame(sheet('fresh')), headRevision: null }),
+    ];
+    await applyCurrentShujukuV2CellChanges(chat, [change('label', 'fresh', 'x')]);
+    const saved = chat.at(-1).TavernDB_ACU_IsolatedData.a.storageFrame;
+    assert.equal(saved.logEntries[0].parentRevision, 'prior');
+    assert.equal((await readCurrentShujukuV2Cells(chat))[0].originalText, 'x');
+});
+
+test('V2 does not use a non-string revision as the parent of an appended log', async () => {
+    const chat = [{ chat_metadata: {} }, message({ ...frame(sheet()), headRevision: 123 })];
+    const before = structuredClone(chat);
+    await assert.rejects(applyCurrentShujukuV2CellChanges(chat, [change('label', 'A', 'x')]), /revision/);
+    assert.deepEqual(chat, before);
+});

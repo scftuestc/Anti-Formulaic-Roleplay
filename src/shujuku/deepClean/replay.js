@@ -89,8 +89,8 @@ export async function projectLateV1ShujukuCells(state, isolationKey) {
 export async function readCurrentShujukuV2Cells(chat) {
     if (!Array.isArray(chat)) return [];
     const cells = [];
-    for (const [isolationKey, frames] of collectIsolationFrames(chat)) {
-        const replay = await replayIsolationSlot(frames);
+    for (const [isolationKey, group] of collectIsolationFrames(chat)) {
+        const replay = await replayIsolationSlot(group);
         if (!replay) {
             throw new Error(`Deep Clean Shujuku V2 has no usable full-checkpoint replay root: ${isolationKey}`);
         }
@@ -124,8 +124,8 @@ function countPersistedAiFloor(chat, targetMessageIndex) {
     return count;
 }
 
-async function applyIsolationCellChanges(chat, isolationKey, changes, frames) {
-    const replay = await replayIsolationSlot(frames, new Set(changes.map(change => change.locator.sheetKey)));
+async function applyIsolationCellChanges(chat, isolationKey, changes, group) {
+    const replay = await replayIsolationSlot(group, new Set(changes.map(change => change.locator.sheetKey)));
     if (!replay) {
         throw new Error(`Deep Clean Shujuku current-v2 replay is unavailable: ${isolationKey}`);
     }
@@ -198,7 +198,7 @@ async function applyIsolationCellChanges(chat, isolationKey, changes, frames) {
 
     const seq = Math.max(0, ...frame.logEntries.map((entry) => Number(entry?.seq) || 0)) + 1;
     const entryId = generateCurrentV2EntryId();
-    const parentRevision = frame.headRevision ?? null;
+    const parentRevision = replay.headRevision || null;
     const commitRevision = `${seq}:${entryId}`;
     const runtimeMessageIndex = targetMessageIndex - 1;
     frame.logEntries.push({
