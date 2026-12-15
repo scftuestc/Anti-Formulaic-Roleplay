@@ -25,7 +25,7 @@
 | Shujuku | `shujuku/storageEvidence.js`、`realtime.js`、`shujuku/deepClean/replay.js`、`logReplay.js`、`sheetIdentity.js`、`v1.js`，SQL 与迁移见[模块所有权](#deep-clean-与-shujuku) | C-16、C-24，P-10、P-17 | `deep-clean-v1-retry`、`shujuku-realtime`、`shujuku-replay` |
 | 启动/设置迁移 | 根目录 `index.js`、`host/bootGuard.js`、`settings/defaults.js`、`migration.js` | C-23、C-26、C-27，[兼容规则](development.md#设置与持久数据兼容) | `boot-guard`、`settings-cleanup`、`request-options`、`ai-prompt`、`builtin-preset`、`theme` |
 | 预设 | `presets/application.js`、`model.js`、`bindings.js`、`builtin.js`、`view.js`、`events.js` | C-19、C-27，P-20 | `presets`、`builtin-preset`、`preset-save-state` |
-| 诊断/隐私 | `aiRewrite/debug.js`、`communicationMonitor.js`、`deepClean/diagnostics.js`、`diagnostics/clipboard.js` | [硬边界](#硬边界) 6、10 | `privacy`、`log-time`、`luker-host`、`diagnostics-clipboard`、`diagnostics-throttle` |
+| 诊断/隐私 | `aiRewrite/debug.js`、`communicationMonitor.js`、`chat/cleanse.js`、`deepClean/diagnostics.js`、`diagnostics/clipboard.js` | [硬边界](#硬边界) 6、10 | `privacy`、`log-time`、`luker-host`、`diagnostics-clipboard`、`diagnostics-throttle` |
 | 已删除功能防回归 | [产品边界](development.md#产品边界与隐私) | C-20，P-16 | `removed-features`、`luker-host` |
 | 共享工具 | `util/primitives.js`、`regex.js`、`ui/html.js` | [共享入口](#共享工具与-canonical-入口) | `util-primitives` |
 | UI 弹窗/字号/主题 | `ui/modal.js`、`notifications.js`、`theme.js`、`fontScale.js`、`styles/*`；弹层根节点层级集中在 `styles/foundation.css` | C-23；P-19（仅相关事件时） | `ui-markup`、`ui-layers`、`ui-flows`、`event-bindings`、`ui-contrast`、`ui-motion`、`font-scale`、`theme-surfaces`、`theme`、`rules-focus` |
@@ -185,7 +185,7 @@ index.js（唯一直接导入宿主模块的组合根）
 7. **Deep Clean 资源写入只允许 `deepClean/apply/*` 的 unit。** 不得在扫描、Review 或 UI 中直接写世界书/人设/角色/聊天。
 8. **Shujuku 持久结构只允许 `src/shujuku/**` 解释。** 上层只消费单元格读取/写入结果。
 9. **UI 只投影状态和转发动作，不决定净化、AI 或保存策略。** Luker 输入框按钮只管理自己的 `#blai-composer-button-bar`。普通 SillyTavern 在启动和切换开关时同步助手脚本。另有工具页旧脚本维护，须经用户确认。同步与维护都只删除完全匹配的自有脚本，保留同 ID 的用户修改。
-10. **运行日志、错误诊断和 Deep Clean 持久诊断不得保存或展示原始提示词、响应正文片段、API Key、Authorization 或含凭据的 URL。** JSON 解析错误仅记录类别和长度，请求异常经 `aiRewrite/debug.js` 的 `safeAiRequestError` 提取取消状态或 HTTP 状态码，禁止透传外部异常文本。用户主动查看的“AI 上下文”是独立的最近内存记录，可展示实际请求/响应正文。快照遮蔽连接地址、API Key 和自定义请求头，不自动上传、不持久化。
+10. **运行日志、错误诊断和 Deep Clean 持久诊断不得保存或展示原始提示词、响应正文片段、API Key、Authorization 或含凭据的 URL。** JSON 解析错误仅记录类别和长度，请求异常经 `aiRewrite/debug.js` 的 `safeAiRequestError` 提取取消状态或 HTTP 状态码，禁止透传外部异常文本。新旧请求失败记录共用 `sanitizeDebugDetails`，仅保留限定的标识、计数、状态码和已知原因。普通增量净化的调试日志只记录索引和预览开关。用户主动查看的“AI 上下文”是独立的最近内存记录，可展示实际请求/响应正文。快照遮蔽连接地址、API Key 和自定义请求头，不自动上传、不持久化。
 
 ## 关键数据流
 

@@ -132,7 +132,7 @@ function sanitizeDebugValue(value, depth = 0) {
     if (typeof value === 'object') {
         const output = {};
         Object.entries(value).forEach(([key, item]) => {
-            if (/^(prompt|promptTemplate|aiPromptTemplate|rewritten|originalMessage|messageText|text|preview|rawResponse|baseUrl)$/i.test(key)
+            if (/^(prompt|promptTemplate|aiPromptTemplate|rewritten|originalMessage|messageText|text|preview|rawResponse|baseUrl|headers|customHeaders|custom_headers)$/i.test(key)
                 || /api.?key|authorization/i.test(key)) {
                 output[key] = '[redacted]';
                 return;
@@ -144,6 +144,35 @@ function sanitizeDebugValue(value, depth = 0) {
     return String(value);
 }
 
+// Older versions copied provider exceptions into request errors and lifecycle receipts.
+const failureStages = new Set([
+    'parse-failed', 'request-error', 'retry', 'run-error', 'boundary-repair-failed',
+    'fetch-failure', 'fetch-failure-ignored', 'manual-run-failed', 'schedule-callback-failed',
+    'streaming-processor-install-failed', 'task-ended', 'task-cancelled', 'popup-cleared', 'request-aborted',
+]);
+const safeFailureReasons = new Set([
+    'host-api-error', 'not-json-object', 'json-parse-error', 'invalid-rewrite-map', 'rewrite-count-mismatch',
+    '请求已取消', '请求超时', '请求未完成', '请求失败，请检查连接和接口配置', 'API 返回未知改写 id',
+    'request-cancelled', 'request-failed', 'user-dismissed', 'program-fallback', 'superseded-by-new-generation',
+    'chat-changed', 'branch-changed', 'message-reference-changed', 'message-text-changed', 'message-edited',
+]);
+
+function sanitizeDebugDetails(stage, details) {
+    if (!failureStages.has(stage)) return sanitizeDebugValue(details);
+    const safe = {};
+    for (const key of ['index', 'messageId', 'attempt', 'nextAttempt', 'maxAttempts', 'groupItemCount',
+        'rawLength', 'expectedCount', 'returnedCount', 'status']) {
+        if (Number.isSafeInteger(details?.[key])) safe[key] = details[key];
+    }
+    if (typeof details?.generationId === 'string' && /^generation-\d+$/.test(details.generationId)) safe.generationId = details.generationId;
+    if (typeof details?.group === 'string' && /^batch-\d+$/.test(details.group)) safe.group = details.group;
+    const reason = details?.reason;
+    if (safeFailureReasons.has(reason) || (typeof reason === 'string' && /^请求失败 \(HTTP [1-5]\d\d\)$/.test(reason))) {
+        safe.reason = reason;
+    }
+    return safe;
+}
+
 let storedDebugEventsCache = null;
 let storedCriticalDebugEventsCache = null;
 let debugStorageFlushScheduled = false;
@@ -153,11 +182,9 @@ let debugStorageRevision = 0;
 function parseStoredEvents(raw) {
     const events = JSON.parse(raw || '[]');
     if (!Array.isArray(events)) return [];
-    // Older parse failures stored SyntaxError.message alongside the reason.
-    for (const event of events) {
-        if (event?.stage === 'parse-failed' && event.details) delete event.details.error;
-    }
-    return events;
+    return events.filter(event => typeof event?.stage === 'string').map(({ time, stage, details }) => ({
+        time, stage, details: sanitizeDebugDetails(stage, details),
+    }));
 }
 
 function readStoredDebugEvents() {
@@ -201,14 +228,14 @@ function flushDebugStorage() {
     debugStorageFlushing = true;
     try {
         try {
-            localStorage.setItem(debugLogStorageKey, JSON.stringify((storedDebugEventsCache || []).slice(-debugLogLimit)));
+            localStorage.setItem(debugLogStorageKey, JSON.stringify(readStoredDebugEvents().slice(-debugLogLimit)));
         } catch {
             // Ignore storage failures; console/runtime logs still work.
         }
         try {
             localStorage.setItem(
                 criticalDebugLogStorageKey,
-                JSON.stringify((storedCriticalDebugEventsCache || []).slice(-criticalDebugLogLimit)),
+                JSON.stringify(readStoredCriticalDebugEvents().slice(-criticalDebugLogLimit)),
             );
         } catch {
             // Ignore storage failures; runtime logs still work.
@@ -248,7 +275,7 @@ function mergeDebugEvents(...groups) {
 }
 
 export function recordAiRewriteDebug(stage, details = {}, level = 'info') {
-    const sanitizedDetails = sanitizeDebugValue(details);
+    const sanitizedDetails = sanitizeDebugDetails(stage, details);
     const event = {
         time: new Date().toISOString(),
         stage: String(stage || 'unknown'),
@@ -477,6 +504,11 @@ export function clearAiRewriteDebugLog() {
     storedCriticalDebugEventsCache = null;
     aiRewriteState.debugEvents = [];
     aiRewriteState.criticalDebugEvents = [];
+    try {
+        globalThis.__veridisAiRewriteLog = [];
+    } catch {
+        // Ignore unavailable global exposure.
+    }
     refreshMountedDebugDisplay([]);
     try {
         localStorage.removeItem(debugLogStorageKey);

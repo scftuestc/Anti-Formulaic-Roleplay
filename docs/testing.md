@@ -55,7 +55,7 @@ node --test tests/persistence.mjs
 | [request-options.mjs](../tests/request-options.mjs) | provider 参数、false/0 保留、排除字段、流式开关、YAML 注入、请求快照 |
 | [streaming.mjs](../tests/streaming.mjs) | SSE 分片/UTF-8/CRLF、DONE、JSON fallback、abort、代理不读取 TavernHelper、普通 SillyTavern 静默生成与按 ID 停止。Deep Clean 目录迟到、首次读取前冻结选择、预检取消或失败后改用仅程序、旧扫描隔离、预设超时与独立 generation_id |
 | [sillytavern-lifecycle.mjs](../tests/sillytavern-lifecycle.mjs) | 插件后台 generation ID 的停止事件不清除宿主主流式状态；其他/无 ID 停止事件保留原行为 |
-| [privacy.mjs](../tests/privacy.mjs) | 无正文预览，异常 JSON、未知 ID 和旧解析错误不回显正文，代理与助手快照遮蔽连接地址，助手请求失败保留 HTTP 状态码 |
+| [privacy.mjs](../tests/privacy.mjs) | 无正文预览，异常 JSON、未知 ID 和旧请求异常在显示、复制、存储、DOM 和全局日志中不回显正文，清空同步移除全局记录，净化调试日志不序列化载荷，代理与助手快照遮蔽连接地址，助手请求失败保留 HTTP 状态码 |
 | [luker-host.mjs](../tests/luker-host.mjs) | Luker 检测/传输路由/custom 模型列表与鉴权、请求头脱敏/integrity、Tauri 已移除 |
 | [tavern-helper-boundary.mjs](../tests/tavern-helper-boundary.mjs) | Luker 的配置检查和剪贴板回退不读取助手，普通 SillyTavern 支持本窗口/父窗口发现。模拟延迟就绪、自定义超时和中止等待，静态检查生成、设置、按钮及剪贴板入口 |
 | [diagnostics-clipboard.mjs](../tests/diagnostics-clipboard.mjs) | 静态核对入口的宿主工具模块来源，模拟原生复制、旧宿主回退与不可用错误 |
@@ -127,7 +127,7 @@ node --test tests/persistence.mjs
 9. **Diff 元数据迁移**：旧 `hasAiTrace/finalSource` 到 canonical 的破坏性迁移缺专门测试。
 10. **事件绑定**：顶层 `.off(event, selector)` 重复绑定的幂等性、与其他扩展的选择器冲突和真实传播顺序。
 11. **宿主集成**：输入表单整体替换后的按钮恢复、工具页从确认到助手发现与清理的完整路径。合成 DOM、模拟传输与静态检查无法验证真实布局、事件顺序和保存行为。
-12. **诊断隐私**：旧请求失败记录重新展示和存储、调试级别下普通净化的控制台输出，见 [O-013](decisions.md#o-013-旧诊断与调试输出)。
+12. **诊断隐私**：旧日志迁移和调试输出已有模拟回归，真实浏览器升级和清空后的存储、控制台与复制内容仍需核对。
 
 ## 新增测试规范
 
@@ -168,6 +168,6 @@ node --test tests/persistence.mjs
 | SillyTavern | 检查助手延迟就绪、按钮开关同步失败回滚、同 ID 用户脚本冲突。分别在有无规则路由时检查生成和模型列表，路径见[硬边界](architecture.md#硬边界)第 6 条 |
 | SillyTavern 旧脚本维护 | 取消时不调用清理。确认后仅删除完全匹配的自有脚本，保留用户修改，核对无匹配、删除数量、缺少读写能力和失败提示 |
 | 导览 | 主界面与 Deep Clean 动态目标、手机端可见性、正常/首次/错误层 Esc 只关闭导览并恢复入口焦点，不启动处理 |
-| 诊断 | 禁用本地存储后核对 Deep Clean 结果和清除失败提示。安全日志和 Deep Clean 诊断不含正文/密钥；AI 上下文仅内存显示请求凭据已遮蔽的请求/响应正文；分组复制、清空、不自动上传 |
+| 诊断 | 升级后核对旧请求错误、复制内容和级别 4 的净化输出，清空后检查全局日志。禁用本地存储后核对 Deep Clean 结果和清除失败提示。安全日志和 Deep Clean 诊断不含正文/密钥；AI 上下文仅内存显示请求凭据已遮蔽的请求/响应正文；分组复制、清空、不自动上传 |
 
 未在目标宿主执行的项目必须写“未实测”，不能以单元测试代替宿主验收。

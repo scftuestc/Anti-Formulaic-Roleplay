@@ -144,10 +144,10 @@ export function cleanseMessageDataAtIndex(index, options = {}) {
  * @returns {{index:number, messageRef:object, beforeText:string, afterText:string, dataChanged:boolean, messageTextChanged:boolean, displayedContentChanged:boolean}|undefined}
  */
 export function performIncrementalCleanse(payload, options = {}) {
-    logger.debug(`[performIncrementalCleanse] payload=${JSON.stringify(payload)}, options=${JSON.stringify(options)}`);
     const { chat } = getAppContext();
     if (!options.skipPurifyDom) buildProcessors();
     const index = getMessageIndexFromEvent(payload);
+    logger.debug(`[performIncrementalCleanse] index=${index}, visualOnly=${options.visualOnly === true}`);
     if (index < 0) return;
 
     const msg = Array.isArray(chat) ? chat[index] : null;

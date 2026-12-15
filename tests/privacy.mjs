@@ -3,8 +3,10 @@ import { test } from 'node:test';
 import { parseAiResponse, parseAiRewriteResponseObject } from '../src/aiRewrite/response.js';
 import { clearAiCommunicationRecords, getAiCommunicationRecords, snapshotAiCommunicationRequest } from '../src/aiRewrite/communicationMonitor.js';
 import { requestAiRewrite } from '../src/aiRewrite/generation.js';
-import { installFakeHost, installTavernHelper } from './helpers/host.mjs';
-import { clearAiRewriteDebugLog, getAiRewriteRuntimeLog, recordAiRewriteDebug } from '../src/aiRewrite/debug.js';
+import { installFakeHost, installTavernHelper, makeSettings } from './helpers/host.mjs';
+import { clearAiRewriteDebugLog, getAiRewriteDebugDisplayText, getAiRewriteDebugLogText, getAiRewriteRuntimeLog, recordAiRewriteDebug } from '../src/aiRewrite/debug.js';
+import { performIncrementalCleanse } from '../src/chat/cleanse.js';
+import { extensionName } from '../src/settings/defaults.js';
 
 test('AI parse failures never retain the raw response preview', () => {
     let error;
@@ -81,6 +83,62 @@ test('proxy and helper snapshots hide endpoint credentials without changing requ
         assert.doesNotMatch(snapshotAiCommunicationRequest(config), /markerPrivate/);
         assert.deepEqual(config, before);
     }
+});
+
+test('legacy request failures are sanitized before display, copy, storage, DOM and runtime exposure', async t => {
+    installFakeHost();
+    const previous = { localStorage: globalThis.localStorage, document: globalThis.document };
+    const store = new Map();
+    const writes = [];
+    const exposed = [];
+    globalThis.localStorage = {
+        getItem: key => store.get(key),
+        setItem(key, value) { writes.push(value); store.set(key, value); },
+        removeItem: key => store.delete(key),
+    };
+    globalThis.document = { documentElement: { setAttribute: (_, value) => exposed.push(value) } };
+    clearAiRewriteDebugLog();
+    t.after(() => {
+        clearAiRewriteDebugLog();
+        Object.assign(globalThis, previous);
+    });
+    const stages = ['request-error', 'retry', 'run-error', 'boundary-repair-failed', 'fetch-failure',
+        'fetch-failure-ignored', 'schedule-callback-failed', 'manual-run-failed'];
+    const events = stages.map(stage => ({
+        stage, details: { generationId: 'generation-1', attempt: 2, reason: 'https://fixture.invalid/?key=privateMarker', error: 'privateMarker' },
+    }));
+    events.push({ stage: 'parse-failed', details: { reason: 'json-parse-error', rawLength: 17, preview: 'privateMarker' } });
+    events.push({ stage: 'retry', details: { reason: '请求失败 (HTTP 429)' } });
+    store.set(`${extensionName}_ai_rewrite_debug_events`, JSON.stringify(events));
+    store.set(`${extensionName}_ai_rewrite_critical_debug_events`, JSON.stringify([
+        { stage: 'popup-cleared', details: { reason: 'privateMarker' } },
+    ]));
+    const display = getAiRewriteDebugDisplayText();
+    const copy = getAiRewriteDebugLogText();
+    assert.match(display, /generation-1/);
+    assert.match(copy, /json-parse-error/);
+    assert.match(copy, /HTTP 429/);
+    assert.equal(JSON.parse(copy).find(event => event.stage === 'request-error').details.attempt, 2);
+    recordAiRewriteDebug('request-error', { reason: 'API 返回未知改写 id: privateMarker' });
+    await Promise.resolve();
+    assert.ok(writes.length && exposed.length);
+    for (const output of [display, copy, ...writes, ...exposed, JSON.stringify(globalThis.__veridisAiRewriteLog)]) {
+        assert.doesNotMatch(output, /privateMarker/);
+    }
+    clearAiRewriteDebugLog();
+    assert.deepEqual(globalThis.__veridisAiRewriteLog, []);
+    assert.equal(store.size, 0);
+});
+
+test('incremental cleanse debug output never serializes message payload or source text', t => {
+    installFakeHost({ settings: makeSettings({ logLevel: 4 }) });
+    const output = [];
+    t.mock.method(console, 'log', (...args) => output.push(args));
+    const payload = { messageId: 0, mes: 'privateMarker' };
+    performIncrementalCleanse(payload, { skipPurifyDom: true, diffSourceMes: 'privateMarker' });
+    assert.doesNotMatch(JSON.stringify(output), /privateMarker/);
+    payload.self = payload;
+    assert.doesNotThrow(() => performIncrementalCleanse(payload, { skipPurifyDom: true }));
 });
 
 test('helper failures preserve HTTP status without exposing external error text', async (t) => {
