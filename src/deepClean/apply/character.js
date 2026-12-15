@@ -1,7 +1,8 @@
 // Owns Character-card persistence and post-save live Character synchronization, including embedded Character World Book entries.
 
 import { getSillyTavernContextSnapshot } from '../../host/context.js';
-import { assertDeepCleanWriteAllowed, cloneJson, DeepCleanPartialWriteError, isRecord, postJson, postResponse, stableStringify } from './io.js';
+import { isLukerHost } from '../../integrations/luker.js';
+import { assertDeepCleanWriteAllowed, cloneJson, conditionalReplace, DeepCleanPartialWriteError, isRecord, postJson, postLukerPatch, postResponse, stableStringify } from './io.js';
 
 async function readCharacter(fetchImpl, context, characterKey) {
     const character = await postJson(
@@ -17,22 +18,32 @@ async function readCharacter(fetchImpl, context, characterKey) {
     return character;
 }
 
-function characterValue(data, change) {
+const scalarFields = new Map([
+    ['character-description', 'description'],
+    ['character-personality', 'personality'],
+    ['character-first-message', 'first_mes'],
+]);
+
+function characterTarget(data, change) {
     const locator = change.locator;
-    if (change.kind === 'character-description' && locator.field === 'data.description') return data.description;
-    if (change.kind === 'character-personality' && locator.field === 'data.personality') return data.personality;
-    if (change.kind === 'character-first-message' && locator.field === 'data.first_mes') return data.first_mes;
+    const field = scalarFields.get(change.kind);
+    if (field && locator.field === `data.${field}`) return { field, value: data[field] };
     if (change.kind === 'character-alternate-greeting') {
         const index = locator.alternateGreetingIndex;
         return Array.isArray(data.alternate_greetings) && Number.isInteger(index)
-            ? data.alternate_greetings[index]
+            ? { index, value: data.alternate_greetings[index] }
             : undefined;
     }
     if (change.kind === 'embedded-world-book-entry') {
         const entries = data.character_book?.entries;
         if (!Array.isArray(entries) || !Number.isInteger(locator.entryId)) return undefined;
-        const matches = entries.filter((entry) => isRecord(entry) && entry.id === locator.entryId);
-        return matches.length === 1 ? matches[0].content : undefined;
+        let target;
+        for (const [index, entry] of entries.entries()) {
+            if (!isRecord(entry) || entry.id !== locator.entryId) continue;
+            if (target) return undefined;
+            target = { index, value: entry.content };
+        }
+        return target;
     }
     return undefined;
 }
@@ -50,26 +61,17 @@ function findCharacterLiveMirror(characterKey) {
 function characterFingerprint(character, kinds) {
     const { data } = character;
     return stableStringify([
-        kinds.has('character-description') && [character.description ?? data.description, data.description],
-        kinds.has('character-personality') && [character.personality ?? data.personality, data.personality],
-        kinds.has('character-first-message') && [character.first_mes ?? data.first_mes, data.first_mes],
+        ...Array.from(scalarFields, ([kind, field]) => kinds.has(kind) && [character[field] ?? data[field], data[field]]),
         kinds.has('character-alternate-greeting') && data.alternate_greetings,
         kinds.has('embedded-world-book-entry') && data.character_book?.entries,
     ]);
 }
 
 function syncCharacterLiveMirror(live, kinds, verified) {
-    if (kinds.has('character-description')) {
-        live.description = verified.description;
-        live.data.description = verified.data.description;
-    }
-    if (kinds.has('character-personality')) {
-        live.personality = verified.personality;
-        live.data.personality = verified.data.personality;
-    }
-    if (kinds.has('character-first-message')) {
-        live.first_mes = verified.first_mes;
-        live.data.first_mes = verified.data.first_mes;
+    for (const [kind, field] of scalarFields) {
+        if (!kinds.has(kind)) continue;
+        live[field] = verified[field];
+        live.data[field] = verified.data[field];
     }
     if (kinds.has('character-alternate-greeting')) {
         live.data.alternate_greetings = cloneJson(verified.data.alternate_greetings);
@@ -90,32 +92,39 @@ export async function applyCharacterUnit(fetchImpl, context, characterKey, chang
     const character = await readCharacter(fetchImpl, context, characterKey);
     const data = character.data;
     const update = { avatar: characterKey, data: {} };
-    let alternateGreetings = null;
-    let embeddedEntries = null;
+    const operations = isLukerHost() ? [] : null;
+    // Guard each array once before replacing individual slots, including against reordering.
+    if (operations && kinds.has('character-alternate-greeting')) {
+        operations.push({ op: 'test', path: '/data/alternate_greetings', value: data.alternate_greetings });
+    }
+    if (operations && kinds.has('embedded-world-book-entry')) {
+        operations.push({ op: 'test', path: '/data/character_book/entries', value: data.character_book?.entries });
+    }
 
     for (const change of changes) {
-        if (characterValue(data, change) !== change.originalText) {
+        const target = characterTarget(data, change);
+        if (!target || target.value !== change.originalText) {
             throw new Error(`Deep Clean 角色内容在冻结后已变更: ${characterKey}/${change.kind}`);
         }
-        if (change.kind === 'character-description') update.data.description = change.reviewedText;
-        else if (change.kind === 'character-personality') update.data.personality = change.reviewedText;
-        else if (change.kind === 'character-first-message') update.data.first_mes = change.reviewedText;
-        else if (change.kind === 'character-alternate-greeting') {
-            alternateGreetings ??= cloneJson(data.alternate_greetings);
-            alternateGreetings[change.locator.alternateGreetingIndex] = change.reviewedText;
-        } else if (change.kind === 'embedded-world-book-entry') {
-            embeddedEntries ??= cloneJson(data.character_book.entries);
-            const matches = embeddedEntries.filter((entry) => isRecord(entry) && entry.id === change.locator.entryId);
-            if (matches.length !== 1) {
-                throw new Error(`Deep Clean 角色内嵌世界书条目缺失或重复: ${characterKey}/${change.locator.entryId}`);
+        const { field, index } = target;
+        if (operations) {
+            if (field) operations.push(...conditionalReplace(`/data/${field}`, target.value, change.reviewedText));
+            else {
+                const path = change.kind === 'character-alternate-greeting'
+                    ? `/data/alternate_greetings/${index}`
+                    : `/data/character_book/entries/${index}/content`;
+                operations.push({ op: 'replace', path, value: change.reviewedText });
             }
-            matches[0].content = change.reviewedText;
+        } else if (field) {
+            update.data[field] = change.reviewedText;
+        } else if (change.kind === 'character-alternate-greeting') {
+            update.data.alternate_greetings ??= cloneJson(data.alternate_greetings);
+            update.data.alternate_greetings[index] = change.reviewedText;
         } else {
-            throw new Error(`Deep Clean 角色内容类型不受支持: ${change.kind}`);
+            update.data.character_book ??= { entries: cloneJson(data.character_book.entries) };
+            update.data.character_book.entries[index].content = change.reviewedText;
         }
     }
-    if (alternateGreetings) update.data.alternate_greetings = alternateGreetings;
-    if (embeddedEntries) update.data.character_book = { entries: embeddedEntries };
 
     const initialFingerprint = characterFingerprint(character, kinds);
     const latest = await readCharacter(fetchImpl, context, characterKey);
@@ -123,21 +132,20 @@ export async function applyCharacterUnit(fetchImpl, context, characterKey, chang
         || (liveCharacter.shallow !== true && liveFingerprint !== initialFingerprint)) {
         throw new Error(`Deep Clean 角色在应用期间被修改，已取消写入：${characterKey}`);
     }
-    assertDeepCleanWriteAllowed(shouldStop);
-    await postResponse(
-        fetchImpl,
-        context,
-        '/api/characters/merge-attributes',
-        update,
-        `Deep Clean 角色保存失败： ${characterKey}`,
-    );
+    const label = `Deep Clean 角色保存失败： ${characterKey}`;
+    if (operations) {
+        await postLukerPatch(fetchImpl, context, 'characters', { avatar_url: characterKey, operations }, label, shouldStop);
+    } else {
+        assertDeepCleanWriteAllowed(shouldStop);
+        await postResponse(fetchImpl, context, '/api/characters/merge-attributes', update, label);
+    }
     let verified;
     try {
         verified = await readCharacter(fetchImpl, context, characterKey);
     } catch (cause) {
         throw new DeepCleanPartialWriteError('角色保存请求已被接受，但无法重新读取。请核对角色卡，不要重复应用。', { cause });
     }
-    if (changes.some(change => characterValue(verified.data, change) !== change.reviewedText)) {
+    if (changes.some(change => characterTarget(verified.data, change)?.value !== change.reviewedText)) {
         throw new DeepCleanPartialWriteError('角色保存请求已被接受，但写后校验失败，未同步本地角色。请核对角色卡。');
     }
     if (!liveUnchanged()) {
