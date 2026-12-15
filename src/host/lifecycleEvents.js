@@ -15,7 +15,7 @@ import { clearMessageDiffMeta, deleteMessageDiffSwipe, isMessageDiffReverted } f
 import { queueIncrementalChatSave, flushIncrementalChatSave, resetIncrementalChatSaveState } from '../chat/persistence.js';
 import { getCurrentCharacterContext, getCurrentChatIdentity } from './context.js';
 import { getMvuIntegrationSignal } from '../integrations/mvu.js';
-import { getActiveAiRewriteBranchKeyForMessage, handleAiRewriteGenerationStarted, hasInvalidAiRewriteTarget, isLiveAiRewriteTargetMessage, markAiRewriteFinalCleanseReady, markAiRewriteTargetEdited, recordAiRewriteRuntimeDebug, resetAiRewriteRuntimeState, validateAiRewriteMessageTarget } from '../aiRewrite/index.js';
+import { discardAutomaticAiRewriteTask, getActiveAiRewriteBranchKeyForMessage, handleAiRewriteGenerationStarted, hasInvalidAiRewriteTarget, isLiveAiRewriteTargetMessage, markAiRewriteFinalCleanseReady, markAiRewriteTargetEdited, recordAiRewriteRuntimeDebug, resetAiRewriteRuntimeState, validateAiRewriteMessageTarget } from '../aiRewrite/index.js';
 import { classifyHostGenerationStart, generationLifecycle } from './generationLifecycle.js';
 import { handleStreamingToken, injectDiffButtonsStreamingSafe, resetStreamingProcessorInstallFailureState } from './streaming.js';
 import { initDomObserver, initPersonaProtectionObserver } from '../dom/observer.js';
@@ -60,17 +60,6 @@ export function bindHostLifecycleEvents() {
     }
 
     const runFinalStreamingCleanse = (payload, options = {}) => {
-        if (options.acknowledgeGenerationId) {
-            const targetValidation = validateAiRewriteMessageTarget(payload);
-            if (!targetValidation.ok) {
-                recordAiRewriteRuntimeDebug('message-target-rejected', {
-                    generationId: options.acknowledgeGenerationId,
-                    chatId: String(payload?.chatId || ''),
-                    reason: targetValidation.reason,
-                }, 'warn');
-                return;
-            }
-        }
         const index = getMessageIndexFromEvent(payload);
         const currentText = getAppContext().chat?.[index]?.mes;
         const cleanseResult = performIncrementalCleanse(payload, {
@@ -120,6 +109,8 @@ export function bindHostLifecycleEvents() {
         }
         streamingRuntimeState.isStreamingGeneration = false;
 
+        // MESSAGE_RECEIVED can turn main or an empty slot into a logical Swipe branch.
+        const editBranch = getMessageDiffBranchKey(resolution.message);
         if (!generationLifecycle.markFinalSource(resolution.generationId, source)) {
             recordAiRewriteRuntimeDebug('finalization-deduped', {
                 generationId: resolution.generationId,
@@ -129,9 +120,6 @@ export function bindHostLifecycleEvents() {
             });
             return;
         }
-        // Host continuation may reuse a branch; its new Original supersedes prior stages.
-        if (!isMessageDiffReverted(resolution.message)) clearMessageDiffMeta(resolution.message);
-        refreshDiffViewer(resolution.messageIndex);
         const stablePayload = {
             automatic: true,
             generationId: resolution.generationId,
@@ -139,6 +127,19 @@ export function bindHostLifecycleEvents() {
             messageId: resolution.messageIndex,
             source,
         };
+        const target = validateAiRewriteMessageTarget(stablePayload, editBranch);
+        if (!target.ok) {
+            recordAiRewriteRuntimeDebug('message-target-rejected', {
+                generationId: resolution.generationId,
+                chatId: resolution.chatId,
+                reason: target.reason,
+            }, 'warn');
+            discardAutomaticAiRewriteTask(stablePayload, target.reason);
+            return;
+        }
+        // Host continuation may reuse a branch; its new Original supersedes prior stages.
+        if (!isMessageDiffReverted(resolution.message)) clearMessageDiffMeta(resolution.message);
+        refreshDiffViewer(resolution.messageIndex);
         projectDiffButtonFromPayload(stablePayload);
         const aiOwnsFinalCommit = markAiRewriteFinalCleanseReady(stablePayload);
         if (!aiOwnsFinalCommit) {

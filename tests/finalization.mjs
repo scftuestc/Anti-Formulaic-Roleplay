@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { getCurrentChatIdentity } from '../src/host/context.js';
+import { initAppContext } from '../src/host/appContext.js';
+import { bindHostLifecycleEvents } from '../src/host/lifecycleEvents.js';
 import { generationLifecycle } from '../src/host/generationLifecycle.js';
+import { flushIncrementalChatSave } from '../src/chat/persistence.js';
+import { markRegexDirty } from '../src/rules/state.js';
 import {
     buildAiRewriteTaskCheck,
     cancelAiRewriteTask,
@@ -16,7 +20,7 @@ import {
     validateAiRewriteMessageTarget,
 } from '../src/aiRewrite/runtime.js';
 import { getTaskFreshnessIssue } from '../src/aiRewrite/task.js';
-import { getMessageDiffMeta } from '../src/diff/messageMeta.js';
+import { getMessageDiffMeta, writeMessageDiffProgram } from '../src/diff/messageMeta.js';
 import { clearAiRewriteDebugLog, getAiRewriteRuntimeLog } from '../src/aiRewrite/debug.js';
 import { defaultAiRewriteSettings } from '../src/settings/defaults.js';
 import {
@@ -96,6 +100,135 @@ async function waitFor(predicate, timeoutMs = 500) {
         await new Promise((resolve) => setTimeout(resolve, 5));
     }
 }
+
+function setupReceipt(t) {
+    const h = setup();
+    document.querySelectorAll = () => [];
+    h.msg.swipe_id = 0;
+    h.msg.swipes = [h.msg.mes];
+    h.settings.rules[0].subRules.push({
+        enabled: true, mode: 'text', rewriteMode: 'program', targets: ['独立'], replacements: ['另行'],
+    });
+    markRegexDirty();
+    const listeners = {};
+    const saves = [];
+    const previousWindow = globalThis.window;
+    globalThis.window = { addEventListener() {} };
+    initAppContext({
+        event_types: { MESSAGE_EDITED: 'edit', MESSAGE_RECEIVED: 'receive' },
+        eventSource: { on(name, listener) { listeners[name] = listener; } },
+        saveChat: async () => saves.push(structuredClone(h.msg)),
+    });
+    bindHostLifecycleEvents();
+    t.after(async () => {
+        resetAiRewriteRuntimeState();
+        generationLifecycle.cancelActive('test-reset');
+        await flushIncrementalChatSave();
+        initAppContext({ event_types: null, eventSource: null });
+        if (previousWindow === undefined) delete globalThis.window;
+        else globalThis.window = previousWindow;
+        markRegexDirty();
+    });
+    return { ...h, ...listeners, saves };
+}
+
+async function startEarlyRequest(t) {
+    const h = setupReceipt(t);
+    let reply;
+    t.after(installTavernHelper(() => new Promise(resolve => { reply = resolve; })));
+    t.after(() => reply?.('{}'));
+    const { task } = buildAiRewriteTaskCheck(h.payload);
+    assert.equal(scheduleAiRewriteForMessage(h.payload, { preparedTask: task }), true);
+    await waitFor(() => reply);
+    return { ...h, reply };
+}
+
+for (const layout of ['materialized', 'unallocated', 'pending']) {
+    test(`an edit before any early request prevents automatic finalization (${layout})`, (t) => {
+        const h = setupReceipt(t);
+        if (layout === 'unallocated') {
+            delete h.msg.swipe_id;
+            delete h.msg.swipes;
+        } else if (layout === 'pending') {
+            h.msg.swipes.length++;
+            h.msg.swipe_id = 1;
+        }
+        h.msg.mes = '用户独立编辑。';
+        h.edit(0);
+        h.receive(0);
+        assert.equal(h.msg.mes, '用户独立编辑。');
+        assert.equal(getMessageDiffMeta(h.msg), null);
+        assert.deepEqual(h.saves, []);
+    });
+}
+
+test('an edit notification without changed text preserves the pending result', async (t) => {
+    const h = await startEarlyRequest(t);
+    h.reply('{"hit-1":"改写。"}');
+    await waitFor(() => h.session.requestState === 'succeeded');
+    h.edit(0);
+    h.receive(0);
+    assert.equal(h.msg.mes, '改写。');
+    assert.equal(h.saves.length, 1);
+});
+
+test('discarding an edited automatic target leaves a separate manual request alone', async (t) => {
+    const h = setupReceipt(t);
+    h.chat.push(makeAssistantMessage('极其认真。'));
+    let reply;
+    t.after(installTavernHelper(() => new Promise(resolve => { reply = resolve; })));
+    const manual = runAiRewriteForMessageNow(1, { manual: true });
+    await waitFor(() => reply);
+    h.msg.mes = '独立编辑。';
+    h.edit(0);
+    h.receive(0);
+    reply('{"hit-1":"手动改写。"}');
+    await manual;
+    assert.equal(h.chat[1].mes, '手动改写。');
+    assert.equal(h.msg.mes, '独立编辑。');
+});
+
+for (const order of ['accepted-first', 'failure-first', 'edit-first', 'receipt-before-reply']) {
+    test(`a user edit blocks automatic AI and Program before Diff reset (${order})`, async (t) => {
+        const h = await startEarlyRequest(t);
+        writeMessageDiffProgram(h.msg, 'swipe:0', '原文', h.msg.mes);
+        const previous = getMessageDiffMeta(h.msg);
+        const response = '{"hit-1":"改写。"}';
+        if (order === 'accepted-first' || order === 'failure-first') {
+            h.reply(order === 'accepted-first' ? response : 'invalid json');
+            await waitFor(() => h.session.requestState !== 'running');
+        }
+        h.msg.mes = '用户独立编辑。';
+        h.edit(0);
+        if (order === 'edit-first') {
+            h.reply(response);
+            await waitFor(() => h.session.requestState !== 'running');
+        }
+        h.receive(0);
+        if (order === 'receipt-before-reply') {
+            h.reply(response);
+            await waitFor(() => h.session.requestState !== 'running');
+        }
+        await flushIncrementalChatSave();
+        assert.equal(h.msg.mes, '用户独立编辑。');
+        assert.deepEqual(h.msg.swipes, [h.msg.mes]);
+        assert.deepEqual(getMessageDiffMeta(h.msg), previous);
+        assert.deepEqual(h.saves, []);
+    });
+}
+
+test('a mismatched final Swipe cannot clear the other branch history', async (t) => {
+    const h = await startEarlyRequest(t);
+    h.reply('{"hit-1":"改写。"}');
+    await waitFor(() => h.session.requestState === 'succeeded');
+    h.msg.swipe_id = 1;
+    h.msg.mes = '独立分支。';
+    h.msg.swipes.push(h.msg.mes);
+    writeMessageDiffProgram(h.msg, 'swipe:1', '分支原文', h.msg.mes);
+    h.receive(0);
+    assert.equal(getMessageDiffMeta(h.msg)?.originalMes, '分支原文');
+    assert.deepEqual(h.saves, []);
+});
 
 test('failed deferred apply releases final ownership to the normal cleanse', async () => {
     const h = setup();

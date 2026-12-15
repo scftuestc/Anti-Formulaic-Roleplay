@@ -1,5 +1,6 @@
 export {
     cancelAiRewriteTask,
+    discardAutomaticAiRewriteTask,
     getActiveAiRewriteBranchKeyForMessage,
     handleAiRewriteGenerationStarted,
     hasInvalidAiRewriteTarget,

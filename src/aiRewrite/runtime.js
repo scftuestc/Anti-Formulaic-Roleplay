@@ -88,7 +88,7 @@ export function cancelAiRewriteTask(reason = 'cancelled') {
     cancelActiveAiRewriteRequest(reason);
 }
 
-function finishAutomaticTaskBeforeRun(payload, reason, state = 'stale') {
+export function discardAutomaticAiRewriteTask(payload, reason, state = 'stale') {
     const generationId = String(payload?.generationId || '');
     const session = generationLifecycle.getSession(generationId);
     if (aiRewriteState.scheduledRun?.generationId === generationId) {
@@ -105,6 +105,7 @@ function finishAutomaticTaskBeforeRun(payload, reason, state = 'stale') {
     generationLifecycle.markRequestTerminated(generationId, state, reason);
     if (generationLifecycle.getSession(generationId) === session && session) {
         session.contentIdentity = null;
+        generationLifecycle.clearStreamingProgram(generationId);
     }
     clearAiRewriteStatusToast(reason, generationId);
     recordAiRewriteDebug('task-cancelled', {
@@ -329,7 +330,7 @@ async function runAiRewriteForMessage(payload, options = {}) {
             index: readyTask.index,
             reason: 'generation-request-not-scheduled',
         }, 'warn');
-        finishAutomaticTaskBeforeRun(payload, 'generation-request-not-scheduled', 'failed');
+        discardAutomaticAiRewriteTask(payload, 'generation-request-not-scheduled', 'failed');
         return;
     }
 
@@ -396,7 +397,7 @@ export function scheduleAiRewriteForMessage(payload, options = {}) {
                 reason: claim.reason,
             });
             if (!String(claim.reason || '').startsWith('request-')) {
-                finishAutomaticTaskBeforeRun(payload, `request-claim-${claim.reason}`, 'failed');
+                discardAutomaticAiRewriteTask(payload, `request-claim-${claim.reason}`, 'failed');
             }
             return false;
         }
@@ -422,7 +423,7 @@ export function scheduleAiRewriteForMessage(payload, options = {}) {
                         generationId: String(payload.generationId || ''),
                         reason: validation.reason,
                     }, 'warn');
-                    finishAutomaticTaskBeforeRun(payload, validation.reason, 'stale');
+                    discardAutomaticAiRewriteTask(payload, validation.reason, 'stale');
                     return;
                 }
             }
@@ -434,7 +435,7 @@ export function scheduleAiRewriteForMessage(payload, options = {}) {
                 reason: error?.message || 'schedule-callback-failed',
             }, 'error');
             if (payload?.automatic === true) {
-                finishAutomaticTaskBeforeRun(payload, error?.message || 'schedule-callback-failed', 'failed');
+                discardAutomaticAiRewriteTask(payload, error?.message || 'schedule-callback-failed', 'failed');
             } else {
                 notifyAiRewriteStatus('error', 'AI 改写失败', error?.message || '请求未完成', { timeOut: 8000, extendedTimeOut: 16000 });
             }

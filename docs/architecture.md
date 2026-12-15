@@ -1,6 +1,6 @@
 # 当前架构与领域契约
 
-> 类型：手册 | 状态：current | 最后核对：2026-12-14 | 适用：dev / manifest 3.10.x
+> 类型：手册 | 状态：current | 最后核对：2026-12-15 | 适用：dev / manifest 3.10.x
 
 这是按任务查询的代码地图，不是必读全文。先用下面的导航找到 owner、P-xx 陷阱、C-xx 契约和测试，再读相关源码；代码、测试及模块顶部的 `Owns ...` 注释是最终事实。
 
@@ -198,9 +198,10 @@ index.js（唯一直接导入宿主模块的组合根）
 
 ### 2. Program 终稿净化
 
-宿主消息事件 → `finalizeGenerationMessage`（`host/lifecycleEvents.js`）→ 询问 `markAiRewriteFinalCleanseReady`：
+宿主消息事件 → `finalizeGenerationMessage`（`host/lifecycleEvents.js`）→ 核对分支及用户编辑 → 更新旧阶段并询问 `markAiRewriteFinalCleanseReady`：
 
-- AI 不拥有终稿：`performIncrementalCleanse` → `applyScopedReplacements` → `commitCurrentMessageText` → 写 Program 阶段元数据 → retention → 一次保存入队。
+- 目标失效或用户已改动正文时，保留原有 Diff，丢弃本次自动任务。
+- 校验通过且 AI 不拥有终稿时，`performIncrementalCleanse` → `applyScopedReplacements` → `commitCurrentMessageText` → 写 Program 阶段元数据 → retention → 一次保存入队。
 - 流式期间，普通进度在同一动画帧内只对宿主最新提交的完整正文执行一次 `applyStreamingProgram`，仅更新视觉预览。AI 范围检测随宿主进度执行。`isFinal` 先撤销待绘制帧，再同步处理宿主提交的文本。无 `requestAnimationFrame` 时也同步预览。
 
 ### 3. 自动 AI 改写

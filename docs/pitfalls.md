@@ -1,6 +1,6 @@
 # 复发陷阱与防护手册
 
-> 类型：手册/经验库 | 状态：current | 最后核对：2026-12-14 | 适用：dev / manifest 3.10.x
+> 类型：手册/经验库 | 状态：current | 最后核对：2026-12-15 | 适用：dev / manifest 3.10.x
 
 按 architecture 的修改导航或下方索引定位 P-xx，只展开相关条目。每条依次记录现象、根因、防护、回归、禁止捷径和剩余风险；代码和测试是最终事实。
 
@@ -56,10 +56,10 @@
 
 - **现象**：用户手动编辑正文后，自动 AI 仍按旧快照覆盖编辑。
 - **根因**：自动任务只比较最初文本；如果直接全量比较，又会把宿主正常追加的尾部误判为 stale。
-- **当前防护**：`MESSAGE_EDITED` 标记 `editedMessageKeys`，写回前只在“曾编辑且正文确实变化”时判 stale；`aiRewrite/task.js` 的 `getTaskFreshnessIssue` 统一判定。
-- **回归**：`tests/finalization.mjs` 的“automatic targets become stale after a user edit”。
+- **当前防护**：`MESSAGE_EDITED` 按分支标记编辑。宿主终稿事件使用确认前的分支标记，在重置 Diff 前复核目标。已有请求时比对认领正文，尚未认领时保护已编辑的分支。`aiRewrite/task.js` 的 `hasEditedAiRewriteTarget` 也用于写回前复核。
+- **回归**：`tests/finalization.mjs` 覆盖编辑、响应、终稿交换顺序，保留旧阶段及其他消息的手动请求。
 - **禁止**：绕过任务身份直接写消息；仅凭文本长度或尾部变化判断安全。
-- **剩余风险**：丢弃已过期的 AI 延迟结果后，普通净化仍可能改写手动编辑的正文，见 [O-010](decisions.md#o-010-终稿回退与新-swipe-保存时机)。其他扩展直接改 `mes` 但不触发 `MESSAGE_EDITED` 时无法证明安全。
+- **剩余风险**：其他扩展直接改 `mes` 但不触发 `MESSAGE_EDITED` 时无法证明安全。
 
 ## P-04 定时任务无法取消或异常后悬挂
 

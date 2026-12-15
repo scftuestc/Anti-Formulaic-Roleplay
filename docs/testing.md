@@ -1,6 +1,6 @@
 # 测试与验收手册
 
-> 类型：手册 | 状态：current | 最后核对：2026-12-14 | 适用：dev / manifest 3.10.x
+> 类型：手册 | 状态：current | 最后核对：2026-12-15 | 适用：dev / manifest 3.10.x
 
 按 [architecture 的修改导航](architecture.md#修改导航)定位任务要跑的测试；完整 C-xx 契约到回归测试的映射集中在该文档的契约表，本页不重复。
 
@@ -44,7 +44,7 @@ node --test tests/persistence.mjs
 | [narration-copies.mjs](../tests/narration-copies.mjs) | 叙述复制、引语后缀、源范围不变 |
 | [boundary-writeback.mjs](../tests/boundary-writeback.mjs) | runtime/apply/messageMeta 组合、纠正失败后的局部写回 |
 | [rewrite-targets.mjs](../tests/rewrite-targets.mjs) | 多 XML 内容段的改写目标不跨段、目标缓存结果与原文范围一致 |
-| [finalization.mjs](../tests/finalization.mjs) | 延迟提交保留未改写标记与终稿归属、失败回退等待宿主尾部、用户编辑后 stale、Swipe 与消息引用变化、重置后解除目标绑定、分组重试与格式错误回退、关闭提示后继续执行、旧弹窗终止失效、定时任务与待提交结果取消、运行中请求取消后交还 Program |
+| [finalization.mjs](../tests/finalization.mjs) | 延迟提交保留未改写标记与终稿归属、失败回退等待宿主尾部、编辑与终稿先后到达时保护正文和 Diff、独立手动任务隔离、Swipe 与消息引用变化、重置后解除目标绑定、分组重试与格式错误回退、关闭提示后继续执行、旧弹窗终止失效、定时任务与待提交结果取消、运行中请求取消后交还 Program |
 | [streaming-final-text.mjs](../tests/streaming-final-text.mjs) | 同帧合并、过期预览失效、无帧接口回退、XML 提前调度、Program 终稿排除 AI 候选，模拟 Luker 自动续写中间轮、异常退出、延后发事件的终稿及普通宿主结束回调 |
 | [manual-rebase.mjs](../tests/manual-rebase.mjs) | 手动改写、编辑后 rebase、取消/过期、空正文、三种 Swipe 形态 |
 
@@ -123,7 +123,7 @@ node --test tests/persistence.mjs
 5. **Deep Clean 编排**：仍缺扫描到审核写入的完整流程、真实宿主网络中断或长时间无回执时的验收。
 6. **角色卡写入**：已覆盖合并数组的并发修改。多个标量字段同时合并、真实宿主代理对象和服务端写入竞态仍需验证。
 7. **Deep Clean Review 编辑**：已测等待编辑期间停止或替换运行。仍缺编辑比较任务之间的取消与竞争测试。
-8. **终稿与保存**：已测延迟提交含未改写目标时保留终稿归属。仍缺编辑或目标消失时交换 AI 与终稿到达顺序，以及新 Swipe 遇到同步回退或异步监听器的保存快照测试。
+8. **终稿与保存**：已测延迟提交含未改写目标时保留终稿归属。仍缺目标消失时交换 AI 与终稿到达顺序，以及新 Swipe 遇到同步回退或异步监听器的保存快照测试。
 9. **Diff 元数据迁移**：旧 `hasAiTrace/finalSource` 到 canonical 的破坏性迁移缺专门测试。
 10. **事件绑定**：顶层 `.off(event, selector)` 重复绑定的幂等性、与其他扩展的选择器冲突和真实传播顺序。
 11. **宿主集成**：输入表单整体替换后的按钮恢复、工具页从确认到助手发现与清理的完整路径。合成 DOM、模拟传输与静态检查无法验证真实布局、事件顺序和保存行为。

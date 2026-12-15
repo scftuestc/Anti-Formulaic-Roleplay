@@ -12,9 +12,10 @@ import {
     getAiConfigIssue,
     getAiRewriteMessageId,
     getSettings,
+    hasEditedAiRewriteTarget,
     snapshotAiRewriteTaskSettings,
     resolveManualProgramTail,
-    validateAutomaticAiRewriteContent,
+    validateAiRewriteFinalization,
 } from './task.js';
 import {
     buildRewriteItems,
@@ -50,7 +51,7 @@ function freezeAiRewriteContentIdentity(payload, snapshotText, aiSettings) {
     if (!scoped.ok) return null;
     const branchKey = getMessageDiffBranchKey(messageRef);
     const xmlTag = getAiXmlScopeTag(aiSettings).tagName;
-    const identity = { branchKey };
+    const identity = { branchKey, claimedMessageText: messageRef.mes };
     session.contentIdentity = identity;
     recordAiRewriteDebug('content-snapshot-frozen', {
         generationId,
@@ -92,31 +93,19 @@ export function hasInvalidAiRewriteTarget(chat) {
     return getLiveAiRewriteTargets().some(target => chat[Number(target.index)] !== target.messageRef);
 }
 
-export function validateAiRewriteMessageTarget(payload) {
-    const generationId = String(payload?.generationId || '');
-    const session = generationLifecycle.getSession(generationId);
-    const identity = session?.contentIdentity || null;
-    if (!identity) return { ok: true, changed: false, reason: '' };
-    const validation = validateAutomaticAiRewriteContent({
-        generationId,
-        chatId: String(payload?.chatId || ''),
-        index: getAiRewriteMessageId(payload),
-        scheduleSource: String(payload?.source || 'final-cleanse'),
-    }, { source: 'message-acknowledgement' });
+export function validateAiRewriteMessageTarget(payload, editBranch) {
+    const validation = validateAiRewriteFinalization(payload);
     if (!validation.ok) return validation;
-
-    const resolution = generationLifecycle.bindMessage(validation.session.messageId, {
-        generationId,
-        chatId: validation.session.chatId,
-        chat: getAppContext().chat,
-        source: 'message-content-accepted',
-    });
-    if (!resolution.ok) return resolution;
+    const { session, message } = validation;
+    // The request may already have finished or gone stale before the host receipt.
+    if (hasEditedAiRewriteTarget(session.messageId, message, session.contentIdentity?.claimedMessageText, editBranch)) {
+        return { ok: false, reason: 'message-text-changed' };
+    }
     recordAiRewriteDebug('message-target-confirmed', {
-        generationId,
-        chatId: validation.session.chatId,
-        messageId: validation.session.messageId,
-        messageLength: String(resolution.message?.mes || '').length,
+        generationId: session.generationId,
+        chatId: session.chatId,
+        messageId: session.messageId,
+        messageLength: String(message.mes || '').length,
     });
     return {
         ok: true,
