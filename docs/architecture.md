@@ -133,7 +133,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | 路径 | 职责 | 关键入口 |
 |---|---|---|
 | `src/deepClean/lifecycle.js` | Deep Clean 状态机、传输预检、批次推进、Review/Direct 与终态诊断。冻结后的运行必须明确停止 | `runDeepCleanScan`、`runDeepCleanProgramProcessing`、`runDeepCleanApply`、`requestDeepCleanStop` |
-| `src/deepClean/selection.js` | 加载目录、编辑初始选择、生成冻结输入。取消初始选择只清理未冻结的状态 | `startDeepCleanRun`、`cancelDeepCleanInitialSelection`、`freezeDeepCleanInput` |
+| `src/deepClean/selection.js` | 按用户顺序去重选择，按角色分组展开关联。冻结时从当前目录按键取首条聊天，缺失则中止。取消初始选择只清理未冻结的状态 | `startDeepCleanRun`、`cancelDeepCleanInitialSelection`、`freezeDeepCleanInput` |
 | `src/deepClean/state.js` | 冻结快照、当前运行归属、阶段切换与释放。已停止或被替换的任务不能推进阶段 | `isCurrentDeepCleanRun`、`setDeepCleanPhase`、`releaseDeepCleanRun` |
 | `src/deepClean/batches.js` | 分批范围、Shujuku V1 跨批检查与单批候选处理。审核每批源文本上限 90,000，仅程序直接应用为 100,000。单条超限独占一批 | `planDeepCleanBatch`、`assertLateV1FitsOneApplyBatch`、`processDeepCleanBatch` |
 | `src/deepClean/summary.js` | 批次写入状态、Direct Apply 全失败判定和跨批次统计。独立统计 AI 请求结果和最终写入 | `getDeepCleanUnitBatchStage`、`shouldAbortDeepCleanDirectApply`、`deriveDeepCleanCompletionSummary` |

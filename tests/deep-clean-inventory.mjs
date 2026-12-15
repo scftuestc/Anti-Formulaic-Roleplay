@@ -1,7 +1,73 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { loadDeepCleanResourceInventory } from '../src/deepClean/inventory.js';
+import {
+    cancelDeepCleanInitialSelection, chooseDeepCleanQuickSelection, freezeDeepCleanInput,
+    setDeepCleanFinalSelection, setDeepCleanSpecifiedCharacters,
+} from '../src/deepClean/selection.js';
+import { deepCleanRuntimeState } from '../src/deepClean/state.js';
 import { installFakeHost } from './helpers/host.mjs';
+
+function beginSelection(t, inventory) {
+    installFakeHost({ settings: { presets: { p: {} } } });
+    deepCleanRuntimeState.deepCleanPhase = 'initial-selection';
+    deepCleanRuntimeState.deepCleanSelection = { inventory, presetName: 'p', specifiedCharacterKeys: [] };
+    t.after(cancelDeepCleanInitialSelection);
+}
+
+test('bulk selection and freeze read the chat directory linearly and keep the first match in user order', t => {
+    let reads = 0;
+    const keys = Array.from({ length: 200 }, (_, i) => String(i));
+    const chats = keys.map(chatId => ({ get key() { reads++; return chatId; }, characterKey: 'a', chatId }));
+    chats.push({ key: '0', characterKey: 'other', chatId: 'duplicate' });
+    beginSelection(t, { characters: [], chats, personas: [], worldBooks: [] });
+    const selection = chooseDeepCleanQuickSelection('all-tavern');
+    assert.deepEqual(selection.chatKeys, keys);
+    reads = 0;
+    const reversed = keys.reverse();
+    setDeepCleanFinalSelection('chat', [null, ...reversed, '0', 'missing', 1]);
+    assert.deepEqual(selection.chatKeys, reversed);
+    assert.ok(reads <= chats.length * 2, `validation read ${reads} keys`);
+    reads = 0;
+    const input = freezeDeepCleanInput(selection);
+    assert.deepEqual(input.chats, reversed.map(chatId => ({ characterKey: 'a', chatId })));
+    assert.ok(reads <= chats.length * 2, `freeze read ${reads} keys`);
+    chats.pop();
+    chats.shift();
+    assert.throws(() => freezeDeepCleanInput(selection), /Chat no longer exists: 0/);
+});
+
+test('specified characters expand once in request order and current chat adds its own links last', t => {
+    let reads = 0;
+    const names = Array.from({ length: 80 }, (_, i) => String(i));
+    const chats = names.map(name => ({ get characterKey() { reads++; return name; }, key: name + 'a' }));
+    chats.push({ characterKey: '1', key: '1b' });
+    const links = [
+        { characterKeys: ['0'], chatKeys: ['1b'] },
+        { characterKeys: ['1', '0'], chatKeys: [] },
+        { characterKeys: ['1'], chatKeys: ['1b'] },
+    ];
+    beginSelection(t, {
+        characters: names.map(characterKey => ({ characterKey })), chats,
+        personas: links.map((link, i) => ({ ...link, personaKey: 'p' + i })),
+        worldBooks: links.map((link, i) => ({ ...link, worldBookKey: 'w' + i })),
+        current: { characterKey: '1', chatKey: '1b' },
+    });
+    const selection = chooseDeepCleanQuickSelection('specified-characters');
+    setDeepCleanSpecifiedCharacters(['1', 'bad', 1, ...names, '0']);
+    assert.deepEqual(selection.characterKeys, ['1', '0', ...names.slice(2)]);
+    assert.deepEqual(selection.chatKeys, ['1a', '1b', '0a', ...names.slice(2).map(name => name + 'a')]);
+    assert.deepEqual(selection.personaKeys, ['p1', 'p2', 'p0']);
+    assert.deepEqual(selection.worldBookKeys, ['w1', 'w2', 'w0']);
+    assert.ok(reads <= chats.length * 2, `expansion read ${reads} owners`);
+    chooseDeepCleanQuickSelection('current-character');
+    assert.deepEqual(selection.chatKeys, ['1a', '1b']);
+    assert.deepEqual(selection.personaKeys, ['p1', 'p2']);
+    chooseDeepCleanQuickSelection('current-chat');
+    assert.deepEqual(selection.chatKeys, ['1b']);
+    assert.deepEqual(selection.personaKeys, ['p1', 'p2', 'p0']);
+    assert.deepEqual(selection.worldBookKeys, ['w1', 'w2', 'w0']);
+});
 
 function inventoryOptions(context, personas, chats) {
     const { host } = installFakeHost({ context: { getWorldInfoNames: () => [], ...context } });
