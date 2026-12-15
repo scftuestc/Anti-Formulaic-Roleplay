@@ -23,6 +23,7 @@
 | D-013 | 选择性吸收 main，不恢复已删除功能 | accepted |
 | D-014 | AI 请求/响应正文不做 localStorage 持久化 | accepted |
 | D-015 | Deep Clean 停止后保留写入回执 | accepted |
+| D-016 | 终稿归属与新 Swipe 保存 | accepted |
 
 ---
 
@@ -153,6 +154,14 @@
 - **后果**：已确认的修改不会回滚。V1 迁移已保存而修改未完成时提示复核。等待期间不启动新批次，停止页不把未处理内容计入保留原文。
 - **证据**：`fd1f05a`、`fd3ddf7`、`src/deepClean/lifecycle.js` 的 `requestDeepCleanStop` 和 `persistApplyBatch`、`tests/deep-clean-write-safety.mjs`、`tests/deep-clean-view.mjs`。
 
+## D-016 终稿归属与新 Swipe 保存
+
+- **背景**　O-010 的模拟宿主复现了手动编辑后仍执行普通净化、宿主移除 AI 目标后漏跑 Program，以及新 Swipe 保存快照含空槽。
+- **决定**　重置 Diff 前复核消息、分支与编辑。失效时停止本次自动处理。目标有效时，已提交的结果保留终稿归属，原 AI 范围无法定位则交回普通 Program。提前请求在终稿后被用户取消也走回退检查。
+- **保存**　普通净化、AI 与回退共用增量队列。用实际槽位检查替代单次定时器，重试与卸载 flush 同样遵守。等待期间目标变化或 30 秒后仍为空则跳过并记录，避免写入空槽或无限等待。
+- **证据**　`5073601`、`2dd1b0b`、`4800011`、`57b9b3a`，回归见 `tests/finalization.mjs` 和 `tests/host-order.mjs`。
+- **剩余风险**　其他扩展无事件地修改正文时无法可靠识别编辑。宿主完成填槽前关闭页面，最后一次保存可能无法完成。
+
 ## 开放问题
 
 以下不是已定决策，不得作为实现依据；改动前先补证据并更新相应条目。
@@ -225,6 +234,7 @@
 - 2026-12-14 对照 `f4f3092` 与 `af6a0ae` 的模拟宿主。两版中，AI 先返回、用户再编辑时，`flushPendingAiRewriteApplyForMessageKey` 丢弃旧结果后，`host/lifecycleEvents.js` 仍会对手改内容执行 Program。若宿主终稿移除了 AI 目标，AI 后返回时又可能漏掉独立的 Program 命中。
 - Luker 在消息和渲染事件后才填充新 Swipe。AI 配置不完整触发回退时，`aiRewrite/apply.js` 立即入队。普通净化只延迟一轮定时器，异步监听器仍可能让保存快照包含空槽。
 - 如何区分禁止改写、交回 Program 和已提交三种结果，并在统一保存入口确认槽位已填充？
+- **2026-12-15 已解决**。见 [D-016](#d-016-终稿归属与新-swipe-保存)。已离线验证两套宿主的 `saveReply` 事件顺序，真实宿主与存档未实测。
 
 ### O-011 Deep Clean 停止与结果报告
 
