@@ -252,7 +252,8 @@ export async function applyBranchUnit(fetchImpl, context, characterKey, chatId, 
                 result = await saveChatBranch(fetchImpl, context, characterKey, chatId, branch, 'Deep Clean 聊天分支保存失败');
                 break;
             } catch (error) {
-                if (attempt === maxAttempts || shouldStop?.()) throw error;
+                // Luker rejects stale chat versions with 409, SillyTavern with 400.
+                if (attempt === maxAttempts || error?.status === 409 || error?.status === 400 || shouldStop?.()) throw error;
                 recordAiRewriteDebug('v1-migration-applied-mutation-failed', { characterKey, chatId }, 'warn');
             }
         }

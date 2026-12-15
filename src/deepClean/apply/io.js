@@ -42,7 +42,11 @@ export async function postResponse(fetchImpl, context, path, body, label) {
     if (response?.status === 409 && path.endsWith('/patch')) {
         throw new Error(`${label}：条件冲突 (409)，请重新扫描。`);
     }
-    if (!response?.ok) throw new Error(`${label}: ${response?.status ?? 'request failed'}`);
+    if (!response?.ok) {
+        const error = new Error(`${label}: ${response?.status ?? 'request failed'}`);
+        error.status = response?.status;
+        throw error;
+    }
     return response;
 }
 

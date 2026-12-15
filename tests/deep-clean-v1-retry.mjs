@@ -100,15 +100,38 @@ globalThis.fetch = async (input, init) => {
 
 function fakeFetch(sequence) {
     const calls = [];
+    let saved;
     const fetchImpl = async (path, options = {}) => {
-        calls.push({ path, body: options.body ? JSON.parse(options.body) : null });
+        const body = options.body ? JSON.parse(options.body) : null;
+        calls.push({ path, body });
         if (sequence.length === 0) throw new Error(`unexpected fetch: ${path}`);
         const next = sequence.shift();
-        const value = typeof next === 'function' ? next() : next;
+        const value = typeof next === 'function' ? next(saved) : next;
+        if (value instanceof Response) return value;
+        if (path === '/api/chats/save' && value.ok) {
+            saved = structuredClone(body.chat);
+            if (value.integrity) saved[0].chat_metadata.integrity = value.integrity;
+        }
         return { ok: true, status: 200, json: async () => structuredClone(value) };
     };
     fetchImpl.calls = calls;
     return fetchImpl;
+}
+
+// Re-read the exact checkpoint sent by this migration, including its generated revision.
+const readSaved = saved => saved;
+
+function openV1Chat(t, luker) {
+    resetHostGlobals();
+    t.after(resetHostGlobals);
+    const [header, ...chat] = v1Branch();
+    const live = {
+        ...context, groupId: null, characters: [{ avatar: 'fixture.png' }],
+        characterId: 0, chatId, chat, chatMetadata: header.chat_metadata,
+    };
+    if (luker) globalThis.Luker = { getContext: () => live };
+    initAppContext({ getSillyTavernContext: () => live });
+    return live;
 }
 
 test('V2 constraint failure prevents the branch save including ordinary message changes', async () => {
@@ -212,6 +235,27 @@ for (const [stopAt, saves] of [
             assert.equal(unitResults[0].partialWrite, true);
             assert.match(unitResults[0].error, /迁移已写入.*不要重复迁移/);
         }
+    });
+}
+
+for (const [host, status] of [['Luker', 409], ['SillyTavern', 400]]) {
+    test(`V1 mutation stops on a ${host} integrity rejection without reloading or retrying`, async t => {
+        const live = openV1Chat(t, host === 'Luker');
+        const receipt = host === 'Luker' ? { ok: true, integrity: 'migration' } : { ok: true };
+        const fetchImpl = fakeFetch([
+            receipt, readSaved, readSaved, Response.json({ error: 'integrity' }, { status }),
+            readSaved, readSaved, { ok: true, integrity: 'unexpected' },
+        ]);
+        const { unitResults: [unit] } = await persistDeepCleanProposedBatch({
+            contentItems: [{ ...change, locator: { ...change.locator, characterKey: 'fixture.png', chatId } }],
+            programProposedResults: [{ itemIndex: 0, programCandidate: change.reviewedText }],
+        }, [0], { fetchImpl, context: live });
+        assert.equal(unit.status, 'failed');
+        assert.equal(unit.partialWrite, true);
+        assert.match(unit.error, /迁移已写入.*不要重复迁移/);
+        assert.equal(fetchImpl.calls.length, 4);
+        assert.equal(live.chatMetadata.integrity, receipt.integrity ?? 'fixture-integrity');
+        assert.deepEqual(live.chat[0].TavernDB_ACU_IsolatedData[isolationKey].storageFrame.logEntries, []);
     });
 }
 
