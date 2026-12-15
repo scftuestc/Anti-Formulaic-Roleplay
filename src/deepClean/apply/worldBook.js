@@ -1,7 +1,8 @@
 // Owns external World Book entry persistence and World Info cache synchronization.
 
 import { getAppContext } from '../../host/appContext.js';
-import { assertDeepCleanWriteAllowed, cloneJson, isRecord, postJson, stableStringify } from './io.js';
+import { isLukerHost } from '../../integrations/luker.js';
+import { assertDeepCleanWriteAllowed, DeepCleanPartialWriteError, escapePointerSegment, isRecord, postJson, postLukerPatch, stableStringify } from './io.js';
 
 async function readWorldBook(fetchImpl, context, worldBookKey) {
     const worldBook = await postJson(
@@ -20,15 +21,20 @@ async function readWorldBook(fetchImpl, context, worldBookKey) {
 export async function applyWorldBookUnit(fetchImpl, context, worldBookKey, changes, shouldStop) {
     const setWorldInfoCache = getAppContext().setWorldInfoCache;
     if (typeof setWorldInfoCache !== 'function') throw new Error('Deep Clean 世界书缓存不可用');
-    const initialWorldBook = await readWorldBook(fetchImpl, context, worldBookKey);
-    const initialFingerprint = stableStringify(initialWorldBook);
-    const worldBook = cloneJson(initialWorldBook);
+    const worldBook = await readWorldBook(fetchImpl, context, worldBookKey);
+    const initialFingerprint = stableStringify(worldBook);
+    const operations = isLukerHost() ? [] : null;
     for (const change of changes) {
         const entry = worldBook.entries[change.locator.entryKey];
         if (!isRecord(entry) || entry.content !== change.originalText) {
             throw new Error(`Deep Clean 世界书条目在冻结后已变更: ${worldBookKey}/${change.locator.entryKey}`);
         }
-        entry.content = change.reviewedText;
+        if (operations) {
+            const path = `/entries/${escapePointerSegment(change.locator.entryKey)}`;
+            operations.push({ op: 'test', path, value: entry }, { op: 'replace', path: `${path}/content`, value: change.reviewedText });
+        } else {
+            entry.content = change.reviewedText;
+        }
     }
 
     const latestWorldBook = await readWorldBook(fetchImpl, context, worldBookKey);
@@ -36,6 +42,20 @@ export async function applyWorldBookUnit(fetchImpl, context, worldBookKey, chang
         throw new Error(`Deep Clean 世界书在冻结期间已变更: ${worldBookKey}`);
     }
 
+    if (operations) {
+        await postLukerPatch(fetchImpl, context, 'worldinfo', { name: worldBookKey, operations }, 'Deep Clean 世界书保存失败', shouldStop);
+        // Other entries may have changed between the last read and the field patch.
+        try {
+            const verified = await readWorldBook(fetchImpl, context, worldBookKey);
+            if (changes.some(change => verified.entries[change.locator.entryKey]?.content !== change.reviewedText)) {
+                throw new Error('世界书条目写后校验失败');
+            }
+            setWorldInfoCache(worldBookKey, verified);
+        } catch (cause) {
+            throw new DeepCleanPartialWriteError('世界书已写入，但校验或缓存同步失败。请核对世界书，不要重复应用。', { cause });
+        }
+        return;
+    }
     assertDeepCleanWriteAllowed(shouldStop);
     const saved = await postJson(
         fetchImpl,

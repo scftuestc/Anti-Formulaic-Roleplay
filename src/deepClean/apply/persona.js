@@ -1,7 +1,8 @@
 // Owns Persona-description persistence through SillyTavern settings and post-save live Persona synchronization.
 
 import { getDeepCleanHostOwnershipSnapshot, getSillyTavernContextSnapshot } from '../../host/context.js';
-import { assertDeepCleanWriteAllowed, DeepCleanPartialWriteError, isRecord, postJson, stableStringify } from './io.js';
+import { isLukerHost } from '../../integrations/luker.js';
+import { assertDeepCleanWriteAllowed, conditionalReplace, DeepCleanPartialWriteError, escapePointerSegment, isRecord, postJson, postLukerPatch, stableStringify } from './io.js';
 
 export async function applyPersonaUnit(fetchImpl, context, changes, shouldStop) {
     const response = await postJson(
@@ -35,14 +36,27 @@ export async function applyPersonaUnit(fetchImpl, context, changes, shouldStop) 
                 || livePowerUser.persona_description === originalText)
         ));
 
-    for (const change of changes) {
-        const personaKey = change.locator.personaKey;
+    const operations = isLukerHost() ? [{ op: 'test', path: '/user_avatar', value: settings.user_avatar }] : null;
+    for (const { locator: { personaKey }, originalText, reviewedText } of changes) {
         const descriptor = descriptions[personaKey];
-        if (!isRecord(descriptor) || descriptor.description !== change.originalText) {
+        if (!isRecord(descriptor) || descriptor.description !== originalText) {
             throw new Error(`Deep Clean 人设描述在冻结后已变更: ${personaKey}`);
         }
-        descriptor.description = change.reviewedText;
-        if (settings.user_avatar === personaKey) powerUser.persona_description = change.reviewedText;
+        if (operations) {
+            const path = `/power_user/persona_descriptions/${escapePointerSegment(personaKey)}/description`;
+            operations.push(...conditionalReplace(path, originalText, reviewedText));
+            if (settings.user_avatar === personaKey) {
+                const current = powerUser.persona_description;
+                if (current !== undefined && current !== originalText) {
+                    throw new Error('Deep Clean 当前人设描述已变更');
+                }
+                // An omitted test value compares against a missing field in Luker.
+                operations.push(...conditionalReplace('/power_user/persona_description', current, reviewedText));
+            }
+        } else {
+            descriptor.description = reviewedText;
+            if (settings.user_avatar === personaKey) powerUser.persona_description = reviewedText;
+        }
     }
 
     const latestResponse = await postJson(
@@ -63,15 +77,14 @@ export async function applyPersonaUnit(fetchImpl, context, changes, shouldStop) 
         throw new Error('Deep Clean 人设设置在冻结期间已变更');
     }
 
-    assertDeepCleanWriteAllowed(shouldStop);
-    const saved = await postJson(
-        fetchImpl,
-        context,
-        '/api/settings/save',
-        settings,
-        'Deep Clean 人设设置保存失败',
-    );
-    if (saved?.result !== 'ok') throw new Error('Deep Clean 人设设置保存未确认');
+    const label = 'Deep Clean 人设设置保存失败';
+    if (operations) {
+        await postLukerPatch(fetchImpl, context, 'settings', { operations }, label, shouldStop);
+    } else {
+        assertDeepCleanWriteAllowed(shouldStop);
+        const saved = await postJson(fetchImpl, context, '/api/settings/save', settings, label);
+        if (saved?.result !== 'ok') throw new Error('Deep Clean 人设设置保存未确认');
+    }
 
     const currentPersonaIdentity = getDeepCleanHostOwnershipSnapshot().currentPersonaIdentity;
     if (!liveUnchanged(currentPersonaIdentity)) {

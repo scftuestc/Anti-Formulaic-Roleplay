@@ -144,6 +144,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/deepClean/review.js` | Review 会话、可编辑比较、等待编辑完成 | `createDeepCleanReviewSession`、`waitForDeepCleanReviewEdits` |
 | `src/deepClean/apply/index.js` | 按资源分组写入单元并聚合结果 | `persistDeepCleanReview`、`persistDeepCleanProposedBatch` |
 | `src/deepClean/apply/chat.js`、`worldBook.js`、`persona.js`、`character.js` | 各资源的实际写入、重读与并发校验 | `applyBranchUnit` 等 |
+| `src/deepClean/apply/io.js` | 共享请求、写前停止检查、Luker 条件补丁与回执校验 | `assertDeepCleanWriteAllowed`、`postLukerPatch` |
 | `src/shujuku/realtime.js` | 最新回复的 Shujuku 实时单元格改写 | `markLatestMessageShujukuRewritePending`、`registerShujukuTableUpdateCallback` |
 | `src/shujuku/deepClean/logReplay.js` | 每次读写按隔离区一次收集日志帧、选择完整检查点、按序回放操作 | `collectIsolationFrames`、`replayIsolationSlot` |
 | `src/shujuku/deepClean/sheetIdentity.js` | 显示名与显式表别名匹配、回放期间的表键重定向和歧义检查 | `resolveSnapshotKeys`、`resolveReplaySheetKey`、`assertDistinctSheetIdentities` |
@@ -265,7 +266,7 @@ Program、AI 和回退共用槽位检查。新 Swipe 数组已扩展、槽仍为
 | C-12 | Program、AI、Diff 直接使用各自编译器校验过的正则。简易规则统一由 `compileSimpleTargetPattern` 拒绝空匹配。`\|` 和未闭合的 `{` 按字面匹配，`?` 保留可选量词语义 | `rules/engine.js`、`rules/regex.js` | `tests/rules-input.mjs` |
 | C-13 | 正则移除 sticky `y` 并补齐 `g`。编译时拒绝匹配空串或在探测文本上产生零宽匹配的规则。运行时仍须跳过零宽替换并标记追踪结果无效 | `rules/regex.js`、`rules/engine.js` | `tests/rules-input.mjs` |
 | C-14 | AI 响应必须是单个 JSON 对象，id 数量/未知 id/值类型严格校验；宿主 `[API 错误]` 文本必须识别为格式错误，不得当作改写结果 | `aiRewrite/response.js` | `tests/boundary-writeback.mjs`、`tests/privacy.mjs` |
-| C-15 | Deep Clean 世界书/人设/聊天写前重读并比较完整指纹。聊天按实际来源复核实时分支或存档，Luker 读写都要求 integrity。保存后冲突保留实时编辑并报告需复核 | `deepClean/apply/*` | `tests/deep-clean-write-safety.mjs` |
+| C-15 | Deep Clean 世界书/人设/聊天写前重读并比较完整指纹。Luker 世界书和人设在服务端校验旧值后更新指定字段，失败不得回退整份保存。聊天按实际来源复核实时分支或存档，Luker 读写都要求 integrity。保存后冲突保留实时编辑并报告需复核 | `deepClean/apply/*` | `tests/deep-clean-write-safety.mjs` |
 | C-16 | Shujuku V1 迁移保存失败只能重试一次；重试前必须重查 live chat；第二次失败必须提示不要重复迁移 | `deepClean/apply/chat.js`、`shujuku/deepClean/v1.js` | `tests/deep-clean-v1-retry.mjs` |
 | C-17 | Deep Clean 分开统计 AI 请求（成功、部分成功、失败）和最终写入（应用、保留、失败或需复核），两组各自互斥。回退写入成功仍报告 AI 失败。Direct Apply 写入全失败中止。停止时不把未处理项计入保留原文 | `deepClean/aiProcessing.js`、`deepClean/summary.js`、`deepClean/lifecycle.js` | `tests/deep-clean-summary.mjs`、`tests/deep-clean-view.mjs` |
 | C-18 | 初始选择取消或被替换时中止目录请求和助手预检。冻结前核对选择，读取、扫描、批处理、预处理与写入单元之间核对运行归属。每次实际保存前再次检查，包括 V1 迁移、后续修改和重试。旧任务不得开始下一次写入、发布进度、结果或覆盖新工作区 | `deepClean/selection.js`、`deepClean/state.js`、`deepClean/lifecycle.js`、`deepClean/apply/*` | `tests/deep-clean-summary.mjs`、`tests/streaming.mjs`、`tests/deep-clean-write-safety.mjs`、`tests/deep-clean-v1-retry.mjs` |

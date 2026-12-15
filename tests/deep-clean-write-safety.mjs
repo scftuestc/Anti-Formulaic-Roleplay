@@ -5,6 +5,7 @@ import { applyWorldBookUnit } from '../src/deepClean/apply/worldBook.js';
 import { applyCharacterUnit } from '../src/deepClean/apply/character.js';
 import { applyPersonaUnit } from '../src/deepClean/apply/persona.js';
 import { applyBranchUnit } from '../src/deepClean/apply/chat.js';
+import { DeepCleanPartialWriteError } from '../src/deepClean/apply/io.js';
 import { persistDeepCleanProposedBatch } from '../src/deepClean/apply/index.js';
 import { requestDeepCleanStop, runDeepCleanApply, runDeepCleanProgramProcessing } from '../src/deepClean/lifecycle.js';
 import { clearDeepCleanDiagnostics, getDeepCleanDiagnosticSlots } from '../src/deepClean/diagnostics.js';
@@ -21,6 +22,7 @@ function fakeFetch(sequence) {
         if (sequence.length === 0) throw new Error(`unexpected fetch: ${path}`);
         const step = sequence.shift();
         const next = typeof step === 'function' ? step() : step;
+        if (next instanceof Response) return next;
         return { ok: true, status: 200, json: async () => structuredClone(next) };
     };
     fetchImpl.calls = calls;
@@ -62,6 +64,48 @@ test('world book write saves only after an unchanged re-read', async () => {
         '/api/worldinfo/edit',
     ]);
     assert.equal(fetchImpl.calls[2].body.data.entries.a.content, 'new a');
+});
+
+function useLuker(t) {
+    globalThis.Luker = { getContext() {} };
+    t.after(resetHostGlobals);
+}
+
+test('Luker patches only the selected world entry and caches the verified book with concurrent changes', async t => {
+    useLuker(t);
+    const book = { entries: { 'a~/b': { uid: 2, content: 'old a' }, b: { content: 'other' } } };
+    const change = { ...worldBookChange, locator: { entryKey: 'a~/b' } };
+    const saved = { entries: { 'a~/b': { uid: 2, content: 'new a' }, b: { content: 'later edit' } } };
+    const cache = [];
+    initAppContext({ setWorldInfoCache: (...args) => cache.push(args) });
+    let stopped = false;
+    const fetchImpl = fakeFetch([book, book, () => { stopped = true; return { ok: true, applied: 2 }; }, saved]);
+    await applyWorldBookUnit(fetchImpl, context, 'fixture-book', [change], () => stopped);
+    assert.deepEqual(fetchImpl.calls.map(call => call.path), [
+        '/api/worldinfo/get', '/api/worldinfo/get', '/api/worldinfo/patch', '/api/worldinfo/get',
+    ]);
+    assert.deepEqual(fetchImpl.calls[2].body, { name: 'fixture-book', operations: [
+        { op: 'test', path: '/entries/a~0~1b', value: book.entries['a~/b'] },
+        { op: 'replace', path: '/entries/a~0~1b/content', value: 'new a' },
+    ] });
+    assert.deepEqual(cache, [['fixture-book', saved]]);
+});
+
+test('Luker rejects a world patch conflict without a full save and flags unverified writes', async t => {
+    useLuker(t);
+    const cache = [];
+    initAppContext({ setWorldInfoCache: (...args) => cache.push(args) });
+    for (const [responses, error] of [
+        [[new Response('privateMarker', { status: 409 })], /409/],
+        [[{ ok: true, applied: 1 }], DeepCleanPartialWriteError],
+        [[{ ok: true, applied: 2 }, worldBook], DeepCleanPartialWriteError],
+        [[{ ok: true, applied: 2 }, new Response(null, { status: 500 })], DeepCleanPartialWriteError],
+    ]) {
+        const fetchImpl = fakeFetch([worldBook, worldBook, ...responses]);
+        await assert.rejects(applyWorldBookUnit(fetchImpl, context, 'fixture-book', [worldBookChange]), error);
+        assert.deepEqual(fetchImpl.calls.filter(call => !call.path.endsWith('/get')).map(call => call.path), ['/api/worldinfo/patch']);
+    }
+    assert.deepEqual(cache, []);
 });
 
 function installCharacterHost() {
@@ -199,6 +243,63 @@ test('persona write merges the target field after an unchanged re-read', async (
     assert.equal(host.powerUserSettings.persona_descriptions.p1.description, 'new p1');
 });
 
+test('Luker conditions persona writes on avatar, descriptor and active description without sending other settings', async t => {
+    useLuker(t);
+    const { powerUserSettings: live } = installPersonaHost();
+    const settings = JSON.parse(personaSettings().settings);
+    settings.power_user.persona_description = 'old p1';
+    settings.power_user.persona_descriptions['a/b~'] = { description: 'other' };
+    live.persona_descriptions['a/b~'] = { description: 'other' };
+    const original = { settings: JSON.stringify(settings) };
+    const fetchImpl = fakeFetch([original, original, { result: 'ok', applied: 7 }]);
+    await applyPersonaUnit(fetchImpl, context, [personaChange, {
+        locator: { personaKey: 'a/b~' }, originalText: 'other', reviewedText: 'updated',
+    }]);
+    assert.deepEqual(fetchImpl.calls[2], { path: '/api/settings/patch', body: { operations: [
+        { op: 'test', path: '/user_avatar', value: 'p1' },
+        { op: 'test', path: '/power_user/persona_descriptions/p1/description', value: 'old p1' },
+        { op: 'replace', path: '/power_user/persona_descriptions/p1/description', value: 'new p1' },
+        { op: 'test', path: '/power_user/persona_description', value: 'old p1' },
+        { op: 'replace', path: '/power_user/persona_description', value: 'new p1' },
+        { op: 'test', path: '/power_user/persona_descriptions/a~1b~0/description', value: 'other' },
+        { op: 'replace', path: '/power_user/persona_descriptions/a~1b~0/description', value: 'updated' },
+    ] } });
+    assert.equal(live.persona_description, 'new p1');
+    assert.equal(live.persona_descriptions['a/b~'].description, 'updated');
+});
+
+test('Luker preserves a divergent active persona description before and during a patch', async t => {
+    useLuker(t);
+    const { powerUserSettings: live } = installPersonaHost();
+    const settings = JSON.parse(personaSettings().settings);
+    settings.power_user.persona_description = 'different';
+    const original = { settings: JSON.stringify(settings) };
+    const conflict = fakeFetch([original, original]);
+    await assert.rejects(applyPersonaUnit(conflict, context, [personaChange]), /人设.*已变更/);
+    assert.ok(conflict.calls.every(call => call.path.endsWith('/get')));
+    const concurrent = fakeFetch([personaSettings(), personaSettings(), () => {
+        live.persona_description = 'unsaved';
+        return { result: 'ok', applied: 5 };
+    }]);
+    await assert.rejects(applyPersonaUnit(concurrent, context, [personaChange]), DeepCleanPartialWriteError);
+    assert.equal(live.persona_description, 'unsaved');
+    assert.equal(live.persona_descriptions.p1.description, 'old p1');
+});
+
+test('Luker tests even a missing active description and never retries a rejected or ambiguous settings patch', async t => {
+    useLuker(t);
+    for (const response of [new Response(null, { status: 409 }), new Response('invalid'), { result: 'ok', applied: 4 }]) {
+        const { powerUserSettings: live } = installPersonaHost();
+        const fetchImpl = fakeFetch([personaSettings(), personaSettings(), response]);
+        await assert.rejects(applyPersonaUnit(fetchImpl, context, [personaChange]),
+            response.status === 409 ? /409/ : DeepCleanPartialWriteError);
+        assert.equal(fetchImpl.calls.length, 3);
+        assert.equal(fetchImpl.calls[2].path, '/api/settings/patch');
+        assert.deepEqual(fetchImpl.calls[2].body.operations.at(-2), { op: 'test', path: '/power_user/persona_description' });
+        assert.equal(live.persona_descriptions.p1.description, 'old p1');
+    }
+});
+
 test('persona save preserves concurrent edits to the active description and descriptor', async () => {
     for (const key of ['persona_description', 'description']) {
         const { powerUserSettings: live } = installPersonaHost();
@@ -244,8 +345,7 @@ const chatChange = {
 };
 
 function installLiveChat(t) {
-    globalThis.Luker = { getContext() {} };
-    t.after(resetHostGlobals);
+    useLuker(t);
     const host = lukerChatContext({ integrity: 'fixture-integrity' });
     initAppContext({ getSillyTavernContext: () => host });
     return host;
