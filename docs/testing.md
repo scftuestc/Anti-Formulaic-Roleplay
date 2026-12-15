@@ -76,7 +76,7 @@ node --test tests/persistence.mjs
 | 文件 | 覆盖重点 |
 |---|---|
 | [deep-clean-inventory.mjs](../tests/deep-clean-inventory.mjs) | 角色与同名聊天去重、关联顺序、人设连接单次读取、批量选择与冻结的目录读取次数、缺失键拒绝冻结、实时聊天补录、目录并发上限、乱序返回、失败与取消时中止同批请求 |
-| [deep-clean-planning.mjs](../tests/deep-clean-planning.mjs) | 审核与直接应用的批次边界、V1 同一归属不得跨批。AI 组批的长度边界、超长条目、正文投影和自定义模板。缺少连接、异常、超时与主动停止时的回退和进度。冻结候选索引复用、回退顺序、跨批隔离与审核时 AI 结果优先 |
+| [deep-clean-planning.mjs](../tests/deep-clean-planning.mjs) | 审核与直接应用的批次边界、V1 同一归属不得跨批。AI 组批的长度边界、超长条目、正文投影和自定义模板。缺少连接、异常、超时与主动停止时的回退和进度。冻结候选索引复用、回退顺序、跨批隔离与审核时 AI 结果优先。稀疏审核项的顺序、块选择和应用读取次数 |
 | [deep-clean-summary.mjs](../tests/deep-clean-summary.mjs) | 两套宿主聊天目录错误与空列表、审核等待期间的运行替换、停止与重开、仅初始选择可取消、AI 请求部分/全部失败、回退后的诊断、跨批汇总、写入计数互斥与失败明细隔离、下一批预处理失败上报、EJS |
 | [deep-clean-view.mjs](../tests/deep-clean-view.mjs) | 资源选择/搜索局部更新、选中顺序与输入复用。扫描/批处理/Apply 固定进度字段、冻结统计/身份缓存、阶段/批次回退和 Lookahead 跳过。停止等待回执与跨批次失败明细，完成页资源标签转义与零值显示，区分 AI 和写入结果，兼容旧诊断 |
 | [deep-clean-write-safety.mjs](../tests/deep-clean-write-safety.mjs) | 四类资源写前重读、指纹冲突和重读期间停止。Luker 世界书和人设条件写入、路径转义、缓存重读、活动人设冲突及回执不全。角色多标量与整数组条件、按 ID 定位、404 拒绝降级、普通宿主合并和精简镜像、写后校验、并发编辑、切聊天、Swipe 与显示缓存、Luker integrity。直接和审核应用停止后的成功、拒绝、冲突、预处理取消和跨运行隔离。全失败诊断码及存储受限时的汇总和原始错误 |

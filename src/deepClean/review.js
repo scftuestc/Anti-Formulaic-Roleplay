@@ -44,10 +44,33 @@ function getContentItem(run, itemIndex) {
     return item && typeof item.originalText === 'string' ? item : null;
 }
 
-function getReviewEntry(session, itemIndex) {
-    return Array.isArray(session?.reviewItems)
-        ? session.reviewItems.find((entry) => entry.itemIndex === itemIndex) || null
-        : null;
+// Only the order is frozen. Always read the current blocks after edits.
+const reviewPositions = new WeakMap();
+
+export function getDeepCleanReviewPosition(session, itemIndex) {
+    const order = session?.reviewItemIndexes;
+    if (!Array.isArray(order)) return -1;
+    if (!Object.isFrozen(order)) return order.indexOf(itemIndex);
+    let positions = reviewPositions.get(order);
+    if (!positions) {
+        positions = new Map();
+        order.forEach((index, position) => {
+            if (!positions.has(index)) positions.set(index, position);
+        });
+        reviewPositions.set(order, positions);
+    }
+    return positions.get(itemIndex) ?? -1;
+}
+
+export function getDeepCleanReviewEntry(session, itemIndex) {
+    if (!Array.isArray(session?.reviewItems)) return null;
+    if (!Object.isFrozen(session.reviewItemIndexes)) {
+        return session.reviewItems.find(entry => entry.itemIndex === itemIndex) ?? null;
+    }
+    const position = getDeepCleanReviewPosition(session, itemIndex);
+    if (position < 0) return null;
+    const entry = session.reviewItems[position];
+    return entry?.itemIndex === itemIndex ? entry : null;
 }
 
 export function getDeepCleanReviewItemIndexes(processedRun, itemIndexes = null) {
@@ -154,19 +177,19 @@ function buildDeepCleanReviewBlocks(operations) {
 }
 
 function getReviewDiffBlock(session, itemIndex, blockIndex) {
-    const entry = getReviewEntry(session, itemIndex);
+    const entry = getDeepCleanReviewEntry(session, itemIndex);
     const block = Number.isInteger(blockIndex) ? entry?.blocks?.[blockIndex] : null;
     return block?.type === 'diff' ? block : null;
 }
 
 function getReviewEqualBlock(session, itemIndex, blockIndex) {
-    const entry = getReviewEntry(session, itemIndex);
+    const entry = getDeepCleanReviewEntry(session, itemIndex);
     const block = Number.isInteger(blockIndex) ? entry?.blocks?.[blockIndex] : null;
     return block?.type === 'equal' ? block : null;
 }
 
 export async function createDeepCleanReviewSession(processedRun, itemIndexes = null, { signal } = {}) {
-    const reviewItemIndexes = getDeepCleanReviewItemIndexes(processedRun, itemIndexes);
+    const reviewItemIndexes = Object.freeze(getDeepCleanReviewItemIndexes(processedRun, itemIndexes));
     const comparisons = await compareTextPairsInBackground(reviewItemIndexes.map(itemIndex => ({
         oldText: getContentItem(processedRun, itemIndex).originalText,
         newText: resolveDeepCleanFinalProposedText(processedRun, itemIndex),
@@ -185,12 +208,8 @@ export async function createDeepCleanReviewSession(processedRun, itemIndexes = n
     };
 }
 
-export function getDeepCleanReviewEntry(session, itemIndex) {
-    return getReviewEntry(session, itemIndex);
-}
-
 export function setDeepCleanReviewCurrentItem(session, itemIndex) {
-    if (!session?.reviewItemIndexes?.includes(itemIndex)) return session;
+    if (getDeepCleanReviewPosition(session, itemIndex) < 0) return session;
     session.currentItemIndex = itemIndex;
     return session;
 }
@@ -221,7 +240,7 @@ export function setDeepCleanReviewEqualText(session, itemIndex, blockIndex, edit
 }
 
 export function resolveDeepCleanReviewedText(session, itemIndex) {
-    const entry = getReviewEntry(session, itemIndex);
+    const entry = getDeepCleanReviewEntry(session, itemIndex);
     if (!entry) return null;
     return entry.blocks.reduce((text, block) => {
         if (block.type === 'equal') return text + resolveDeepCleanReviewRunsText(block.runs);

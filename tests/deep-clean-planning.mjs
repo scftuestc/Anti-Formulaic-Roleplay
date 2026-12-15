@@ -2,7 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { planDeepCleanAiRequests, renderDeepCleanAiRequest } from '../src/deepClean/aiPlanning.js';
 import { executeDeepCleanAiRequests, resolveDeepCleanFinalProposedText } from '../src/deepClean/aiProcessing.js';
-import { getDeepCleanReviewItemIndexes } from '../src/deepClean/review.js';
+import {
+    getDeepCleanReviewItemIndexes, resolveDeepCleanReviewedText, selectDeepCleanReviewBlock, setDeepCleanReviewCurrentItem,
+} from '../src/deepClean/review.js';
+import { persistDeepCleanReview } from '../src/deepClean/apply/index.js';
 import { deepCleanRuntimeState } from '../src/deepClean/state.js';
 import { installFakeHost, installTavernHelper } from './helpers/host.mjs';
 
@@ -204,6 +207,32 @@ test('review and final text reuse frozen candidates with AI priority, empty edit
     assert.equal(resolveDeepCleanFinalProposedText(another, 0), 'other');
     another.aiProposedResults.length = 0;
     assert.equal(resolveDeepCleanFinalProposedText(another, 0), 'A');
+});
+
+test('review navigation and apply resolve sparse items linearly and keep live block choices', async () => {
+    let reads = 0;
+    const order = Object.freeze(Array.from({ length: 200 }, (_, i) => 400 - i * 2));
+    const session = {
+        processedRun: { contentItems: Array.from({ length: 401 }, (_, i) => ({ originalText: String(i) })) },
+        reviewItemIndexes: order,
+        reviewItems: order.map(index => ({
+            get itemIndex() { reads++; return index; },
+            blocks: [{ type: 'diff', active: 'new', oldRuns: [{ text: String(index) }], newRuns: [] }],
+        })),
+    };
+    for (const index of order) {
+        setDeepCleanReviewCurrentItem(session, index);
+        assert.equal(session.currentItemIndex, index);
+        assert.equal(resolveDeepCleanReviewedText(session, index), '');
+        selectDeepCleanReviewBlock(session, index, 0, 'old');
+    }
+    setDeepCleanReviewCurrentItem(session, 3);
+    assert.equal(session.currentItemIndex, 2);
+    const options = { context: {}, fetchImpl: () => assert.fail('unexpected write') };
+    assert.deepEqual((await persistDeepCleanReview(session, options)).unitResults, []);
+    assert.ok(reads <= order.length * 5, 'review entry reads: ' + reads);
+    const other = { ...session, reviewItems: session.reviewItems.slice(1) };
+    await assert.rejects(persistDeepCleanReview(other, options), /cannot be resolved: 400/);
 });
 
 test('successful AI requests keep the frozen program batch intact for review', async t => {

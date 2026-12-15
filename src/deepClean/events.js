@@ -20,6 +20,7 @@ import {
     startDeepCleanRun,
 } from './lifecycle.js';
 import {
+    getDeepCleanReviewPosition,
     selectDeepCleanReviewBlock,
     setDeepCleanReviewBlockText,
     setDeepCleanReviewEqualText,
@@ -202,7 +203,7 @@ $(document).off('click', '[data-deep-clean-review-view]').on('click', '[data-dee
 $(document).off('click', '[data-deep-clean-review-nav]').on('click', '[data-deep-clean-review-nav]', function() {
     const direction = String($(this).attr('data-deep-clean-review-nav') || '');
     return withReadyReview(session => {
-        const position = session.reviewItemIndexes.indexOf(session.currentItemIndex);
+        const position = getDeepCleanReviewPosition(session, session.currentItemIndex);
         const nextPosition = direction === 'previous' ? position - 1 : position + 1;
         if (nextPosition < 0 || nextPosition >= session.reviewItemIndexes.length) return;
         setDeepCleanReviewCurrentItem(session, session.reviewItemIndexes[nextPosition]);

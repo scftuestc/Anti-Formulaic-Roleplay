@@ -4,7 +4,9 @@ import { closeModal, openModal } from '../ui/modal.js';
 import { safeHtml } from '../ui/html.js';
 import { renderFullTextDiffBlocks } from '../diff/compare.js';
 import { resolveDeepCleanFinalProposedText } from './aiProcessing.js';
-import { getDeepCleanReviewEntry, resolveDeepCleanReviewedText, resolveDeepCleanReviewRunsText } from './review.js';
+import {
+    getDeepCleanReviewEntry, getDeepCleanReviewPosition, resolveDeepCleanReviewedText, resolveDeepCleanReviewRunsText,
+} from './review.js';
 import { offerDeepCleanTourFirstUse } from '../ui/tour.js';
 
 function deepCleanSafeHtml(value) {
@@ -754,7 +756,7 @@ export function renderDeepCleanReview(session, lookaheadProgress = null) {
         return;
     }
     const itemIndex = session.currentItemIndex;
-    const position = session.reviewItemIndexes.indexOf(itemIndex);
+    const position = getDeepCleanReviewPosition(session, itemIndex);
     const item = session.processedRun?.contentItems?.[itemIndex];
     const entry = getDeepCleanReviewEntry(session, itemIndex);
     if (!item || !entry || position < 0) return;
