@@ -68,7 +68,7 @@ node --test tests/persistence.mjs
 |---|---|
 | [persistence.mjs](../tests/persistence.mjs) | 合并、同名聊天与重开隔离、延迟 Swipe 和卸载 flush、切换后丢弃记录、同步/异步失败重试、integrity 缺失与跨聊天回执 |
 | [incremental-save-count.mjs](../tests/incremental-save-count.mjs) | 一次净化/一次 AI apply 只入队一次保存，包括 retention 变化 |
-| [host-order.mjs](../tests/host-order.mjs) | 流式/非流式 Swipe 槽顺序、宿主填充前延迟保存、>0 索引的 pending 槽分支 |
+| [host-order.mjs](../tests/host-order.mjs) | 流式/非流式 Swipe 顺序，普通净化、AI 和回退的保存快照，异步监听、切换、卸载、超时和重试次数 |
 | [message-branch.mjs](../tests/message-branch.mjs) | 非 record 消息拒绝、string/object Swipe 语义、Swipe extra 只镜像 `display_text` 并保留其他分支字段 |
 
 ### Deep Clean
@@ -123,7 +123,7 @@ node --test tests/persistence.mjs
 5. **Deep Clean 编排**：仍缺扫描到审核写入的完整流程、真实宿主网络中断或长时间无回执时的验收。
 6. **角色卡写入**：已覆盖合并数组的并发修改。多个标量字段同时合并、真实宿主代理对象和服务端写入竞态仍需验证。
 7. **Deep Clean Review 编辑**：已测等待编辑期间停止或替换运行。仍缺编辑比较任务之间的取消与竞争测试。
-8. **终稿与保存**：已测延迟提交含未改写目标时保留终稿归属。仍缺新 Swipe 遇到同步回退或异步监听器的保存快照测试。
+8. **终稿与保存**：已模拟编辑、目标消失和新 Swipe 异步填槽。真实宿主中第三方监听器、切换分支及页面关闭与存盘的相对时序仍需核验。
 9. **Diff 元数据迁移**：旧 `hasAiTrace/finalSource` 到 canonical 的破坏性迁移缺专门测试。
 10. **事件绑定**：顶层 `.off(event, selector)` 重复绑定的幂等性、与其他扩展的选择器冲突和真实传播顺序。
 11. **宿主集成**：输入表单整体替换后的按钮恢复、工具页从确认到助手发现与清理的完整路径。合成 DOM、模拟传输与静态检查无法验证真实布局、事件顺序和保存行为。
@@ -156,7 +156,7 @@ node --test tests/persistence.mjs
 | 流式 AI | 高频预览与跨段正则、停止或切换后无旧帧回绘、提前请求、终稿所有权、取消、空响应、异常 JSON。Luker 自动续写中间轮不提交或保存，合并终稿只处理一次。普通 SillyTavern 主聊天流式期间启动/取消插件 AI 不互相干扰，发送/停止按钮不被后台请求占用 |
 | 非流式 AI | 终稿事件上调度符合条件的 AI 任务，核对成功写回、失败回退 Program 和用户编辑后放弃旧结果。新 Swipe 槽未物化时延迟保存 |
 | 用户编辑 | 自动任务 stale；手动改写保留编辑尾部 |
-| Swipe | 切换、删除、非流式槽位、Difference 元数据重编号 |
+| Swipe | 切换、删除、Difference 元数据重编号。新建非流式分支，延长渲染监听时间，分别核对普通净化、AI 成功与回退的保存快照和重载后的分支正文 |
 | 聊天保存 | 保存或延迟 Swipe 期间切换到同名聊天、重开原聊天、关闭页面、失败重试、integrity 未变化或缺失 |
 | Difference | 片段/全文、撤回、重净化、相关规则、`aiUnchanged` 标记 |
 | Deep Clean | 初始选择取消、运行中停止、并发修改拒绝、部分失败、Direct Apply 全失败、V1 迁移失败提示。保存期间编辑或切 Swipe 后核对实时正文、显示缓存及需复核提示。普通 SillyTavern 缺少生成/取消能力时在读取资源前提示并保留初始选择，可切换仅程序 |

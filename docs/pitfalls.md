@@ -82,11 +82,11 @@
 ## P-06 Luker 新 Swipe 槽尚未物化
 
 - **现象**：非流式或流式生成后，保存的 Swipe 数组中新槽是 `null`，界面或下次加载异常。
-- **根因**：Luker `MESSAGE_RECEIVED` 先扩展 `swipes`，稍后才把 `mes` 复制到槽；此时普通分支 key 解析不到已存在字符串槽。
-- **当前防护**：`chat/messageBranch.js` 的 `hasPendingHostSwipeSlot` 识别绑定目标；`getMessageDiffBranchKey` 返回 `swipe:<id>`；`commitCurrentMessageText` 只写 `msg.mes`；`queueIncrementalChatSaveAfterHostSwipeSlot` 延迟一个 macrotask。
+- **根因**：Luker 和 SillyTavern 的 `saveReply` 先扩展 `swipes`，等消息与渲染事件处理完才把 `mes` 复制到槽。单次定时器可能早于异步监听器结束。
+- **当前防护**：`getPendingHostSwipeSlot` 可在 Swipe 消息事件前阻止保存。只有绑定的消息回执允许 `commitCurrentMessageText` 在空槽时只写 `msg.mes`。队列复核真实槽位，目标变化记 `swipe-target-changed`，等满 30 秒仍为空记 `swipe-slot-timeout`，两者均跳过本次保存。
 - **回归**：`tests/host-order.mjs`。
 - **禁止**：直接写未物化的槽；把 pending slot 当成 `null` 分支拒绝；把延迟保存改成同步保存。
-- **剩余风险**：AI 回退可直接入队，普通净化的定时器也可能早于异步监听器结束。两条路径都要在 Luker 核对保存时的槽值，见 [O-010](decisions.md#o-010-终稿回退与新-swipe-保存时机)。
+- **剩余风险**：页面若在宿主填槽前关闭，异步 flush 可能来不及完成。超时后需核实宿主存档。
 
 ## P-07 retention 与 cleanse 双重入队
 

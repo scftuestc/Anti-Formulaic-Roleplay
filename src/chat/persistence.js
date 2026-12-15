@@ -3,13 +3,15 @@ import { getAppContext, getCurrentChatMetadata } from '../host/appContext.js';
 import { recordAiRewriteDebug } from '../diagnostics/runtimeLog.js';
 import { logger } from '../log.js';
 import { getCurrentChatIdentity, getSillyTavernContextSnapshot } from '../host/context.js';
+import { getMessageSwipeIndex, getPendingHostSwipeSlot } from './messageBranch.js';
 
+const swipeWaitLimitMs = 30000;
 let deferredChatSave = null;
 let chatEpoch = 0;
 let chatSaveFailureNotified = false;
 const activeChatSavePromises = new Set();
 const inFlightChatIdentities = new Set();
-const pendingChatSaves = new Set();
+const pendingChatSaves = new Map(); // chat identity → next attempt (0 or 1)
 
 function getPreferredSaveChatFunction() {
     const context = getSillyTavernContextSnapshot();
@@ -61,14 +63,14 @@ function recordDiscardedChatSave(identity, source) {
     }, 'warn');
 }
 
-async function performChatSave(identity) {
+async function performChatSave(identity, firstAttempt) {
     if (identity !== currentSaveIdentity()) {
         recordDiscardedChatSave(identity, 'before-save');
         return;
     }
 
     const integrityBefore = getLiveIntegrity();
-    for (let attempt = 0; attempt < 2; attempt++) {
+    for (let attempt = firstAttempt; attempt < 2; attempt++) {
         const saveChat = getPreferredSaveChatFunction();
         try {
             if (saveChat && await saveChat() === false) throw new Error('Chat save was not confirmed');
@@ -79,6 +81,7 @@ async function performChatSave(identity) {
             }
             if (attempt === 0) {
                 logger.warn('增量存盘失败，重试一次', error);
+                if (deferForPendingSwipe(identity, 1)) return;
                 continue;
             }
             recordAiRewriteDebug('incremental-save', {
@@ -105,12 +108,18 @@ async function performChatSave(identity) {
     }
 }
 
-function startChatSave(identity) {
+function startChatSave(identity, firstAttempt = 0) {
+    firstAttempt = Math.max(firstAttempt, pendingChatSaves.get(identity) || 0);
     pendingChatSaves.delete(identity);
+    if (deferForPendingSwipe(identity, firstAttempt)) return;
+    if (inFlightChatIdentities.has(identity)) {
+        pendingChatSaves.set(identity, firstAttempt);
+        return;
+    }
     inFlightChatIdentities.add(identity);
     const savePromise = (async () => {
         try {
-            await performChatSave(identity);
+            await performChatSave(identity, firstAttempt);
         } finally {
             inFlightChatIdentities.delete(identity);
             activeChatSavePromises.delete(savePromise);
@@ -130,39 +139,70 @@ function startChatSave(identity) {
 }
 
 export function queueIncrementalChatSave() {
-    const identity = currentSaveIdentity();
-    if (inFlightChatIdentities.has(identity)) {
-        pendingChatSaves.add(identity);
-        return;
+    startChatSave(currentSaveIdentity());
+}
+
+function isCurrentSwipeTarget(slot) {
+    return getAppContext().chat?.[slot.messageId] === slot.message && slot.message.swipe_id === slot.swipeId;
+}
+
+function deferForPendingSwipe(identity, attempt) {
+    if (deferredChatSave?.identity === identity) {
+        const { slot } = deferredChatSave;
+        if (!slot || isCurrentSwipeTarget(slot)) {
+            deferredChatSave.firstAttempt = Math.max(deferredChatSave.firstAttempt, attempt);
+            return true;
+        }
+        drainDeferredSave('replaced-target');
     }
-    startChatSave(identity);
+    const slot = getPendingHostSwipeSlot(getAppContext().chat);
+    if (!slot) return false;
+    queueIncrementalChatSaveAfterHostSwipeSlot(slot, attempt);
+    return true;
 }
 
 function drainDeferredSave(source) {
     if (!deferredChatSave) return;
-    const { timer, identity } = deferredChatSave;
+    const { timer, identity, slot, deadline, firstAttempt, resolve } = deferredChatSave;
     clearTimeout(timer);
+    const sameChat = identity === currentSaveIdentity();
+    let skipped = '';
+    if (sameChat && slot) {
+        if (!isCurrentSwipeTarget(slot)) {
+            skipped = 'swipe-target-changed';
+        } else if (getMessageSwipeIndex(slot.message) !== slot.swipeId) {
+            if (Date.now() < deadline) {
+                deferredChatSave.timer = setTimeout(() => drainDeferredSave('timer-after-switch'), 50);
+                return;
+            }
+            skipped = 'swipe-slot-timeout';
+        }
+    }
     deferredChatSave = null;
-    if (identity !== currentSaveIdentity()) recordDiscardedChatSave(identity, source);
-    else queueIncrementalChatSave();
+    resolve();
+    if (!sameChat) recordDiscardedChatSave(identity, source);
+    else if (skipped) recordAiRewriteDebug('incremental-save', { outcome: skipped }, 'warn');
+    else startChatSave(identity, firstAttempt);
 }
 
-export function queueIncrementalChatSaveAfterHostSwipeSlot() {
+export function queueIncrementalChatSaveAfterHostSwipeSlot(slot = getPendingHostSwipeSlot(getAppContext().chat), firstAttempt = 0) {
     const identity = currentSaveIdentity();
     if (deferredChatSave?.identity === identity) return;
     drainDeferredSave('replaced-after-switch');
+    let resolve;
+    const done = new Promise(finish => { resolve = finish; });
     deferredChatSave = {
-        identity,
+        identity, slot, firstAttempt, done, resolve,
+        deadline: Date.now() + swipeWaitLimitMs,
         timer: setTimeout(() => drainDeferredSave('timer-after-switch'), 0),
     };
 }
 
 export async function flushIncrementalChatSave() {
-    drainDeferredSave('flush-after-switch');
-
-    const hadWork = activeChatSavePromises.size > 0 || pendingChatSaves.size > 0;
-    while (activeChatSavePromises.size > 0 || pendingChatSaves.size > 0) {
-        for (const identity of [...pendingChatSaves]) {
+    const hadWork = !!deferredChatSave || activeChatSavePromises.size > 0 || pendingChatSaves.size > 0;
+    while (deferredChatSave || activeChatSavePromises.size > 0 || pendingChatSaves.size > 0) {
+        drainDeferredSave('flush-after-switch');
+        for (const identity of [...pendingChatSaves.keys()]) {
             if (inFlightChatIdentities.has(identity)) continue;
             if (currentSaveIdentity() === identity) {
                 startChatSave(identity);
@@ -171,8 +211,9 @@ export async function flushIncrementalChatSave() {
                 recordDiscardedChatSave(identity, 'flush-after-switch');
             }
         }
-        if (activeChatSavePromises.size === 0) break;
-        await Promise.allSettled([...activeChatSavePromises]);
+        const pending = [...activeChatSavePromises];
+        if (deferredChatSave) pending.push(deferredChatSave.done);
+        await Promise.allSettled(pending);
     }
     return hadWork;
 }
@@ -180,7 +221,7 @@ export async function flushIncrementalChatSave() {
 export function resetIncrementalChatSaveState() {
     chatEpoch++;
     drainDeferredSave('chat-changed');
-    for (const identity of pendingChatSaves) {
+    for (const identity of pendingChatSaves.keys()) {
         recordDiscardedChatSave(identity, 'chat-changed');
     }
     pendingChatSaves.clear();

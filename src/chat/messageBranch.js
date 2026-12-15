@@ -26,16 +26,26 @@ function isMessageReceivedTarget(msg) {
         && generationLifecycle.validate(session.generationId).ok;
 }
 
-function getPendingHostSwipeIndex(msg) {
+function getPendingHostSwipeIndex(msg, index = msg?.swipe_id) {
     if (!Array.isArray(msg?.swipes)) return -1;
-    const index = msg.swipe_id;
     if (!Number.isInteger(index) || index < 0 || index >= msg.swipes.length) return -1;
     const swipe = msg.swipes[index];
     return swipe === undefined || swipe === null ? index : -1;
 }
 
-export function hasPendingHostSwipeSlot(msg) {
-    return isMessageReceivedTarget(msg) && getPendingHostSwipeIndex(msg) >= 0;
+export function getPendingHostSwipeSlot(chat) {
+    const session = generationLifecycle.getActive();
+    if (!session || session.chatRef !== chat || !Array.isArray(chat)) return null;
+    // saveReply can await attachment processing after growing the tail array
+    // but before MESSAGE_RECEIVED. This check only delays saves, never grants writes.
+    const messageId = session.messageId ?? (session.mode === 'swipe' ? chat.length - 1 : -1);
+    const message = chat[messageId];
+    // A user can navigate away while the newly appended slot is still empty.
+    const appended = session.mode === 'swipe' && Array.isArray(message?.swipes)
+        ? getPendingHostSwipeIndex(message, message.swipes.length - 1)
+        : -1;
+    const swipeId = appended >= 0 ? appended : getPendingHostSwipeIndex(message);
+    return swipeId < 0 ? null : { message, messageId, swipeId };
 }
 
 export function getMessageDiffBranchKey(msg) {

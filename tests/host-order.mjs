@@ -2,10 +2,12 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { cleanseMessageDataAtIndex, performIncrementalCleanse } from '../src/chat/cleanse.js';
 import { getMessageDiffBranchKey } from '../src/chat/messageBranch.js';
-import { flushIncrementalChatSave, resetIncrementalChatSaveState } from '../src/chat/persistence.js';
+import { flushIncrementalChatSave, queueIncrementalChatSave, resetIncrementalChatSaveState } from '../src/chat/persistence.js';
+import { markAiRewriteFinalCleanseReady, resetAiRewriteRuntimeState } from '../src/aiRewrite/runtime.js';
+import { clearAiRewriteDebugLog, getAiRewriteRuntimeLog } from '../src/aiRewrite/debug.js';
 import { getCurrentChatIdentity } from '../src/host/context.js';
 import { generationLifecycle } from '../src/host/generationLifecycle.js';
-import { installDocumentStub, installFakeHost, makeAssistantMessage, makeSettings } from './helpers/host.mjs';
+import { installDocumentStub, installFakeHost, installTavernHelper, makeAssistantMessage, makeSettings } from './helpers/host.mjs';
 
 const original = '他极其认真地检查桌面。';
 const cleaned = '他严肃认真地检查桌面。';
@@ -26,12 +28,171 @@ function setup(message, options = {}) {
         }],
     });
     const chat = [message];
-    installFakeHost({ chat, settings, chatId: 'fixture-chat', saveChat: options.saveChat });
+    const { host } = installFakeHost({ chat, settings, chatId: 'fixture-chat', saveChat: options.saveChat });
     const chatId = getCurrentChatIdentity();
     const session = generationLifecycle.startGeneration({ chatId, chat, mode: 'swipe' });
     generationLifecycle.bindMessage(0, { generationId: session.generationId, chatId, chat });
     generationLifecycle.markFinalSource(session.generationId, 'message-received');
-    return { chat, msg: message, session };
+    return { chat, msg: message, session, settings, host };
+}
+
+const nextTurn = () => new Promise(resolve => setTimeout(resolve, 0));
+
+function delayedSwipe(t, saveChat) {
+    resetIncrementalChatSaveState();
+    resetAiRewriteRuntimeState();
+    clearAiRewriteDebugLog();
+    const msg = makeAssistantMessage(original);
+    msg.swipes = ['prior'];
+    msg.swipes.length++;
+    msg.swipe_id = 1;
+    const snapshots = [];
+    const h = setup(msg, { saveChat: saveChat || (() => snapshots.push(JSON.parse(JSON.stringify(msg.swipes)))) });
+    t.after(async () => {
+        resetIncrementalChatSaveState();
+        resetAiRewriteRuntimeState();
+        generationLifecycle.cancelActive('test-reset');
+        await flushIncrementalChatSave();
+    });
+    return { ...h, snapshots };
+}
+
+for (const mode of ['Program', 'fallback', 'AI']) {
+    test(`${mode} waits for the actual Swipe slot across asynchronous host listeners`, async (t) => {
+        const { msg, session, settings, snapshots } = delayedSwipe(t);
+        if (mode === 'Program') {
+            performIncrementalCleanse(0);
+        } else {
+            settings.rules[0].subRules[0].rewriteMode = 'ai';
+            Object.assign(settings.aiRewrite, {
+                enabled: true, autoTriggerEnabled: true, xmlScopeTag: '',
+                baseUrl: 'https://fixture.invalid', apiKey: mode === 'AI' ? 'fixture' : '', model: 'fixture',
+            });
+            t.after(installTavernHelper(async () => '{"hit-1":"改写完成。"}'));
+            assert.equal(markAiRewriteFinalCleanseReady({
+                automatic: true, messageId: 0, generationId: session.generationId, chatId: session.chatId,
+            }), true);
+        }
+        await nextTurn();
+        await nextTurn();
+        assert.equal(msg.mes, mode === 'AI' ? '改写完成。' : cleaned);
+        assert.equal(Object.hasOwn(msg.swipes, 1), false);
+        assert.deepEqual(snapshots, []);
+        queueIncrementalChatSave();
+        const flushed = flushIncrementalChatSave();
+        await nextTurn();
+        assert.deepEqual(snapshots, []);
+        msg.swipes[1] = mode === 'AI' ? { mes: msg.mes } : msg.mes;
+        assert.equal(await flushed, true);
+        assert.deepEqual(snapshots, [msg.swipes]);
+    });
+}
+
+test('unload flush retains the pending slot after generation cancellation', async (t) => {
+    const { msg, snapshots } = delayedSwipe(t);
+    performIncrementalCleanse(0);
+    generationLifecycle.cancelActive('page-unload');
+    const flushed = flushIncrementalChatSave();
+    await nextTurn();
+    assert.deepEqual(snapshots, []);
+    msg.swipes[1] = msg.mes;
+    assert.equal(await flushed, true);
+    assert.deepEqual(snapshots, [['prior', cleaned]]);
+});
+
+test('a chat switch during Swipe flush discards the delayed save without taking a snapshot', async (t) => {
+    const { host, snapshots } = delayedSwipe(t);
+    performIncrementalCleanse(0);
+    const flushed = flushIncrementalChatSave();
+    host.chatId = 'other';
+    resetIncrementalChatSaveState();
+    await flushed;
+    assert.deepEqual(snapshots, []);
+    assert.ok(getAiRewriteRuntimeLog().some(e => e.details.outcome === 'discarded-chat-switch'));
+});
+
+for (const change of ['message', 'swipe', 'new-save']) {
+    test(`a stale Swipe wait cannot save or absorb a replacement target (${change})`, async (t) => {
+        const { msg, chat, snapshots } = delayedSwipe(t);
+        performIncrementalCleanse(0);
+        msg.swipes[1] = msg.mes;
+        if (change === 'message') chat[0] = structuredClone(msg);
+        else msg.swipe_id = 0;
+        if (change === 'new-save') {
+            msg.mes = msg.swipes[0] = 'new';
+            queueIncrementalChatSave();
+        }
+        await flushIncrementalChatSave();
+        assert.deepEqual(snapshots, change === 'new-save' ? [['new', cleaned]] : []);
+        assert.ok(getAiRewriteRuntimeLog().some(e => e.details.outcome === 'swipe-target-changed'));
+    });
+}
+
+test('a permanently empty slot ends the wait with a diagnostic and no save', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+    const { snapshots } = delayedSwipe(t);
+    performIncrementalCleanse(0);
+    const flushed = flushIncrementalChatSave();
+    t.mock.timers.tick(30000);
+    await flushed;
+    assert.deepEqual(snapshots, []);
+    assert.ok(getAiRewriteRuntimeLog().some(e => e.details.outcome === 'swipe-slot-timeout'));
+});
+
+test('switching back to a filled branch cannot flush a still empty sibling', async (t) => {
+    const { msg, snapshots } = delayedSwipe(t);
+    performIncrementalCleanse(0);
+    msg.swipe_id = 0;
+    msg.mes = msg.swipes[0];
+    queueIncrementalChatSave();
+    await flushIncrementalChatSave();
+    assert.deepEqual(snapshots, []);
+});
+
+test('deferring a failed save preserves its single retry budget', async (t) => {
+    const previousAlert = globalThis.alert;
+    globalThis.alert = () => {};
+    t.after(() => { globalThis.alert = previousAlert; });
+    let calls = 0;
+    let release;
+    const { msg } = delayedSwipe(t, () => {
+        if (++calls === 1) return new Promise(resolve => { release = resolve; });
+        return false;
+    });
+    msg.swipes[1] = original;
+    queueIncrementalChatSave();
+    msg.swipes[1] = null;
+    release(false);
+    // Flush between the rejected attempt and the queue's finally handler.
+    await Promise.resolve();
+    assert.equal(calls, 1);
+    msg.swipes[1] = original;
+    await flushIncrementalChatSave();
+    await nextTurn();
+    assert.equal(calls, 2);
+    assert.ok(getAiRewriteRuntimeLog().some(e => e.details.outcome === 'failed'));
+});
+
+for (const mode of ['queued', 'retry']) {
+    test(`a ${mode} save rechecks the Swipe slot even before MESSAGE_RECEIVED`, async (t) => {
+        const snapshots = [];
+        let release;
+        const { msg, chat, session } = delayedSwipe(t, () => {
+            snapshots.push(JSON.parse(JSON.stringify(msg.swipes)));
+            if (snapshots.length === 1) return new Promise(resolve => { release = resolve; });
+        });
+        msg.swipes[1] = original;
+        queueIncrementalChatSave();
+        if (mode === 'queued') queueIncrementalChatSave();
+        generationLifecycle.startGeneration({ chatId: session.chatId, chat, mode: 'swipe' });
+        msg.swipes[1] = null;
+        release(mode !== 'retry');
+        await nextTurn();
+        assert.deepEqual(snapshots, [['prior', original]]);
+        msg.swipes[1] = cleaned;
+        await flushIncrementalChatSave();
+        assert.deepEqual(snapshots, [['prior', original], ['prior', cleaned]]);
+    });
 }
 
 test('streaming swipe order cleans the materialized slot and message', () => {
