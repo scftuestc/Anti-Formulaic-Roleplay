@@ -1,5 +1,6 @@
 import { getAppContext } from '../host/appContext.js';
 import { generationLifecycle } from '../host/generationLifecycle.js';
+import { performIncrementalCleanse } from '../chat/cleanse.js';
 import { getMessageDiffBranchKey } from '../chat/messageBranch.js';
 import { isAssistantMessage } from '../diff/tracking.js';
 import { isMessageDiffReverted } from '../diff/messageMeta.js';
@@ -77,8 +78,19 @@ export function applyAiProgramFallback(taskLike, reason = '') {
         if (!validation.ok || validation.session.messageId !== index) {
             return { applied: false, reason: validation.reason || 'generation-message-mismatch' };
         }
+        clearAiRewriteStatusToast('program-fallback', taskLike.generationId);
     }
     const applyResult = applyProgramFallbackRewrites({ ...taskLike, messageRef: msg });
+    // A late response has no host listener left to reclaim the final. Discard
+    // obsolete AI ranges and run only normal Program rules on the live source.
+    if (taskLike.automatic === true && applyResult.reason === 'item-locate-failed') {
+        const session = generationLifecycle.getSession(taskLike.generationId);
+        if (session?.finalCleanseDeferredToAi) {
+            session.finalCleanseDeferredToAi = false;
+            generationLifecycle.clearStreamingProgram(taskLike.generationId);
+            if (performIncrementalCleanse(index)?.dataChanged) return { applied: true, reason: '' };
+        }
+    }
     if (applyResult.committed !== true) return { applied: false, reason: applyResult.reason };
 
     recordAiRewriteDebug('program-commit', {
@@ -335,8 +347,8 @@ export function finishAiRewriteRequest(task, result) {
         if (task.automatic === true
             && session?.phase === 'finalizing'
             && session.finalCleanseDeferredToAi === true) {
-            session.finalCleanseDeferredToAi = false;
             const fallbackResult = applyAiProgramFallback(task, result.cancelReason || 'request-cancelled');
+            session.finalCleanseDeferredToAi = false;
             if (fallbackResult.applied) {
                 notifyAiRewriteStatus('warning', 'AI 改写已取消', '已回退到 Program 规则完成终稿净化。', { timeOut: 6000 });
             } else {

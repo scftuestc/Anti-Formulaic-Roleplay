@@ -14,12 +14,14 @@ import {
     isLiveAiRewriteTargetMessage,
     markAiRewriteFinalCleanseReady,
     markAiRewriteTargetEdited,
+    maybeNotifyAiRewriteReadyFromStreamingText,
     resetAiRewriteRuntimeState,
     runAiRewriteForMessageNow,
     scheduleAiRewriteForMessage,
     validateAiRewriteMessageTarget,
 } from '../src/aiRewrite/runtime.js';
 import { getTaskFreshnessIssue } from '../src/aiRewrite/task.js';
+import { streamingRuntimeState } from '../src/host/streamingState.js';
 import { getMessageDiffMeta, writeMessageDiffProgram } from '../src/diff/messageMeta.js';
 import { clearAiRewriteDebugLog, getAiRewriteRuntimeLog } from '../src/aiRewrite/debug.js';
 import { defaultAiRewriteSettings } from '../src/settings/defaults.js';
@@ -132,15 +134,16 @@ function setupReceipt(t) {
     return { ...h, ...listeners, saves };
 }
 
-async function startEarlyRequest(t) {
+async function startEarlyRequest(t, withProgress = false) {
     const h = setupReceipt(t);
+    const toasts = withProgress ? installProgressToasts(t) : [];
     let reply;
     t.after(installTavernHelper(() => new Promise(resolve => { reply = resolve; })));
     t.after(() => reply?.('{}'));
     const { task } = buildAiRewriteTaskCheck(h.payload);
     assert.equal(scheduleAiRewriteForMessage(h.payload, { preparedTask: task }), true);
     await waitFor(() => reply);
-    return { ...h, reply };
+    return { ...h, reply, toasts };
 }
 
 for (const layout of ['materialized', 'unallocated', 'pending']) {
@@ -228,6 +231,57 @@ test('a mismatched final Swipe cannot clear the other branch history', async (t)
     h.receive(0);
     assert.equal(getMessageDiffMeta(h.msg)?.originalMes, '分支原文');
     assert.deepEqual(h.saves, []);
+});
+
+for (const order of ['success-first', 'failure-first', 'success-last', 'failure-last', 'cancel-last']) {
+    test(`a removed AI target leaves independent Program rules to run once (${order})`, async (t) => {
+        const h = await startEarlyRequest(t, true);
+        const final = '独立终稿。';
+        const response = order.startsWith('failure') ? 'invalid json' : '{"hit-1":"改写。"}';
+        if (order.endsWith('first')) {
+            h.reply(response);
+            await waitFor(() => h.session.requestState !== 'running');
+        }
+        h.msg.mes = final;
+        h.msg.swipes[0] = final;
+        h.receive(0);
+        if (order.endsWith('last')) {
+            assert.deepEqual(h.saves, []);
+            if (order === 'cancel-last') cancelAiRewriteTask('user-terminated');
+            h.reply(response);
+            await waitFor(() => h.session.requestState !== 'running');
+        }
+        h.receive(0);
+        await flushIncrementalChatSave();
+        assert.equal(h.msg.mes, '另行终稿。');
+        assert.deepEqual(h.msg.swipes, [h.msg.mes]);
+        assert.deepEqual(getMessageDiffMeta(h.msg), {
+            originalMes: final, programMes: h.msg.mes, aiMes: null, reverted: false,
+        });
+        assert.deepEqual(h.saves, [h.msg]);
+        assert.equal(h.toasts[0].toast.removed, true);
+    });
+}
+
+test('terminating a scheduled task after its receipt returns the final to Program', async (t) => {
+    const h = setupReceipt(t);
+    const toasts = installProgressToasts(t);
+    const counter = { calls: 0 };
+    t.after(installReply(counter));
+    h.settings.aiRewrite.xmlScopeTag = 'body';
+    h.msg.mes = '<body>极其认真。</body>';
+    h.msg.swipes[0] = h.msg.mes;
+    streamingRuntimeState.isStreamingGeneration = true;
+    t.after(() => { streamingRuntimeState.isStreamingGeneration = false; });
+    maybeNotifyAiRewriteReadyFromStreamingText(0, h.msg.mes, { ...h.payload, hostCommitted: true });
+    h.receive(0);
+    assert.equal(h.session.requestState, 'scheduled');
+    toasts[0].stop();
+    await flushIncrementalChatSave();
+    assert.equal(h.msg.mes, '<body>认真认真。</body>');
+    assert.equal(getMessageDiffMeta(h.msg).aiMes, null);
+    assert.equal(h.saves.length, 1);
+    assert.equal(counter.calls, 0);
 });
 
 test('failed deferred apply releases final ownership to the normal cleanse', async () => {

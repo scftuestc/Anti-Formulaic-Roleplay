@@ -51,7 +51,11 @@ function terminateAiRewriteTask(targetTask) {
     const activeTask = getActiveAiRewriteRequestTask();
     clearPendingAiRewrite(targetTask);
     if (targetTask?.automatic === true) {
-        generationLifecycle.markRequestTerminated(targetTask.generationId, 'cancelled', 'user-terminated');
+        if (aiRewriteState.scheduledRun?.generationId === targetTask.generationId) {
+            cancelScheduledAiRewriteTask('user-terminated');
+        } else {
+            generationLifecycle.markRequestTerminated(targetTask.generationId, 'cancelled', 'user-terminated');
+        }
     }
     recordAiRewriteDebug('terminate-requested', {
         generationId: targetTask?.generationId || '',
@@ -59,7 +63,7 @@ function terminateAiRewriteTask(targetTask) {
         hasActiveController: !!activeTask,
     }, 'warn');
     if (isSameAiRewriteTask(activeTask, targetTask)) {
-        cancelAiRewriteTask('user-terminated');
+        cancelActiveAiRewriteRequest('user-terminated');
     }
 }
 
@@ -71,37 +75,35 @@ export function markAiRewriteFinalCleanseReady(payload) {
     return resolveAiRewriteFinalCleanse(payload, scheduleAiRewriteForMessage);
 }
 
-export function cancelAiRewriteTask(reason = 'cancelled') {
-    const state = aiRewriteState;
-    if (state?.scheduledRun) {
-        const scheduled = state.scheduledRun;
-        state.scheduledRun = null;
-        try {
-            clearTimeout(scheduled.timer);
-        } catch (error) {
-            logger.warn('取消待执行的 AI 改写任务失败', error);
-        }
-        if (scheduled.generationId) {
-            generationLifecycle.markRequestTerminated(scheduled.generationId, 'cancelled', reason);
-        }
+function clearScheduledRun() {
+    const scheduled = aiRewriteState.scheduledRun;
+    if (!scheduled) return null;
+    aiRewriteState.scheduledRun = null;
+    clearTimeout(scheduled.timer);
+    return scheduled;
+}
+
+function cancelScheduledAiRewriteTask(reason) {
+    const scheduled = clearScheduledRun();
+    if (!scheduled?.generationId) return;
+    generationLifecycle.markRequestTerminated(scheduled.generationId, 'cancelled', reason);
+    if (scheduled.task && (reason === 'user-terminated' || reason === 'cancelled')) {
+        finishAiRewriteRequest(scheduled.task, { cancelled: true, cancelReason: reason });
     }
+}
+
+export function cancelAiRewriteTask(reason = 'cancelled') {
+    cancelScheduledAiRewriteTask(reason);
     cancelActiveAiRewriteRequest(reason);
 }
 
 export function discardAutomaticAiRewriteTask(payload, reason, state = 'stale') {
     const generationId = String(payload?.generationId || '');
     const session = generationLifecycle.getSession(generationId);
-    if (aiRewriteState.scheduledRun?.generationId === generationId) {
-        try {
-            clearTimeout(aiRewriteState.scheduledRun.timer);
-        } catch {
-            // The timer may already have fired.
-        }
-        aiRewriteState.scheduledRun = null;
-    }
+    if (aiRewriteState.scheduledRun?.generationId === generationId) clearScheduledRun();
     clearPendingAiRewrite({ automatic: true, generationId });
     if (aiRewriteState.runningTask?.generationId === generationId) aiRewriteState.runningTask = null;
-    if (getActiveAiRewriteRequestTask()?.generationId === generationId) cancelAiRewriteTask(reason);
+    if (getActiveAiRewriteRequestTask()?.generationId === generationId) cancelActiveAiRewriteRequest(reason);
     generationLifecycle.markRequestTerminated(generationId, state, reason);
     if (generationLifecycle.getSession(generationId) === session && session) {
         session.contentIdentity = null;
@@ -447,6 +449,7 @@ export function scheduleAiRewriteForMessage(payload, options = {}) {
     }, delay);
     aiRewriteState.scheduledRun = {
         timer,
+        task: options.preparedTask,
         generationId: payload?.automatic === true ? String(payload.generationId || '') : '',
     };
     return true;

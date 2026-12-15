@@ -210,7 +210,7 @@ index.js（唯一直接导入宿主模块的组合根）
 
 两条路径都经 `scheduleAiRewriteForMessage` 认领请求 → `renderPrompt` → `requestAiRewrite` → `parseAiResponse` → 边界检查和必要的二次纠正 → `applyAcceptedRewrites` 或回退。
 
-最终写回必须等 `finalCleanse`，并在提交前校验消息引用、分支、当前正文和前一阶段。任何 stale/分支变化/用户编辑都必须放弃写回。
+最终写回必须等 `finalCleanse`，并在提交前校验消息引用、分支、当前正文和前一阶段。目标失效、分支变化或用户编辑时放弃写回。仅原 AI 范围无法定位时，仍有效的终稿交给 `performIncrementalCleanse` 执行独立 Program 规则。
 
 ### 4. 手动 AI 改写
 
