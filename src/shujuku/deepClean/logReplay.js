@@ -4,7 +4,9 @@ import { cloneJson, isRecord } from '../../util/primitives.js';
 import { applySchemaMigration } from './schemaMigration.js';
 import { assertDistinctSheetIdentities, resolveReplaySheetKey, resolveSnapshotKeys, retainSheetAliases } from './sheetIdentity.js';
 import { runSqlOperation } from './sqlMutations.js';
-import { assertCanonicalSheet, assertCanonicalState, canonicalizeDisplayName, createSqlRuntime, materializeRuntime } from './sqlRuntime.js';
+import {
+    assertCanonicalSheet, assertCanonicalState, canonicalizeDisplayName, createSqlRuntime, indexCanonicalRows, materializeRuntime,
+} from './sqlRuntime.js';
 
 const SUPPORTED_OPERATION_KINDS = new Set([
     'sql_batch',
@@ -86,30 +88,31 @@ function assertCurrentWriterReplaySegment(frameRefs) {
     }
 }
 
-function applyRowOperation(state, operation) {
-    const sheet = state[operation.sheetKey];
-    if (!isRecord(sheet) || !Array.isArray(sheet.content)) {
-        throw new Error(`Deep Clean Shujuku operation targets a missing sheet: ${operation.sheetKey}`);
+function getReplaySheet(state, key) {
+    // Only these entries were validated by assertCanonicalState.
+    if (typeof key !== 'string' || !key.startsWith('sheet_') || !Object.hasOwn(state, key)) {
+        throw new Error(`Deep Clean Shujuku operation targets a missing sheet: ${key}`);
     }
+    return state[key];
+}
+
+function applyRowOperation(state, operation, pendingRows) {
+    const sheet = getReplaySheet(state, operation.sheetKey);
+    // Map preserves update order and moves a deleted then reinserted ID to the end.
+    if (!pendingRows.has(sheet)) pendingRows.set(sheet, indexCanonicalRows(sheet));
+    const rows = pendingRows.get(sheet);
+    const rowId = String(operation.rowId ?? '').trim();
     if (operation.kind === 'row_delete') {
-        const rowId = String(operation.rowId ?? '').trim();
-        sheet.content = sheet.content.filter((row, index) => index === 0 || String(row?.[0] ?? '').trim() !== rowId);
+        rows.delete(rowId);
         return;
     }
     if (!Array.isArray(operation.cells)) throw new Error(`Deep Clean Shujuku row_upsert has no cells: ${operation.sheetKey}`);
-    const rowId = String(operation.rowId ?? '').trim();
     const cells = cloneJson(operation.cells);
     if (!rowId || String(cells[0] ?? '').trim() !== rowId || cells.length !== sheet.content[0].length) {
         throw new Error(`Deep Clean Shujuku row_upsert identity mismatch: ${operation.sheetKey}`);
     }
-    const matches = [];
-    sheet.content.forEach((row, index) => {
-        if (index > 0 && String(row?.[0] ?? '').trim() === rowId) matches.push(index);
-    });
-    if (matches.length > 1) throw new Error(`Deep Clean Shujuku row_upsert found duplicate row_id: ${operation.sheetKey}/${rowId}`);
     cells[0] = rowId;
-    if (matches.length === 1) sheet.content[matches[0]] = cells;
-    else sheet.content.push(cells);
+    rows.set(rowId, cells);
 }
 
 async function applyStructuredOperation(state, operation, redirects) {
@@ -120,7 +123,6 @@ async function applyStructuredOperation(state, operation, redirects) {
         return data;
     }
     if (operation.kind === 'sheet_schema_migrate') return applySchemaMigration(state, operation);
-    const nextState = cloneJson(state);
     if (operation.kind === 'sheet_replace') {
         if (!operation.sheetKey?.startsWith('sheet_') || !isRecord(operation.sheet)) {
             throw new Error('Deep Clean Shujuku sheet_replace is invalid');
@@ -128,12 +130,11 @@ async function applyStructuredOperation(state, operation, redirects) {
         const sheet = cloneJson(operation.sheet);
         const [key] = resolveSnapshotKeys(state, redirects, operation.sheetKey, sheet);
         retainSheetAliases(sheet, operation.sheetKey, key);
-        nextState[key] = sheet;
-    } else if (operation.kind === 'row_upsert' || operation.kind === 'row_delete') {
-        applyRowOperation(nextState, operation);
+        assertCanonicalSheet(sheet, key);
+        state[key] = sheet;
     } else if (operation.kind === 'meta_update') {
-        const sheet = nextState[operation.sheetKey];
-        if (!isRecord(sheet) || !isRecord(operation.meta)) throw new Error('Deep Clean Shujuku meta_update is invalid');
+        const sheet = getReplaySheet(state, operation.sheetKey);
+        if (!isRecord(operation.meta)) throw new Error('Deep Clean Shujuku meta_update is invalid');
         if (isRecord(operation.meta.sourceData) && Object.prototype.hasOwnProperty.call(operation.meta.sourceData, 'ddl')) {
             throw new Error('Deep Clean Shujuku meta_update cannot change DDL');
         }
@@ -144,8 +145,7 @@ async function applyStructuredOperation(state, operation, redirects) {
             sheet.sourceData = { ...cloneJson(sheet.sourceData || {}), ...cloneJson(operation.meta.sourceData) };
         }
     }
-    assertCanonicalState(nextState);
-    return nextState;
+    return state;
 }
 
 // Older writers could reserve the next log seq for a hide without writing a log.
@@ -276,10 +276,19 @@ export async function replayIsolationSlot(group, appendSheetKeys) {
     assertCurrentWriterReplaySegment(frames);
     const { checkpoint } = frames[0].frame;
     if (!isRecord(checkpoint.data)) throw new Error('Deep Clean Shujuku latest full checkpoint is invalid');
+    // This replay owns the state. Each incoming sheet, row and metadata value
+    // is cloned before use, so a failed replay can discard all pending edits.
     let state = cloneJson(checkpoint.data);
     assertCanonicalState(state);
     const lifecycle = new Map(Object.keys(state).filter((key) => key.startsWith('sheet_')).map((key) => [key, 'active']));
     const redirects = new Map();
+    const pendingRows = new Map();
+    const flushRows = () => {
+        for (const [sheet, rows] of pendingRows) {
+            sheet.content = [sheet.content[0], ...rows.values()];
+        }
+        pendingRows.clear();
+    };
     let runtime = null;
     const flushSql = () => {
         if (!runtime) return;
@@ -299,6 +308,7 @@ export async function replayIsolationSlot(group, appendSheetKeys) {
                 const start = cursor;
                 while (cursor < checkpoints.length && checkpoints[cursor].afterSeq < seq) cursor += 1;
                 if (cursor === start) return;
+                flushRows();
                 flushSql();
                 state = applySheetCheckpoints(state, checkpoints.slice(start, cursor), { lifecycle, redirects, appendBarrier });
             };
@@ -307,6 +317,12 @@ export async function replayIsolationSlot(group, appendSheetKeys) {
                 for (const source of entry.operations) {
                     const sheetKey = resolveReplaySheetKey(redirects, source.sheetKey);
                     const operation = sheetKey === source.sheetKey ? source : { ...source, sheetKey };
+                    if (operation.kind === 'row_upsert' || operation.kind === 'row_delete') {
+                        flushSql();
+                        applyRowOperation(state, operation, pendingRows);
+                        continue;
+                    }
+                    flushRows();
                     if (operation.kind === 'sql_batch' || operation.kind === 'sql_sheet_batch') {
                         if (!Array.isArray(operation.statements)) throw new Error(`Deep Clean Shujuku ${operation.kind} has no statements`);
                         if (!runtime) assertDistinctSheetIdentities(state, redirects);
@@ -323,6 +339,7 @@ export async function replayIsolationSlot(group, appendSheetKeys) {
             }
             applyBefore(Infinity);
         }
+        flushRows();
         flushSql();
     } finally {
         // Materialization closes its database. A failed operation may leave a batch pending.

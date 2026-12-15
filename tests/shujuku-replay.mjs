@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import initSqlJs from '../vendor/sql.js/sql-wasm.mjs';
+import { collectIsolationFrames, replayIsolationSlot } from '../src/shujuku/deepClean/logReplay.js';
 import { applyCurrentShujukuV2CellChanges, projectLateV1ShujukuCells, readCurrentShujukuV2Cells } from '../src/shujuku/deepClean/replay.js';
 
 await initSqlJs({ wasmBinary: await readFile(new URL('../vendor/sql.js/sql-wasm.wasm', import.meta.url)) });
@@ -39,6 +40,74 @@ function change(columnKey, originalText, reviewedText, isolationKey) {
     const { originalText: source, ...locator } = cell(columnKey, originalText, isolationKey);
     return { locator, originalText: source, reviewedText };
 }
+
+function upsert(rowId, label) {
+    return { kind: 'row_upsert', sheetKey, rowId, cells: [rowId, label, 'B'] };
+}
+
+test('V2 batches rows across frames without cloning the database for each edit or mutating history', async t => {
+    const inserts = Array.from({ length: 128 }, (_, i) => upsert(i + 1, 'initial'));
+    const root = frame(sheet(), entry(1, ...inserts));
+    root.checkpoint.data.sheet_other = { ...sheet('other'), uid: 'sheet_other', name: 'Other' };
+    const remove = { kind: 'row_delete', sheetKey, rowId: ' 2 ' };
+    const tail = frame(null, entry(1, upsert(' 3 ', 'updated'), remove, remove),
+        entry(2, upsert(2, 'last'), { ...upsert('1', 'separate'), sheetKey: 'sheet_other' }));
+    const chat = [message(root), message(tail)];
+    const before = structuredClone(chat);
+    const clone = structuredClone;
+    let copies = 0;
+    t.mock.method(globalThis, 'structuredClone', value => {
+        if (value?.[sheetKey]?.content) copies++;
+        return clone(value);
+    });
+    const { state } = await replayIsolationSlot(collectIsolationFrames(chat).get('a'));
+    const rows = state[sheetKey].content;
+    assert.equal(rows.length, 129);
+    assert.deepEqual(rows[1], ['1', 'initial', 'B']);
+    assert.deepEqual(rows[2], ['3', 'updated', 'B']);
+    assert.deepEqual(rows.at(-1), ['2', 'last', 'B']);
+    assert.equal(state.sheet_other.content[1][1], 'separate');
+    rows[1][1] = 'local';
+    assert.deepEqual(chat, before);
+    assert.ok(copies <= 2, 'whole state clones: ' + copies);
+});
+
+test('V2 row batches respect SQL, schema checkpoints and replacement boundaries', async () => {
+    const root = frame(sheet(),
+        entry(1, upsert('2', 'before'), {
+            kind: 'sql_batch', statements: ["UPDATE notes SET label = 'after' WHERE label = 'before'"],
+        }, upsert('3', 'keep')),
+        entry(2, { kind: 'row_delete', sheetKey, rowId: '1' }, upsert('4', 'last')));
+    root.sheetTimelineEvents = [timelineEvent(0, 'sheet_rebase', 1, sheet('checkpoint'))];
+    const chat = [message(root)];
+    assert.deepEqual(await readCurrentShujukuV2Cells(chat), [
+        cell('label', 'after', 'a', '2'), cell('memo', 'B', 'a', '2'),
+        cell('label', 'keep', 'a', '3'), cell('memo', 'B', 'a', '3'),
+        cell('label', 'last', 'a', '4'), cell('memo', 'B', 'a', '4'),
+    ]);
+    root.logEntries.push(entry(3, { kind: 'sheet_replace', sheetKey, sheet: sheet('new') }, upsert('2', 'append')));
+    const before = structuredClone(chat);
+    assert.deepEqual(await readCurrentShujukuV2Cells(chat), [
+        cell('label', 'new'), cell('memo', 'B'), cell('label', 'append', 'a', '2'), cell('memo', 'B', 'a', '2'),
+    ]);
+    assert.deepEqual(chat, before);
+});
+
+test('V2 rejects an invalid intermediate row even if it is overwritten later', async () => {
+    const bad = { ...upsert('1', 'bad'), cells: ['1', 'short'] };
+    const chat = [{}, message(frame(sheet(), entry(1, upsert('2', 'valid'), bad, upsert('1', 'valid'))))];
+    const before = structuredClone(chat);
+    await assert.rejects(applyCurrentShujukuV2CellChanges(chat, [change('label', 'valid', 'x')]), /identity mismatch/);
+    assert.deepEqual(chat, before);
+});
+
+test('V2 never indexes unvalidated metadata as a canonical sheet', async () => {
+    for (const operation of [upsert('1', 'edit'), { kind: 'row_delete', rowId: '1' }, { kind: 'meta_update', meta: { orderNo: 1 } }]) {
+        const root = frame(sheet(), entry(1, { ...operation, sheetKey: 'metadata' }));
+        root.checkpoint.data.metadata = { content: [['row_id', 'label', 'memo'], ['1', 'A', 'B'], ['1', 'C', 'D']] };
+        await assert.rejects(readCurrentShujukuV2Cells([message(root)]), /missing sheet|meta_update is invalid/);
+    }
+});
 
 test('V2 replays only the latest full root per isolation and excludes user frames and hidden fields', async () => {
     const snapshot = sheet();
