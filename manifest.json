@@ -4,7 +4,7 @@
     "js": "index.js",
     "css": "style.css",
     "author": "Veridis",
-    "version": "3.10.1",
+    "version": "3.10.2",
     "description": "用规则和 AI 替换八股化、模板化表达，保留原意与正文结构。",
-    "update_note": "3.10.1：加固 Shujuku 回放、列映射、隔离区版本和冲突写入，修复 Deep Clean 停止期间归属与回执处理；优化流式 Program 预览、规则整句重试和 Shujuku 投影；改善窄屏工具页按钮布局。"
+    "update_note": "3.10.2：加固 AI 终稿归属、Swipe 保存等待和 V1 迁移校验；修复 Shujuku 回放历史表识别及 V2 批量写入校验，强化 Luker 条件写入与诊断脱敏；优化 Deep Clean 选择、审核汇总和 Shujuku 回放性能。"
 }
