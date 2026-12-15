@@ -111,6 +111,20 @@ function fakeFetch(sequence) {
     return fetchImpl;
 }
 
+test('V2 constraint failure prevents the branch save including ordinary message changes', async () => {
+    resetHostGlobals();
+    initAppContext({ getSillyTavernContext: () => ({ groupId: null, characters: [] }) });
+    const branch = await migratedBranch();
+    const data = branch[1].TavernDB_ACU_IsolatedData[isolationKey].storageFrame.checkpoint.data[sheetKey];
+    data.sourceData.ddl = 'CREATE TABLE fixture_sheet (row_id INTEGER PRIMARY KEY, name TEXT UNIQUE);';
+    data.content.push(['2', change.reviewedText]);
+    const fetchImpl = fakeFetch([branch, branch, { ok: true }]);
+    await assert.rejects(applyBranchUnit(fetchImpl, context, 'fixture.png', chatId, [
+        ordinaryChange, { ...change, storageProtocol: 'v2' },
+    ]), /SQLite/);
+    assert.deepEqual(fetchImpl.calls.map(call => call.path), ['/api/chats/get']);
+});
+
 test('V1-only migration checks the whole branch even without ordinary text changes', async () => {
     resetHostGlobals();
     initAppContext({ getSillyTavernContext: () => ({ groupId: null, characters: [] }) });

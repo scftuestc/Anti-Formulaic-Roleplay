@@ -201,11 +201,11 @@
 - **当前防护**
   - `storageEvidence.js` 分类证据。最新 full 的数据损坏，或 `compatTransitionCheckpoint` / `spv79TransitionCheckpoint` 的截止位置仍覆盖该 full 时，停止回放，禁止回退到旧快照写入。截止位置按宿主消息下标计算，不计聊天头。
   - `logReplay.js` 分隔离区合并新旧单表时间线，结构事件按表头和 `row_id` 复用行。无法确定旧列去向、事件序号重复或新日志会排在目标表事件之前时拒写。
-  - `replay.js` 分开处理宿主可见性、物理列定位与手工写集，重排或缺列时只处理宿主与 SQL 映射都可见的列，写前检查行标识和原值。
+  - `replay.js` 分开处理宿主可见性、物理列定位与手工写集，重排或缺列时只处理宿主与 SQL 映射都可见的列，写前检查行标识和原值。整批赋值后重新入库校验。`sqlRuntime.js` 装载快照时使用 `INSERT OR ABORT`，防止唯一约束冲突时静默丢行或覆盖行。
   - `realtime.js` 只处理 arm 后新增日志并校验 revision 连续。处理期间到达的 callback 会排空重跑，`updateRow` 失败保留 pending，部分写入记录 `partial`。
 - **回归**：`tests/shujuku-realtime.mjs` 覆盖 arm 后回调解交织、失败重试、partial 报告和切聊天清理；`tests/deep-clean-v1-retry.mjs` 覆盖 V1 迁移；`tests/shujuku-replay.mjs` 覆盖 V2 回放、迁移契约、冲突拒写与 revision 追加。
 - **禁止**：用“本地 fixture 通过”宣布兼容；只读 `perSheetCheckpoints` 或按表名排序事件；简化 revision 校验；按行号或 DDL 列顺序猜测单元格位置；把部分写入记成 `no-changes`。
-- **剩余风险**：历史双键表的隐藏和改值后的 SQLite 约束仍有缺口，见 [O-012](decisions.md#o-012-shujuku-隐藏表与写后约束)。任何 Shujuku 改动都应在真实存档副本上验证，对新格式先补回放测试。
+- **剩余风险**：历史双键表的隐藏仍有缺口，见 [O-012](decisions.md#o-012-shujuku-隐藏表与写后约束)。任何 Shujuku 改动都应在真实存档副本上验证，对新格式先补回放测试。
 
 ## P-18 用户正则没有 ReDoS 隔离
 

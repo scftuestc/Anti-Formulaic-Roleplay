@@ -173,7 +173,8 @@ function hydrateState(SQL, state) {
             for (const row of sheet.content.slice(1)) {
                 const columns = insertPlan.map(({ column }) => quoteIdentifier(column.name)).join(', ');
                 const values = insertPlan.map(({ column, sourceIndex }) => sqlLiteral(row[sourceIndex], column.name)).join(', ');
-                db.run(`INSERT INTO ${quoteIdentifier(tableName)} (${columns}) VALUES (${values});`);
+                // Hydrating a snapshot must never silently ignore or replace a conflicting row.
+                db.run(`INSERT OR ABORT INTO ${quoteIdentifier(tableName)} (${columns}) VALUES (${values});`);
             }
             db.run(
                 `INSERT OR REPLACE INTO ${META_TABLE_NAME} (

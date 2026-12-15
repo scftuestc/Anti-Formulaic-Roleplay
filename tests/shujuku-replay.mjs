@@ -125,6 +125,48 @@ test('V2 appends one ordered row per isolation, links revisions and round-trips 
     ]);
 });
 
+function constrainedSheet() {
+    const data = sheet();
+    data.sourceData.ddl = 'CREATE TABLE notes (row_id INTEGER PRIMARY KEY, label TEXT UNIQUE, memo TEXT CHECK(length(memo) < 5));';
+    data.content.push(['2', 'C', 'D']);
+    return data;
+}
+
+test('V2 rejects final constraint violations without publishing earlier isolation changes', async () => {
+    const target = message(frame(sheet()));
+    target.TavernDB_ACU_IsolatedData.b = { storageFrame: frame(constrainedSheet()) };
+    const chat = [{}, target];
+    const before = structuredClone(chat);
+    for (const invalid of [change('label', 'A', 'C', 'b'), change('memo', 'B', 'too long', 'b')]) {
+        await assert.rejects(applyCurrentShujukuV2CellChanges(chat, [change('label', 'A', 'valid'), invalid]), /SQLite/);
+        assert.deepEqual(chat, before);
+    }
+});
+
+test('V2 refuses duplicate values even if the DDL would silently discard or replace a row', async () => {
+    for (const policy of ['IGNORE', 'REPLACE']) {
+        const data = constrainedSheet();
+        data.sourceData.ddl = data.sourceData.ddl.replace('UNIQUE', `UNIQUE ON CONFLICT ${policy}`);
+        const chat = [{}, message(frame(data))];
+        const before = structuredClone(chat);
+        await assert.rejects(applyCurrentShujukuV2CellChanges(chat, [change('label', 'A', 'C')]), /SQLite/);
+        assert.deepEqual(chat, before);
+    }
+});
+
+test('V2 validates unique values after the entire swap and replays both changed rows', async () => {
+    const chat = [{}, message(frame(constrainedSheet()))];
+    const second = change('label', 'C', 'A');
+    second.locator.rowId = '2';
+    await applyCurrentShujukuV2CellChanges(chat, [change('label', 'A', 'C'), second]);
+    const { logEntries } = chat[1].TavernDB_ACU_IsolatedData.a.storageFrame;
+    assert.equal(logEntries.length, 1);
+    assert.equal(logEntries[0].operations.length, 2);
+    assert.deepEqual(await readCurrentShujukuV2Cells(chat), [
+        cell('label', 'C'), cell('memo', 'B'), cell('label', 'A', 'a', '2'), cell('memo', 'D', 'a', '2'),
+    ]);
+});
+
 test('V2 rejects a stale, duplicate or missing target before appending to its frame', async () => {
     const chat = [{}, message(frame(sheet()))];
     const before = structuredClone(chat);

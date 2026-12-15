@@ -124,7 +124,7 @@ function countPersistedAiFloor(chat, targetMessageIndex) {
     return count;
 }
 
-async function applyIsolationCellChanges(chat, isolationKey, changes, group) {
+async function prepareIsolationCellChanges(chat, isolationKey, changes, group, pending) {
     const replay = await replayIsolationSlot(group, new Set(changes.map(change => change.locator.sheetKey)));
     if (!replay) {
         throw new Error(`Deep Clean Shujuku current-v2 replay is unavailable: ${isolationKey}`);
@@ -168,6 +168,12 @@ async function applyIsolationCellChanges(chat, isolationKey, changes, group) {
     targets.forEach((target) => {
         target.row[target.columnIndex] = target.change.reviewedText;
     });
+    // Rehydrate only the final values. A valid swap can temporarily violate UNIQUE.
+    try {
+        await describeStateSchemas(replay.state);
+    } catch (cause) {
+        throw new Error('Deep Clean Shujuku 修改后的数据未通过 SQLite 校验，已取消本次聊天写入。', { cause });
+    }
 
     const changedRows = new Map();
     targets.forEach((target) => {
@@ -190,7 +196,8 @@ async function applyIsolationCellChanges(chat, isolationKey, changes, group) {
     if (!Number.isInteger(targetMessageIndex) || targetMessageIndex <= 0 || !isRecord(chat[targetMessageIndex]) || chat[targetMessageIndex].is_user !== false) {
         throw new Error(`Deep Clean Shujuku append target is invalid: ${isolationKey}`);
     }
-    const isolatedData = cloneJson(parseShujukuIsolatedData(chat[targetMessageIndex].TavernDB_ACU_IsolatedData));
+    const isolatedData = pending.get(targetMessageIndex)?.isolatedData
+        ?? cloneJson(parseShujukuIsolatedData(chat[targetMessageIndex].TavernDB_ACU_IsolatedData));
     const frame = isolatedData?.[isolationKey]?.storageFrame;
     if (!isRecord(frame) || frame.version !== 2 || !Array.isArray(frame.logEntries)) {
         throw new Error(`Deep Clean Shujuku append frame is invalid: ${isolationKey}`);
@@ -218,10 +225,7 @@ async function applyIsolationCellChanges(chat, isolationKey, changes, group) {
         writeSet,
     });
     frame.headRevision = commitRevision;
-    chat[targetMessageIndex].TavernDB_ACU_IsolatedData = isolatedData;
-    if (isolationKey) chat[targetMessageIndex].TavernDB_ACU_Identity = isolationKey;
-    else delete chat[targetMessageIndex].TavernDB_ACU_Identity;
-    return targetMessageIndex;
+    pending.set(targetMessageIndex, { isolatedData, isolationKey });
 }
 
 export async function applyCurrentShujukuV2CellChanges(chat, changes) {
@@ -235,9 +239,14 @@ export async function applyCurrentShujukuV2CellChanges(chat, changes) {
     }
     if (groups.size === 0) return [];
     const frames = collectIsolationFrames(chat);
-    const changedMessageIndexes = new Set();
+    const pending = new Map();
     for (const isolationKey of [...groups.keys()].sort(compareText)) {
-        changedMessageIndexes.add(await applyIsolationCellChanges(chat, isolationKey, groups.get(isolationKey), frames.get(isolationKey)));
+        await prepareIsolationCellChanges(chat, isolationKey, groups.get(isolationKey), frames.get(isolationKey), pending);
     }
-    return [...changedMessageIndexes].sort((left, right) => left - right);
+    for (const [index, { isolatedData, isolationKey }] of pending) {
+        chat[index].TavernDB_ACU_IsolatedData = isolatedData;
+        if (isolationKey) chat[index].TavernDB_ACU_Identity = isolationKey;
+        else delete chat[index].TavernDB_ACU_Identity;
+    }
+    return [...pending.keys()].sort((left, right) => left - right);
 }
