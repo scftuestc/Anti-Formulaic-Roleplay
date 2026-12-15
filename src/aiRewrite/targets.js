@@ -98,6 +98,7 @@ export function validateAiRewriteMessageTarget(payload, editBranch) {
     if (!validation.ok) return validation;
     const { session, message } = validation;
     // The request may already have finished or gone stale before the host receipt.
+    if (session.requestState === 'stale') return { ok: false, reason: 'stale-request-target' };
     if (hasEditedAiRewriteTarget(session.messageId, message, session.contentIdentity?.claimedMessageText, editBranch)) {
         return { ok: false, reason: 'message-text-changed' };
     }
@@ -140,6 +141,9 @@ function buildAiRewriteCandidate(payload, options = {}) {
         }
         if (String(payload.chatId || '') !== validation.session.chatId) {
             return { task: null, reason: '生成事务聊天身份不一致' };
+        }
+        if (hasEditedAiRewriteTarget(index, msg, validation.session.contentIdentity?.claimedMessageText)) {
+            return { task: null, reason: '目标消息已编辑' };
         }
     } else if (options.manual !== true) {
         return { task: null, reason: '自动 AI 改写缺少生成事务身份' };

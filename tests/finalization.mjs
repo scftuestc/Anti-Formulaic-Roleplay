@@ -165,6 +165,41 @@ for (const layout of ['materialized', 'unallocated', 'pending']) {
     });
 }
 
+test('streaming XML readiness cannot reclaim an already edited message as a fresh source', async (t) => {
+    const h = setupReceipt(t);
+    const counter = { calls: 0 };
+    t.after(installReply(counter));
+    h.settings.aiRewrite.xmlScopeTag = 'body';
+    h.msg.mes = '<body>用户极其独立。</body>';
+    h.edit(0);
+    streamingRuntimeState.isStreamingGeneration = true;
+    t.after(() => { streamingRuntimeState.isStreamingGeneration = false; });
+    maybeNotifyAiRewriteReadyFromStreamingText(0, h.msg.mes, { ...h.payload, hostCommitted: true });
+    h.receive(0);
+    await waitFor(() => !['scheduled', 'running'].includes(h.session.requestState));
+    assert.equal(counter.calls, 0);
+    assert.equal(h.msg.mes, '<body>用户极其独立。</body>');
+    assert.deepEqual(h.saves, []);
+});
+
+test('a stale scheduled request cannot release a different Swipe to Program', async (t) => {
+    const h = setupReceipt(t);
+    const counter = { calls: 0 };
+    t.after(installReply(counter));
+    const { task } = buildAiRewriteTaskCheck(h.payload);
+    assert.equal(scheduleAiRewriteForMessage(h.payload, { preparedTask: task }), true);
+    h.msg.swipe_id = 1;
+    h.msg.mes = '独立分支。';
+    h.msg.swipes.push(h.msg.mes);
+    writeMessageDiffProgram(h.msg, 'swipe:1', '分支原文', h.msg.mes);
+    await waitFor(() => h.session.requestState === 'stale');
+    h.receive(0);
+    assert.equal(counter.calls, 0);
+    assert.equal(h.msg.mes, '独立分支。');
+    assert.equal(getMessageDiffMeta(h.msg)?.originalMes, '分支原文');
+    assert.deepEqual(h.saves, []);
+});
+
 test('an edit notification without changed text preserves the pending result', async (t) => {
     const h = await startEarlyRequest(t);
     h.reply('{"hit-1":"改写。"}');

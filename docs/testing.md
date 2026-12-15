@@ -44,7 +44,7 @@ node --test tests/persistence.mjs
 | [narration-copies.mjs](../tests/narration-copies.mjs) | 叙述复制、引语后缀、源范围不变 |
 | [boundary-writeback.mjs](../tests/boundary-writeback.mjs) | runtime/apply/messageMeta 组合、纠正失败后的局部写回 |
 | [rewrite-targets.mjs](../tests/rewrite-targets.mjs) | 多 XML 内容段的改写目标不跨段、目标缓存结果与原文范围一致 |
-| [finalization.mjs](../tests/finalization.mjs) | 延迟提交保留未改写标记与终稿归属、失败回退等待宿主尾部、编辑与终稿先后到达时保护正文和 Diff、独立手动任务隔离、Swipe 与消息引用变化、重置后解除目标绑定、分组重试与格式错误回退、关闭提示后继续执行、旧弹窗终止失效、定时与在途请求取消、AI 目标消失时两种到达顺序均只提交一次 Program |
+| [finalization.mjs](../tests/finalization.mjs) | 延迟提交保留未改写标记与终稿归属、失败回退等待宿主尾部、提前调度前编辑、定时任务过期及终稿先后到达时保护正文和 Diff、独立手动任务隔离、Swipe 与消息引用变化、重置后解除目标绑定、分组重试与格式错误回退、关闭提示后继续执行、旧弹窗终止失效、定时与在途请求取消、AI 目标消失时两种到达顺序均只提交一次 Program |
 | [streaming-final-text.mjs](../tests/streaming-final-text.mjs) | 同帧合并、过期预览失效、无帧接口回退、XML 提前调度、Program 终稿排除 AI 候选，模拟 Luker 自动续写中间轮、异常退出、延后发事件的终稿及普通宿主结束回调 |
 | [manual-rebase.mjs](../tests/manual-rebase.mjs) | 手动改写、编辑后 rebase、取消/过期、空正文、三种 Swipe 形态 |
 
