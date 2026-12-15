@@ -4,7 +4,7 @@ import { cloneJson, isRecord } from '../../util/primitives.js';
 import { normalizeSqlStructure, parseDdlColumnComments } from './ddl.js';
 import { collectIsolationFrames, replayIsolationSlot } from './logReplay.js';
 import { assertDistinctSheetIdentities } from './sheetIdentity.js';
-import { assertCanonicalSheet, assertCanonicalState, createInsertPlan, describeStateSchemas } from './sqlRuntime.js';
+import { assertCanonicalState, createInsertPlan, describeStateSchemas, indexCanonicalRows } from './sqlRuntime.js';
 
 function projectBusinessColumns(sheet, metadata) {
     if (!metadata) return null;
@@ -126,6 +126,15 @@ function countPersistedAiFloor(chat, targetMessageIndex) {
     return count;
 }
 
+function indexTargetSheet(replay, schemas, sheetKey) {
+    const sheet = replay.state[sheetKey];
+    if (replay.lifecycle.get(sheetKey) !== 'active' || !isRecord(sheet)) {
+        throw new Error(`Deep Clean Shujuku target sheet is not active: ${sheetKey}`);
+    }
+    const columns = projectBusinessColumns(sheet, schemas.get(sheetKey)) || [];
+    return { rows: indexCanonicalRows(sheet), columns: new Map(columns.map(column => [column.physicalName, column])) };
+}
+
 async function prepareIsolationCellChanges(chat, isolationKey, changes, group, pending) {
     const replay = await replayIsolationSlot(group, new Set(changes.map(change => change.locator.sheetKey)));
     if (!replay) {
@@ -134,6 +143,7 @@ async function prepareIsolationCellChanges(chat, isolationKey, changes, group, p
     const schemas = await describeStateSchemas(replay.state);
     const targets = [];
     const cellKeys = new Set();
+    const sheets = new Map();
 
     for (const change of changes) {
         const locator = change.locator || {};
@@ -146,20 +156,15 @@ async function prepareIsolationCellChanges(chat, isolationKey, changes, group, p
         }
         cellKeys.add(cellKey);
 
-        const sheet = replay.state[sheetKey];
-        if (replay.lifecycle.get(sheetKey) !== 'active' || !isRecord(sheet)) {
-            throw new Error(`Deep Clean Shujuku target sheet is not active: ${sheetKey}`);
-        }
-        assertCanonicalSheet(sheet, sheetKey);
-        const columns = projectBusinessColumns(sheet, schemas.get(sheetKey));
-        const column = columns?.find((candidate) => candidate.physicalName === columnKey);
+        if (!sheets.has(sheetKey)) sheets.set(sheetKey, indexTargetSheet(replay, schemas, sheetKey));
+        const { rows, columns } = sheets.get(sheetKey);
+        const column = columns.get(columnKey);
         if (!column) throw new Error(`Deep Clean Shujuku physical column is missing: ${sheetKey}/${columnKey}`);
 
-        const rows = sheet.content.slice(1).filter((row) => String(row?.[0] ?? '').trim() === rowId);
-        if (rows.length !== 1) {
+        const row = rows.get(rowId);
+        if (!row) {
             throw new Error(`Deep Clean Shujuku canonical row is missing or duplicated: ${sheetKey}/${rowId}`);
         }
-        const row = rows[0];
         if (typeof row[column.sourceIndex] !== 'string' || row[column.sourceIndex] !== change.originalText) {
             throw new Error(`Deep Clean Shujuku Cell changed after Freeze: ${sheetKey}/${rowId}/${columnKey}`);
         }
@@ -179,14 +184,11 @@ async function prepareIsolationCellChanges(chat, isolationKey, changes, group, p
 
     const changedRows = new Map();
     targets.forEach((target) => {
-        changedRows.set(`${target.sheetKey}\u0000${target.rowId}`, {
-            kind: 'row_upsert',
-            sheetKey: target.sheetKey,
-            rowId: target.rowId,
-            cells: cloneJson(target.row),
-        });
+        changedRows.set(`${target.sheetKey}\u0000${target.rowId}`, target);
     });
-    const operations = [...changedRows.values()].sort((left, right) => (
+    const operations = [...changedRows.values()].map(({ sheetKey, rowId, row }) => ({
+        kind: 'row_upsert', sheetKey, rowId, cells: cloneJson(row),
+    })).sort((left, right) => (
         compareText(left.sheetKey, right.sheetKey) || compareText(left.rowId, right.rowId)
     ));
     const writeSet = targets

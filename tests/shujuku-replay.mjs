@@ -125,6 +125,40 @@ test('V2 appends one ordered row per isolation, links revisions and round-trips 
     ]);
 });
 
+test('V2 locates a batch without rescanning rows for each cell and writes each changed row once', async t => {
+    const data = sheet();
+    const changes = [];
+    for (let i = 1; i <= 32; i++) {
+        const rowId = String(i);
+        data.content[i] = [rowId, 'A', 'B'];
+        for (const [key, value] of [['memo', 'B'], ['label', 'A']]) {
+            const update = change(key, value, value + rowId);
+            update.locator.rowId = rowId;
+            changes.push(update);
+        }
+    }
+    const root = frame(data);
+    const chat = [{}, message(root)];
+    const clone = structuredClone;
+    let reads = 0;
+    t.mock.method(globalThis, 'structuredClone', value => {
+        const copy = clone(value);
+        if (value === root.checkpoint.data) {
+            const row = copy[sheetKey].content[1];
+            const id = row[0];
+            Object.defineProperty(row, '0', { get() { reads++; return id; } });
+        }
+        return copy;
+    });
+
+    await applyCurrentShujukuV2CellChanges(chat, changes.reverse());
+    const [result] = chat[1].TavernDB_ACU_IsolatedData.a.storageFrame.logEntries;
+    assert.equal(result.writeSet.length, changes.length);
+    assert.deepEqual(result.operations.map(op => op.cells),
+        data.content.slice(1).map(([id]) => id).sort().map(id => [id, 'A' + id, 'B' + id]));
+    assert.ok(reads > 0 && reads < 20, 'first row ID reads: ' + reads);
+});
+
 function constrainedSheet() {
     const data = sheet();
     data.sourceData.ddl = 'CREATE TABLE notes (row_id INTEGER PRIMARY KEY, label TEXT UNIQUE, memo TEXT CHECK(length(memo) < 5));';

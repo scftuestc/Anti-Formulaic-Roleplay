@@ -47,6 +47,16 @@ export function assertCanonicalState(state) {
     });
 }
 
+// Only index a validated snapshot. Trimmed row IDs are unique within that sheet.
+export function indexCanonicalRows(sheet) {
+    const rows = new Map();
+    for (let i = 1; i < sheet.content.length; i++) {
+        const row = sheet.content[i];
+        rows.set(String(row[0]).trim(), row);
+    }
+    return rows;
+}
+
 export function canonicalizeDisplayName(value) {
     return String(value ?? '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase('en-US');
 }

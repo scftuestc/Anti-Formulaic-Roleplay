@@ -81,7 +81,7 @@ node --test tests/persistence.mjs
 | [deep-clean-view.mjs](../tests/deep-clean-view.mjs) | 资源选择/搜索局部更新、选中顺序与输入复用。扫描/批处理/Apply 固定进度字段、冻结统计/身份缓存、阶段/批次回退和 Lookahead 跳过。停止等待回执与跨批次失败明细，完成页资源标签转义与零值显示，区分 AI 和写入结果，兼容旧诊断 |
 | [deep-clean-write-safety.mjs](../tests/deep-clean-write-safety.mjs) | 四类资源写前重读、指纹冲突和重读期间停止。Luker 世界书和人设条件写入、路径转义、缓存重读、活动人设冲突及回执不全。角色多标量与整数组条件、按 ID 定位、404 拒绝降级、普通宿主合并和精简镜像、写后校验、并发编辑、切聊天、Swipe 与显示缓存、Luker integrity。直接和审核应用停止后的成功、拒绝、冲突、预处理取消和跨运行隔离。全失败诊断码及存储受限时的汇总和原始错误 |
 | [deep-clean-v1-retry.mjs](../tests/deep-clean-v1-retry.mjs) | V2 约束冲突阻断整分支保存、V1 单次重建只投影一次、迁移前复查原值与最终约束、同区混用 V1/V2 拒绝与异区分两次保存、仅迁移时的整分支校验、后续保存失败重试一次、重试前重查 live chat、迁移前后和重试期间停止的保存次数与部分写入提示、WASM 加载 |
-| [shujuku-replay.mjs](../tests/shujuku-replay.mjs) | Late-V1 种子行校验，V2 多隔离区单次收集和独立回放、损坏快照与私有过渡根拒写、跨帧版本继承、新旧时间线混排、同名与别名隐藏、旧键重定向、歧义拒绝与无关表追加、结构事件行合并与追加顺序、SQL 别名、参数与异常关库、两版 Schema 迁移、列重排、缺省列、宿主隐藏位置与物理列冲突、显示表头写集、定位冲突、唯一值交换、唯一约束和 CHECK 冲突时多隔离区不追加、追加 revision 和重读 |
+| [shujuku-replay.mjs](../tests/shujuku-replay.mjs) | Late-V1 种子行校验，V2 多隔离区单次收集和独立回放、损坏快照与私有过渡根拒写、跨帧版本继承、新旧时间线混排、同名与别名隐藏、旧键重定向、歧义拒绝与无关表追加、结构事件行合并与追加顺序、SQL 别名、参数与异常关库、两版 Schema 迁移、列重排、缺省列、宿主隐藏位置与物理列冲突、显示表头写集、批量定位的行读取次数与同一行多列合并、定位冲突、唯一值交换、唯一约束和 CHECK 冲突时多隔离区不追加、追加 revision 和重读 |
 | [shujuku-realtime.mjs](../tests/shujuku-realtime.mjs) | arm 后新增日志、处理中回调排空、`updateRow` 失败保留 pending、partial 报告、切聊天清理 |
 
 ### UI、启动与产品边界
