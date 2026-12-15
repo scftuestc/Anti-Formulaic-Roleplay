@@ -3,6 +3,7 @@ import { parseShujukuIsolatedData } from '../storageEvidence.js';
 import { cloneJson, isRecord } from '../../util/primitives.js';
 import { normalizeSqlStructure, parseDdlColumnComments } from './ddl.js';
 import { collectIsolationFrames, replayIsolationSlot } from './logReplay.js';
+import { assertDistinctSheetIdentities } from './sheetIdentity.js';
 import { assertCanonicalSheet, assertCanonicalState, createInsertPlan, describeStateSchemas } from './sqlRuntime.js';
 
 function projectBusinessColumns(sheet, metadata) {
@@ -57,6 +58,7 @@ function cellsFromReplay(replay, isolationKey, schemas) {
 
 export async function projectLateV1ShujukuCells(state, isolationKey) {
     assertCanonicalState(state);
+    assertDistinctSheetIdentities(state);
     const schemas = await describeStateSchemas(state);
     for (const [sheetKey, metadata] of schemas) {
         const sheet = state[sheetKey];

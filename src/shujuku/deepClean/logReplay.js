@@ -2,6 +2,7 @@
 import { hasShujukuV2TableEvidence, parseShujukuIsolatedData } from '../storageEvidence.js';
 import { cloneJson, isRecord } from '../../util/primitives.js';
 import { applySchemaMigration } from './schemaMigration.js';
+import { assertDistinctSheetIdentities, resolveReplaySheetKey, resolveSnapshotKeys, retainSheetAliases } from './sheetIdentity.js';
 import { runSqlOperation } from './sqlMutations.js';
 import { assertCanonicalSheet, assertCanonicalState, canonicalizeDisplayName, createSqlRuntime, materializeRuntime } from './sqlRuntime.js';
 
@@ -111,7 +112,7 @@ function applyRowOperation(state, operation) {
     else sheet.content.push(cells);
 }
 
-async function applyStructuredOperation(state, operation) {
+async function applyStructuredOperation(state, operation, redirects) {
     if (operation.kind === 'data_replace') {
         if (!isRecord(operation.data)) throw new Error('Deep Clean Shujuku data_replace has no data');
         const data = cloneJson(operation.data);
@@ -124,7 +125,10 @@ async function applyStructuredOperation(state, operation) {
         if (!operation.sheetKey?.startsWith('sheet_') || !isRecord(operation.sheet)) {
             throw new Error('Deep Clean Shujuku sheet_replace is invalid');
         }
-        nextState[operation.sheetKey] = cloneJson(operation.sheet);
+        const sheet = cloneJson(operation.sheet);
+        const [key] = resolveSnapshotKeys(state, redirects, operation.sheetKey, sheet);
+        retainSheetAliases(sheet, operation.sheetKey, key);
+        nextState[key] = sheet;
     } else if (operation.kind === 'row_upsert' || operation.kind === 'row_delete') {
         applyRowOperation(nextState, operation);
     } else if (operation.kind === 'meta_update') {
@@ -213,9 +217,11 @@ function canonicalLogEntries(frame) {
     });
 }
 
-function replaySheetSnapshot(previous, checkpoint) {
+function replaySheetSnapshot(previous, checkpoint, key) {
     const sheet = cloneJson(checkpoint.data);
-    if (!previous || !checkpoint.timeline || checkpoint.reason !== 'schema_change') return sheet;
+    const reuse = previous && (key !== checkpoint.sheetKey || (checkpoint.timeline && checkpoint.reason === 'schema_change'));
+    retainSheetAliases(sheet, checkpoint.sheetKey, key, reuse ? previous : null);
+    if (!reuse) return sheet;
 
     // A schema event can contain only headers or a subset of rows. Do not
     // guess how to retain dropped columns or match renamed columns by alias.
@@ -234,15 +240,23 @@ function replaySheetSnapshot(previous, checkpoint) {
     return sheet;
 }
 
-function applySheetCheckpoints(state, checkpoints, lifecycle) {
+function applySheetCheckpoints(state, checkpoints, { lifecycle, redirects, appendBarrier }) {
     const candidate = cloneJson(state);
-    checkpoints.forEach(({ checkpoint }) => {
-        if (checkpoint.timeline?.kind === 'sheet_hide') {
-            delete candidate[checkpoint.sheetKey];
-            lifecycle.set(checkpoint.sheetKey, 'hidden');
+    checkpoints.forEach(({ checkpoint, afterSeq }) => {
+        const hide = checkpoint.timeline?.kind === 'sheet_hide';
+        const keys = resolveSnapshotKeys(candidate, redirects, checkpoint.sheetKey, checkpoint.data, hide);
+        if (appendBarrier && afterSeq > appendBarrier.lastSeq && [...keys].some(key => appendBarrier.sheetKeys.has(key))) {
+            throw new Error('Deep Clean Shujuku append would precede a pending sheet timeline event');
+        }
+        if (hide) {
+            for (const key of keys) {
+                delete candidate[key];
+                lifecycle.set(key, 'hidden');
+            }
         } else {
-            candidate[checkpoint.sheetKey] = replaySheetSnapshot(candidate[checkpoint.sheetKey], checkpoint);
-            lifecycle.set(checkpoint.sheetKey, 'active');
+            const [key] = keys;
+            candidate[key] = replaySheetSnapshot(candidate[key], checkpoint, key);
+            lifecycle.set(key, 'active');
         }
     });
     assertCanonicalState(candidate);
@@ -265,6 +279,7 @@ export async function replayIsolationSlot(group, appendSheetKeys) {
     let state = cloneJson(checkpoint.data);
     assertCanonicalState(state);
     const lifecycle = new Map(Object.keys(state).filter((key) => key.startsWith('sheet_')).map((key) => [key, 'active']));
+    const redirects = new Map();
     let runtime = null;
     const flushSql = () => {
         if (!runtime) return;
@@ -277,30 +292,32 @@ export async function replayIsolationSlot(group, appendSheetKeys) {
         for (const { frame, messageIndex } of frames) {
             const entries = canonicalLogEntries(frame);
             const checkpoints = validatedSheetCheckpoints(frame, entries);
-            if (appendSheetKeys && messageIndex === targetMessageIndex) {
-                const lastSeq = entries.at(-1)?.seq ?? 0;
-                if (checkpoints.some(({ afterSeq, checkpoint }) => afterSeq > lastSeq && appendSheetKeys.has(checkpoint.sheetKey))) {
-                    throw new Error('Deep Clean Shujuku append would precede a pending sheet timeline event');
-                }
-            }
+            const appendBarrier = appendSheetKeys && messageIndex === targetMessageIndex
+                ? { sheetKeys: appendSheetKeys, lastSeq: entries.at(-1)?.seq ?? 0 } : null;
             let cursor = 0;
             const applyBefore = (seq) => {
                 const start = cursor;
                 while (cursor < checkpoints.length && checkpoints[cursor].afterSeq < seq) cursor += 1;
                 if (cursor === start) return;
                 flushSql();
-                state = applySheetCheckpoints(state, checkpoints.slice(start, cursor), lifecycle);
+                state = applySheetCheckpoints(state, checkpoints.slice(start, cursor), { lifecycle, redirects, appendBarrier });
             };
             for (const entry of entries) {
                 applyBefore(entry.seq);
-                for (const operation of entry.operations) {
+                for (const source of entry.operations) {
+                    const sheetKey = resolveReplaySheetKey(redirects, source.sheetKey);
+                    const operation = sheetKey === source.sheetKey ? source : { ...source, sheetKey };
                     if (operation.kind === 'sql_batch' || operation.kind === 'sql_sheet_batch') {
                         if (!Array.isArray(operation.statements)) throw new Error(`Deep Clean Shujuku ${operation.kind} has no statements`);
+                        if (!runtime) assertDistinctSheetIdentities(state, redirects);
                         runtime ??= await createSqlRuntime(state);
                         runSqlOperation(runtime, state, operation);
                     } else {
                         flushSql();
-                        state = await applyStructuredOperation(state, operation);
+                        if (['data_replace', 'meta_update', 'sheet_schema_migrate'].includes(operation.kind)) {
+                            assertDistinctSheetIdentities(state, redirects);
+                        }
+                        state = await applyStructuredOperation(state, operation, redirects);
                     }
                 }
             }
@@ -312,5 +329,6 @@ export async function replayIsolationSlot(group, appendSheetKeys) {
         runtime?.db.close();
     }
     assertCanonicalState(state);
+    assertDistinctSheetIdentities(state, redirects);
     return { state, lifecycle, headRevision, targetMessageIndex };
 }

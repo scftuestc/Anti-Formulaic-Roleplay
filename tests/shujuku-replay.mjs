@@ -371,6 +371,132 @@ function timelineEvent(ordinal, kind, afterSeq, data = sheet()) {
     };
 }
 
+function namedSheet(uid, name, tableAliases = []) {
+    const data = sheet();
+    data.uid = uid;
+    data.name = name;
+    data.sourceData.tableAliases = tableAliases;
+    return data;
+}
+
+function keyedEvent(ordinal, kind, data, afterSeq = 0) {
+    const event = timelineEvent(ordinal, kind, afterSeq, data);
+    event.checkpoint.sheetKey = data.uid;
+    return event;
+}
+
+for (const [kind, current] of [
+    ['same name', namedSheet('sheet_current', '  ＬＯＧ ')],
+    ['renamed table', namedSheet('sheet_current', 'Journal', [' log '])],
+]) {
+    test(`V2 hides both historical keys without affecting another sheet (${kind})`, async () => {
+        const root = frame(sheet());
+        root.checkpoint.data.sheet_current = current;
+        root.checkpoint.data.sheet_other = namedSheet('sheet_other', 'Other');
+        const hide = keyedEvent(0, 'sheet_hide', current);
+        if (kind === 'same name') root.perSheetCheckpoints = { sheet_current: hide.checkpoint };
+        else root.sheetTimelineEvents = [hide];
+        const chat = [{}, message(root)];
+        const before = structuredClone(chat);
+        const cells = await readCurrentShujukuV2Cells(chat);
+        assert.deepEqual(cells.map(item => item.sheetKey), ['sheet_other', 'sheet_other']);
+        for (const key of [sheetKey, 'sheet_current']) {
+            const stale = change('label', 'A', 'X');
+            stale.locator.sheetKey = key;
+            await assert.rejects(applyCurrentShujukuV2CellChanges(chat, [stale]), /not active/);
+        }
+        assert.deepEqual(chat, before);
+    });
+}
+
+test('V2 redirects an unambiguous hide and reveal to the existing key, including later log entries', async () => {
+    const other = namedSheet('sheet_current', 'New name', ['Log']);
+    const root = frame(sheet(), entry(1, { kind: 'row_upsert', sheetKey: other.uid, rowId: '1', cells: ['1', 'new', 'B'] }));
+    root.sheetTimelineEvents = [keyedEvent(0, 'sheet_hide', other), keyedEvent(1, 'sheet_reveal', other)];
+    const chat = [{}, message(root)];
+    const before = structuredClone(root);
+    assert.deepEqual(await readCurrentShujukuV2Cells(chat), [cell('label', 'new'), cell('memo', 'B')]);
+    await applyCurrentShujukuV2CellChanges(chat, [change('label', 'new', 'saved')]);
+    const saved = chat[1].TavernDB_ACU_IsolatedData.a.storageFrame;
+    assert.deepEqual(saved.sheetTimelineEvents, before.sheetTimelineEvents);
+    assert.deepEqual(saved.logEntries[0], before.logEntries[0]);
+    assert.equal(saved.logEntries[1].operations[0].sheetKey, sheetKey);
+    assert.deepEqual(await readCurrentShujukuV2Cells(chat), [cell('label', 'saved'), cell('memo', 'B')]);
+});
+
+test('V2 binds a replacement to the only matching table and checks pending events against that key', async () => {
+    const other = namedSheet('sheet_current', 'Other', ['Log']);
+    other.content[1][1] = 'replacement';
+    const root = frame(sheet(), entry(1, { kind: 'sheet_replace', sheetKey: other.uid, sheet: other }));
+    const chat = [{}, message(root)];
+    assert.deepEqual(await readCurrentShujukuV2Cells(chat), [cell('label', 'replacement'), cell('memo', 'B')]);
+    root.sheetTimelineEvents = [keyedEvent(0, 'sheet_rebase', other, 2)];
+    const before = structuredClone(chat);
+    await assert.rejects(applyCurrentShujukuV2CellChanges(chat, [change('label', 'replacement', 'x')]), /timeline/);
+    assert.deepEqual(chat, before);
+});
+
+test('V2 keeps prior names across schema changes and hides by the old name under another key', async () => {
+    const root = frame(sheet());
+    root.sheetTimelineEvents = [
+        keyedEvent(0, 'sheet_rebase', namedSheet(sheetKey, 'New name')),
+        keyedEvent(1, 'sheet_hide', namedSheet('sheet_other', 'Log')),
+    ];
+    assert.deepEqual(await readCurrentShujukuV2Cells([message(root)]), []);
+});
+
+test('a pending multi-key hide does not prevent an append to an unrelated table', async () => {
+    const current = namedSheet('sheet_current', 'Journal', ['Log']);
+    const root = frame(sheet());
+    root.checkpoint.data.sheet_current = current;
+    root.checkpoint.data.sheet_other = namedSheet('sheet_other', 'Other');
+    root.sheetTimelineEvents = [keyedEvent(0, 'sheet_hide', current, 1)];
+    const chat = [{}, message(root)];
+    const update = change('label', 'A', 'safe');
+    update.locator.sheetKey = 'sheet_other';
+    await applyCurrentShujukuV2CellChanges(chat, [update]);
+    const cells = await readCurrentShujukuV2Cells(chat);
+    assert.deepEqual(cells.map(item => [item.sheetKey, item.originalText]), [['sheet_other', 'safe'], ['sheet_other', 'B']]);
+});
+
+test('V2 rejects a bulk replacement that brings a redirected key back into the active state', async () => {
+    const other = namedSheet('sheet_current', 'New name', ['Log']);
+    const root = frame(sheet(), entry(1, { kind: 'data_replace', data: { [other.uid]: other } }));
+    root.sheetTimelineEvents = [keyedEvent(0, 'sheet_rebase', other)];
+    const chat = [{}, message(root)];
+    const before = structuredClone(chat);
+    await assert.rejects(readCurrentShujukuV2Cells(chat), /表身份/);
+    await assert.rejects(applyCurrentShujukuV2CellChanges(chat, [change('label', 'A', 'x')]), /表身份/);
+    assert.deepEqual(chat, before);
+});
+
+test('V2 ignores sheet key and own UID aliases when matching a hide', async () => {
+    const root = frame(namedSheet('shared', 'Log', ['shared', 'sheet_link']));
+    root.sheetTimelineEvents = [keyedEvent(0, 'sheet_hide', namedSheet('sheet_other', 'Other', ['shared', 'sheet_link']))];
+    assert.deepEqual(await readCurrentShujukuV2Cells([message(root)]), [cell('label', 'A'), cell('memo', 'B')]);
+});
+
+test('ambiguous active identities never reach V1/V2 projection or a V2 append', async () => {
+    const current = namedSheet('sheet_current', 'Other', ['Log']);
+    const root = frame(sheet());
+    root.checkpoint.data.sheet_current = current;
+    const hidden = structuredClone(root);
+    hidden.sheetTimelineEvents = [keyedEvent(0, 'sheet_hide', current), keyedEvent(1, 'sheet_reveal', current)];
+    const transitive = structuredClone(root);
+    transitive.checkpoint.data.sheet_third = namedSheet('sheet_third', 'Third', ['Other']);
+    transitive.sheetTimelineEvents = [keyedEvent(0, 'sheet_hide', sheet())];
+    const updated = frame(sheet(), entry(1, { kind: 'meta_update', sheetKey, meta: { sourceData: { tableAliases: ['Other'] } } }));
+    updated.checkpoint.data.sheet_current = namedSheet('sheet_current', 'Other');
+    await assert.rejects(projectLateV1ShujukuCells(root.checkpoint.data, 'a'), /表身份/);
+    for (const data of [root, hidden, transitive, updated]) {
+        const chat = [{}, message(data)];
+        const before = structuredClone(chat);
+        await assert.rejects(readCurrentShujukuV2Cells(chat), /表身份/);
+        await assert.rejects(applyCurrentShujukuV2CellChanges(chat, [change('label', 'A', 'X')]), /表身份/);
+        assert.deepEqual(chat, before);
+    }
+});
+
 test('V2 orders repeated sheet events by afterSeq then ordinal across SQL, hide and reveal', async () => {
     const root = frame(sheet(), entry(1, { kind: 'sql_batch', statements: ["UPDATE notes SET label = 'old'"] }),
         entry(2, { kind: 'sql_batch', statements: ["UPDATE notes SET memo = 'latest'"] }));

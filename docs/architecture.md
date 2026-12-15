@@ -22,7 +22,7 @@
 | 聊天保存 | `host/context.js`、`chat/persistence.js`、`host/lifecycleEvents.js` | C-08～C-10；P-05～P-08 | `persistence`、`incremental-save-count`、`host-order` |
 | Difference/撤回 | `diff/events.js`、`messageMeta.js`、`state.js`、`compare.js`、`retention.js` | C-02、C-07，P-15 | `diff-compare`、`diff-document`、`unchanged-targets`、`manual-rebase` |
 | Deep Clean | `deepClean/lifecycle.js`、`batches.js`、`summary.js`，其他入口见[模块所有权](#deep-clean-与-shujuku) | C-11、C-15～C-18、C-25、C-28，P-09～P-12、P-21、P-23 | `deep-clean-inventory`、`deep-clean-planning`、`deep-clean-summary`、`deep-clean-view`、`deep-clean-write-safety`、`deep-clean-v1-retry`、`streaming` |
-| Shujuku | `shujuku/storageEvidence.js`、`realtime.js`、`shujuku/deepClean/replay.js`、`logReplay.js`、`v1.js`，SQL 与迁移见[模块所有权](#deep-clean-与-shujuku) | C-16、C-24，P-10、P-17 | `deep-clean-v1-retry`、`shujuku-realtime`、`shujuku-replay` |
+| Shujuku | `shujuku/storageEvidence.js`、`realtime.js`、`shujuku/deepClean/replay.js`、`logReplay.js`、`sheetIdentity.js`、`v1.js`，SQL 与迁移见[模块所有权](#deep-clean-与-shujuku) | C-16、C-24，P-10、P-17 | `deep-clean-v1-retry`、`shujuku-realtime`、`shujuku-replay` |
 | 启动/设置迁移 | 根目录 `index.js`、`host/bootGuard.js`、`settings/defaults.js`、`migration.js` | C-23、C-26、C-27，[兼容规则](development.md#设置与持久数据兼容) | `boot-guard`、`settings-cleanup`、`request-options`、`ai-prompt`、`builtin-preset`、`theme` |
 | 预设 | `presets/application.js`、`model.js`、`bindings.js`、`builtin.js`、`view.js`、`events.js` | C-19、C-27，P-20 | `presets`、`builtin-preset`、`preset-save-state` |
 | 诊断/隐私 | `aiRewrite/debug.js`、`communicationMonitor.js`、`deepClean/diagnostics.js`、`diagnostics/clipboard.js` | [硬边界](#硬边界) 6、10 | `privacy`、`log-time`、`luker-host`、`diagnostics-clipboard`、`diagnostics-throttle` |
@@ -146,6 +146,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/deepClean/apply/chat.js`、`worldBook.js`、`persona.js`、`character.js` | 各资源的实际写入、重读与并发校验 | `applyBranchUnit` 等 |
 | `src/shujuku/realtime.js` | 最新回复的 Shujuku 实时单元格改写 | `markLatestMessageShujukuRewritePending`、`registerShujukuTableUpdateCallback` |
 | `src/shujuku/deepClean/logReplay.js` | 每次读写按隔离区一次收集日志帧、选择完整检查点、按序回放操作 | `collectIsolationFrames`、`replayIsolationSlot` |
+| `src/shujuku/deepClean/sheetIdentity.js` | 显示名与显式表别名匹配、回放期间的表键重定向和歧义检查 | `resolveSnapshotKeys`、`resolveReplaySheetKey`、`assertDistinctSheetIdentities` |
 | `src/shujuku/deepClean/replay.js` | V1/V2 业务列投影、V2 单元格定位与追加日志 | `projectLateV1ShujukuCells`、`readCurrentShujukuV2Cells`、`applyCurrentShujukuV2CellChanges` |
 | `src/shujuku/deepClean/ddl.js` | SQL 结构与 DDL 解析、表头匹配 | `parseDdlColumnInfos`、`matchesHeader` |
 | `src/shujuku/deepClean/sqlRuntime.js` | 校验快照、创建与导出内存 SQLite 库、列映射 | `createSqlRuntime`、`materializeRuntime`、`createInsertPlan` |
@@ -235,6 +236,7 @@ index.js（唯一直接导入宿主模块的组合根）
 ### 7. Shujuku
 
 - V2 按隔离区一次收集，只保留最近 full checkpoint 及后续帧。末帧没有 `headRevision` 时，追加沿用同一隔离区最近的版本。按 Shujuku 2.1.5 的 `getOrderedFrameSheetCheckpointRecords_ACU` 合并旧 `perSheetCheckpoints` 和新 `sheetTimelineEvents`。无时间线的快照先应用，再按 `afterSeq` 穿插日志，同序先处理旧快照，新事件按 `ordinal` 排序。连续 SQL 复用内存库，遇到表检查点、结构化操作或回放结束时导出并关闭，异常退出也释放实例。
+- 表身份按隔离区解析。单表事件和整表替换唯一命中已有表时沿用其键，后续日志与待生效事件检查跟随重定向。隐藏事件移除同名或显式别名直接命中的全部表。活动表归属不明、隐藏只覆盖关联表的一部分或后续操作需要猜测保留键时，停止扫描和写入。历史帧保留原样。
 - 读写按 SQLite 校验的物理列定位，保留源列顺序。Shujuku 按 DDL 位置或表头隐藏的列、入库映射命中隐藏物理名的列均排除。`manual_crud` 的 `writeSet.columnKey` 使用显示表头。写前复核表、行、列和原值。每个隔离区按本次写入的最终值重建 SQLite 快照，允许同批交换唯一值。所有目标隔离区校验通过后才把日志和版本更新写回分支副本。
 - Late-V1 只在一次重建内复用列映射和单元格。迁移前重新读取并重建证据，校验冻结目标后生成 V2 checkpoint。在迁移副本上预检整组修改，首次保存仅写迁移，重读后再校验并应用修改。
 - 实时路径只处理 arm 后新增的日志。处理期间到达的 callback 会排空重跑，失败保留 pending 等待下次 callback，部分写入报告 `partial`。
