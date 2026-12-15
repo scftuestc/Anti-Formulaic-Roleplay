@@ -132,7 +132,8 @@ function sanitizeDebugValue(value, depth = 0) {
     if (typeof value === 'object') {
         const output = {};
         Object.entries(value).forEach(([key, item]) => {
-            if (/^(prompt|promptTemplate|aiPromptTemplate|rewritten|originalMessage|messageText|text|preview|rawResponse|baseUrl|headers|customHeaders|custom_headers)$/i.test(key)
+            if (/^(prompt|promptTemplate|aiPromptTemplate|rewritten|originalMessage|messageText|text|preview|rawResponse)$/i.test(key)
+                || /^(baseUrl|apiurl|headers|customHeaders|custom_headers|custom_include_headers|custom_url|custom_api)$/i.test(key)
                 || /api.?key|authorization/i.test(key)) {
                 output[key] = '[redacted]';
                 return;
@@ -148,12 +149,13 @@ function sanitizeDebugValue(value, depth = 0) {
 const failureStages = new Set([
     'parse-failed', 'request-error', 'retry', 'run-error', 'boundary-repair-failed',
     'fetch-failure', 'fetch-failure-ignored', 'manual-run-failed', 'schedule-callback-failed',
-    'streaming-processor-install-failed', 'task-ended', 'task-cancelled', 'popup-cleared', 'request-aborted',
+    'streaming-processor-install-failed', 'task-ended', 'task-cancelled', 'popup-cleared', 'request-aborted', 'run-cancelled',
 ]);
 const safeFailureReasons = new Set([
     'host-api-error', 'not-json-object', 'json-parse-error', 'invalid-rewrite-map', 'rewrite-count-mismatch',
     '请求已取消', '请求超时', '请求未完成', '请求失败，请检查连接和接口配置', 'API 返回未知改写 id',
     'request-cancelled', 'request-failed', 'user-dismissed', 'program-fallback', 'superseded-by-new-generation',
+    'user-terminated', 'cancelled', 'status-info', 'status-success', 'status-error', 'status-warning',
     'chat-changed', 'branch-changed', 'message-reference-changed', 'message-text-changed', 'message-edited',
 ]);
 

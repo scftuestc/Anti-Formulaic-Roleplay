@@ -103,12 +103,17 @@ test('legacy request failures are sanitized before display, copy, storage, DOM a
         Object.assign(globalThis, previous);
     });
     const stages = ['request-error', 'retry', 'run-error', 'boundary-repair-failed', 'fetch-failure',
-        'fetch-failure-ignored', 'schedule-callback-failed', 'manual-run-failed'];
+        'fetch-failure-ignored', 'schedule-callback-failed', 'manual-run-failed', 'run-cancelled'];
     const events = stages.map(stage => ({
         stage, details: { generationId: 'generation-1', attempt: 2, reason: 'https://fixture.invalid/?key=privateMarker', error: 'privateMarker' },
     }));
     events.push({ stage: 'parse-failed', details: { reason: 'json-parse-error', rawLength: 17, preview: 'privateMarker' } });
     events.push({ stage: 'retry', details: { reason: '请求失败 (HTTP 429)' } });
+    events.push({ stage: 'fetch-start', details: {
+        custom_include_headers: 'privateMarker', custom_url: 'privateMarker',
+        custom_api: { apiurl: 'privateMarker', key: 'privateMarker' },
+    } });
+    events.push({ stage: 'run-cancelled', details: { reason: 'user-terminated' } });
     store.set(`${extensionName}_ai_rewrite_debug_events`, JSON.stringify(events));
     store.set(`${extensionName}_ai_rewrite_critical_debug_events`, JSON.stringify([
         { stage: 'popup-cleared', details: { reason: 'privateMarker' } },
@@ -118,6 +123,7 @@ test('legacy request failures are sanitized before display, copy, storage, DOM a
     assert.match(display, /generation-1/);
     assert.match(copy, /json-parse-error/);
     assert.match(copy, /HTTP 429/);
+    assert.match(copy, /user-terminated/);
     assert.equal(JSON.parse(copy).find(event => event.stage === 'request-error').details.attempt, 2);
     recordAiRewriteDebug('request-error', { reason: 'API 返回未知改写 id: privateMarker' });
     await Promise.resolve();
