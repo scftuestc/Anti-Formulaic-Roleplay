@@ -125,6 +125,53 @@ test('V2 constraint failure prevents the branch save including ordinary message 
     assert.deepEqual(fetchImpl.calls.map(call => call.path), ['/api/chats/get']);
 });
 
+test('V1 checks the proposed values against the Guide before persisting the migration', async () => {
+    resetHostGlobals();
+    initAppContext({ getSillyTavernContext: () => ({ groupId: null, characters: [] }) });
+    const branch = v1Branch();
+    const template = branch[0].chat_metadata.TavernDB_ACU_InternalSheetGuide.tags[isolationKey].data;
+    template[sheetKey].sourceData.ddl = 'CREATE TABLE fixture_sheet (row_id INTEGER PRIMARY KEY, name TEXT UNIQUE);';
+    branch[1].TavernDB_ACU_IsolatedData[isolationKey].independentData[sheetKey].content.push(['2', change.reviewedText]);
+    const fetchImpl = fakeFetch([branch, branch, { ok: true }]);
+    await assert.rejects(applyBranchUnit(fetchImpl, context, 'fixture.png', chatId, [change]), /SQLite/);
+    assert.deepEqual(fetchImpl.calls.map(call => call.path), ['/api/chats/get']);
+});
+
+test('a V2 target cannot borrow the V1 checkpoint being prepared for the same isolation', async () => {
+    resetHostGlobals();
+    initAppContext({ getSillyTavernContext: () => ({ groupId: null, characters: [] }) });
+    const branch = v1Branch();
+    branch[1].TavernDB_ACU_IsolatedData[isolationKey].independentData[sheetKey].content.push(['2', change.originalText]);
+    const fetchImpl = fakeFetch([branch, branch, { ok: true }]);
+    const v2 = { ...change, storageProtocol: 'v2', locator: { ...change.locator, rowId: '2' } };
+    await assert.rejects(applyBranchUnit(fetchImpl, context, 'fixture.png', chatId, [change, v2]), /V1|v2/);
+    assert.deepEqual(fetchImpl.calls.map(call => call.path), ['/api/chats/get']);
+});
+
+test('V1 and V2 evidence must belong to separate isolations during migration and mutation', async () => {
+    resetHostGlobals();
+    initAppContext({ getSillyTavernContext: () => ({ groupId: null, characters: [] }) });
+    const branch = v1Branch();
+    const migrated = await migratedBranch();
+    const slot = migrated[1].TavernDB_ACU_IsolatedData[isolationKey];
+    const mixed = [...branch, migrated[1]];
+    await assert.rejects(readLateShujukuV1Cells(mixed, { chatId, context }), /mixed V1\/V2/);
+
+    branch[1].TavernDB_ACU_IsolatedData.other = slot;
+    migrated[1].TavernDB_ACU_IsolatedData.other = structuredClone(slot);
+    const fetchImpl = fakeFetch([branch, branch, { ok: true }, migrated, migrated, { ok: true }]);
+    const v2 = { ...change, storageProtocol: 'v2', locator: { ...change.locator, isolationKey: 'other' } };
+    await applyBranchUnit(fetchImpl, context, 'fixture.png', chatId, [change, v2]);
+    const saves = fetchImpl.calls.filter(call => call.path === '/api/chats/save');
+    assert.equal(saves.length, 2);
+    for (const key of [isolationKey, 'other']) {
+        assert.deepEqual(saves[0].body.chat[1].TavernDB_ACU_IsolatedData[key].storageFrame.logEntries, []);
+        const { logEntries } = saves[1].body.chat[1].TavernDB_ACU_IsolatedData[key].storageFrame;
+        assert.equal(logEntries.length, 1);
+        assert.equal(logEntries[0].operations[0].cells[1], change.reviewedText);
+    }
+});
+
 test('V1-only migration checks the whole branch even without ordinary text changes', async () => {
     resetHostGlobals();
     initAppContext({ getSillyTavernContext: () => ({ groupId: null, characters: [] }) });
@@ -184,6 +231,9 @@ test('V1 mutation save retries once after the mutation write fails', async () =>
         { ok: true, integrity: 'mutation-integrity' },
     ]);
     await applyBranchUnit(fetchImpl, context, 'fixture.png', chatId, [change]);
+    const firstFrame = fetchImpl.calls[2].body.chat[1].TavernDB_ACU_IsolatedData[isolationKey].storageFrame;
+    assert.equal(firstFrame.checkpoint.data[sheetKey].content[1][1], change.originalText);
+    assert.deepEqual(firstFrame.logEntries, []);
     assert.deepEqual(fetchImpl.calls.map((call) => call.path), [
         '/api/chats/get',
         '/api/chats/get',

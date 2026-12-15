@@ -210,15 +210,15 @@ export async function applyBranchUnit(fetchImpl, context, characterKey, chatId, 
     const v1Shujuku = shujuku.filter((change) => change.storageProtocol === 'v1');
     const migrating = v1Shujuku.length > 0;
     if (migrating) {
-        const validationBranch = cloneJson(branch);
-        prepareOrdinaryChatChanges(validationBranch, ordinary);
-        await applyCurrentShujukuV2CellChanges(
-            validationBranch,
-            shujuku.filter((change) => change.storageProtocol !== 'v1'),
-        );
-
         const fingerprint = live ? null : stableStringify(branch);
         const migration = await prepareLateShujukuV1Migration(branch, v1Shujuku, { chatId, context });
+        if (shujuku.some(change => change.storageProtocol !== 'v1' && change.locator.isolationKey === migration.isolationKey)) {
+            throw new Error('Deep Clean Shujuku 同一隔离区不能混用 V1 和 V2 修改。');
+        }
+        // Preflight the whole mutation on a copy. The first save must contain only the migration.
+        const validationBranch = cloneJson(branch);
+        prepareOrdinaryChatChanges(validationBranch, ordinary);
+        await applyCurrentShujukuV2CellChanges(validationBranch, shujuku);
         if (!live) await checkStoredBranch(fetchImpl, context, characterKey, chatId, fingerprint);
         checkLiveBranch(live, characterKey, chatId);
         assertDeepCleanWriteAllowed(shouldStop);

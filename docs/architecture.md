@@ -236,7 +236,7 @@ index.js（唯一直接导入宿主模块的组合根）
 
 - V2 按隔离区一次收集，只保留最近 full checkpoint 及后续帧。末帧没有 `headRevision` 时，追加沿用同一隔离区最近的版本。按 Shujuku 2.1.5 的 `getOrderedFrameSheetCheckpointRecords_ACU` 合并旧 `perSheetCheckpoints` 和新 `sheetTimelineEvents`。无时间线的快照先应用，再按 `afterSeq` 穿插日志，同序先处理旧快照，新事件按 `ordinal` 排序。连续 SQL 复用内存库，遇到表检查点、结构化操作或回放结束时导出并关闭，异常退出也释放实例。
 - 读写按 SQLite 校验的物理列定位，保留源列顺序。Shujuku 按 DDL 位置或表头隐藏的列、入库映射命中隐藏物理名的列均排除。`manual_crud` 的 `writeSet.columnKey` 使用显示表头。写前复核表、行、列和原值。每个隔离区按本次写入的最终值重建 SQLite 快照，允许同批交换唯一值。所有目标隔离区校验通过后才把日志和版本更新写回分支副本。
-- Late-V1 只在一次重建内复用列映射和单元格。迁移前重新读取并重建证据，校验冻结目标后生成 V2 checkpoint。
+- Late-V1 只在一次重建内复用列映射和单元格。迁移前重新读取并重建证据，校验冻结目标后生成 V2 checkpoint。在迁移副本上预检整组修改，首次保存仅写迁移，重读后再校验并应用修改。
 - 实时路径只处理 arm 后新增的日志。处理期间到达的 callback 会排空重跑，失败保留 pending 等待下次 callback，部分写入报告 `partial`。
 
 ### 8. 保存

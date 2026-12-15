@@ -80,7 +80,7 @@ node --test tests/persistence.mjs
 | [deep-clean-summary.mjs](../tests/deep-clean-summary.mjs) | 两套宿主聊天目录错误与空列表、审核等待期间的运行替换、停止与重开、仅初始选择可取消、AI 请求部分/全部失败、回退后的诊断、跨批汇总、写入计数互斥与失败明细隔离、下一批预处理失败上报、EJS |
 | [deep-clean-view.mjs](../tests/deep-clean-view.mjs) | 资源选择/搜索局部更新、选中顺序与输入复用。扫描/批处理/Apply 固定进度字段、冻结统计/身份缓存、阶段/批次回退和 Lookahead 跳过。停止等待回执与跨批次失败明细，完成页资源标签转义与零值显示，区分 AI 和写入结果，兼容旧诊断 |
 | [deep-clean-write-safety.mjs](../tests/deep-clean-write-safety.mjs) | 四类资源写前重读、指纹冲突和重读期间停止、角色整数组合并和精简镜像、写后校验、并发编辑、切聊天、Swipe 与显示缓存、Luker integrity。直接和审核应用停止后的成功、拒绝、冲突、预处理取消和跨运行隔离。全失败诊断码及存储受限时的汇总和原始错误 |
-| [deep-clean-v1-retry.mjs](../tests/deep-clean-v1-retry.mjs) | V2 约束冲突阻断整分支保存、V1 单次重建只投影一次、迁移前复查原值、仅迁移时的整分支校验、后续保存失败重试一次、重试前重查 live chat、迁移前后和重试期间停止的保存次数与部分写入提示、WASM 加载 |
+| [deep-clean-v1-retry.mjs](../tests/deep-clean-v1-retry.mjs) | V2 约束冲突阻断整分支保存、V1 单次重建只投影一次、迁移前复查原值与最终约束、同区混用 V1/V2 拒绝与异区分两次保存、仅迁移时的整分支校验、后续保存失败重试一次、重试前重查 live chat、迁移前后和重试期间停止的保存次数与部分写入提示、WASM 加载 |
 | [shujuku-replay.mjs](../tests/shujuku-replay.mjs) | Late-V1 种子行校验，V2 多隔离区单次收集和独立回放、损坏快照与私有过渡根拒写、跨帧版本继承、新旧时间线混排、结构事件行合并与追加顺序、SQL 别名、参数与异常关库、两版 Schema 迁移、列重排、缺省列、宿主隐藏位置与物理列冲突、显示表头写集、定位冲突、唯一值交换、唯一约束和 CHECK 冲突时多隔离区不追加、追加 revision 和重读 |
 | [shujuku-realtime.mjs](../tests/shujuku-realtime.mjs) | arm 后新增日志、处理中回调排空、`updateRow` 失败保留 pending、partial 报告、切聊天清理 |
 
@@ -116,7 +116,7 @@ node --test tests/persistence.mjs
 
 以下行为缺少直接回归，改动前应先补测试。已覆盖的相邻路径见[测试分类](#测试分类)。
 
-1. **Shujuku**：已测同一 V1 归属跨批时预检拒绝。仍缺混合 V1/V2 证据、历史同名或别名表隐藏和真实存档组合。
+1. **Shujuku**：已测同一 V1 归属跨批时预检拒绝。仍缺历史同名或别名表隐藏和真实存档组合。
 2. **预设**：导出排除连接字段、导入后的完整 UI 编辑器流程、全局默认与角色/补全预设的优先级。
 3. **范围与保护**：`protect`/`cleanse-inside` 范围标签、未闭合标签、嵌套标签、代码块/注释/变量块/MVU 的交互缺组合测试。
 4. **DOM 保护**：已测 Diff 按钮投影、消息外 mutation 和基础输入保护。宿主输入事件到正文重写的完整流程、theater/Shadow DOM 观察与卸载清理仍缺直接测试。
