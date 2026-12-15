@@ -27,7 +27,9 @@ import {
     recordDeepCleanFailure,
     recordDeepCleanSuccess,
 } from './diagnostics.js';
-import { deriveDeepCleanCompletionSummary, getDeepCleanUnitBatchStage, shouldAbortDeepCleanDirectApply } from './summary.js';
+import {
+    deriveDeepCleanCompletionSummary, getDeepCleanUnitBatchStage, shouldAbortDeepCleanDirectApply, summarizeDeepCleanAiBatch,
+} from './summary.js';
 
 export { setDeepCleanPhase, deriveDeepCleanCompletionSummary, getDeepCleanUnitBatchStage, shouldAbortDeepCleanDirectApply };
 
@@ -63,7 +65,7 @@ async function freezeDeepCleanRun(options = {}) {
         lookahead: null,
         stopRequested: false,
         applyResults: [],
-        processedRuns: [],
+        aiBatchSummaries: [],
         diagnosticStartedAt: Date.now(),
     };
     deepCleanRuntimeState.deepCleanInitialController = null;
@@ -136,7 +138,9 @@ async function processNextDeepCleanBatch(lifecycle, onProgress) {
             shouldStop: () => !isCurrentDeepCleanRun(lifecycle),
         });
         if (!processed || !isCurrentDeepCleanRun(lifecycle)) return null;
-        lifecycle.processedRuns.push(processed.processedRun);
+        if (processed.processedRun.aiRequestPlan) {
+            lifecycle.aiBatchSummaries.push(summarizeDeepCleanAiBatch(processed.processedRun));
+        }
         reportBatchProgress(onProgress, batch, 'proposed-ready');
         if (processed.reviewItemIndexes.length > 0) return processed;
         logger.info(`[Deep Clean] skipped unchanged Batch items=${batch.itemIndexes.length}`);
@@ -168,7 +172,9 @@ async function persistApplyBatch(lifecycle, persist) {
     lifecycle.applying = true;
     try {
         const result = await persist();
-        if (result.unitResults.length || isCurrentDeepCleanRun(lifecycle)) lifecycle.applyResults.push(result);
+        if (result.unitResults.length || isCurrentDeepCleanRun(lifecycle)) {
+            lifecycle.applyResults.push({ unitResults: result.unitResults });
+        }
         return result;
     } finally {
         lifecycle.applying = false;

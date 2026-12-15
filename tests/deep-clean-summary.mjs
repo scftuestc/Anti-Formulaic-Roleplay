@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { deepCleanRuntimeState } from '../src/deepClean/state.js';
 import { loadDeepCleanResourceInventory } from '../src/deepClean/inventory.js';
 import { executeDeepCleanAiRequests } from '../src/deepClean/aiProcessing.js';
+import { summarizeDeepCleanAiBatch } from '../src/deepClean/summary.js';
 import { getDeepCleanDiagnosticSlots } from '../src/deepClean/diagnostics.js';
 import { installFakeHost, installTavernHelper, resetHostGlobals } from './helpers/host.mjs';
 
@@ -31,7 +32,7 @@ function lifecycleFixture(overrides = {}) {
         lookahead: null,
         diagnosticStartedAt: null,
         applyResults: [],
-        processedRuns: [],
+        aiBatchSummaries: [],
         ...overrides,
     };
 }
@@ -76,6 +77,31 @@ test('initial-selection cancellation discards only unfrozen UI state', async () 
     }
 });
 
+test('skipped AI batches retain counts without keeping candidate text or request bodies', async t => {
+    const { runDeepCleanProgramProcessing } = await import('../src/deepClean/lifecycle.js');
+    installFakeHost();
+    const lifecycle = lifecycleFixture({
+        nextAffectedItemCursor: 0,
+        run: {
+            input: { characterKeys: [], chats: [], processingMode: 'program-ai', preset: { rules: [], aiRewrite: {} } },
+            contentItems: [{ originalText: 'unchanged' }],
+            scanResult: { affectedItemIndexes: [0], affectedItemCount: 1, scannedItemCount: 1 },
+        },
+    });
+    deepCleanRuntimeState.deepCleanSelection = lifecycle;
+    deepCleanRuntimeState.deepCleanPhase = 'scan-result';
+    t.after(() => {
+        deepCleanRuntimeState.deepCleanSelection = null;
+        deepCleanRuntimeState.deepCleanPhase = null;
+    });
+    const { summary } = await runDeepCleanProgramProcessing();
+    assert.equal(summary.retainedOriginalItemCount, 1);
+    assert.equal(summary.totalAiRequestCount, 0);
+    assert.deepEqual(lifecycle.aiBatchSummaries, [{
+        requestCount: 0, partialRequestCount: 0, failedRequestCount: 0, failedItemIndexes: [], oversizedItemIndexes: [],
+    }]);
+});
+
 test('completion counts are mutually exclusive and list failed units', async () => {
     const module = await import('../src/deepClean/lifecycle.js');
     const lifecycle = lifecycleFixture({
@@ -83,11 +109,11 @@ test('completion counts are mutually exclusive and list failed units', async () 
             input: { characterKeys: ['fixture.png'], chats: [], processingMode: 'program-ai' },
             scanResult: { affectedItemIndexes: [0, 1, 2], affectedItemCount: 3, scannedItemCount: 3 },
         },
-        processedRuns: [{
+        aiBatchSummaries: [summarizeDeepCleanAiBatch({
             aiRequestPlan: { requests: [{}], oversizedItemIndexes: [] },
             aiFailedRequestIndexes: [0],
             aiFailedItemIndexes: [0, 1],
-        }],
+        })],
         applyResults: [{
             unitResults: [
                 { status: 'applied', itemIndexes: [0], resourceType: 'character', resourceKey: 'fixture.png' },
@@ -134,7 +160,7 @@ test('AI item validation distinguishes partial, failed and successful requests w
     assert.deepEqual(result.aiFailedItemIndexes, [1, 2]);
     assert.deepEqual(result.aiFailedRequestIndexes, [1]);
     const summary = deriveDeepCleanCompletionSummary(lifecycleFixture({
-        run, processedRuns: [{ ...run, ...result }],
+        run, aiBatchSummaries: [summarizeDeepCleanAiBatch({ ...run, ...result })],
         applyResults: [{ unitResults: [{ status: 'applied', itemIndexes: [0, 1, 3] }] }],
     }));
     assert.equal(summary.totalAiRequestCount, 3);
@@ -169,10 +195,10 @@ test('applied fallback after a partial AI failure still produces a safe failure 
             input: { processingMode: 'program-ai', characterKeys: [], chats: [] },
             scanResult: { affectedItemIndexes: [0, 1], affectedItemCount: 2, scannedItemCount: 2 },
         },
-        processedRuns: [{
+        aiBatchSummaries: [summarizeDeepCleanAiBatch({
             aiRequestPlan: { requests: [{ prompt: 'private-marker' }], oversizedItemIndexes: [] },
             aiFailedRequestIndexes: [], aiPartialRequestIndexes: [0], aiFailedItemIndexes: [1],
-        }],
+        })],
         applyResults: [{ unitResults: [{ status: 'applied', itemIndexes: [0, 1] }] }],
     });
     const { summary } = await runDeepCleanApply();
@@ -193,7 +219,7 @@ test('completion aggregates AI requests across batches and counts each affected 
             input: { processingMode: 'program-ai', characterKeys: [], chats: [] },
             scanResult: { affectedItemIndexes: [0, 1, 2], affectedItemCount: 3, scannedItemCount: 4 },
         },
-        processedRuns: [0, 1].map(index => ({
+        aiBatchSummaries: [0, 1].map(index => summarizeDeepCleanAiBatch({
             aiRequestPlan: { requests: [{}], oversizedItemIndexes: index ? [2] : [] },
             aiFailedRequestIndexes: index ? [] : [0],
             aiPartialRequestIndexes: index ? [0] : [],

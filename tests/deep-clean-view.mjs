@@ -224,7 +224,7 @@ test('stopping a review save shows the pending state, previous receipts and esca
     };
     deepCleanRuntimeState.deepCleanPhase = 'review';
     deepCleanRuntimeState.deepCleanSelection = {
-        run, processedRuns: [],
+        run, aiBatchSummaries: [],
         applyResults: [{ unitResults: [{ status: 'applied', itemIndexes: [1] }] }],
         currentReviewSession: {
             processedRun: run, reviewItemIndexes: [0],

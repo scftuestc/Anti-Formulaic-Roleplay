@@ -12,9 +12,19 @@ export function shouldAbortDeepCleanDirectApply(unitResults) {
     return getDeepCleanUnitBatchStage(unitResults) === 'batch-failed';
 }
 
+export function summarizeDeepCleanAiBatch(processedRun) {
+    return {
+        requestCount: processedRun.aiRequestPlan.requests.length,
+        partialRequestCount: processedRun.aiPartialRequestIndexes?.length ?? 0,
+        failedRequestCount: processedRun.aiFailedRequestIndexes.length,
+        failedItemIndexes: processedRun.aiFailedItemIndexes,
+        oversizedItemIndexes: processedRun.aiRequestPlan.oversizedItemIndexes,
+    };
+}
+
 export function deriveDeepCleanCompletionSummary(lifecycle, { stopped = false } = {}) {
     const run = lifecycle?.run;
-    if (!run?.input || !run.scanResult || !Array.isArray(lifecycle.processedRuns)) {
+    if (!run?.input || !run.scanResult || !Array.isArray(lifecycle.aiBatchSummaries)) {
         throw new Error('Deep Clean completion summary state is unavailable');
     }
 
@@ -64,12 +74,12 @@ export function deriveDeepCleanCompletionSummary(lifecycle, { stopped = false } 
         let totalAiRequestCount = 0;
         let partialAiRequestCount = 0;
         let failedAiRequestCount = 0;
-        for (const processedRun of lifecycle.processedRuns) {
-            totalAiRequestCount += processedRun.aiRequestPlan.requests.length;
-            partialAiRequestCount += processedRun.aiPartialRequestIndexes?.length ?? 0;
-            failedAiRequestCount += processedRun.aiFailedRequestIndexes.length;
-            processedRun.aiFailedItemIndexes.forEach(index => aiFailedItemIndexes.add(index));
-            processedRun.aiRequestPlan.oversizedItemIndexes.forEach(index => oversizedItemIndexes.add(index));
+        for (const batch of lifecycle.aiBatchSummaries) {
+            totalAiRequestCount += batch.requestCount;
+            partialAiRequestCount += batch.partialRequestCount;
+            failedAiRequestCount += batch.failedRequestCount;
+            batch.failedItemIndexes.forEach(index => aiFailedItemIndexes.add(index));
+            batch.oversizedItemIndexes.forEach(index => oversizedItemIndexes.add(index));
         }
         Object.assign(summary, {
             totalAiRequestCount,

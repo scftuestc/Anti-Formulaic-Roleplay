@@ -542,7 +542,7 @@ async function setupDirectApply(t, items = [chatChange]) {
     const contentItems = items.map(item => ({ ...item, programEligible: true }));
     const scanResult = await scanDeepCleanContentItems(input, contentItems);
     deepCleanRuntimeState.deepCleanSelection = {
-        run: { input, contentItems, scanResult }, nextAffectedItemCursor: 0, processedRuns: [], applyResults: [],
+        run: { input, contentItems, scanResult }, nextAffectedItemCursor: 0, aiBatchSummaries: [], applyResults: [],
         diagnosticStartedAt: Date.now(),
     };
     deepCleanRuntimeState.deepCleanPhase = 'scan-result';
@@ -630,6 +630,8 @@ for (const mode of ['direct', 'review']) {
             assert.equal(result.summary.failedItemCount, receipt === 'saved' ? 0 : 1);
             assert.equal(result.summary.retainedOriginalItemCount, undefined);
             assert.equal(lifecycle.applyResults.length, 1);
+            assert.equal(lifecycle.applyResults[0].reviewSession, undefined);
+            assert.deepEqual(lifecycle.aiBatchSummaries, []);
             const [unit] = result.unitResults;
             assert.equal(unit.status, receipt === 'saved' ? 'applied' : 'failed');
             assert.equal(!!unit.partialWrite, receipt === 'conflict');
@@ -679,9 +681,8 @@ test('review stop settles the issued save without waiting for the next AI batch'
     const lifecycle = deepCleanRuntimeState.deepCleanSelection;
     prepareReview(lifecycle);
     lifecycle.run.input.processingMode = 'program-ai';
-    lifecycle.processedRuns.push({
-        aiRequestPlan: { requests: [{}], oversizedItemIndexes: [] },
-        aiFailedRequestIndexes: [0], aiFailedItemIndexes: [0],
+    lifecycle.aiBatchSummaries.push({
+        requestCount: 1, partialRequestCount: 0, failedRequestCount: 1, failedItemIndexes: [0], oversizedItemIndexes: [],
     });
     lifecycle.lookahead = { promise: new Promise(() => {}) };
     const controller = new AbortController();
