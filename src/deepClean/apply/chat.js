@@ -46,8 +46,12 @@ function captureLiveBranch(characterKey, chatId) {
     return { context, branch, fingerprint: stableStringify(branch) };
 }
 
+function savedIntegrity(receipt) {
+    return typeof receipt?.integrity === 'string' ? receipt.integrity.trim() : '';
+}
+
 function checkLiveBranch(expected, characterKey, chatId, receipt = null) {
-    if (receipt && isLukerHost() && !(typeof receipt.integrity === 'string' && receipt.integrity.trim())) {
+    if (receipt && isLukerHost() && !savedIntegrity(receipt)) {
         throw new DeepCleanPartialWriteError('聊天已写入，但 Luker 未返回版本标识。请重新加载并核对聊天，不要重复应用。');
     }
     const current = captureLiveBranch(characterKey, chatId);
@@ -97,7 +101,7 @@ function syncCurrentBranchLiveShujukuChanges(liveBranch, branch, shujukuMessageI
 }
 
 export function applySavedChatIntegrity(context, characterKey, chatId, result) {
-    const integrity = typeof result?.integrity === 'string' ? result.integrity.trim() : '';
+    const integrity = savedIntegrity(result);
     if (result?.ok !== true || !integrity) return false;
     try {
         const current = currentOpenCharacterBranch(context);
@@ -134,6 +138,7 @@ async function checkStoredBranch(fetchImpl, context, characterKey, chatId, finge
     if (stableStringify(latest) !== fingerprint) {
         throw new Error(`聊天在应用期间被修改，已取消写入：${characterKey}/${chatId}`);
     }
+    return latest;
 }
 
 async function saveChatBranch(fetchImpl, context, characterKey, chatId, branch, label) {
@@ -209,8 +214,8 @@ export async function applyBranchUnit(fetchImpl, context, characterKey, chatId, 
     const shujuku = changes.filter((change) => change.kind === 'shujuku-cell');
     const v1Shujuku = shujuku.filter((change) => change.storageProtocol === 'v1');
     const migrating = v1Shujuku.length > 0;
+    let fingerprint = live ? null : stableStringify(branch);
     if (migrating) {
-        const fingerprint = live ? null : stableStringify(branch);
         const migration = await prepareLateShujukuV1Migration(branch, v1Shujuku, { chatId, context });
         if (shujuku.some(change => change.storageProtocol !== 'v1' && change.locator.isolationKey === migration.isolationKey)) {
             throw new Error('Deep Clean Shujuku 同一隔离区不能混用 V1 和 V2 修改。');
@@ -224,6 +229,11 @@ export async function applyBranchUnit(fetchImpl, context, characterKey, chatId, 
         assertDeepCleanWriteAllowed(shouldStop);
         const result = await saveChatBranch(fetchImpl, context, characterKey, chatId, branch, 'Deep Clean Shujuku V1 迁移保存失败');
         const current = checkLiveBranch(live, characterKey, chatId, result);
+        // Only the receipt may advance the migrated snapshot. Adopting a later
+        // read could give the live chat a version for messages it never loaded.
+        const integrity = savedIntegrity(result);
+        if (integrity) branch[0].chat_metadata.integrity = integrity;
+        fingerprint = stableStringify(branch);
         if (current) {
             applySavedChatIntegrity(current.context, characterKey, chatId, result);
             syncCurrentBranchLiveShujukuChanges(current.branch, branch, migration.changedMessageIndexes, { includeV1Cleanup: true });
@@ -240,9 +250,8 @@ export async function applyBranchUnit(fetchImpl, context, characterKey, chatId, 
         for (let attempt = 1; attempt <= maxAttempts; attempt++) {
             if (migrating) {
                 assertDeepCleanWriteAllowed(shouldStop);
-                branch = await readStoredBranch(fetchImpl, context, characterKey, chatId);
+                branch = await checkStoredBranch(fetchImpl, context, characterKey, chatId, fingerprint);
             }
-            const fingerprint = migrating || !live ? stableStringify(branch) : null;
             prepareOrdinaryChatChanges(branch, ordinary);
             shujukuMessageIndexes = await applyCurrentShujukuV2CellChanges(branch, shujuku);
             if (fingerprint !== null) await checkStoredBranch(fetchImpl, context, characterKey, chatId, fingerprint);
@@ -259,7 +268,7 @@ export async function applyBranchUnit(fetchImpl, context, characterKey, chatId, 
         }
     } catch (error) {
         if (!migrating) throw error;
-        throw new DeepCleanPartialWriteError(`Deep Clean Shujuku V1 迁移已写入，但本次修改未能保存，请重新扫描，不要重复迁移。${error.message}`, { cause: error });
+        throw new DeepCleanPartialWriteError(`Deep Clean Shujuku V1 迁移已写入，但未确认本次修改。请保留本地编辑，重新加载聊天并核对，不要重复迁移。${error.message}`, { cause: error });
     }
     const current = checkLiveBranch(live, characterKey, chatId, result);
     if (current) {

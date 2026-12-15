@@ -134,6 +134,21 @@ function openV1Chat(t, luker) {
     return live;
 }
 
+function persistV1Batch(fetchImpl, options = {}) {
+    return persistDeepCleanProposedBatch({
+        contentItems: [{ ...change, locator: { ...change.locator, characterKey: 'fixture.png', chatId } }],
+        programProposedResults: [{ itemIndex: 0, programCandidate: change.reviewedText }],
+    }, [0], { fetchImpl, context, ...options });
+}
+
+function assertMigrationOnly(unit, live, receipt) {
+    assert.equal(unit.status, 'failed');
+    assert.equal(unit.partialWrite, true);
+    assert.match(unit.error, /迁移已写入.*重新加载聊天.*不要重复迁移/);
+    assert.equal(live.chatMetadata.integrity, receipt.integrity ?? 'fixture-integrity');
+    assert.deepEqual(live.chat[0].TavernDB_ACU_IsolatedData[isolationKey].storageFrame.logEntries, []);
+}
+
 test('V2 constraint failure prevents the branch save including ordinary message changes', async () => {
     resetHostGlobals();
     initAppContext({ getSillyTavernContext: () => ({ groupId: null, characters: [] }) });
@@ -181,8 +196,7 @@ test('V1 and V2 evidence must belong to separate isolations during migration and
     await assert.rejects(readLateShujukuV1Cells(mixed, { chatId, context }), /mixed V1\/V2/);
 
     branch[1].TavernDB_ACU_IsolatedData.other = slot;
-    migrated[1].TavernDB_ACU_IsolatedData.other = structuredClone(slot);
-    const fetchImpl = fakeFetch([branch, branch, { ok: true }, migrated, migrated, { ok: true }]);
+    const fetchImpl = fakeFetch([branch, branch, { ok: true }, readSaved, readSaved, { ok: true }]);
     const v2 = { ...change, storageProtocol: 'v2', locator: { ...change.locator, isolationKey: 'other' } };
     await applyBranchUnit(fetchImpl, context, 'fixture.png', chatId, [change, v2]);
     const saves = fetchImpl.calls.filter(call => call.path === '/api/chats/save');
@@ -212,22 +226,18 @@ for (const [stopAt, saves] of [
     test(`V1 stop at ${stopAt} prevents further writes and identifies an applied migration`, async () => {
         resetHostGlobals();
         initAppContext({ getSillyTavernContext: () => ({ groupId: null, characters: [] }) });
-        const migrated = await migratedBranch();
         let stopped = false;
-        const step = (stage, value) => () => {
+        const step = (stage, value) => saved => {
             if (stage === stopAt) stopped = true;
-            return value;
+            return value ?? saved;
         };
         const fetchImpl = fakeFetch([
             v1Branch(), step('migration re-read', v1Branch()),
             step('migration receipt', { ok: true, integrity: 'migration-integrity' }),
-            migrated, step('mutation re-read', migrated), step('mutation failure', { ok: false }),
-            migrated, step('retry re-read', migrated), { ok: true, integrity: 'mutation-integrity' },
+            readSaved, step('mutation re-read'), step('mutation failure', { ok: false }),
+            readSaved, step('retry re-read'), { ok: true, integrity: 'mutation-integrity' },
         ]);
-        const { unitResults } = await persistDeepCleanProposedBatch({
-            contentItems: [{ ...change, locator: { ...change.locator, characterKey: 'fixture.png', chatId } }],
-            programProposedResults: [{ itemIndex: 0, programCandidate: change.reviewedText }],
-        }, [0], { fetchImpl, context, shouldStop: () => stopped });
+        const { unitResults } = await persistV1Batch(fetchImpl, { shouldStop: () => stopped });
         assert.equal(fetchImpl.calls.filter(call => call.path === '/api/chats/save').length, saves);
         assert.equal(unitResults.length, saves ? 1 : 0);
         if (saves) {
@@ -239,6 +249,21 @@ for (const [stopAt, saves] of [
 }
 
 for (const [host, status] of [['Luker', 409], ['SillyTavern', 400]]) {
+    test(`V1 accepts ${host} generation dates round-tripped through JSON without replacing live dates`, async t => {
+        const live = openV1Chat(t, host === 'Luker');
+        const finished = new Date('2026-01-01T00:00:00Z');
+        live.chat[0].gen_finished = finished;
+        const fetchImpl = fakeFetch([
+            host === 'Luker' ? { ok: true, integrity: 'migration' } : { ok: true },
+            readSaved, readSaved,
+            host === 'Luker' ? { ok: true, integrity: 'updated' } : { ok: true },
+        ]);
+        const { unitResults: [unit] } = await persistV1Batch(fetchImpl, { context: live });
+        assert.equal(unit.status, 'applied');
+        assert.equal(fetchImpl.calls[3].body.chat[1].gen_finished, finished.toJSON());
+        assert.equal(live.chat[0].gen_finished, finished);
+    });
+
     test(`V1 mutation stops on a ${host} integrity rejection without reloading or retrying`, async t => {
         const live = openV1Chat(t, host === 'Luker');
         const receipt = host === 'Luker' ? { ok: true, integrity: 'migration' } : { ok: true };
@@ -246,32 +271,73 @@ for (const [host, status] of [['Luker', 409], ['SillyTavern', 400]]) {
             receipt, readSaved, readSaved, Response.json({ error: 'integrity' }, { status }),
             readSaved, readSaved, { ok: true, integrity: 'unexpected' },
         ]);
-        const { unitResults: [unit] } = await persistDeepCleanProposedBatch({
-            contentItems: [{ ...change, locator: { ...change.locator, characterKey: 'fixture.png', chatId } }],
-            programProposedResults: [{ itemIndex: 0, programCandidate: change.reviewedText }],
-        }, [0], { fetchImpl, context: live });
-        assert.equal(unit.status, 'failed');
-        assert.equal(unit.partialWrite, true);
-        assert.match(unit.error, /迁移已写入.*不要重复迁移/);
+        const { unitResults: [unit] } = await persistV1Batch(fetchImpl, { context: live });
+        assertMigrationOnly(unit, live, receipt);
         assert.equal(fetchImpl.calls.length, 4);
-        assert.equal(live.chatMetadata.integrity, receipt.integrity ?? 'fixture-integrity');
-        assert.deepEqual(live.chat[0].TavernDB_ACU_IsolatedData[isolationKey].storageFrame.logEntries, []);
     });
 }
+
+for (const [name, luker, edit] of [
+    ['an external append', true, saved => {
+        saved.push({ is_user: true, mes: 'appended' });
+        saved[0].chat_metadata.integrity = 'external';
+    }],
+    ['a newer Luker version alone', true, saved => { saved[0].chat_metadata.integrity = 'external'; }],
+    ['a changed Swipe without a new version', false, saved => { saved[1].swipes.push('other'); }],
+]) {
+    test(`V1 rejects ${name} before adopting the first post-migration read`, async t => {
+        const live = openV1Chat(t, luker);
+        const receipt = luker ? { ok: true, integrity: 'migration' } : { ok: true };
+        const fetchImpl = fakeFetch([
+            receipt, saved => { edit(saved); return saved; }, readSaved, { ok: true, integrity: 'unexpected' },
+        ]);
+        const { unitResults: [unit] } = await persistV1Batch(fetchImpl, { context: live });
+        assertMigrationOnly(unit, live, receipt);
+        assert.deepEqual(fetchImpl.calls.map(call => call.path), ['/api/chats/save', '/api/chats/get']);
+    });
+}
+
+test('V1 retry refuses a changed stored branch even if its integrity did not rotate', async () => {
+    resetHostGlobals();
+    initAppContext({ getSillyTavernContext: () => ({ groupId: null, characters: [] }) });
+    const fetchImpl = fakeFetch([
+        v1Branch(), v1Branch(), { ok: true }, readSaved, readSaved, new Response(null, { status: 503 }),
+        saved => { saved[0].chat_metadata.other = true; return saved; }, readSaved, { ok: true },
+    ]);
+    const { unitResults: [unit] } = await persistV1Batch(fetchImpl);
+    assert.equal(unit.status, 'failed');
+    assert.equal(unit.partialWrite, true);
+    assert.equal(fetchImpl.calls.length, 7);
+    assert.equal(fetchImpl.calls.filter(call => call.path === '/api/chats/save').length, 2);
+});
+
+test('Luker retries a transient failure on the same migration and publishes only the confirmed version', async t => {
+    const live = openV1Chat(t, true);
+    const fetchImpl = fakeFetch([
+        { ok: true, integrity: 'migration' }, readSaved, readSaved, new Response(null, { status: 503 }),
+        readSaved, readSaved, { ok: true, integrity: 'updated' },
+    ]);
+    const { unitResults: [unit] } = await persistV1Batch(fetchImpl, { context: live });
+    assert.equal(unit.status, 'applied');
+    const saves = fetchImpl.calls.filter(call => call.path === '/api/chats/save');
+    assert.deepEqual(saves.map(call => call.body.chat[0].chat_metadata.integrity), ['fixture-integrity', 'migration', 'migration']);
+    assert.ok(saves.every(call => call.body.force === false));
+    assert.equal(live.chatMetadata.integrity, 'updated');
+    assert.deepEqual(live.chat, saves[2].body.chat.slice(1));
+});
 
 test('V1 mutation save retries once after the mutation write fails', async () => {
     resetHostGlobals();
     initAppContext({ getSillyTavernContext: () => ({ groupId: null, characters: [] }) });
-    const migrated = await migratedBranch();
     const fetchImpl = fakeFetch([
         v1Branch(),
         v1Branch(),
         { ok: true, integrity: 'migration-integrity' },
-        migrated,
-        migrated,
+        readSaved,
+        readSaved,
         { ok: false },
-        migrated,
-        migrated,
+        readSaved,
+        readSaved,
         { ok: true, integrity: 'mutation-integrity' },
     ]);
     await applyBranchUnit(fetchImpl, context, 'fixture.png', chatId, [change]);
@@ -291,35 +357,18 @@ test('V1 mutation save retries once after the mutation write fails', async () =>
     ]);
 });
 
-test('V1 mutation retry rejects an edit in the live chat', async () => {
-    resetHostGlobals();
-    const branchFixture = v1Branch();
-    const liveChat = [branchFixture[1]];
-    let edited = false;
-    const liveContext = {
-        groupId: null,
-        characters: [{ avatar: 'fixture.png' }],
-        characterId: 0,
-        chatId,
-        chatMetadata: branchFixture[0].chat_metadata,
-        extensionSettings: context.extensionSettings,
-        get chat() {
-            if (edited) liveChat[0].mes = '用户编辑';
-            return liveChat;
-        },
-    };
-    initAppContext({ getSillyTavernContext: () => liveContext });
-    const migrated = await migratedBranch();
+test('V1 mutation retry rejects an edit in the live chat', async t => {
+    const liveContext = openV1Chat(t, true);
     const fetchImpl = fakeFetch([
         { ok: true, integrity: 'migration-integrity' },
-        migrated,
-        migrated,
+        readSaved,
+        readSaved,
         () => {
-            edited = true;
+            liveContext.chat[0].mes = '用户编辑';
             return { ok: false };
         },
-        migrated,
-        migrated,
+        readSaved,
+        readSaved,
     ]);
     await assert.rejects(
         () => applyBranchUnit(fetchImpl, liveContext, 'fixture.png', chatId, [change, ordinaryChange]),
@@ -331,16 +380,15 @@ test('V1 mutation retry rejects an edit in the live chat', async () => {
 test('V1 mutation save reports an applied migration when the retry also fails', async () => {
     resetHostGlobals();
     initAppContext({ getSillyTavernContext: () => ({ groupId: null, characters: [] }) });
-    const migrated = await migratedBranch();
     const fetchImpl = fakeFetch([
         v1Branch(),
         v1Branch(),
         { ok: true, integrity: 'migration-integrity' },
-        migrated,
-        migrated,
+        readSaved,
+        readSaved,
         { ok: false },
-        migrated,
-        migrated,
+        readSaved,
+        readSaved,
         { ok: false },
     ]);
     await assert.rejects(

@@ -16,6 +16,8 @@ export function assertDeepCleanWriteAllowed(shouldStop) {
 function normalizeStableValue(value) {
     if (Array.isArray(value)) return value.map(normalizeStableValue);
     if (isRecord(value)) {
+        // Live generation timestamps are Dates, but saved chats contain ISO strings.
+        if (value instanceof Date) return value.toJSON();
         return Object.fromEntries(
             Object.keys(value).sort().map((key) => [key, normalizeStableValue(value[key])]),
         );
