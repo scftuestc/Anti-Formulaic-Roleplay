@@ -135,6 +135,54 @@ test('short items use the default target limit when the preset omits it', () => 
     assert.deepEqual(plan.requests.map(request => request.itemIndexes.length), [20, 20, 1]);
 });
 
+test('output estimates include escaped target values, keys and separators but no locked context', () => {
+    const run = planningRun(['"\n' + 'x'.repeat(10_000), '\\', 'Z']);
+    run.programProposedResults[0].rewriteItems.push({
+        id: 'item-0-hit-2', text: '\n', start: 1, end: 2, matches: [],
+    });
+    const exact = JSON.stringify({ 'item-0-hit-1': '"', 'item-0-hit-2': '\n', 'item-1-hit-1': '\\' }).length;
+    const groups = maxTokens => {
+        run.input.preset.aiRewrite.maxTokens = maxTokens;
+        return planDeepCleanAiRequests(run).requests.map(request => request.itemIndexes);
+    };
+    assert.deepEqual(groups(exact), [[0, 1], [2]]);
+    assert.deepEqual(groups(exact - 1), [[0], [1, 2]]);
+    assert.deepEqual(groups(1), [[0], [1], [2]]);
+    assert.deepEqual(groups(0), [[0, 1, 2]]);
+});
+
+test('output grouping honors frozen provider overrides and exclusions without changing the sent limits', async t => {
+    installFakeHost();
+    const run = planningRun(['A', 'B']);
+    run.input.preset.aiRewrite.maxTokens = 100;
+    const groups = (additionalParameters, excludedParameters = '') => {
+        run.input.aiConnection = {
+            baseUrl: 'https://fixture.invalid', apiKey: 'fixture', model: 'fixture',
+            additionalParameters, excludedParameters,
+        };
+        run.aiRequestPlan = planDeepCleanAiRequests(run);
+        return run.aiRequestPlan.requests.map(request => request.itemIndexes);
+    };
+    assert.deepEqual(groups('{"max_tokens":25}'), [[0], [1]]);
+    assert.deepEqual(groups('{"max_completion_tokens":25}'), [[0], [1]]);
+    assert.deepEqual(groups('{"max_completion_tokens":25}', 'max_tokens'), [[0], [1]]);
+    assert.deepEqual(groups('{"max_completion_tokens":25}', 'max_completion_tokens'), [[0, 1]]);
+    run.input.preset.aiRewrite.maxTokens = 25;
+    assert.deepEqual(groups('{"max_completion_tokens":100}'), [[0], [1]]);
+    assert.deepEqual(groups('{"max_tokens":25}', 'max_tokens'), [[0, 1]]);
+    assert.deepEqual(groups('{"max_tokens":100}'), [[0, 1]]);
+    const calls = [];
+    t.after(installTavernHelper(async config => {
+        calls.push(config.custom_api);
+        return '{"item-0-hit-1":"X","item-1-hit-1":"Y"}';
+    }));
+    const result = await executeDeepCleanAiRequests(run);
+    assert.deepEqual(result.aiFailedItemIndexes, []);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].max_tokens, 25);
+    assert.equal(calls[0].custom_include_body.max_tokens, 100);
+});
+
 test('an indivisible item above the target limit runs alone and its failure stays in that request', async t => {
     installFakeHost();
     const run = planningRun(['A', 'BC', 'D']);
@@ -267,6 +315,7 @@ test('AI failure diagnostics distinguish transport, provider, response and targe
         assert.doesNotMatch(JSON.stringify(result), /fixture-secret/);
     }
     run.input.aiConnection.additionalParameters = '{';
+    run.aiRequestPlan = planDeepCleanAiRequests(run);
     assert.deepEqual((await executeDeepCleanAiRequests(run)).aiFailureCounts, { configuration: 1 });
 });
 

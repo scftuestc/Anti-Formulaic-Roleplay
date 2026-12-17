@@ -1,5 +1,6 @@
 import { renderMultiItemPromptPure } from '../aiRewrite/planning.js';
 import { collectAiXmlScopeSegments } from '../aiRewrite/matching.js';
+import { parseAiRequestOptions } from '../aiRewrite/requestOptions.js';
 import { getPresetAiRewriteSettings } from '../presets/model.js';
 import { getDeepCleanItemAiScopeSettings } from './scan.js';
 
@@ -131,22 +132,45 @@ export function renderDeepCleanAiRequest(run, request) {
     };
 }
 
-function findBatchEnd(context, items, start) {
+function getOutputLimit(context) {
+    let options;
+    try {
+        options = parseAiRequestOptions(context.input.aiConnection);
+    } catch {
+        // Execution owns configuration failures, diagnostics and Program fallback.
+        return Infinity;
+    }
+    const { max_tokens: maxTokens = context.promptSettings.maxTokens, max_completion_tokens: completionTokens } = options.additional;
+    const limits = [completionTokens];
+    if (!options.excluded.includes('max_tokens')) limits.push(maxTokens);
+    return Math.min(...limits.filter(limit => Number.isFinite(limit) && limit > 0));
+}
+
+function estimateOutputCost(item) {
+    // Estimate a compact JSON echo at one UTF-16 unit per token. Each entry
+    // includes a trailing comma; the whole object needs one extra unit.
+    return item.rewriteItems.reduce((sum, { id, text }) => sum + JSON.stringify({ [id]: text }).length - 1, 0);
+}
+
+function findBatchEnd(context, items, start, outputLimit, outputCosts) {
     // A single item may exceed grouping limits, but always fits the prompt.
     // Double the prefix, then bisect only the last interval if needed.
     const fits = end => renderRequestItems(context, items.slice(start, end)).length <= completePromptLimit;
     let accepted = start + 1;
     let sourceLength = items[start].requestSource.length;
     let targetCount = items[start].rewriteItems.length;
+    let outputLength = 1 + outputCosts[start];
     while (accepted < items.length) {
         const target = Math.min(items.length, start + 2 * (accepted - start));
         let end = accepted;
         while (end < target) {
             const item = items[end];
             if (sourceLength + item.requestSource.length > normalSourceLimit
-                || targetCount + item.rewriteItems.length > context.promptSettings.maxItemsPerRequest) break;
+                || targetCount + item.rewriteItems.length > context.promptSettings.maxItemsPerRequest
+                || outputLength + outputCosts[end] > outputLimit) break;
             sourceLength += item.requestSource.length;
             targetCount += item.rewriteItems.length;
+            outputLength += outputCosts[end];
             end++;
         }
         if (end === accepted) break;
@@ -192,9 +216,11 @@ export function planDeepCleanAiRequests(run, itemIndexes = null) {
         requestItems.push(requestItem);
     }
 
+    const outputLimit = getOutputLimit(context);
+    const outputCosts = requestItems.map(item => outputLimit === Infinity ? 0 : estimateOutputCost(item));
     let cursor = 0;
     while (cursor < requestItems.length) {
-        const end = findBatchEnd(context, requestItems, cursor);
+        const end = findBatchEnd(context, requestItems, cursor, outputLimit, outputCosts);
         const currentItems = requestItems.slice(cursor, end);
         requests.push({
             itemIndexes: currentItems.map((item) => item.itemIndex),
