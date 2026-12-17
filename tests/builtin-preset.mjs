@@ -99,6 +99,28 @@ test('the built-in default keeps risky word-form rules behind a disabled warning
     assert.ok(risky.subRules.some((sub) => sub.remark === '指定形副词直接删除'));
 });
 
+test('optional style groups normalize time, seating and dialect without changing the default', () => {
+    const cases = [
+        ['风格｜古风词形（程序，可选）',
+            '八点一刻，九点三刻，12点正。她落座在窗边，他随后落座。',
+            '八点十五，九点四十五，12点整。她坐在窗边，他随后坐下。'],
+        ['风格｜古风词形（程序，可选）',
+            '一点一刻也不等，三点一刻钟，九点正好。',
+            '一点一刻也不等，三点一刻钟，九点正好。'],
+        ['风格｜京味词形（程序，可选）',
+            '坐会儿，歇会儿，聊一会儿。瞧见、瞧得见、瞧不见。看会儿童节目。',
+            '坐一会，歇一会，聊一会。看见、看得见、看不见。看会儿童节目。'],
+    ];
+    const defaults = compileProcessors(builtinDefaultRules).dataProcessors;
+    for (const [name, input, expected] of cases) {
+        const rule = ruleByName(name);
+        const processors = compileProcessors([{ ...rule, enabled: true }]).dataProcessors;
+        assert.equal(applyCompiledReplacements(input, defaults), input);
+        assert.equal(applyCompiledReplacements(input, processors), expected);
+        assert.equal(applyCompiledReplacements(expected, processors), expected);
+    }
+});
+
 test('optional intensity review skips fixed words and matches each modifier once', () => {
     const group = ruleByName('修饰｜程度与量词（AI）');
     const sub = group.subRules.find(item => item.remark === '副词与程度叠加');

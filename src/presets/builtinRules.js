@@ -2567,6 +2567,19 @@ export const builtinDefaultRules = [
         "aiPromptTemplate": "",
         "enabled": true,
         "mode": "regex",
+        "remark": "动作后接会儿 → 一会",
+        "replacements": [
+          "$1一会"
+        ],
+        "rewriteMode": "program",
+        "targets": [
+          "([歇坐聊睡玩看站走停])会儿(?![子女孙童科])"
+        ]
+      },
+      {
+        "aiPromptTemplate": "",
+        "enabled": true,
+        "mode": "regex",
         "remark": "完整词形去儿化（保留词干）",
         "replacements": [
           "$1"
@@ -2821,6 +2834,19 @@ export const builtinDefaultRules = [
         "rewriteMode": "program",
         "targets": [
           "(?:唠嗑)"
+        ]
+      },
+      {
+        "aiPromptTemplate": "",
+        "enabled": true,
+        "mode": "regex",
+        "remark": "瞧见、瞧得见、瞧不见 → 看见、看得见、看不见",
+        "replacements": [
+          "看$1见"
+        ],
+        "rewriteMode": "program",
+        "targets": [
+          "瞧([得不]?)见"
         ]
       },
       {
@@ -3255,6 +3281,19 @@ export const builtinDefaultRules = [
       {
         "aiPromptTemplate": "",
         "enabled": true,
+        "mode": "text",
+        "remark": "词形：落座在 → 坐在",
+        "replacements": [
+          "坐在"
+        ],
+        "rewriteMode": "program",
+        "targets": [
+          "落座在"
+        ]
+      },
+      {
+        "aiPromptTemplate": "",
+        "enabled": true,
         "mode": "regex",
         "remark": "词形：落座 → 坐下",
         "replacements": [
@@ -3262,7 +3301,7 @@ export const builtinDefaultRules = [
         ],
         "rewriteMode": "program",
         "targets": [
-          "(?:落座)"
+          "落座(?!在)"
         ]
       },
       {
@@ -3561,7 +3600,7 @@ export const builtinDefaultRules = [
         ],
         "rewriteMode": "program",
         "targets": [
-          "((?:[零〇一二两三四五六七八九十百\\d]+点)一刻(?!钟|也|都|不|没|无))"
+          "([零〇一二两三四五六七八九十百\\d]+点)一刻(?!钟|也|都|不|没|无)"
         ]
       },
       {
@@ -3574,7 +3613,7 @@ export const builtinDefaultRules = [
         ],
         "rewriteMode": "program",
         "targets": [
-          "((?:[零〇一二两三四五六七八九十百\\d]+点)三刻(?!钟|也|都|不|没|无))"
+          "([零〇一二两三四五六七八九十百\\d]+点)三刻(?!钟|也|都|不|没|无)"
         ]
       },
       {
@@ -3587,7 +3626,7 @@ export const builtinDefaultRules = [
         ],
         "rewriteMode": "program",
         "targets": [
-          "((?:[零〇一二两三四五六七八九十百\\d]+点)正(?=[，。！？、；：\\s]|$))"
+          "([零〇一二两三四五六七八九十百\\d]+点)正(?=[，。！？、；：\\s]|$)"
         ]
       },
       {

@@ -108,7 +108,7 @@ node --test tests/persistence.mjs
 | [diff-button-live.mjs](../tests/diff-button-live.mjs) | 输入框识别、跳过用户消息与插件容器保护。工具栏局部重建后的按钮投影、原生键盘控件和可访问名、原生按钮外观重置、消息外变更忽略、渲染事件只投影不改正文、编辑后清除 `display_text` 并按 `mes` 重渲染 |
 | [presets.mjs](../tests/presets.mjs) | 旧数组预设迁移/导入继承当前 AI 生成配置；自动角色/补全预设绑定在未保存改动时确认保存或跳过 |
 | [preset-save-state.mjs](../tests/preset-save-state.mjs) | 规则与预设所属 AI 设置的未保存投影、手动保存后复位、临时规则、状态 ARIA 和规则集术语 |
-| [builtin-preset.mjs](../tests/builtin-preset.mjs) | 内置数据一致性、核心规则计数、整句正则的 XML 起点与捕获、连续否定的目标边界与原文回退、可选程度词去重与固定词保护。新装/升级/补建迁移、删除与重命名保护 |
+| [builtin-preset.mjs](../tests/builtin-preset.mjs) | 内置数据一致性、核心规则计数、整句正则的 XML 起点与捕获、连续否定的目标边界与原文回退、可选程度词去重与固定词保护。京味和古风词形的开关、实际替换与幂等性。新装/升级/补建迁移、删除与重命名保护 |
 | [settings-cleanup.mjs](../tests/settings-cleanup.mjs) | 已移除的中文变体设置字段和 OpenCC 词典本地缓存的清理 |
 | [docs-integrity.mjs](../tests/docs-integrity.mjs) | 文档结构、导航和测试清单，检查范围见[文档校验](README.md#校验) |
 
