@@ -188,6 +188,59 @@ test('Deep Clean distinguishes proxy stream and JSON response failures', async (
     assert.deepEqual((await executeDeepCleanAiRequests(run)).aiFailureCounts, { invalid_json: 1 });
 });
 
+test('Deep Clean waits after proxy 429 across batches without retrying or using up the next timeout', async t => {
+    t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 0 });
+    const input = { preset: { aiRewrite: { timeoutMs: 1000 } }, aiConnection: settings };
+    const run = { input, contentItems: [], programProposedResults: [], aiRequestPlan: { requests: [{ requestItems: [] }] } };
+    const times = [];
+    globalThis.fetch = async () => {
+        times.push(Date.now());
+        if (times.length === 1) return new Response(null, { status: 429, headers: { 'Retry-After': '5' } });
+        return Response.json({ choices: [{ message: { content: '{}' } }] });
+    };
+    const first = await executeDeepCleanAiRequests(run);
+    assert.deepEqual(first.aiFailureCounts, { http_429: 1 });
+    assert.deepEqual(first.aiFailedRequestIndexes, [0]);
+    t.mock.timers.tick(1200);
+    const progress = [];
+    const next = executeDeepCleanAiRequests({ ...run }, { onProgress: event => progress.push(event) });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(times, [0]);
+    assert.deepEqual(progress.at(-1), { completed: 0, planned: 1, rateLimitWaitMs: 3800 });
+    t.mock.timers.tick(3799);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(times, [0]);
+    t.mock.timers.tick(1);
+    assert.deepEqual((await next).aiFailureCounts, {});
+    assert.deepEqual(times, [0, 5000]);
+    assert.deepEqual(progress.at(-1), { completed: 1, planned: 1 });
+});
+
+test('Deep Clean cancels a bounded HTTP-date wait and a new run starts immediately', async t => {
+    t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 0 });
+    const input = { preset: { aiRewrite: {} }, aiConnection: settings };
+    const request = { requestItems: [] };
+    const run = { input, contentItems: [], programProposedResults: [], aiRequestPlan: { requests: [request, request] } };
+    globalThis.fetch = async () => {
+        requests++;
+        return new Response(null, { status: 429, headers: { 'Retry-After': new Date(120_000).toUTCString() } });
+    };
+    const progress = [];
+    const pending = executeDeepCleanAiRequests(run, { onProgress: event => progress.push(event) });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(requests, 1);
+    assert.equal(progress.at(-1).rateLimitWaitMs, 60_000);
+    deepCleanRuntimeState.deepCleanAiController.abort('deep-clean-stopped');
+    const stopped = await pending;
+    assert.equal(stopped.stopped, true);
+    assert.deepEqual(stopped.aiFailedRequestIndexes, [0]);
+    assert.equal(deepCleanRuntimeState.deepCleanAiController, null);
+    await executeDeepCleanAiRequests({ ...run, input: { ...input }, aiRequestPlan: { requests: [request] } });
+    assert.equal(requests, 2);
+    t.mock.timers.tick(60_000);
+    assert.equal(requests, 2);
+});
+
 test('Deep Clean uses the frozen preset timeout instead of a fixed duration', async (t) => {
     t.mock.timers.enable({ apis: ['setTimeout'] });
     let receivedSignal;

@@ -9,6 +9,22 @@ import { indexDeepCleanCandidates, renderDeepCleanAiRequest } from './aiPlanning
 
 let deepCleanGenerationSequence = 0;
 
+// Review batches share one frozen input. Only the next request waits, never a retry.
+const rateLimits = new WeakMap();
+
+function waitForRateLimit(ms, signal) {
+    return new Promise(resolve => {
+        const timer = setTimeout(finish, ms);
+        function finish() {
+            clearTimeout(timer);
+            signal.removeEventListener('abort', finish);
+            resolve();
+        }
+        signal.addEventListener('abort', finish, { once: true });
+        if (signal.aborted) finish();
+    });
+}
+
 function getFrozenAiSettings(run) {
     const presetSettings = getPresetAiRewriteSettings(run.input.preset);
     if (!presetSettings) throw new Error('Deep Clean frozen preset has no AI Prompt settings');
@@ -162,9 +178,19 @@ export async function executeDeepCleanAiRequests(run, { onProgress, shouldStop }
         if (connected) {
             const controller = new AbortController();
             const { signal } = controller;
-            const timeoutId = setTimeout(() => controller.abort('timeout'), aiSettings.timeoutMs);
+            const limit = rateLimits.get(run.input);
+            let timeoutId;
             deepCleanRuntimeState.deepCleanAiController = controller;
             try {
+                const waitMs = limit ? limit.until - Date.now() : 0;
+                if (waitMs > 0) {
+                    onProgress?.({ completed: requestIndex, planned: requests.length, rateLimitWaitMs: waitMs });
+                    await waitForRateLimit(waitMs, signal);
+                    if (signal.aborted || shouldStop?.()) return { ...result(), stopped: true };
+                    onProgress?.({ completed: requestIndex, planned: requests.length });
+                }
+                if (limit) rateLimits.delete(run.input);
+                timeoutId = setTimeout(() => controller.abort('timeout'), aiSettings.timeoutMs);
                 const generationId = `veridis-deep-clean-${Date.now()}-${++deepCleanGenerationSequence}`;
                 failure = 'configuration';
                 const requestConfig = buildAiRewriteGenerateRawConfig(prompt, aiSettings, generationId);
@@ -179,7 +205,15 @@ export async function executeDeepCleanAiRequests(run, { onProgress, shouldStop }
                 entriesByItemIndex = partitionResponseEntries(parsed, requestItems);
             } catch (error) {
                 if (signal.aborted && signal.reason !== 'timeout') return { ...result(), stopped: true };
+                // Progress and stop callbacks during a wait are outside the AI request.
+                if (timeoutId === undefined) throw error;
                 failure = signal.aborted ? 'timeout' : classifyRequestFailure(error, failure);
+                if (failure === 'http_429') {
+                    const backoff = limit ? Math.min(limit.backoff * 2, 8000) : 1000;
+                    const delay = Number.isFinite(error.retryAfterMs) && error.retryAfterMs > 0
+                        ? Math.min(error.retryAfterMs, 60_000) : backoff;
+                    rateLimits.set(run.input, { until: Date.now() + delay, backoff });
+                }
             } finally {
                 clearTimeout(timeoutId);
                 if (deepCleanRuntimeState.deepCleanAiController === controller) deepCleanRuntimeState.deepCleanAiController = null;

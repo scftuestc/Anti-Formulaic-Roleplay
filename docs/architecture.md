@@ -242,6 +242,8 @@ index.js（唯一直接导入宿主模块的组合根）
 
 完整提示词用 `renderMultiItemPromptPure` 实际渲染，以字符串 `length` 计，最多 50,000。单条提示词超限时保留程序回退所需的投影，不拆分条目。
 
+`aiProcessing.js` 收到明确的 HTTP 429 后照常报告该组失败并回退，不重发。代理把 `Retry-After` 秒数或日期转换为等待时长，最多等待 60 秒。没有有效时长时，连续 429 依次等待 1、2、4、8 秒，随后保持 8 秒，收到其他结果后重置。等待截止时间按冻结输入隔离，同一运行跨审核批次只等待剩余时间，末组结束后不空等。等待可停止，请求超时从等待结束后起算。
+
 ### 7. Shujuku
 
 - V2 按隔离区一次收集，只保留最近 full checkpoint 及后续帧。末帧没有 `headRevision` 时，追加沿用同一隔离区最近的版本。按 Shujuku 2.1.5 的 `getOrderedFrameSheetCheckpointRecords_ACU` 合并旧 `perSheetCheckpoints` 和新 `sheetTimelineEvents`。无时间线的快照先应用，再按 `afterSeq` 穿插日志，同序先处理旧快照，新事件按 `ordinal` 排序。连续行操作在本次回放的私有副本上按表复用有序行索引，每次更新校验行标识和宽度。遇到非行操作、单表检查点或回放结束时按序写回副本并清空索引。连续 SQL 复用内存库，遇到表检查点、结构化操作或回放结束时导出并关闭，异常退出也释放实例。

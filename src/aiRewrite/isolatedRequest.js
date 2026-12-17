@@ -145,6 +145,12 @@ export async function requestAiRewriteViaProxy(requestConfig, signal) {
     if (!response.ok) {
         const error = new Error(`AI 改写代理请求失败：HTTP ${response.status}`);
         error.status = response.status;
+        if (response.status === 429) {
+            const after = response.headers?.get?.('Retry-After');
+            const seconds = Number(after);
+            const ms = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(after) - Date.now();
+            if (Number.isFinite(ms) && ms > 0) error.retryAfterMs = ms;
+        }
         throw error;
     }
     const contentType = response.headers?.get?.('content-type') || '';

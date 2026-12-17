@@ -351,6 +351,33 @@ for (const failure of ['missing connection', 'rejection', 'timeout', 'stop']) {
     });
 }
 
+test('explicit helper 429s slow subsequent requests only until a different response arrives', async t => {
+    installFakeHost();
+    t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 0 });
+    const run = planningRun(Array(9).fill('A'));
+    run.input.preset.aiRewrite.maxItemsPerRequest = 1;
+    run.input.aiConnection = { baseUrl: 'https://fixture.invalid', apiKey: 'fixture', model: 'fixture' };
+    run.aiRequestPlan = planDeepCleanAiRequests(run);
+    const times = [];
+    t.after(installTavernHelper(async () => {
+        times.push(Date.now());
+        if (times.length === 6) return '{';
+        if (times.length === 8) return '{"item-7-hit-1":"B"}';
+        if (times.length === 9) return '{"item-8-hit-1":"C"}';
+        throw Object.assign(new Error('fixture'), { response: { status: 429 } });
+    }));
+    const pending = executeDeepCleanAiRequests(run);
+    for (const delay of [1000, 2000, 4000, 8000, 8000, 1000]) {
+        await new Promise(resolve => setImmediate(resolve));
+        t.mock.timers.tick(delay);
+    }
+    const result = await pending;
+    assert.deepEqual(times, [0, 1000, 3000, 7000, 15000, 23000, 23000, 24000, 24000]);
+    assert.deepEqual(result.aiFailureCounts, { http_429: 6, invalid_json: 1 });
+    assert.deepEqual(result.aiFailedItemIndexes, [0, 1, 2, 3, 4, 5, 6]);
+    assert.deepEqual(result.aiProposedResults.map(item => item.itemIndex), [7, 8]);
+});
+
 test('AI failure diagnostics distinguish transport, provider, response and target errors without retaining text', async t => {
     installFakeHost();
     const run = planningRun(['A', 'B']);
@@ -375,7 +402,7 @@ test('AI failure diagnostics distinguish transport, provider, response and targe
         ['{"item-0-hit-1":"X","item-1-hit-1":{}}', 'invalid_value', true],
     ]) {
         reply = response;
-        const result = await executeDeepCleanAiRequests(run);
+        const result = await executeDeepCleanAiRequests({ ...run, input: { ...run.input } });
         assert.deepEqual(result.aiFailureCounts, { [reason]: 1 });
         assert.deepEqual(result.aiFailedRequestIndexes, partial ? [] : [0]);
         assert.deepEqual(result.aiPartialRequestIndexes, partial ? [0] : []);

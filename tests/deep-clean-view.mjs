@@ -382,6 +382,11 @@ test('batch progress reuses AI stage nodes and rejects a different batch', () =>
         renderDeepCleanBatchProgress(progress);
         syncSummary();
         const initialHtml = content.html;
+        const waiting = { ...progress, completed: 1, rateLimitWaitMs: 3800 };
+        renderDeepCleanBatchProgress(waiting);
+        assert.equal(nodes.stage.text, 'AI 请求限流，等待约 4 秒 · 1 / 2 · 50%');
+        renderDeepCleanLookaheadProgress(waiting);
+        assert.match(nodes.lookahead.html, /AI 请求限流，等待约 4 秒/u);
         renderDeepCleanBatchProgress({ ...progress, completed: 1 });
         assert.equal(content.html, initialHtml);
         assert.equal(nodes.detail.text, '11 字符 · 2 个内容项');

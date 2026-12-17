@@ -364,6 +364,11 @@ const deepCleanBatchStageLabels = {
     failed: '下一批处理失败',
 };
 
+function deepCleanBatchStageText(progress) {
+    if (progress.rateLimitWaitMs > 0) return `AI 请求限流，等待约 ${Math.ceil(progress.rateLimitWaitMs / 1000)} 秒`;
+    return deepCleanBatchStageLabels[progress.stage] || progress.stage || '处理中';
+}
+
 function deepCleanBatchProgressText(progress = {}) {
     return `${Number(progress.sourceCharacterCount || 0).toLocaleString('zh-CN')} 字符 · ${Number(progress.itemCount) || 0} 个内容项`;
 }
@@ -418,12 +423,11 @@ function deepCleanBatchSummaryHtml(options = {}) {
 
 function deepCleanLookaheadHtml(progress = null) {
     if (!progress) return deepCleanBatchSummaryBodyHtml({ title: '下一批', emptyText: '没有后续审核批次。' });
-    const stage = deepCleanBatchStageLabels[progress.stage] || progress.stage || '处理中';
     return deepCleanBatchSummaryBodyHtml({
         title: '下一批',
         itemIndexes: progress.itemIndexes,
         sourceCharacterCount: progress.sourceCharacterCount,
-        status: progress.error || stage,
+        status: progress.error || deepCleanBatchStageText(progress),
         emptyText: progress.stage === 'waiting' ? '正在确定下一批内容。' : '当前没有可显示的批次内容。',
     });
 }
@@ -434,7 +438,7 @@ export function renderDeepCleanBatchProgress(progress = {}) {
     const directProgramApply = input?.processingMode === 'program' && input?.programApplyPolicy === 'direct';
     const stage = directProgramApply && progress.stage === 'proposed-ready'
         ? '准备直接应用'
-        : (deepCleanBatchStageLabels[progress.stage] || progress.stage || '处理中');
+        : deepCleanBatchStageText(progress);
     const measuredProgress = deepCleanMeasuredProgress(progress);
     const completedBatchText = directProgramApply
         ? ` · 已完成 ${Number(progress.completedBatchCount) || 0} 批`
