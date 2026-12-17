@@ -4,7 +4,7 @@
     "js": "index.js",
     "css": "style.css",
     "author": "Veridis",
-    "version": "3.10.2",
+    "version": "3.10.3",
     "description": "用规则和 AI 替换八股化、模板化表达，保留原意与正文结构。",
-    "update_note": "3.10.2：加固 AI 终稿归属、Swipe 保存等待和 V1 迁移校验；修复 Shujuku 回放历史表识别及 V2 批量写入校验，强化 Luker 条件写入与诊断脱敏；优化 Deep Clean 选择、审核汇总和 Shujuku 回放性能。"
+    "update_note": "3.10.3：升级 AI 改写提示词协议与默认规则集例外约束，支持 Deep Clean 为每次运行选择均衡或按预设批量，并完善输出预算和 HTTP 429 限流退避；修复对象 Swipe、部分写入与 AI 失败诊断，改进内置规则词形和否定语境处理。"
 }
