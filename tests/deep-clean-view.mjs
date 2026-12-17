@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { initAppContext } from '../src/host/appContext.js';
+import { getAppContext, initAppContext } from '../src/host/appContext.js';
 import { extensionName, defaultSettings } from '../src/settings/defaults.js';
+import { builtinPresetName } from '../src/presets/builtin.js';
+import { freezeDeepCleanInput } from '../src/deepClean/selection.js';
 import { deepCleanRuntimeState } from '../src/deepClean/state.js';
 import {
     renderDeepCleanApplyProgress,
@@ -138,6 +140,40 @@ function installSelectionFixture() {
         },
     };
 }
+
+test('AI batch choices follow the selected preset and freeze only for the current run', t => {
+    const fixture = installSelectionFixture();
+    t.after(fixture.restore);
+    const presets = {
+        [builtinPresetName]: { aiRewrite: { maxItemsPerRequest: 10 } },
+        small: { aiRewrite: { maxItemsPerRequest: 2 } },
+    };
+    getAppContext().extension_settings[extensionName].presets = presets;
+    const selection = { ...makeSelection(), presetName: builtinPresetName };
+    const { content } = fixture.render(selection);
+    assert.doesNotMatch(content.html, /data-deep-clean-option="aiBatchMode"/u);
+    bindDeepCleanEvents();
+    const change = (key, value) => {
+        const select = fixture.register('#' + key, 'select');
+        select.setAttribute('data-deep-clean-option', key);
+        select.value = value;
+        fixture.handlers.get('change:[data-deep-clean-option]').call(select);
+    };
+    change('processingMode', 'program-ai');
+    assert.match(content.html, /value="balanced" selected>均衡.*20 条.*40 个目标/u);
+    change('aiBatchMode', 'preset');
+    const input = freezeDeepCleanInput(selection);
+    assert.equal(input.aiBatchMode, 'preset');
+    change('aiBatchMode', 'balanced');
+    change('presetName', 'small');
+    assert.match(content.html, /value="preset" selected>按预设.*2 个目标/u);
+    change('aiBatchMode', 'balanced');
+    change('aiBatchMode', 'unknown');
+    assert.equal(freezeDeepCleanInput(selection).aiBatchMode, 'balanced');
+    assert.equal(presets.small.aiRewrite.maxItemsPerRequest, 2);
+    assert.equal(input.aiBatchMode, 'preset');
+    assert.equal(input.preset.aiRewrite.maxItemsPerRequest, 10);
+});
 
 test('resource selection updates only the active list and preserves search', () => {
     const fixture = installSelectionFixture();

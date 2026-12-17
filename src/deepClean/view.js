@@ -3,6 +3,8 @@ import { deepCleanRuntimeState } from './state.js';
 import { closeModal, openModal } from '../ui/modal.js';
 import { safeHtml } from '../ui/html.js';
 import { renderFullTextDiffBlocks } from '../diff/compare.js';
+import { getPresetAiRewriteSettings } from '../presets/model.js';
+import { balancedBatch, resolveDeepCleanAiBatchMode } from './aiPlanning.js';
 import { resolveDeepCleanFinalProposedText } from './aiProcessing.js';
 import {
     getDeepCleanReviewEntry, getDeepCleanReviewPosition, resolveDeepCleanReviewedText, resolveDeepCleanReviewRunsText,
@@ -835,6 +837,19 @@ export function renderDeepCleanApplyProgress(progress = {}) {
     `);
 }
 
+function renderAiBatchOption(selection, preset) {
+    const mode = resolveDeepCleanAiBatchMode(selection, preset);
+    const limit = getPresetAiRewriteSettings(preset)?.maxItemsPerRequest;
+    return `
+        <label class="blai-deep-clean-option">
+            <span>AI 请求批量</span>
+            <select class="blai-deep-clean-select" data-deep-clean-option="aiBatchMode" aria-label="AI 请求批量">
+                <option value="balanced" ${mode === 'balanced' ? 'selected' : ''}>均衡（${balancedBatch.maxItems} 条 / ${balancedBatch.maxTargets} 个目标）</option>
+                <option value="preset" ${mode === 'preset' ? 'selected' : ''}>按预设${limit ? `（${limit} 个目标）` : ''}</option>
+            </select>
+        </label>`;
+}
+
 export function renderDeepCleanInitialSelection(selection, presets = {}) {
     if (!selection) return;
     const { inventory } = selection;
@@ -916,6 +931,7 @@ export function renderDeepCleanInitialSelection(selection, presets = {}) {
                                 </label>
                             </div>
                         </fieldset>
+                        ${programModeSelected ? '' : renderAiBatchOption(selection, presets[selection.presetName])}
                         <fieldset class="blai-deep-clean-option"><legend>消息 AI 范围</legend><div class="blai-deep-clean-option-choices" role="group" aria-label="消息 AI 范围"><button type="button" data-deep-clean-option-choice="messageAiScope" data-deep-clean-option-value="body" aria-pressed="${selection.messageAiScope === 'body'}">仅正文</button><button type="button" data-deep-clean-option-choice="messageAiScope" data-deep-clean-option-value="whole-message" aria-pressed="${selection.messageAiScope === 'whole-message'}">整条消息</button></div></fieldset>
                     </div>
                 </section>

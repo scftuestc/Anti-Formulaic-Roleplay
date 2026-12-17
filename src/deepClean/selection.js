@@ -85,6 +85,7 @@ export async function startDeepCleanRun() {
         specifiedCharacterKeys: [],
         presetName: presetNames.includes(activePreset) ? activePreset : (presetNames[0] || ''),
         processingMode: 'program',
+        aiBatchMode: null,
         programApplyPolicy: 'direct',
         messageAiScope: 'body',
         ...selectedResourceKeys(inventory, '', []),
@@ -161,7 +162,13 @@ export function setDeepCleanLocalOption(option, value) {
     if (option === 'presetName') {
         const presetName = String(value || '');
         const presets = getAppContext().extension_settings?.[extensionName]?.presets ?? {};
-        if (Object.hasOwn(presets, presetName)) selection.presetName = presetName;
+        if (Object.hasOwn(presets, presetName) && presetName !== selection.presetName) {
+            selection.presetName = presetName;
+            selection.aiBatchMode = null;
+        }
+    }
+    if (option === 'aiBatchMode' && (value === 'balanced' || value === 'preset')) {
+        selection.aiBatchMode = value;
     }
     if (option === 'processingMode' && (value === 'program' || value === 'program-ai')) {
         selection.processingMode = value;
@@ -196,6 +203,7 @@ export function freezeDeepCleanInput(selection) {
         presetName: selection.presetName,
         preset: structuredClone(preset),
         processingMode: selection.processingMode,
+        aiBatchMode: selection.aiBatchMode,
         programApplyPolicy: selection.programApplyPolicy,
         messageAiScope: selection.messageAiScope,
         aiConnection: {

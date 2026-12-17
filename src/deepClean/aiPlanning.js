@@ -7,8 +7,12 @@ import { getDeepCleanItemAiScopeSettings } from './scan.js';
 
 const normalSourceLimit = 40_000;
 const completePromptLimit = 50_000;
-const balancedBatch = Object.freeze({ maxItems: 20, maxTargets: 40 });
+export const balancedBatch = Object.freeze({ maxItems: 20, maxTargets: 40 });
 const frozenCandidateIndexes = new WeakMap();
+
+export function resolveDeepCleanAiBatchMode(input, preset = input.preset) {
+    return input.aiBatchMode ?? (usesBuiltinAiBatchSize(input.presetName, preset) ? 'balanced' : 'preset');
+}
 
 // Only lifecycle snapshots can be reused across planning, execution and review.
 export function indexDeepCleanCandidates(results = []) {
@@ -155,7 +159,7 @@ function estimateOutputCost(item) {
 }
 
 function findBatchEnd(context, items, start, outputLimit, outputCosts) {
-    const balanced = usesBuiltinAiBatchSize(context.input.presetName, context.input.preset);
+    const balanced = resolveDeepCleanAiBatchMode(context.input) === 'balanced';
     const maxTargets = balanced ? balancedBatch.maxTargets : context.promptSettings.maxItemsPerRequest;
     const last = balanced ? Math.min(start + balancedBatch.maxItems, items.length) : items.length;
 

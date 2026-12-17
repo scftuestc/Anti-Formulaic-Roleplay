@@ -192,6 +192,20 @@ test('custom presets and changed built-in request sizes keep their saved target 
     assert.deepEqual(groups(), [21]);
 });
 
+test('a run can opt out of balanced batching or opt in without overwriting the preset or its output budget', () => {
+    const run = builtinPlanningRun(Array(21).fill(2));
+    const groups = () => planDeepCleanAiRequests(run).requests.map(request => request.itemIndexes.length);
+    run.input.aiBatchMode = 'preset';
+    assert.deepEqual(groups(), [5, 5, 5, 5, 1]);
+    run.input.presetName = 'copy';
+    run.input.preset.aiRewrite.maxItemsPerRequest = 2;
+    run.input.aiBatchMode = 'balanced';
+    assert.deepEqual(groups(), [20, 1]);
+    run.input.aiConnection = { additionalParameters: '{"max_completion_tokens":50}' };
+    assert.deepEqual(groups(), Array(21).fill(1));
+    assert.equal(run.input.preset.aiRewrite.maxItemsPerRequest, 2);
+});
+
 test('output estimates include escaped target values, keys and separators but no locked context', () => {
     const run = planningRun(['"\n' + 'x'.repeat(10_000), '\\', 'Z']);
     run.programProposedResults[0].rewriteItems.push({
