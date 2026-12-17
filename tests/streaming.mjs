@@ -172,6 +172,22 @@ test('Deep Clean passes frozen stream options to the proxy', async () => {
     assert.equal(body.stream, true); assert.equal(parserLoads, 1);
 });
 
+test('Deep Clean distinguishes proxy stream and JSON response failures', async () => {
+    const run = { input: { preset: { aiRewrite: {} }, aiConnection: settings },
+        contentItems: [], programProposedResults: [], aiRequestPlan: { requests: [{ requestItems: [] }] } };
+    for (const [text, reason] of [
+        [chunk('private'), 'stream_interrupted'],
+        ['data: [DONE]\n\n', 'empty_response'],
+        ['data: broken-secret\n\n', 'invalid_json'],
+        ['data: {"error":{"message":"fixture-secret"}}\n\n', 'provider_error'],
+    ]) {
+        respond(text);
+        assert.deepEqual((await executeDeepCleanAiRequests(run)).aiFailureCounts, { [reason]: 1 });
+    }
+    respond('broken-secret', { contentType: 'application/json' });
+    assert.deepEqual((await executeDeepCleanAiRequests(run)).aiFailureCounts, { invalid_json: 1 });
+});
+
 test('Deep Clean uses the frozen preset timeout instead of a fixed duration', async (t) => {
     t.mock.timers.enable({ apis: ['setTimeout'] });
     let receivedSignal;

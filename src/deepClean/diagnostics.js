@@ -21,8 +21,42 @@ const completionCounts = [
     'partialAiRequestCount',
     'failedAiRequestCount',
     'aiFailedItemCount',
+    'aiFailedAppliedItemCount',
+    'aiFailedOriginalItemCount',
     'oversizedAiItemCount',
 ];
+const aiFailures = {
+    missing_connection: '连接配置不完整',
+    configuration: '请求参数错误',
+    request_error: '请求异常',
+    timeout: '超时',
+    stream_interrupted: '流式响应中断',
+    provider_error: '接口返回错误',
+    empty_response: '响应为空或缺少正文',
+    invalid_json: 'JSON 格式错误',
+    id_mismatch: '目标数量或 ID 不匹配',
+    invalid_value: '改写结果类型错误',
+    target_mismatch: '改写范围不匹配',
+};
+
+function safeFailureCounts(counts, labels) {
+    return Object.fromEntries(Object.entries(counts || {}).filter(([key, count]) =>
+        (Object.hasOwn(labels, key) || /^http_[1-5]\d{2}$/.test(key)) && Number.isSafeInteger(count) && count > 0));
+}
+
+export function formatDeepCleanAiFailures(counts) {
+    return Object.entries(safeFailureCounts(counts, aiFailures))
+        .map(([key, count]) => `${aiFailures[key] || 'HTTP ' + key.slice(5)} × ${count}`).join('、');
+}
+
+function projectCompletion(summary) {
+    const result = copyExistingNumbers(summary, completionCounts);
+    const failures = safeFailureCounts(summary?.aiFailureCounts, aiFailures);
+    if (Object.keys(failures).length) result.aiFailureCounts = failures;
+    const peaks = copyExistingNumbers(summary?.aiRequestMax, ['itemCount', 'targetCount', 'promptLength', 'responseLength']);
+    if (Object.keys(peaks).length) result.aiRequestMax = peaks;
+    return result;
+}
 
 function emptyStore() {
     return { schemaVersion: 1, lastSuccess: null, recentFailures: [] };
@@ -71,7 +105,7 @@ export function projectDeepCleanSafeDiagnostic(record) {
         ]);
     }
     if (record.summary && typeof record.summary === 'object') {
-        projected.summary = copyExistingNumbers(record.summary, [...scanCounts, ...completionCounts]);
+        projected.summary = { ...copyExistingNumbers(record.summary, scanCounts), ...projectCompletion(record.summary) };
     }
     return projected;
 }
@@ -113,7 +147,7 @@ export function createDeepCleanSafeDiagnostic({
     }
     const diagnosticSummary = {
         ...copyExistingNumbers(scanResult, scanCounts),
-        ...copyExistingNumbers(summary, completionCounts),
+        ...projectCompletion(summary),
     };
     if (Object.keys(diagnosticSummary).length > 0) record.summary = diagnosticSummary;
     return projectDeepCleanSafeDiagnostic(record);

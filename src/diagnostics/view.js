@@ -1,6 +1,7 @@
 // Owns the single local diagnostics workspace rendering.
 import { getAiRewriteDebugDisplayText } from './runtimeLog.js';
 import { formatAiCommunicationRecords } from '../aiRewrite/communicationMonitor.js';
+import { formatDeepCleanAiFailures } from '../deepClean/diagnostics.js';
 import { safeHtml as escapeHtml } from '../ui/html.js';
 import { closeModal, openModal } from '../ui/modal.js';
 
@@ -51,6 +52,8 @@ function diagnosticSummaryRows(record) {
     if (separateAiFailures) {
         rows.push(['AI 请求部分成功', summary.partialAiRequestCount], ['AI 处理失败项', summary.aiFailedItemCount]);
     }
+    const aiFailures = formatDeepCleanAiFailures(summary.aiFailureCounts);
+    if (aiFailures) rows.push(['AI 失败原因（按请求）', aiFailures]);
     return rows;
 }
 

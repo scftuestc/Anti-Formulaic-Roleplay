@@ -1,6 +1,6 @@
 # 测试与验收手册
 
-> 类型：手册 | 状态：current | 最后核对：2026-12-15 | 适用：dev / manifest 3.10.x
+> 类型：手册 | 状态：current | 最后核对：2026-12-17 | 适用：dev / manifest 3.10.x
 
 按 [architecture 的修改导航](architecture.md#修改导航)定位任务要跑的测试；完整 C-xx 契约到回归测试的映射集中在该文档的契约表，本页不重复。
 
@@ -53,7 +53,7 @@ node --test tests/persistence.mjs
 | 文件 | 覆盖重点 |
 |---|---|
 | [request-options.mjs](../tests/request-options.mjs) | provider 参数、false/0 保留、排除字段、流式开关、YAML 注入、请求快照 |
-| [streaming.mjs](../tests/streaming.mjs) | SSE 分片/UTF-8/CRLF、DONE、JSON fallback、abort、代理不读取 TavernHelper、普通 SillyTavern 静默生成与按 ID 停止。Deep Clean 目录迟到、首次读取前冻结选择、预检取消或失败后改用仅程序、旧扫描隔离、预设超时与独立 generation_id |
+| [streaming.mjs](../tests/streaming.mjs) | SSE 分片/UTF-8/CRLF、DONE、JSON fallback、abort、代理不读取 TavernHelper、普通 SillyTavern 静默生成与按 ID 停止。Deep Clean 目录迟到、首次读取前冻结选择、预检取消或失败后改用仅程序、旧扫描隔离、预设超时与独立 generation_id、代理响应错误分类 |
 | [sillytavern-lifecycle.mjs](../tests/sillytavern-lifecycle.mjs) | 插件后台 generation ID 的停止事件不清除宿主主流式状态；其他/无 ID 停止事件保留原行为 |
 | [privacy.mjs](../tests/privacy.mjs) | 无正文预览，异常 JSON、未知 ID、旧请求异常、取消原因和代理凭据在显示、复制、存储、DOM 和全局日志中不回显正文，清空同步移除全局记录，净化调试日志不序列化载荷，代理与助手快照遮蔽连接地址，助手请求失败保留 HTTP 状态码 |
 | [luker-host.mjs](../tests/luker-host.mjs) | Luker 检测/传输路由/custom 模型列表与鉴权、请求头脱敏/integrity、Tauri 已移除 |
@@ -76,9 +76,9 @@ node --test tests/persistence.mjs
 | 文件 | 覆盖重点 |
 |---|---|
 | [deep-clean-inventory.mjs](../tests/deep-clean-inventory.mjs) | 角色与同名聊天去重、关联顺序、人设连接单次读取、批量选择与冻结的目录读取次数、缺失键拒绝冻结、实时聊天补录、目录并发上限、乱序返回、失败与取消时中止同批请求 |
-| [deep-clean-planning.mjs](../tests/deep-clean-planning.mjs) | 审核与直接应用的批次边界、V1 同一归属不得跨批。AI 组批的长度边界、超长条目、正文投影和自定义模板。缺少连接、异常、超时与主动停止时的回退和进度。冻结候选索引复用、回退顺序、跨批隔离与审核时 AI 结果优先。稀疏审核项的顺序、块选择和应用读取次数 |
-| [deep-clean-summary.mjs](../tests/deep-clean-summary.mjs) | 两套宿主聊天目录错误与空列表、审核等待期间的运行替换、停止与重开、仅初始选择可取消、AI 请求部分/全部失败、回退后的诊断、跳过无变化批次时的精简统计、跨批汇总、写入计数互斥与失败明细隔离、下一批预处理失败上报、EJS |
-| [deep-clean-view.mjs](../tests/deep-clean-view.mjs) | 资源选择/搜索局部更新、选中顺序与输入复用。扫描/批处理/Apply 固定进度字段、冻结统计/身份缓存、阶段/批次回退和 Lookahead 跳过。停止等待回执与跨批次失败明细，完成页资源标签转义与零值显示，区分 AI 和写入结果，兼容旧诊断 |
+| [deep-clean-planning.mjs](../tests/deep-clean-planning.mjs) | 审核与直接应用的批次边界、V1 同一归属不得跨批。AI 组批的长度边界、超长条目、正文投影和自定义模板。缺少连接、异常、超时与主动停止时的回退和进度，HTTP、JSON、目标 ID 及返回值类型分类和请求规模峰值。冻结候选索引复用、回退顺序、跨批隔离与审核时 AI 结果优先。稀疏审核项的顺序、块选择和应用读取次数 |
+| [deep-clean-summary.mjs](../tests/deep-clean-summary.mjs) | 两套宿主聊天目录错误与空列表、审核等待期间的运行替换、停止与重开、仅初始选择可取消、AI 请求部分/全部失败、回退后的诊断、原因分类去重和跨批峰值、旧记录白名单过滤、跳过无变化批次时的精简统计、跨批汇总、写入计数互斥与失败明细隔离、下一批预处理失败上报、EJS |
+| [deep-clean-view.mjs](../tests/deep-clean-view.mjs) | 资源选择/搜索局部更新、选中顺序与输入复用。扫描/批处理/Apply 固定进度字段、冻结统计/身份缓存、阶段/批次回退和 Lookahead 跳过。停止等待回执与跨批次失败明细，完成页资源标签转义与零值显示，区分 AI 和写入结果，展示失败原因并兼容旧诊断 |
 | [deep-clean-write-safety.mjs](../tests/deep-clean-write-safety.mjs) | 四类资源写前重读、指纹冲突和重读期间停止。Luker 世界书和人设条件写入、路径转义、缓存重读、活动人设冲突及回执不全。角色多标量与整数组条件、按 ID 定位、404 拒绝降级、普通宿主合并和精简镜像、写后校验、并发编辑、切聊天、Swipe 与显示缓存、Luker integrity。直接和审核应用停止后的成功、拒绝、冲突、预处理取消和跨运行隔离。全失败诊断码及存储受限时的汇总和原始错误 |
 | [deep-clean-v1-retry.mjs](../tests/deep-clean-v1-retry.mjs) | V2 约束冲突阻断整分支保存、V1 单次重建只投影一次、迁移前复查原值与最终约束、同区混用 V1/V2 拒绝与异区分两次保存、迁移前后整档校验、生成时间的 JSON 往返、并发追加和仅版本变化、同版本 Swipe 或聊天头变更、两宿主拒写不重试、临时失败在同一迁移版本上重试一次并复核实时聊天、迁移前后和重试期间停止的保存次数与部分写入提示、WASM 加载 |
 | [shujuku-replay.mjs](../tests/shujuku-replay.mjs) | Late-V1 种子行校验，V2 多隔离区单次收集和独立回放、损坏快照与私有过渡根拒写、跨帧版本继承、新旧时间线混排、同名与别名隐藏、旧键重定向、歧义拒绝与无关表追加、结构事件行合并与追加顺序、跨帧行更新的整库克隆次数、删除再插入、非法中间行与非表目标拒绝、SQL 与检查点交错、SQL 别名、参数与异常关库、两版 Schema 迁移、列重排、缺省列、宿主隐藏位置与物理列冲突、显示表头写集、批量定位的行读取次数与同一行多列合并、定位冲突、唯一值交换、唯一约束和 CHECK 冲突时多隔离区不追加、追加 revision 和重读 |
@@ -170,6 +170,6 @@ node --test tests/persistence.mjs
 | SillyTavern | 检查助手延迟就绪、按钮开关同步失败回滚、同 ID 用户脚本冲突。分别在有无规则路由时检查生成和模型列表，路径见[硬边界](architecture.md#硬边界)第 6 条 |
 | SillyTavern 旧脚本维护 | 取消时不调用清理。确认后仅删除完全匹配的自有脚本，保留用户修改，核对无匹配、删除数量、缺少读写能力和失败提示 |
 | 导览 | 主界面与 Deep Clean 动态目标、手机端可见性、正常/首次/错误层 Esc 只关闭导览并恢复入口焦点，不启动处理 |
-| 诊断 | 升级后核对旧请求错误、复制内容和级别 4 的净化输出，清空后检查全局日志。禁用本地存储后核对 Deep Clean 结果和清除失败提示。安全日志和 Deep Clean 诊断不含正文/密钥；AI 上下文仅内存显示请求凭据已遮蔽的请求/响应正文；分组复制、清空、不自动上传 |
+| 诊断 | 升级后核对旧请求错误、复制内容和级别 4 的净化输出，清空后检查全局日志。禁用本地存储后核对 Deep Clean 结果和清除失败提示。模拟请求失败并核对原因、次数和安全 JSON，确认安全日志和 Deep Clean 诊断不含正文/密钥；AI 上下文仅内存显示请求凭据已遮蔽的请求/响应正文；分组复制、清空、不自动上传 |
 
 未在目标宿主执行的项目必须写“未实测”，不能以单元测试代替宿主验收。

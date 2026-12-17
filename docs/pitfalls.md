@@ -1,6 +1,6 @@
 # 复发陷阱与防护手册
 
-> 类型：手册/经验库 | 状态：current | 最后核对：2026-12-15 | 适用：dev / manifest 3.10.x
+> 类型：手册/经验库 | 状态：current | 最后核对：2026-12-17 | 适用：dev / manifest 3.10.x
 
 按 architecture 的修改导航或下方索引定位 P-xx，只展开相关条目。每条依次记录现象、根因、防护、回归、禁止捷径和剩余风险；代码和测试是最终事实。
 
@@ -137,6 +137,7 @@
 - **根因**：计数集合不互斥；`unprocessed` 被硬编码；Direct Apply 不检查全部失败。若在内层先记录失败并执行停止清理，外层会把错误误判为主动停止。
 - **当前防护**
   - 同一 AI 请求仅部分条目通过时保留有效结果，全部未通过则计为请求失败。`deriveDeepCleanCompletionSummary` 单独统计写入结果和 `failedUnits`。完成页和诊断共用 `hasFailures`，回退成功也报告 AI 失败。
+  - 安全 JSON 的 `aiFailureCounts` 按请求对每种原因计一次，包含部分成功。配置缺失也会触发回退，计划数不代表实际发出的请求数。`aiRequestMax` 分别记录单次计划条目数、目标数、提示词长度和已取得响应文本长度的最大值（字符串 `length`）。读写本地记录时仅保留固定类别、有效 HTTP 状态和数值，不保存正文、异常原文或目标 ID。旧记录缺少这些字段时不推算原因。
   - `shouldAbortDeepCleanDirectApply` 在写入全部失败时中止。直接写入与预处理错误由外层统一上报。诊断保留 `direct_apply_all_failed`，本地存储不可用或配额耗尽时仍返回汇总或原始错误。
   - 直接应用和审核应用停止时等待当前单元返回，按回执区分已应用、失败或需复核。因停止而取消的写入不计失败。停止时有失败才记 `stopped_with_failures`，主动停止不覆盖最近成功记录。
 - **回归**：`tests/deep-clean-summary.mjs`、`tests/deep-clean-view.mjs`、`tests/deep-clean-write-safety.mjs`。

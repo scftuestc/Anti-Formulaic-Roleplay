@@ -165,6 +165,8 @@ for (const failure of ['missing connection', 'rejection', 'timeout', 'stop']) {
         assert.deepEqual(progress, stopped ? [0] : [0, 1]);
         assert.equal(Boolean(result.stopped), stopped);
         assert.deepEqual(result.aiFailedRequestIndexes, stopped ? [] : [0]);
+        const reason = { 'missing connection': 'missing_connection', rejection: 'request_error', timeout: 'timeout' }[failure];
+        assert.deepEqual(result.aiFailureCounts, stopped ? {} : { [reason]: 1 });
         assert.deepEqual(result.aiPartialRequestIndexes, []);
         assert.deepEqual(result.aiFailedItemIndexes, stopped ? [] : [0, 1]);
         assert.deepEqual(result.aiProposedResults, []);
@@ -174,6 +176,44 @@ for (const failure of ['missing connection', 'rejection', 'timeout', 'stop']) {
         assert.equal(run.programProposedResults[0].programCandidate, 'A');
     });
 }
+
+test('AI failure diagnostics distinguish transport, provider, response and target errors without retaining text', async t => {
+    installFakeHost();
+    const run = planningRun(['A', 'B']);
+    run.input.aiConnection = { baseUrl: 'https://fixture.invalid', apiKey: 'fixture-secret', model: 'fixture' };
+    run.aiRequestPlan = planDeepCleanAiRequests(run);
+    const prompt = renderDeepCleanAiRequest(run, run.aiRequestPlan.requests[0]).prompt;
+    let reply;
+    t.after(installTavernHelper(async () => {
+        if (reply instanceof Error) throw reply;
+        return reply;
+    }));
+    for (const [response, reason, partial = false] of [
+        [Object.assign(new Error('fixture-secret'), { response: { status: 429 } }), 'http_429'],
+        [Object.assign(new Error('fixture-secret'), { status: 999, reason: 'fixture-secret' }), 'request_error'],
+        ['[API 错误] fixture-secret', 'provider_error'],
+        ['', 'empty_response'],
+        ['{"fixture-secret":', 'invalid_json'],
+        ['{"fixture-secret":}', 'invalid_json'],
+        ['{"item-0-hit-1":"X","item-1-hit-1":"Y","hit-1":"fixture-secret"}', 'id_mismatch'],
+        ['{}', 'id_mismatch'],
+        ['{"item-0-hit-1":"X","item-1-wrong":"fixture-secret"}', 'id_mismatch', true],
+        ['{"item-0-hit-1":"X","item-1-hit-1":{}}', 'invalid_value', true],
+    ]) {
+        reply = response;
+        const result = await executeDeepCleanAiRequests(run);
+        assert.deepEqual(result.aiFailureCounts, { [reason]: 1 });
+        assert.deepEqual(result.aiFailedRequestIndexes, partial ? [] : [0]);
+        assert.deepEqual(result.aiPartialRequestIndexes, partial ? [0] : []);
+        assert.deepEqual(result.aiRequestMax, {
+            itemCount: 2, targetCount: 2, promptLength: prompt.length,
+            responseLength: typeof response === 'string' ? response.length : 0,
+        });
+        assert.doesNotMatch(JSON.stringify(result), /fixture-secret/);
+    }
+    run.input.aiConnection.additionalParameters = '{';
+    assert.deepEqual((await executeDeepCleanAiRequests(run)).aiFailureCounts, { configuration: 1 });
+});
 
 test('fallback reads candidates once per batch, keeps unchanged originals out and preserves result order', async () => {
     const count = 100;

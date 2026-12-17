@@ -1,6 +1,8 @@
 import { buildAiRewriteGenerateRawConfig, callAiRewriteGenerateRaw, getAiRewriteTransport } from '../aiRewrite/generation.js';
+import { AiProxyResponseError } from '../aiRewrite/isolatedRequest.js';
+import { safeAiRequestError } from '../aiRewrite/debug.js';
 import { waitForTavernHelperGenerationApi } from '../integrations/tavernHelper.js';
-import { parseAiRewriteResponseObject, validateAiRewriteEntries } from '../aiRewrite/response.js';
+import { AiRewriteResponseFormatError, parseAiRewriteResponseObject, validateAiRewriteEntries } from '../aiRewrite/response.js';
 import { getPresetAiRewriteSettings } from '../presets/model.js';
 import { deepCleanRuntimeState } from './state.js';
 import { indexDeepCleanCandidates, renderDeepCleanAiRequest } from './aiPlanning.js';
@@ -23,6 +25,14 @@ function hasCompleteConnection(aiSettings) {
     return Boolean(aiSettings.baseUrl && aiSettings.apiKey && aiSettings.model);
 }
 
+function classifyRequestFailure(error, fallback) {
+    if (error instanceof AiProxyResponseError) return error.reason;
+    if (error instanceof AiRewriteResponseFormatError && error.diagnostic?.reason === 'host-api-error') return 'provider_error';
+    if (fallback !== 'request_error') return fallback;
+    const { status } = safeAiRequestError(error);
+    return status ? `http_${status}` : fallback;
+}
+
 function partitionResponseEntries(parsed, requestItems) {
     const entriesByItemIndex = new Map(requestItems.map((item) => [item.itemIndex, []]));
     for (const entry of Object.entries(parsed)) {
@@ -30,7 +40,7 @@ function partitionResponseEntries(parsed, requestItems) {
         const ownerMatch = id.match(/^item-(\d+)(?:-|$)/);
         const itemIndex = ownerMatch ? Number(ownerMatch[1]) : -1;
         const ownedEntries = entriesByItemIndex.get(itemIndex);
-        if (!ownedEntries) throw new Error(`Deep Clean AI returned unowned id: ${id || '(empty)'}`);
+        if (!ownedEntries) return null;
         ownedEntries.push(entry);
     }
     return entriesByItemIndex;
@@ -110,8 +120,13 @@ export async function executeDeepCleanAiRequests(run, { onProgress, shouldStop }
     const failedItemIndexes = new Set();
     const failedRequestIndexes = [];
     const partialRequestIndexes = [];
+    const aiFailureCounts = {};
+    const aiRequestMax = { itemCount: 0, targetCount: 0, promptLength: 0, responseLength: 0 };
+    const countFailure = reason => { aiFailureCounts[reason] = (aiFailureCounts[reason] || 0) + 1; };
     const result = () => ({
         aiProposedResults,
+        aiFailureCounts,
+        aiRequestMax,
         programProposedResults: fallbackResults ? [...fallbackResults.values()] : programResults,
         aiFailedItemIndexes: [...failedItemIndexes].sort((left, right) => left - right),
         aiFailedRequestIndexes: failedRequestIndexes,
@@ -139,7 +154,11 @@ export async function executeDeepCleanAiRequests(run, { onProgress, shouldStop }
     for (const [requestIndex, request] of requests.entries()) {
         if (shouldStop?.()) return { ...result(), stopped: true };
         const { prompt, requestItems } = renderDeepCleanAiRequest(run, request);
+        aiRequestMax.itemCount = Math.max(aiRequestMax.itemCount, requestItems.length);
+        aiRequestMax.targetCount = Math.max(aiRequestMax.targetCount, requestItems.reduce((sum, item) => sum + item.rewriteItems.length, 0));
+        aiRequestMax.promptLength = Math.max(aiRequestMax.promptLength, prompt.length);
         let entriesByItemIndex = null;
+        let failure = 'missing_connection';
         if (connected) {
             const controller = new AbortController();
             const { signal } = controller;
@@ -147,13 +166,20 @@ export async function executeDeepCleanAiRequests(run, { onProgress, shouldStop }
             deepCleanRuntimeState.deepCleanAiController = controller;
             try {
                 const generationId = `veridis-deep-clean-${Date.now()}-${++deepCleanGenerationSequence}`;
+                failure = 'configuration';
                 const requestConfig = buildAiRewriteGenerateRawConfig(prompt, aiSettings, generationId);
+                failure = 'request_error';
                 const response = await callAiRewriteGenerateRaw(requestConfig, signal);
                 signal.throwIfAborted();
-                entriesByItemIndex = partitionResponseEntries(parseAiRewriteResponseObject(response), requestItems);
-            } catch {
-                // Timeouts and invalid responses use the same fallback as a missing connection.
+                const text = String(response || '');
+                aiRequestMax.responseLength = Math.max(aiRequestMax.responseLength, text.length);
+                failure = text.trim() ? 'invalid_json' : 'empty_response';
+                const parsed = parseAiRewriteResponseObject(text);
+                failure = 'id_mismatch';
+                entriesByItemIndex = partitionResponseEntries(parsed, requestItems);
+            } catch (error) {
                 if (signal.aborted && signal.reason !== 'timeout') return { ...result(), stopped: true };
+                failure = signal.aborted ? 'timeout' : classifyRequestFailure(error, failure);
             } finally {
                 clearTimeout(timeoutId);
                 if (deepCleanRuntimeState.deepCleanAiController === controller) deepCleanRuntimeState.deepCleanAiController = null;
@@ -161,10 +187,12 @@ export async function executeDeepCleanAiRequests(run, { onProgress, shouldStop }
         }
         if (shouldStop?.()) return { ...result(), stopped: true };
         if (!entriesByItemIndex) {
+            countFailure(failure);
             failedRequestIndexes.push(requestIndex);
             requestItems.forEach(failItem);
         } else {
             let invalidItems = 0;
+            const reasons = new Set();
             for (const requestItem of requestItems) {
                 try {
                     const itemById = new Map(requestItem.rewriteItems.map((item) => [item.id, item]));
@@ -172,12 +200,16 @@ export async function executeDeepCleanAiRequests(run, { onProgress, shouldStop }
                     const source = programSource(requestItem.itemIndex);
                     const aiCandidate = applyAcceptedItemRewrites(source, requestItem, accepted);
                     if (aiCandidate !== source) aiProposedResults.push({ itemIndex: requestItem.itemIndex, aiCandidate });
-                } catch {
+                } catch (error) {
+                    if (!(error instanceof AiRewriteResponseFormatError)) reasons.add('target_mismatch');
+                    else reasons.add(error.diagnostic?.reason === 'invalid-rewrite-value' ? 'invalid_value' : 'id_mismatch');
                     invalidItems++;
                     failItem(requestItem);
                 }
             }
             if (invalidItems > 0) {
+                // One request may fail for several reasons. Count each reason only once.
+                reasons.forEach(countFailure);
                 if (invalidItems === requestItems.length) failedRequestIndexes.push(requestIndex);
                 else partialRequestIndexes.push(requestIndex);
             }

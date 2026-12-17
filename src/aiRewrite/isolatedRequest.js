@@ -4,6 +4,13 @@ import { getAppContext } from '../host/appContext.js';
 export const aiRewriteProxyEndpoint = '/api/backends/chat-completions/generate';
 export const aiModelListProxyEndpoint = '/api/backends/chat-completions/status';
 
+export class AiProxyResponseError extends Error {
+    constructor(reason, message) {
+        super(message);
+        this.reason = reason;
+    }
+}
+
 function getHostRequestHeaders(context) {
     if (typeof context?.getRequestHeaders !== 'function') {
         throw new Error('当前宿主未提供 getRequestHeaders；已停止请求，避免触发正文生成');
@@ -71,18 +78,18 @@ async function readStreamedRewrite(response, signal) {
             const text = String(value?.data ?? '').trim();
             if (text === '[DONE]') { completed = true; break; }
             if (!text) continue;
-            if (value?.type === 'error') throw new Error('AI 改写流式接口返回错误，请检查改写接口配置');
+            if (value?.type === 'error') throw new AiProxyResponseError('provider_error', 'AI 改写流式接口返回错误，请检查改写接口配置');
             let data;
             try { data = JSON.parse(text); }
-            catch { throw new Error('AI 改写流式返回格式错误，未应用改写'); }
-            if (data?.error) throw new Error('AI 改写流式接口返回错误，请检查改写接口配置');
+            catch { throw new AiProxyResponseError('invalid_json', 'AI 改写流式返回格式错误，未应用改写'); }
+            if (data?.error) throw new AiProxyResponseError('provider_error', 'AI 改写流式接口返回错误，请检查改写接口配置');
             const choice = data?.choices?.find(item => (item.index ?? 0) === 0);
             if (typeof choice?.delta?.content === 'string') content += choice.delta.content;
             if (choice?.finish_reason != null) completed = true;
         }
         signal?.throwIfAborted();
-        if (!completed) throw new Error('AI 改写流式响应中断，未应用改写');
-        if (!content.trim()) throw new Error('AI 改写代理返回空响应或不支持的响应格式');
+        if (!completed) throw new AiProxyResponseError('stream_interrupted', 'AI 改写流式响应中断，未应用改写');
+        if (!content.trim()) throw new AiProxyResponseError('empty_response', 'AI 改写代理返回空响应或不支持的响应格式');
         return content;
     } finally {
         signal?.removeEventListener('abort', cancel);
@@ -144,9 +151,14 @@ export async function requestAiRewriteViaProxy(requestConfig, signal) {
     if (contentType.includes('text/event-stream') || (requestConfig.should_stream === true && !contentType.includes('application/json'))) {
         return readStreamedRewrite(response, signal);
     }
-    const data = await response.json();
-    if (data?.error) throw new Error('AI 改写代理返回错误，请检查改写接口配置');
+    let data;
+    try { data = await response.json(); }
+    catch (error) {
+        if (!(error instanceof SyntaxError)) throw error;
+        throw new AiProxyResponseError('invalid_json', 'AI 改写代理返回格式错误');
+    }
+    if (data?.error) throw new AiProxyResponseError('provider_error', 'AI 改写代理返回错误，请检查改写接口配置');
     const content = data?.choices?.[0]?.message?.content;
-    if (typeof content !== 'string' || !content.trim()) throw new Error('AI 改写代理返回空响应或不支持的响应格式');
+    if (typeof content !== 'string' || !content.trim()) throw new AiProxyResponseError('empty_response', 'AI 改写代理返回空响应或不支持的响应格式');
     return content;
 }

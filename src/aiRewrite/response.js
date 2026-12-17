@@ -50,7 +50,7 @@ export function parseAiRewriteResponseObject(rawText) {
 
 export function validateAiRewriteTargetValue(id, rawValue) {
     if (typeof rawValue !== 'string') {
-        throw new AiRewriteResponseFormatError(`API 返回 ${id} 的改写结果不是字符串`);
+        throw new AiRewriteResponseFormatError(`API 返回 ${id} 的改写结果不是字符串`, null, { reason: 'invalid-rewrite-value' });
     }
     return rawValue;
 }

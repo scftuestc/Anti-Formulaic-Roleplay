@@ -19,6 +19,10 @@ export function summarizeDeepCleanAiBatch(processedRun) {
         failedRequestCount: processedRun.aiFailedRequestIndexes.length,
         failedItemIndexes: processedRun.aiFailedItemIndexes,
         oversizedItemIndexes: processedRun.aiRequestPlan.oversizedItemIndexes,
+        ...(processedRun.aiRequestPlan.requests.length && {
+            aiFailureCounts: processedRun.aiFailureCounts,
+            aiRequestMax: processedRun.aiRequestMax,
+        }),
     };
 }
 
@@ -71,6 +75,8 @@ export function deriveDeepCleanCompletionSummary(lifecycle, { stopped = false } 
     if (run.input.processingMode === 'program-ai') {
         const aiFailedItemIndexes = new Set();
         const oversizedItemIndexes = new Set();
+        const aiFailureCounts = {};
+        const aiRequestMax = {};
         let totalAiRequestCount = 0;
         let partialAiRequestCount = 0;
         let failedAiRequestCount = 0;
@@ -78,10 +84,18 @@ export function deriveDeepCleanCompletionSummary(lifecycle, { stopped = false } 
             totalAiRequestCount += batch.requestCount;
             partialAiRequestCount += batch.partialRequestCount;
             failedAiRequestCount += batch.failedRequestCount;
+            for (const [reason, count] of Object.entries(batch.aiFailureCounts || {})) {
+                aiFailureCounts[reason] = (aiFailureCounts[reason] || 0) + count;
+            }
+            for (const [key, value] of Object.entries(batch.aiRequestMax || {})) {
+                aiRequestMax[key] = Math.max(aiRequestMax[key] || 0, value);
+            }
             batch.failedItemIndexes.forEach(index => aiFailedItemIndexes.add(index));
             batch.oversizedItemIndexes.forEach(index => oversizedItemIndexes.add(index));
         }
         Object.assign(summary, {
+            aiFailureCounts,
+            aiRequestMax,
             totalAiRequestCount,
             successfulAiRequestCount: totalAiRequestCount - partialAiRequestCount - failedAiRequestCount,
             partialAiRequestCount,

@@ -287,12 +287,16 @@ test('diagnostics distinguish write failures from AI failures without reclassify
         fixture.register('#blai-ai-debug-log').parent = panel;
         fixture.register('#blai-ai-monitor-output').parent = panel;
         renderDiagnostics({
-            latestFailure: { summary: { failedItemCount: 0, partialAiRequestCount: 1, failedAiRequestCount: 0, aiFailedItemCount: 2 } },
+            latestFailure: { summary: {
+                failedItemCount: 0, partialAiRequestCount: 1, failedAiRequestCount: 2, aiFailedItemCount: 3,
+                aiFailureCounts: { timeout: 1, http_429: 1, id_mismatch: 1 },
+            } },
             previousFailure: { summary: { failedItemCount: 3, failedAiRequestCount: 1 } },
         });
         assert.match(panel.innerHTML, /写入失败或需复核<\/dt><dd>0/);
         assert.match(panel.innerHTML, /AI 请求部分成功<\/dt><dd>1/);
-        assert.match(panel.innerHTML, /AI 处理失败项<\/dt><dd>2/);
+        assert.match(panel.innerHTML, /AI 处理失败项<\/dt><dd>3/);
+        assert.match(panel.innerHTML, /AI 失败原因.*超时.*1.*HTTP 429.*1.*ID 不匹配.*1/);
         assert.match(panel.innerHTML, /<dt>失败项<\/dt><dd>3/);
     } finally { fixture.restore(); }
 });

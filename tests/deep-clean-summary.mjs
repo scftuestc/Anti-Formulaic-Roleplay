@@ -5,7 +5,7 @@ import { deepCleanRuntimeState } from '../src/deepClean/state.js';
 import { loadDeepCleanResourceInventory } from '../src/deepClean/inventory.js';
 import { executeDeepCleanAiRequests } from '../src/deepClean/aiProcessing.js';
 import { summarizeDeepCleanAiBatch } from '../src/deepClean/summary.js';
-import { getDeepCleanDiagnosticSlots } from '../src/deepClean/diagnostics.js';
+import { createDeepCleanSafeDiagnostic, getDeepCleanDiagnosticSlots, recordDeepCleanFailure } from '../src/deepClean/diagnostics.js';
 import { installFakeHost, installTavernHelper, resetHostGlobals } from './helpers/host.mjs';
 
 test('Luker chat listing distinguishes a failed index from an empty catalog', async (t) => {
@@ -159,11 +159,13 @@ test('AI item validation distinguishes partial, failed and successful requests w
     assert.deepEqual(result.aiProposedResults.map(item => item.itemIndex), [0, 3]);
     assert.deepEqual(result.aiFailedItemIndexes, [1, 2]);
     assert.deepEqual(result.aiFailedRequestIndexes, [1]);
+    assert.deepEqual(result.aiFailureCounts, { id_mismatch: 2 });
     const summary = deriveDeepCleanCompletionSummary(lifecycleFixture({
         run, aiBatchSummaries: [summarizeDeepCleanAiBatch({ ...run, ...result })],
         applyResults: [{ unitResults: [{ status: 'applied', itemIndexes: [0, 1, 3] }] }],
     }));
     assert.equal(summary.totalAiRequestCount, 3);
+    assert.deepEqual(summary.aiFailureCounts, { id_mismatch: 2 });
     assert.equal(summary.successfulAiRequestCount, 1);
     assert.equal(summary.partialAiRequestCount, 1);
     assert.equal(summary.failedAiRequestCount, 1);
@@ -212,6 +214,29 @@ test('applied fallback after a partial AI failure still produces a safe failure 
     assert.doesNotMatch(stored, /private-marker/);
 });
 
+test('safe diagnostic storage only keeps known AI reasons, HTTP codes and numeric peaks', () => {
+    let raw;
+    const storage = { setItem: (_, value) => { raw = value; }, getItem: () => raw };
+    const record = createDeepCleanSafeDiagnostic({
+        outcome: 'failure', terminalStage: 'complete',
+        summary: {
+            aiFailureCounts: { timeout: 2, http_429: 1, http_612: 1, private: 4, invalid_json: -1, id_mismatch: 'private' },
+            aiRequestMax: { itemCount: 2, targetCount: 3, promptLength: 30, responseLength: 5, private: 99 },
+            aiFailedOriginalItemCount: 1, aiFailedAppliedItemCount: 2,
+        },
+    });
+    recordDeepCleanFailure(record, storage);
+    assert.doesNotMatch(raw, /private|http_612/);
+    const tampered = JSON.parse(raw);
+    tampered.recentFailures[0].summary.aiFailureCounts.private = 1;
+    raw = JSON.stringify(tampered);
+    assert.deepEqual(getDeepCleanDiagnosticSlots(storage).latestFailure.summary, {
+        aiFailureCounts: { timeout: 2, http_429: 1 },
+        aiRequestMax: { itemCount: 2, targetCount: 3, promptLength: 30, responseLength: 5 },
+        aiFailedOriginalItemCount: 1, aiFailedAppliedItemCount: 2,
+    });
+});
+
 test('completion aggregates AI requests across batches and counts each affected item once', async () => {
     const { deriveDeepCleanCompletionSummary } = await import('../src/deepClean/lifecycle.js');
     const lifecycle = lifecycleFixture({
@@ -224,6 +249,8 @@ test('completion aggregates AI requests across batches and counts each affected 
             aiFailedRequestIndexes: index ? [] : [0],
             aiPartialRequestIndexes: index ? [0] : [],
             aiFailedItemIndexes: [index],
+            aiFailureCounts: { id_mismatch: 1 },
+            aiRequestMax: { itemCount: index + 1, targetCount: 4 - index, promptLength: 20, responseLength: 5 },
         })),
         applyResults: [
             { unitResults: [{ status: 'failed', itemIndexes: [0, 1], resourceKey: 'first' }] },
@@ -232,6 +259,8 @@ test('completion aggregates AI requests across batches and counts each affected 
     });
     const summary = deriveDeepCleanCompletionSummary(lifecycle);
     assert.equal(summary.totalAiRequestCount, 2);
+    assert.deepEqual(summary.aiFailureCounts, { id_mismatch: 2 });
+    assert.deepEqual(summary.aiRequestMax, { itemCount: 2, targetCount: 4, promptLength: 20, responseLength: 5 });
     assert.equal(summary.successfulAiRequestCount, 0);
     assert.equal(summary.partialAiRequestCount, 1);
     assert.equal(summary.failedAiRequestCount, 1);
