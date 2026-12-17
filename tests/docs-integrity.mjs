@@ -133,6 +133,25 @@ test('manual tables keep the same column count, including pipes in inline code',
     }
 });
 
+test('module ownership tables point to existing sources and name identifiers found there', () => {
+    const section = readDoc('architecture.md').split('## 模块所有权')[1].split('\n## ')[0];
+    const rows = section.split('\n').filter((line) => line.startsWith('| `'));
+    assert.ok(rows.length, 'missing module ownership rows');
+    for (const row of rows) {
+        const [paths, , entries] = tableCells(row);
+        const files = Array.from(paths.matchAll(/`([^`]+)`/g), ([, file]) => file);
+        const directory = path.dirname(files[0]);
+        if (files[0].endsWith('/*')) {
+            assert.ok(statSync(path.join(root, directory)).isDirectory(), paths);
+            continue;
+        }
+        const source = files.map((file) => read(file.includes('/') ? file : path.join(directory, file))).join('\n');
+        for (const [, name] of entries.matchAll(/`(\w+)`/g)) {
+            assert.match(source, new RegExp(`\\b${name}\\b`), `${paths} missing identifier ${name}`);
+        }
+    }
+});
+
 test('the testing manual lists each default test file once', () => {
     const catalog = readDoc('testing.md').split('## 测试分类')[1].split('\n## ')[0];
     const links = relativeLinks(catalog).filter((target) => /^\.\.\/tests\/[^/]+\.mjs$/u.test(target));

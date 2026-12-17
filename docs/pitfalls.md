@@ -90,12 +90,10 @@
 
 ## P-07 retention 与 cleanse 双重入队
 
-- **现象**：每条净化或 AI apply 触发两次完整聊天保存。
-- **根因**：`maintainDiffRetention` 内部入队，调用方又因为文本变化再次入队。
-- **当前防护**：retention 支持不自行入队；`chat/cleanse.js` 和 `aiRewrite/apply.js` 把 retention 变化合并进一次 `queueIncrementalChatSave`。
-- **回归**：`tests/incremental-save-count.mjs`。
-- **禁止**：在 retention、Diff 渲染、UI 投影中顺手保存；在同一个操作链上多次入队。
-- **剩余风险**：新增调用方可能忘记合并 save，测试只覆盖已知 cleanse/apply 路径。
+- **风险**　净化和裁剪分别入队，可能重复保存。队列合并可能掩盖重复入队。
+- **当前防护**　`chat/cleanse.js` 和 `aiRewrite/apply.js` 调用 `maintainDiffRetention({ queueSave: false })`，合并变更后统一入队。独立裁剪保留默认保存行为（C-10）。
+- **回归**　`tests/incremental-save-count.mjs` 核对合并后的宿主保存次数和快照。
+- **禁止**　在同一操作中重复入队，或从 Diff 渲染、UI 投影触发保存。
 
 ## P-08 把“没有异常”当作保存成功
 
@@ -184,12 +182,10 @@
 
 ## P-15 Diff 元数据是持久 schema，不是临时对象
 
-- **现象**：新增字段后旧聊天全部无法打开 Difference；保留窗口裁剪丢失撤回保护；Swipe 删除后元数据指向错误分支。
-- **根因**：`messageMeta.js` 是 canonical 校验的唯一入口，字段会写入聊天消息并跨会话保存；旧格式迁移是破坏性的。
-- **当前防护**：`isCanonical`、`normalizeAiUnchanged`、`getMessageDiffMeta`、`writeMessageDiffAiStage`、`pruneChatDiffMetadata`、`migrateChatDiffMetadata`、`deleteMessageDiffSwipe` 必须同步。
-- **回归**：`tests/unchanged-targets.mjs`、`tests/diff-compare.mjs`；旧迁移目前缺专门测试。
-- **禁止**：只往写入对象加字段；在 `diff/events.js` 直接改 `__blai_diff_branch_meta`；扩大保留窗口来“避免丢数据”。
-- **剩余风险**：旧 `hasAiTrace/finalSource` 记录中不可恢复的比较文本会被删除，兼容承诺需在 decisions 中明确。
+- **风险**　写入和读取的格式不一致会使旧阶段失效。裁剪或删除 Swipe 时还可能误删撤回保护、错配分支。
+- **迁移**　`migrateChatDiffMetadata` 要求旧 `hasAiTrace`/`finalSource` 记录含原文和 Program 文本。有 AI 轨迹时还需 `finalSource === "program"` 和 AI 文本。不兼容的阶段记录会被删除。旧 `__blai_is_reverted` 独立迁移，保护范围仍跨 Swipe（C-07）。
+- **禁止**　绕过 `diff/messageMeta.js` 改字段。变更时同步核对校验、读写、迁移、裁剪和 Swipe 重编号。
+- **回归**　`tests/unchanged-targets.mjs` 覆盖分支标记、撤回与裁剪，迁移等见[缺测区](testing.md#已知缺测区)。
 
 ## P-16 以“恢复上游完整功能”为由复活已删除模块
 
@@ -225,11 +221,10 @@
 
 ## P-19 顶层事件绑定与原生对话框的遗留问题
 
-- **现象**：顶层 `.off(event, selector)` 可能解除其他扩展的同类绑定。移动端或无头环境下 `confirm`/`prompt` 不可控。
-- **根因**：`src/events.js` 历史绑定大量使用顶层 selector；部分设置和预设流程仍用原生对话框。
-- **当前防护**：已有注释审计；新的 modal 使用 `ui/modal.js`，破坏性确认使用 `ui/notifications.js`；自动预设绑定使用 `showRiskConfirmModal`，不再新增裸 `confirm`。
-- **回归**：`tests/event-bindings.mjs` 静态锁定已移除绑定和保留键盘/重置路径；`tests/guided-tour.mjs` 用合成 DOM 组合导览与 modal 的 Escape 监听。真实事件顺序、事件命名空间冲突仍无专项测试。
-- **禁止**：在没有确认冲突范围时整体重写 170+ 个绑定；新增裸 `confirm`/`prompt`。
+- **风险**　多个模块在 `document` 上绑定事件，`.off(event, selector)` 可能解除其他扩展的绑定。规则、预设和 AI 设置仍有原生对话框，在移动端或无头环境下难以控制。
+- **当前防护**　新弹窗使用 `ui/modal.js`，破坏性确认走 `ui/notifications.js`。自动预设绑定使用 `showRiskConfirmModal`。
+- **回归**　`tests/event-bindings.mjs` 静态核对绑定、键盘和重置路径。`tests/guided-tour.mjs` 模拟导览与弹窗的 Escape 监听。真实传播顺序和命名空间冲突仍缺测。
+- **禁止**　未核实选择器冲突范围就批量改绑，或新增裸 `confirm`/`prompt`。
 - **剩余风险**：已知技术债，暂缓处理。
 
 ## P-20 自动预设绑定绕过未保存检查

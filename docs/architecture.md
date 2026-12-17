@@ -20,7 +20,7 @@
 | 消息/Swipe | `chat/messageBranch.js`、`chat/display.js`、`host/lifecycleEvents.js` | C-01、C-05、C-09、C-21、C-22，P-03、P-06 | `message-branch`、`host-order`、`manual-rebase`、`display-notification-identity`、`diff-button-live` |
 | 消息栏透视按钮 | `diff/view.js`、`dom/observer.js`、`host/lifecycleEvents.js`、`styles/diff.css` | P-22 | `diff-button-live` |
 | 聊天保存 | `host/context.js`、`chat/persistence.js`、`host/lifecycleEvents.js` | C-08～C-10；P-05～P-08 | `persistence`、`incremental-save-count`、`host-order` |
-| Difference/撤回 | `diff/events.js`、`messageMeta.js`、`state.js`、`compare.js`、`retention.js` | C-02、C-07，P-15 | `diff-compare`、`diff-document`、`unchanged-targets`、`manual-rebase` |
+| Difference/撤回 | `diff/events.js`、`messageMeta.js`、`state.js`、`compare.js`、`background.js`、`relatedRules.js`、`retention.js` | C-02、C-07、C-10，P-07、P-15 | `diff-compare`、`diff-document`、`diff-related-rules`、`unchanged-targets`、`manual-rebase`、`incremental-save-count` |
 | Deep Clean | `deepClean/lifecycle.js`、`batches.js`、`summary.js`，其他入口见[模块所有权](#deep-clean-与-shujuku) | C-11、C-15～C-18、C-25、C-28，P-09～P-12、P-21、P-23 | `deep-clean-inventory`、`deep-clean-planning`、`deep-clean-summary`、`deep-clean-view`、`deep-clean-write-safety`、`deep-clean-v1-retry`、`streaming` |
 | Shujuku | `shujuku/storageEvidence.js`、`realtime.js`、`shujuku/deepClean/replay.js`、`logReplay.js`、`sheetIdentity.js`、`v1.js`，SQL 与迁移见[模块所有权](#deep-clean-与-shujuku) | C-16、C-24，P-10、P-17 | `deep-clean-v1-retry`、`shujuku-realtime`、`shujuku-replay` |
 | 启动/设置迁移 | 根目录 `index.js`、`host/bootGuard.js`、`settings/defaults.js`、`migration.js` | C-23、C-26、C-27，[兼容规则](development.md#设置与持久数据兼容) | `boot-guard`、`settings-cleanup`、`request-options`、`ai-prompt`、`builtin-preset`、`theme` |
@@ -121,10 +121,11 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/chat/persistence.js` | 增量保存队列、合并、身份守卫、单次重试、integrity 观测、卸载 flush | `queueIncrementalChatSave`、`queueIncrementalChatSaveAfterHostSwipeSlot`、`flushIncrementalChatSave` |
 | `src/chat/display.js` | 宿主消息 DOM 刷新、扩展兼容补偿和延迟渲染/更新通知的身份复核 | `refreshMessageDisplay` |
 | `src/diff/messageMeta.js` | 每分支阶段记录、canonical 校验、`aiUnchanged`、裁剪、旧元数据迁移 | `getMessageDiffMeta`、`writeMessageDiffProgram`、`writeMessageDiffAiStage`、`pruneChatDiffMetadata` |
-| `src/diff/state.js` | Difference 查看器当前状态和阶段比较结果 | `getDiffComparisonForMessage`、`refreshDiffViewer` |
+| `src/diff/state.js`、`events.js` | 查看器状态、阶段选择、撤回、重新净化、手动 AI | `getDiffComparisonForMessage`、`refreshDiffViewer`、`bindDiffEvents`、`recleanseDiffMessageAtIndex` |
 | `src/diff/compare.js` | Myers diff、差异渲染、未修改目标投影 | `getTextDiffOperations`、`renderDiffDocument` |
-| `src/diff/retention.js` | 数据变更时应用保留窗口，不负责 DOM | `maintainDiffRetention` |
-| `src/diff/events.js` | Difference 弹窗、撤回、重净化、手动 AI | `bindDiffEvents`、`toggleCurrentDiffRevert` |
+| `src/diff/background.js`、`worker.js` | Difference 文档渲染和 Deep Clean 审核共用的 Worker 调度与取消 | `renderDiffDocumentInBackground`、`compareTextPairsInBackground` |
+| `src/diff/relatedRules.js` | 根据选区和上下文查找相关规则 | `findRelatedRulesForDiffChange` |
+| `src/diff/tracking.js`、`retention.js` | 选出窗口内最近的非用户消息，裁剪窗口外的阶段记录 | `getLatestAssistantMessageIndices`、`maintainDiffRetention` |
 | `src/dom/observer.js`、`src/dom/protection.js` | 观察消息 DOM 变化，筛选允许处理的节点和输入框 | `initDomObserver`、`isProtectedNode`、`isAllowedChatInputElement` |
 | `src/diff/view.js` | 在消息栏创建、更新和清理透视按钮 | `ensureMessageDiffButton`、`injectDiffButtons` |
 
@@ -205,7 +206,7 @@ index.js（唯一直接导入宿主模块的组合根）
 宿主消息事件 → `finalizeGenerationMessage`（`host/lifecycleEvents.js`）→ 核对分支及用户编辑 → 更新旧阶段并询问 `markAiRewriteFinalCleanseReady`：
 
 - 目标失效或用户已改动正文时，保留原有 Diff，丢弃本次自动任务。
-- 校验通过且 AI 不拥有终稿时，`performIncrementalCleanse` → `applyScopedReplacements` → `commitCurrentMessageText` → 写 Program 阶段元数据 → retention → 一次保存入队。
+- 校验通过且 AI 不拥有终稿时，`performIncrementalCleanse` → `applyScopedReplacements` → `commitCurrentMessageText` → 写 Program 阶段元数据 → 裁剪 → 有变化时合并入队（C-10）。
 - 流式期间，普通进度在同一动画帧内只对宿主最新提交的完整正文执行一次 `applyStreamingProgram`，仅更新视觉预览。AI 范围检测随宿主进度执行。`isFinal` 先撤销待绘制帧，再同步处理宿主提交的文本。无 `requestAnimationFrame` 时也同步预览。
 
 ### 3. 自动 AI 改写
@@ -224,25 +225,22 @@ index.js（唯一直接导入宿主模块的组合根）
 
 ### 5. Difference、撤回与保留
 
-`cleanse`/AI apply 写入 `originalMes → aiMes|null → programMes`。查看器用 `diff/state.js` 生成阶段对，`diff/compare.js` 计算 Myers diff，worker 负责渲染；`diff/retention.js` 只保留最近窗口。撤回只在当前正文等于已记录的 Program 阶段时允许，撤回后普通净化不得再次改写该消息。
+净化与 AI 写回按分支记录 `originalMes → aiMes|null → programMes`。查看器选定阶段对，交给 Worker 调用 `compare.js` 渲染。Deep Clean 审核复用同一路径获取差异操作。每次请求各用一个 Worker，完成、失败或取消后终止。
+
+仅当当前正文仍等于记录的 `programMes` 时才能撤回。移出保留窗口时可删去比较文本，仍须保留撤回标记。重新净化见 C-07，旧记录迁移见 [陷阱索引](pitfalls.md#陷阱索引) P-15。
 
 ### 6. Deep Clean
 
-`startDeepCleanRun` → 选择资源 → 冻结输入 → 读取 content items → 扫描 → Program 处理（可选 AI）→ Review/Direct Apply → 按资源 unit 写入 → 完成/停止/错误汇总。
+`startDeepCleanRun` → 选择资源 → 冻结输入 → 读取与扫描 → Program 处理（可选 AI）→ 审核或直接应用 → 分单元写入 → 汇总。仅助手传输需预检生成与取消能力，失败时保留初始选择，不冻结或读取资源（C-25、C-28）。
 
-程序 + AI 模式仅在选用助手传输时等待生成与取消能力，预检失败保留初始选择，不冻结或读取资源。请求超时与取消见 C-25、C-28。写入 unit 之间没有全局事务。各资源写前复核范围见 [P-09](pitfalls.md#p-09-deep-clean-只校验目标条目就整文件写回)。服务器已接受写入但校验或实时同步失败时，保留需复核提示。
+两种应用方式共用 `persistApplyBatch`，无全局回滚。各资源写前复核见 [P-09](pitfalls.md#p-09-deep-clean-只校验目标条目就整文件写回)。服务端已接受写入但校验或实时同步失败时提示复核。写入中停止会进入 `stopping`，取消 AI 预处理、阻止后续保存，等当前回执返回后汇总并释放运行。被替换的运行只能收集自己的回执，不能更新新工作区或写终态诊断。
 
-直接应用和审核应用共用 `persistApplyBatch`。写入期间请求停止，当前运行进入 `stopping`，阻止后续保存并取消 AI 预处理。当前单元返回后核对回执，汇总各批已有结果，再释放运行并显示停止页。被替换的运行只能收集自己的回执，不能更新新工作区或写入终态诊断。
+`aiPlanning.js` 按顺序扩展候选组，提示词超限时二分查找能放下的最长前缀，请求串行执行。界面和规划共用 `resolveDeepCleanAiBatchMode`。切换规则集重置 `aiBatchMode`，选择仅限本次运行，不改预设或普通聊天。
 
-`aiPlanning.js` 按条目顺序扩展候选批次，超限时二分查找能放下的最长前缀。来源合计最多 40,000。改写目标按投影后的 `rewriteItems` 计数，同一目标命中多次只算一次。单条超过合批限制时独占请求。
-
-`resolveDeepCleanAiBatchMode` 供运行设置和规划共用。`aiBatchMode` 仅在本次运行冻结，切换规则集时清除选择。内置“默认规则集”的 `maxItemsPerRequest` 为出厂值 10 时默认选“均衡”，其他情况默认选“按预设”。均衡合批最多 20 条内容、40 个改写目标，分别限制整组失败影响的条数和模型需返回的键值对数。按预设合批沿用冻结的 `maxItemsPerRequest` 作为目标数上限。两种方式均串行请求，不改动预设或普通聊天。
-
-已知输出上限时，合批还要估算返回量。按目标 ID 和目标原文组成紧凑 JSON 的字符串 `length` 估算，每个 UTF-16 码元按 1 token 计，包含转义和分隔符，不计上下文。冻结预设的 `maxTokens` 对应 `max_tokens`，附加参数可覆盖，排除字段优先。与 `max_completion_tokens` 同时存在时取较小的正数，均无正数时不设估算上限。估算只用于合批，不改变请求参数，也不保证模型输出一定完整。参数解析失败由执行阶段报告并回退。
-
-完整提示词用 `renderMultiItemPromptPure` 实际渲染，以字符串 `length` 计，最多 50,000。单条提示词超限时保留程序回退所需的投影，不拆分条目。
-
-`aiProcessing.js` 收到明确的 HTTP 429 后照常报告该组失败并回退，不重发。代理把 `Retry-After` 秒数或日期转换为等待时长，最多等待 60 秒。没有有效时长时，连续 429 依次等待 1、2、4、8 秒，随后保持 8 秒，收到其他结果后重置。等待截止时间按冻结输入隔离，同一运行跨审核批次只等待剩余时间，末组结束后不空等。等待可停止，请求超时从等待结束后起算。
+- **合批**　内置默认规则集的 `maxItemsPerRequest` 为出厂值 10 时默认“均衡”，每组最多 20 条内容、40 个改写目标。其余默认“按预设”，目标上限取冻结的 `maxItemsPerRequest`。按投影后的 `rewriteItems` 计数，重复命中同一目标只算一次。
+- **长度**　合批来源总长上限 40,000。`renderMultiItemPromptPure` 渲染的完整提示词上限 50,000，均按字符串 `length` 计。单条超过合批限制时独占请求，单条提示词超限则保留投影并回退 Program，不拆分。
+- **输出估算**　目标 ID 与原文组成紧凑 JSON，含转义和分隔符，按每个 UTF-16 码元 1 token 估算。`maxTokens` 对应 `max_tokens`，附加参数可覆盖，排除优先。与 `max_completion_tokens` 取最小正值，无正值则不限。只影响合批，不改请求参数。参数解析失败由执行阶段报告并回退。
+- **限流**　`aiProcessing.js` 遇 HTTP 429 时该组失败并回退，不重发。下次请求前按 `Retry-After` 秒数或日期等待，最多 60 秒。无有效时长时，连续 429 依次等待 1、2、4、8 秒，之后保持 8 秒，遇其他结果重置。按冻结输入隔离，跨审核批次只等剩余时间，末组不空等。等待可停止，结束后才开始计算请求超时。
 
 ### 7. Shujuku
 
@@ -268,10 +266,10 @@ Program、AI 和回退共用槽位检查。新 Swipe 数组已扩展、槽仍为
 | C-04 | 一条消息的终稿只能有一个所有者：AI 或 Program；延迟结果按实际提交确认归属，部分目标保留原文也不得重复提交。失败或被取消必须交还 Program，用户已编辑时不得回写 | `aiRewrite/finalization.js`、`host/lifecycleEvents.js` | `tests/finalization.mjs` |
 | C-05 | 写回前必须校验消息、分支、当前正文和前一阶段；任一不符即 stale | `aiRewrite/apply.js`、`aiRewrite/task.js` | `tests/finalization.mjs`、`tests/boundary-writeback.mjs` |
 | C-06 | 用户编辑后自动任务必须 stale；不能只靠宿主尾部追加判断 | `host/lifecycleEvents.js`、`aiRewrite/task.js` | `tests/finalization.mjs` |
-| C-07 | 已撤回消息不得再次净化或 AI 改写；撤回保护在分支级，legacy 消息级保护要保留 | `diff/messageMeta.js`、`chat/cleanse.js` | `tests/unchanged-targets.mjs`、`tests/manual-rebase.mjs` |
+| C-07 | 撤回后跳过普通净化和 AI 改写。用户主动重新净化以当前正文为源，成功写入新阶段后解除当前分支及旧版消息级保护 | `diff/messageMeta.js`、`diff/events.js`、`chat/cleanse.js`、`aiRewrite/targets.js` | `tests/unchanged-targets.mjs`、`tests/manual-rebase.mjs`（部分覆盖，见[缺测区](testing.md#已知缺测区)） |
 | C-08 | 保存队列按聊天身份合并与守卫：不同聊天不得互相覆盖或静默丢弃；延迟 Swipe 保存纳入 flush；失败最多重试一次；卸载 flush | `chat/persistence.js` | `tests/persistence.mjs`、`tests/host-order.mjs` |
 | C-09 | Luker 新 Swipe 槽未物化时只能写 `mes`，保存要等宿主填充 | `chat/messageBranch.js`、`chat/persistence.js` | `tests/host-order.mjs` |
-| C-10 | 一次净化/一次 AI apply 只能产生一次保存入队，retention 不得单独再入队 | `chat/cleanse.js`、`aiRewrite/apply.js`、`diff/retention.js` | `tests/incremental-save-count.mjs` |
+| C-10 | 增量净化或 AI 写回合并裁剪结果，每次操作最多入队一次。独立调整保留窗口时，裁剪有变化可自行入队 | `chat/cleanse.js`、`aiRewrite/apply.js`、`diff/retention.js` | `tests/incremental-save-count.mjs`（统计宿主保存） |
 | C-11 | EJS 模板内容必须跳过；任意完整 `<% ... %>` 都算模板 | `deepClean/contentItems.js`、`deepClean/programProcessing.js` | `tests/deep-clean-summary.mjs` |
 | C-12 | Program、AI、Diff 直接使用各自编译器校验过的正则。简易规则统一由 `compileSimpleTargetPattern` 拒绝空匹配。`\|` 和未闭合的 `{` 按字面匹配，`?` 保留可选量词语义 | `rules/engine.js`、`rules/regex.js` | `tests/rules-input.mjs` |
 | C-13 | 正则移除 sticky `y` 并补齐 `g`。编译时拒绝匹配空串或在探测文本上产生零宽匹配的规则。运行时仍须跳过零宽替换并标记追踪结果无效 | `rules/regex.js`、`rules/engine.js` | `tests/rules-input.mjs` |
@@ -284,7 +282,7 @@ Program、AI 和回退共用槽位检查。新 Swipe 数组已扩展、槽仍为
 | C-20 | 已移除的 TauriTavern、匿名反馈、版本检查、manifest helper 不得重新出现 | 产品边界 | `tests/removed-features.mjs`、`tests/luker-host.mjs` |
 | C-21 | Swipe extra 同步只允许镜像或删除 `display_text`，不得覆盖其他扩展的分支字段 | `chat/messageBranch.js` | `tests/message-branch.mjs` |
 | C-22 | 用户或角色的渲染通知与 `MESSAGE_UPDATED` 共用延迟调度，渲染通知优先。发送前复核聊天、消息、Swipe、正文和生成身份。过期跳过发送，监听器失败也要释放显示 | `chat/display.js` | `tests/display-notification-identity.mjs` |
-| C-23 | 跟随宿主主题时，插件主面板和模态卡必须使用不透明的宿主 tint，不得继承宿主玻璃表面的透明度；`auto` 的强调色、辅助文字和状态色必须向宿主正文色/实色背景收敛，不能假定宿主强调色本身可读；UI 建立后、迁移确认前必须通过共享入口应用持久化主题，modal shell 复用共享 class 接收主题 | `styles/foundation.css`、`src/ui/theme.js`、`index.js` | `tests/theme-surfaces.mjs`、`tests/ui-contrast.mjs`、`tests/theme.mjs` |
+| C-23 | 跟随宿主主题时，插件主面板和模态卡必须使用不透明的宿主 tint，不得继承宿主玻璃表面的透明度；`auto` 的强调色、辅助文字和状态色必须向宿主正文色/实色背景收敛，不能假定宿主强调色本身可读；UI 建立后、迁移确认前必须通过共享入口应用持久化主题，modal shell 复用共享 class 接收主题 | 根目录 `index.js`、`src/ui/theme.js`、`styles/foundation.css` | `tests/theme-surfaces.mjs`、`tests/ui-contrast.mjs`、`tests/theme.mjs` |
 | C-24 | Shujuku 实时回调必须排空处理期间新增的 pending；失败保留待重试；部分写入必须报告 `partial`，不得报 `no-changes` | `shujuku/realtime.js` | `tests/shujuku-realtime.mjs` |
 | C-25 | Deep Clean AI 使用冻结预设规范化后的 `timeoutMs`。缺少连接、请求失败和超时统一回退，主动停止丢弃当前响应。每个请求必须有独立非空 `generation_id`，空 id 不得调用 `stopGenerationById` | `deepClean/aiProcessing.js`、`aiRewrite/generation.js` | `tests/streaming.mjs`、`tests/deep-clean-planning.mjs` |
 | C-26 | 升级内置全局提示词时递增 `aiRewritePromptProtocolVersion` 并保留旧文本。按规范化后的完整文本精确识别，基础版与含默认规则集附加约束的版本分别升级，保留原有约束。未知且未决的自定义提示词只能通过一次性确认迁移，不得静默覆盖 | `settings/defaults.js`、`settings/migration.js`、`presets/model.js`、`presets/builtinPrompt.js` | `tests/ai-prompt.mjs`、`tests/builtin-preset.mjs` |
@@ -304,7 +302,7 @@ Program、AI 和回退共用槽位检查。新 Swipe 数组已扩展、槽仍为
 | 输入框手动 AI 改写 | `src/aiRewrite/composerButton.js` | 新写请求、共享 `#qr--bar`、删除非 canonical 外部脚本 |
 | 弹窗 | `src/ui/modal.js` | 自己设置 `display:flex`、监听 Esc、锁定滚动；独立导览图层沿用 `ui/tour.js` 的 Escape 协调，不重复接管 |
 | 弹层根节点视觉层级 | `styles/foundation.css` 的 overlay-root 规则 | 在功能样式或移动端媒体查询中覆盖根节点 `z-index`；工作区内部层级仍可局部管理 |
-| Toast/确认 | `src/ui/notifications.js` | 裸 `confirm`/`alert`（永久存盘失败提示除外） |
+| 普通通知/确认 | `src/ui/notifications.js`，带终止按钮的常驻 AI 进度由 `src/aiRewrite/status.js` 管理 | 裸 `confirm`/`alert`（永久存盘失败提示除外） |
 | 规则执行 | `src/rules/engine.js` | 复制替换循环或自写 simpleregex |
 | 差异算法 | `src/diff/compare.js` | 手写 LCS/HTML diff |
 | 预设序列化 | `src/presets/model.js` | 自写 AI 配置归一 |
@@ -318,19 +316,7 @@ Program、AI 和回退共用槽位检查。新 Swipe 数组已扩展、槽仍为
 - `src/presets/model.js` 的 `deepClone` 是 `cloneJson` 的兼容别名。
 - `src/aiRewrite/matching.js` 的 `escapeRegExp` 是兼容再导出。
 - `src/deepClean/apply/io.js` 再导出 `isRecord`/`cloneJson`，供 apply 层使用；新代码优先直接从 `util/primitives.js` 导入。
-- AI runtime 的 sticky 状态条与普通 toast 是两套机制；粘性状态条需要终止按钮和长驻能力，不要强行合并，但新增通知应优先复用 `ui/notifications.js`。
 
 ## 风险热点
 
-1. `aiRewrite/boundary*`、`narrationCopies.js`、`adjacentContinuation.js`：启发式密度最高；每次改动必须跑全部边界测试并验证不修改源文本。
-2. Shujuku 回放和实时回调分别由 `tests/shujuku-replay.mjs`、`tests/shujuku-realtime.mjs` 覆盖。复杂 SQL 与真实存档风险见 P-17。
-3. `aiRewrite/finalization.js` 的 pendingApply、final cleanse 和取消状态：组合多，失败分支必须交还 Program。
-4. `host/streaming.js`：直接补丁宿主 processor，与宿主版本强耦合；不要在 UI 层重复安装。
-5. `chat/persistence.js`：身份、在途合并、integrity、Swipe 延迟保存互相影响。
-6. `deepClean/apply/*`：写入是逐 unit 的，没有全局回滚；部分失败必须保留真实结果。
-7. `rules/engine.js` 的范围标签、变量块、MVU、代码/注释保护：多个范围系统叠加，缺少直接组合测试。
-8. 自动预设绑定可能覆盖未保存的规则与生成设置，字段边界见 C-19，切换前的检查见 P-20。
-9. `events.js` 的顶层 selector 绑定和部分原生 `confirm`/`prompt`：历史遗留，不要在有确认需求的新代码继续扩散。
-10. 用户正则没有 ReDoS 隔离/超时；这是待评估风险，不是已发生事故。
-
-更具体的复发模式和禁止捷径见 [pitfalls.md](pitfalls.md)，测试映射和缺测区见 [testing.md](testing.md)。
+先从[修改导航](#修改导航)定位契约与回归，再按[陷阱索引](pitfalls.md#陷阱索引)查失败模式。改动 AI 边界时跑全套边界测试并核对源文本不变（P-14）。宿主流式处理器只在宿主层安装，UI 不重复挂载。涉及真实存档、宿主时序或多种保护范围叠加时，先查[已知缺测区](testing.md#已知缺测区)。
