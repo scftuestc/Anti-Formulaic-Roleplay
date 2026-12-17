@@ -32,6 +32,7 @@ import {
     closeDeepCleanWorkspace,
     openDeepCleanInitialSelection,
     renderDeepCleanInitialSelection,
+    updateDeepCleanAiBatchChoices,
     updateDeepCleanSelectionProjection,
     renderDeepCleanScanProgress,
     renderDeepCleanScanResult,
@@ -307,9 +308,10 @@ $(document).off('change', '[data-deep-clean-option]').on('change', '[data-deep-c
     const option = String($(this).attr('data-deep-clean-option') || '');
     const selection = setDeepCleanLocalOption(option, $(this).val());
     if (!selection) return;
-    if (option === 'processingMode' || option === 'programApplyPolicy'
-        || (option === 'presetName' && selection.processingMode === 'program-ai')) {
+    if (option === 'processingMode' || option === 'programApplyPolicy') {
         renderDeepCleanSelection(selection);
+    } else if (option === 'presetName' && selection.processingMode === 'program-ai') {
+        updateDeepCleanAiBatchChoices(selection, getAppContext().extension_settings[extensionName]?.presets?.[selection.presetName]);
     }
 });
 

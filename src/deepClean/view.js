@@ -837,15 +837,24 @@ export function renderDeepCleanApplyProgress(progress = {}) {
     `);
 }
 
-function renderAiBatchOption(selection, preset) {
+function renderAiBatchChoices(selection, preset) {
     const mode = resolveDeepCleanAiBatchMode(selection, preset);
     const limit = getPresetAiRewriteSettings(preset)?.maxItemsPerRequest;
+    return `
+        <option value="balanced" ${mode === 'balanced' ? 'selected' : ''}>均衡（${balancedBatch.maxItems} 条 / ${balancedBatch.maxTargets} 个目标）</option>
+        <option value="preset" ${mode === 'preset' ? 'selected' : ''}>按预设${limit ? `（${limit} 个目标）` : ''}</option>`;
+}
+
+export function updateDeepCleanAiBatchChoices(selection, preset) {
+    $('#blai-deep-clean-content').find('[data-deep-clean-option="aiBatchMode"]').html(renderAiBatchChoices(selection, preset));
+}
+
+function renderAiBatchOption(selection, preset) {
     return `
         <label class="blai-deep-clean-option">
             <span>AI 请求批量</span>
             <select class="blai-deep-clean-select" data-deep-clean-option="aiBatchMode" aria-label="AI 请求批量">
-                <option value="balanced" ${mode === 'balanced' ? 'selected' : ''}>均衡（${balancedBatch.maxItems} 条 / ${balancedBatch.maxTargets} 个目标）</option>
-                <option value="preset" ${mode === 'preset' ? 'selected' : ''}>按预设${limit ? `（${limit} 个目标）` : ''}</option>
+                ${renderAiBatchChoices(selection, preset)}
             </select>
         </label>`;
 }
