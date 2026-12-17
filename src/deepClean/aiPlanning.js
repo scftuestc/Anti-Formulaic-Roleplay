@@ -1,11 +1,13 @@
 import { renderMultiItemPromptPure } from '../aiRewrite/planning.js';
 import { collectAiXmlScopeSegments } from '../aiRewrite/matching.js';
 import { parseAiRequestOptions } from '../aiRewrite/requestOptions.js';
+import { usesBuiltinAiBatchSize } from '../presets/builtin.js';
 import { getPresetAiRewriteSettings } from '../presets/model.js';
 import { getDeepCleanItemAiScopeSettings } from './scan.js';
 
 const normalSourceLimit = 40_000;
 const completePromptLimit = 50_000;
+const balancedBatch = Object.freeze({ maxItems: 20, maxTargets: 40 });
 const frozenCandidateIndexes = new WeakMap();
 
 // Only lifecycle snapshots can be reused across planning, execution and review.
@@ -153,6 +155,10 @@ function estimateOutputCost(item) {
 }
 
 function findBatchEnd(context, items, start, outputLimit, outputCosts) {
+    const balanced = usesBuiltinAiBatchSize(context.input.presetName, context.input.preset);
+    const maxTargets = balanced ? balancedBatch.maxTargets : context.promptSettings.maxItemsPerRequest;
+    const last = balanced ? Math.min(start + balancedBatch.maxItems, items.length) : items.length;
+
     // A single item may exceed grouping limits, but always fits the prompt.
     // Double the prefix, then bisect only the last interval if needed.
     const fits = end => renderRequestItems(context, items.slice(start, end)).length <= completePromptLimit;
@@ -160,13 +166,13 @@ function findBatchEnd(context, items, start, outputLimit, outputCosts) {
     let sourceLength = items[start].requestSource.length;
     let targetCount = items[start].rewriteItems.length;
     let outputLength = 1 + outputCosts[start];
-    while (accepted < items.length) {
-        const target = Math.min(items.length, start + 2 * (accepted - start));
+    while (accepted < last) {
+        const target = Math.min(last, start + 2 * (accepted - start));
         let end = accepted;
         while (end < target) {
             const item = items[end];
             if (sourceLength + item.requestSource.length > normalSourceLimit
-                || targetCount + item.rewriteItems.length > context.promptSettings.maxItemsPerRequest
+                || targetCount + item.rewriteItems.length > maxTargets
                 || outputLength + outputCosts[end] > outputLimit) break;
             sourceLength += item.requestSource.length;
             targetCount += item.rewriteItems.length;

@@ -7,6 +7,7 @@ import {
 } from '../src/deepClean/review.js';
 import { persistDeepCleanReview } from '../src/deepClean/apply/index.js';
 import { deepCleanRuntimeState } from '../src/deepClean/state.js';
+import { buildBuiltinPresetEntry, builtinPresetName } from '../src/presets/builtin.js';
 import { installFakeHost, installTavernHelper } from './helpers/host.mjs';
 
 function planningRun(sources, promptTemplate) {
@@ -133,6 +134,62 @@ test('short items use the default target limit when the preset omits it', () => 
     const run = planningRun(Array(41).fill('A'));
     const plan = planDeepCleanAiRequests(run);
     assert.deepEqual(plan.requests.map(request => request.itemIndexes.length), [20, 20, 1]);
+});
+
+function builtinPlanningRun(targetCounts) {
+    const run = planningRun(targetCounts.map(count => 'A'.repeat(count)));
+    run.input.presetName = builtinPresetName;
+    run.input.preset = buildBuiltinPresetEntry();
+    for (const { itemIndex, programCandidate, rewriteItems } of run.programProposedResults) {
+        for (let start = 1; start < programCandidate.length; start++) {
+            rewriteItems.push({ id: 'item-' + itemIndex + '-hit-' + (start + 1), text: 'A', start, end: start + 1, matches: [] });
+        }
+    }
+    return run;
+}
+
+test('built-in Deep Clean packs 1232 targets in order and bounds the impact of one failed request', async t => {
+    installFakeHost();
+    const run = builtinPlanningRun([...Array(202).fill(3), ...Array(313).fill(2)]);
+    run.input.aiConnection = { baseUrl: 'https://fixture.invalid', apiKey: 'fixture', model: 'fixture' };
+    run.aiRequestPlan = planDeepCleanAiRequests(run);
+    const { requests } = run.aiRequestPlan;
+    assert.equal(requests.length, 32);
+    assert.deepEqual(requests.flatMap(request => request.itemIndexes), run.contentItems.map((_, index) => index));
+    let calls = 0;
+    t.after(installTavernHelper(async () => {
+        const request = requests[calls++];
+        if (calls === 1) return '{';
+        return JSON.stringify(Object.fromEntries(request.requestItems.flatMap(item => item.rewriteItems.map(({ id }) => [id, 'B']))));
+    }));
+    const result = await executeDeepCleanAiRequests(run);
+    assert.equal(calls, requests.length);
+    assert.equal(result.aiRequestMax.itemCount, 20);
+    assert.equal(result.aiRequestMax.targetCount, 40);
+    assert.deepEqual(result.aiFailedItemIndexes, requests[0].itemIndexes);
+    assert.equal(result.aiProposedResults.length, 515 - requests[0].itemIndexes.length);
+    assert.deepEqual(result.aiFailureCounts, { invalid_json: 1 });
+    assert.equal(run.input.preset.aiRewrite.maxItemsPerRequest, 10);
+});
+
+test('built-in grouping limits sparse items, keeps dense items intact and respects smaller output budgets', () => {
+    const run = builtinPlanningRun([...Array(21).fill(1), 41, 39, 1, 1]);
+    const groups = () => planDeepCleanAiRequests(run).requests.map(request => request.itemIndexes.length);
+    assert.deepEqual(groups(), [20, 1, 1, 2, 1]);
+    run.input.preset.aiRewrite.maxTokens = 25;
+    assert.deepEqual(groups(), Array(25).fill(1));
+});
+
+test('custom presets and changed built-in request sizes keep their saved target limits', () => {
+    const run = builtinPlanningRun(Array(21).fill(1));
+    const groups = () => planDeepCleanAiRequests(run).requests.map(request => request.itemIndexes.length);
+    run.input.presetName = 'copy';
+    assert.deepEqual(groups(), [10, 10, 1]);
+    run.input.presetName = builtinPresetName;
+    run.input.preset.aiRewrite.maxItemsPerRequest = 4;
+    assert.deepEqual(groups(), [4, 4, 4, 4, 4, 1]);
+    run.input.preset.aiRewrite.maxItemsPerRequest = 30;
+    assert.deepEqual(groups(), [21]);
 });
 
 test('output estimates include escaped target values, keys and separators but no locked context', () => {
