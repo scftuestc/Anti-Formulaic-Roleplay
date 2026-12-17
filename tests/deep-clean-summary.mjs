@@ -214,7 +214,7 @@ test('applied fallback after a partial AI failure still produces a safe failure 
     assert.doesNotMatch(stored, /private-marker/);
 });
 
-test('safe diagnostic storage only keeps known AI reasons, HTTP codes and numeric peaks', () => {
+test('safe diagnostic storage only keeps known AI and write reasons, HTTP codes and numeric peaks', () => {
     let raw;
     const storage = { setItem: (_, value) => { raw = value; }, getItem: () => raw };
     const record = createDeepCleanSafeDiagnostic({
@@ -223,6 +223,7 @@ test('safe diagnostic storage only keeps known AI reasons, HTTP codes and numeri
             aiFailureCounts: { timeout: 2, http_429: 1, http_612: 1, private: 4, invalid_json: -1, id_mismatch: 'private' },
             aiRequestMax: { itemCount: 2, targetCount: 3, promptLength: 30, responseLength: 5, private: 99 },
             aiFailedOriginalItemCount: 1, aiFailedAppliedItemCount: 2,
+            writeFailureCounts: { conflict: 1, http_409: 2, timeout: 1, private: 2, http_612: 3 },
         },
     });
     recordDeepCleanFailure(record, storage);
@@ -234,6 +235,7 @@ test('safe diagnostic storage only keeps known AI reasons, HTTP codes and numeri
         aiFailureCounts: { timeout: 2, http_429: 1 },
         aiRequestMax: { itemCount: 2, targetCount: 3, promptLength: 30, responseLength: 5 },
         aiFailedOriginalItemCount: 1, aiFailedAppliedItemCount: 2,
+        writeFailureCounts: { conflict: 1, http_409: 2 },
     });
 });
 

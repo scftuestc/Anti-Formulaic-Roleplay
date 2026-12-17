@@ -35,12 +35,17 @@ export function deriveDeepCleanCompletionSummary(lifecycle, { stopped = false } 
     const appliedItemIndexes = new Set();
     const failedItemIndexes = new Set();
     const failedUnits = [];
+    const writeFailureCounts = {};
+    let partialWriteUnitCount = 0;
     for (const applyResult of lifecycle.applyResults) {
         for (const unitResult of applyResult.unitResults) {
             if (unitResult.status === 'applied') {
                 unitResult.itemIndexes.forEach((itemIndex) => appliedItemIndexes.add(itemIndex));
             }
             if (unitResult.status === 'failed') {
+                const reason = unitResult.failureReason || 'write_error';
+                writeFailureCounts[reason] = (writeFailureCounts[reason] || 0) + 1;
+                if (unitResult.partialWrite) partialWriteUnitCount++;
                 unitResult.itemIndexes.forEach((itemIndex) => failedItemIndexes.add(itemIndex));
                 failedUnits.push({
                     resourceType: String(unitResult.resourceType || ''),
@@ -68,6 +73,8 @@ export function deriveDeepCleanCompletionSummary(lifecycle, { stopped = false } 
         appliedItemCount: appliedItemIndexes.size,
         failedItemCount: exclusiveFailedItemIndexes.size,
         failedUnitCount: failedUnits.length,
+        partialWriteUnitCount,
+        writeFailureCounts,
         failedUnits,
     };
     if (retainedItemIndexes) summary.retainedOriginalItemCount = retainedItemIndexes.length;

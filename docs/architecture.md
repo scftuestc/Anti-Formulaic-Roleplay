@@ -142,8 +142,9 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/deepClean/contentItems.js` | 角色、聊天、人设、世界书、Shujuku 展开为内容项；EJS 标记 | `readDeepCleanContentItems`、`isSuspectedEjsTemplate` |
 | `src/deepClean/scan.js`、`programProcessing.js`、`aiPlanning.js`、`aiProcessing.js` | 扫描、Program 候选、AI 请求规划与执行。仅冻结的候选数组按条目编号缓存索引，规划、执行和审核复用。首次回退才复制索引，保留原有结果顺序 | `scanDeepCleanContentItems`、`processDeepCleanProgramCandidates`、`indexDeepCleanCandidates`、`planDeepCleanAiRequests`、`executeDeepCleanAiRequests` |
 | `src/deepClean/review.js` | Review 会话、可编辑比较、等待编辑完成。导航、显示和应用按冻结顺序共用位置索引，编辑块实时读取 | `createDeepCleanReviewSession`、`waitForDeepCleanReviewEdits` |
-| `src/deepClean/apply/index.js` | 按资源分组写入单元并聚合结果 | `persistDeepCleanReview`、`persistDeepCleanProposedBatch` |
+| `src/deepClean/apply/index.js` | 按资源分组写入单元并聚合结果，失败时保留单元分类与部分写入标记 | `persistDeepCleanReview`、`persistDeepCleanProposedBatch` |
 | `src/deepClean/apply/chat.js`、`worldBook.js`、`persona.js`、`character.js` | 各资源的实际写入、重读与并发校验 | `applyBranchUnit` 等 |
+| `src/deepClean/writeErrors.js` | 各资源与 Shujuku 共用的写入失败类别、部分写入和停止信号，按明确的错误类型或 HTTP 状态分类 | `DeepCleanWriteError`、`getDeepCleanWriteFailure` |
 | `src/deepClean/apply/io.js` | 共享请求、写前停止检查、Luker 条件补丁与回执校验 | `assertDeepCleanWriteAllowed`、`postLukerPatch` |
 | `src/shujuku/realtime.js` | 最新回复的 Shujuku 实时单元格改写 | `markLatestMessageShujukuRewritePending`、`registerShujukuTableUpdateCallback` |
 | `src/shujuku/deepClean/logReplay.js` | 每次读写按隔离区一次收集日志帧、选择完整检查点、按序回放操作 | `collectIsolationFrames`、`replayIsolationSlot` |
@@ -268,7 +269,7 @@ Program、AI 和回退共用槽位检查。新 Swipe 数组已扩展、槽仍为
 | C-14 | AI 响应必须是单个 JSON 对象，id 数量/未知 id/值类型严格校验；宿主 `[API 错误]` 文本必须识别为格式错误，不得当作改写结果 | `aiRewrite/response.js` | `tests/boundary-writeback.mjs`、`tests/privacy.mjs` |
 | C-15 | Deep Clean 世界书/人设/聊天写前重读并比较完整指纹。Luker 世界书、人设和角色卡在服务端校验旧值后更新指定字段，失败不得回退整份保存或无条件合并。聊天按实际来源复核实时分支或存档，Luker 读写都要求 integrity。保存后冲突保留实时编辑并报告需复核 | `deepClean/apply/*` | `tests/deep-clean-write-safety.mjs` |
 | C-16 | Shujuku V1 迁移只写一次。后续修改和重试均以迁移快照及回执版本为准，重读整分支并复核实时聊天。指纹不符或宿主拒写（400、409）立即停止，其他保存失败最多重试一次。迁移已写入但修改未确认时提示核对，禁止重复迁移 | `deepClean/apply/chat.js`、`shujuku/deepClean/v1.js` | `tests/deep-clean-v1-retry.mjs` |
-| C-17 | Deep Clean 分开统计 AI 请求（成功、部分成功、失败）和最终写入（应用、保留、失败或需复核），两组各自互斥。回退写入成功仍报告 AI 失败。安全诊断按请求累计失败原因并记录单次请求规模峰值，分类规则见 P-11。Direct Apply 写入全失败中止。停止时不把未处理项计入保留原文 | `deepClean/aiProcessing.js`、`deepClean/summary.js`、`deepClean/lifecycle.js` | `tests/deep-clean-summary.mjs`、`tests/deep-clean-view.mjs` |
+| C-17 | Deep Clean 分开统计 AI 请求（成功、部分成功、失败）和最终写入（应用、保留、失败或需复核），两组各自互斥。回退写入成功仍报告 AI 失败。安全诊断按请求累计失败原因并记录单次请求规模峰值，按写入单元统计失败和部分写入，分类规则见 P-11。Direct Apply 写入全失败中止。停止时不把未处理项计入保留原文 | `deepClean/aiProcessing.js`、`deepClean/summary.js`、`deepClean/lifecycle.js` | `tests/deep-clean-summary.mjs`、`tests/deep-clean-view.mjs` |
 | C-18 | 初始选择取消或被替换时中止目录请求和助手预检。冻结前核对选择，读取、扫描、批处理、预处理与写入单元之间核对运行归属。每次实际保存前再次检查，包括 V1 迁移、后续修改和重试。旧任务不得开始下一次写入、发布进度、结果或覆盖新工作区 | `deepClean/selection.js`、`deepClean/state.js`、`deepClean/lifecycle.js`、`deepClean/apply/*` | `tests/deep-clean-summary.mjs`、`tests/streaming.mjs`、`tests/deep-clean-write-safety.mjs`、`tests/deep-clean-v1-retry.mjs` |
 | C-19 | 每套预设保存规则和 AI 生成设置（采样、超时、重试、批量与上下文限制、提示词）。连接地址、密钥、模型等不随规则集切换或导出。旧数组迁移或导入时继承当前生成设置。规则或生成设置偏离已保存快照时显示未保存，自动绑定覆盖前先检查，手动保存后复位 | `presets/application.js`、`presets/model.js`、`presets/view.js`、`presets/events.js` | `tests/presets.mjs`、`tests/preset-save-state.mjs`，导出见[缺测区](testing.md#已知缺测区) |
 | C-20 | 已移除的 TauriTavern、匿名反馈、版本检查、manifest helper 不得重新出现 | 产品边界 | `tests/removed-features.mjs`、`tests/luker-host.mjs` |

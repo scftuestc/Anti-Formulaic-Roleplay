@@ -17,6 +17,8 @@ const completionCounts = [
     'appliedItemCount',
     'retainedOriginalItemCount',
     'failedItemCount',
+    'failedUnitCount',
+    'partialWriteUnitCount',
     'totalAiRequestCount',
     'partialAiRequestCount',
     'failedAiRequestCount',
@@ -38,21 +40,34 @@ const aiFailures = {
     invalid_value: '改写结果类型错误',
     target_mismatch: '改写范围不匹配',
 };
+const writeFailures = {
+    conflict: '内容冲突',
+    target_missing: '目标缺失或定位无效',
+    missing_integrity: '缺少聊天版本标识',
+    shujuku_validation: 'Shujuku 校验失败',
+    unconfirmed: '保存未确认',
+    verification_failed: '写后校验或同步失败',
+    stopped_after_write: '写入后停止',
+    write_error: '其他写入异常',
+};
 
 function safeFailureCounts(counts, labels) {
     return Object.fromEntries(Object.entries(counts || {}).filter(([key, count]) =>
         (Object.hasOwn(labels, key) || /^http_[1-5]\d{2}$/.test(key)) && Number.isSafeInteger(count) && count > 0));
 }
 
-export function formatDeepCleanAiFailures(counts) {
-    return Object.entries(safeFailureCounts(counts, aiFailures))
-        .map(([key, count]) => `${aiFailures[key] || 'HTTP ' + key.slice(5)} × ${count}`).join('、');
+export function formatDeepCleanFailures(counts, source) {
+    const labels = source === 'ai' ? aiFailures : writeFailures;
+    return Object.entries(safeFailureCounts(counts, labels))
+        .map(([key, count]) => `${labels[key] || 'HTTP ' + key.slice(5)} × ${count}`).join('、');
 }
 
 function projectCompletion(summary) {
     const result = copyExistingNumbers(summary, completionCounts);
     const failures = safeFailureCounts(summary?.aiFailureCounts, aiFailures);
     if (Object.keys(failures).length) result.aiFailureCounts = failures;
+    const writes = safeFailureCounts(summary?.writeFailureCounts, writeFailures);
+    if (Object.keys(writes).length) result.writeFailureCounts = writes;
     const peaks = copyExistingNumbers(summary?.aiRequestMax, ['itemCount', 'targetCount', 'promptLength', 'responseLength']);
     if (Object.keys(peaks).length) result.aiRequestMax = peaks;
     return result;

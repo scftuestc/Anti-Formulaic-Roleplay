@@ -1,13 +1,8 @@
 // Owns only the local HTTP/JSON primitives shared by Deep Clean Apply writers.
 import { cloneJson, isRecord } from '../../util/primitives.js';
+import { DeepCleanPartialWriteError, DeepCleanWriteStopped } from '../writeErrors.js';
 
-export { cloneJson, isRecord };
-
-// The server accepted a write. Retrying the whole unit could lose later edits.
-export class DeepCleanPartialWriteError extends Error {}
-
-// A cancelled write has no receipt. Already issued requests still finish verification.
-export class DeepCleanWriteStopped extends Error {}
+export { cloneJson, isRecord, DeepCleanPartialWriteError, DeepCleanWriteStopped };
 
 export function assertDeepCleanWriteAllowed(shouldStop) {
     if (shouldStop?.()) throw new DeepCleanWriteStopped('已停止后续写入。');
@@ -41,11 +36,11 @@ export async function postResponse(fetchImpl, context, path, body, label) {
         body: JSON.stringify(body),
         cache: 'no-cache',
     });
-    if (response?.status === 409 && path.endsWith('/patch')) {
-        throw new Error(`${label}：条件冲突 (409)，请重新扫描。`);
-    }
-    if (!response?.ok) {
-        const error = new Error(`${label}: ${response?.status ?? 'request failed'}`);
+    const patchConflict = response?.status === 409 && path.endsWith('/patch');
+    if (patchConflict || !response?.ok) {
+        const error = new Error(patchConflict
+            ? `${label}：条件冲突 (409)，请重新扫描。`
+            : `${label}: ${response?.status ?? 'request failed'}`);
         error.status = response?.status;
         throw error;
     }

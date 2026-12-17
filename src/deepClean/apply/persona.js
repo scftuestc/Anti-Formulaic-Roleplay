@@ -2,6 +2,7 @@
 
 import { getDeepCleanHostOwnershipSnapshot, getSillyTavernContextSnapshot } from '../../host/context.js';
 import { isLukerHost } from '../../integrations/luker.js';
+import { DeepCleanWriteError } from '../writeErrors.js';
 import { assertDeepCleanWriteAllowed, conditionalReplace, DeepCleanPartialWriteError, escapePointerSegment, isRecord, postJson, postLukerPatch, stableStringify } from './io.js';
 
 export async function applyPersonaUnit(fetchImpl, context, changes, shouldStop) {
@@ -40,7 +41,7 @@ export async function applyPersonaUnit(fetchImpl, context, changes, shouldStop) 
     for (const { locator: { personaKey }, originalText, reviewedText } of changes) {
         const descriptor = descriptions[personaKey];
         if (!isRecord(descriptor) || descriptor.description !== originalText) {
-            throw new Error(`Deep Clean 人设描述在冻结后已变更: ${personaKey}`);
+            throw new DeepCleanWriteError(isRecord(descriptor) ? 'conflict' : 'target_missing', `Deep Clean 人设描述在冻结后已变更: ${personaKey}`);
         }
         if (operations) {
             const path = `/power_user/persona_descriptions/${escapePointerSegment(personaKey)}/description`;
@@ -48,7 +49,7 @@ export async function applyPersonaUnit(fetchImpl, context, changes, shouldStop) 
             if (settings.user_avatar === personaKey) {
                 const current = powerUser.persona_description;
                 if (current !== undefined && current !== originalText) {
-                    throw new Error('Deep Clean 当前人设描述已变更');
+                    throw new DeepCleanWriteError('conflict', 'Deep Clean 当前人设描述已变更');
                 }
                 // An omitted test value compares against a missing field in Luker.
                 operations.push(...conditionalReplace('/power_user/persona_description', current, reviewedText));
@@ -74,7 +75,7 @@ export async function applyPersonaUnit(fetchImpl, context, changes, shouldStop) 
     }
     if (stableStringify(latestSettings) !== initialSettingsFingerprint
         || !liveUnchanged(getDeepCleanHostOwnershipSnapshot().currentPersonaIdentity)) {
-        throw new Error('Deep Clean 人设设置在冻结期间已变更');
+        throw new DeepCleanWriteError('conflict', 'Deep Clean 人设设置在冻结期间已变更');
     }
 
     const label = 'Deep Clean 人设设置保存失败';
@@ -83,7 +84,7 @@ export async function applyPersonaUnit(fetchImpl, context, changes, shouldStop) 
     } else {
         assertDeepCleanWriteAllowed(shouldStop);
         const saved = await postJson(fetchImpl, context, '/api/settings/save', settings, label);
-        if (saved?.result !== 'ok') throw new Error('Deep Clean 人设设置保存未确认');
+        if (saved?.result !== 'ok') throw new DeepCleanWriteError('unconfirmed', 'Deep Clean 人设设置保存未确认');
     }
 
     const currentPersonaIdentity = getDeepCleanHostOwnershipSnapshot().currentPersonaIdentity;

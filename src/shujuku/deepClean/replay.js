@@ -1,5 +1,6 @@
 // Owns Deep Clean cell projection for Late-V1 and V2, and validated V2 appends. Chat saving remains with the caller.
 import { parseShujukuIsolatedData } from '../storageEvidence.js';
+import { DeepCleanWriteError } from '../../deepClean/writeErrors.js';
 import { cloneJson, isRecord } from '../../util/primitives.js';
 import { normalizeSqlStructure, parseDdlColumnComments } from './ddl.js';
 import { collectIsolationFrames, replayIsolationSlot } from './logReplay.js';
@@ -129,7 +130,7 @@ function countPersistedAiFloor(chat, targetMessageIndex) {
 function indexTargetSheet(replay, schemas, sheetKey) {
     const sheet = replay.state[sheetKey];
     if (replay.lifecycle.get(sheetKey) !== 'active' || !isRecord(sheet)) {
-        throw new Error(`Deep Clean Shujuku target sheet is not active: ${sheetKey}`);
+        throw new DeepCleanWriteError('target_missing', `Deep Clean Shujuku target sheet is not active: ${sheetKey}`);
     }
     const columns = projectBusinessColumns(sheet, schemas.get(sheetKey)) || [];
     return { rows: indexCanonicalRows(sheet), columns: new Map(columns.map(column => [column.physicalName, column])) };
@@ -152,21 +153,21 @@ async function prepareIsolationCellChanges(chat, isolationKey, changes, group, p
         const columnKey = String(locator.columnKey || '');
         const cellKey = `${sheetKey}\u0000${rowId}\u0000${columnKey}`;
         if (!sheetKey.startsWith('sheet_') || !rowId || !columnKey || cellKeys.has(cellKey)) {
-            throw new Error(`Deep Clean Shujuku Cell locator is invalid or duplicated: ${sheetKey}/${rowId}/${columnKey}`);
+            throw new DeepCleanWriteError('target_missing', `Deep Clean Shujuku Cell locator is invalid or duplicated: ${sheetKey}/${rowId}/${columnKey}`);
         }
         cellKeys.add(cellKey);
 
         if (!sheets.has(sheetKey)) sheets.set(sheetKey, indexTargetSheet(replay, schemas, sheetKey));
         const { rows, columns } = sheets.get(sheetKey);
         const column = columns.get(columnKey);
-        if (!column) throw new Error(`Deep Clean Shujuku physical column is missing: ${sheetKey}/${columnKey}`);
+        if (!column) throw new DeepCleanWriteError('target_missing', `Deep Clean Shujuku physical column is missing: ${sheetKey}/${columnKey}`);
 
         const row = rows.get(rowId);
         if (!row) {
-            throw new Error(`Deep Clean Shujuku canonical row is missing or duplicated: ${sheetKey}/${rowId}`);
+            throw new DeepCleanWriteError('target_missing', `Deep Clean Shujuku canonical row is missing or duplicated: ${sheetKey}/${rowId}`);
         }
         if (typeof row[column.sourceIndex] !== 'string' || row[column.sourceIndex] !== change.originalText) {
-            throw new Error(`Deep Clean Shujuku Cell changed after Freeze: ${sheetKey}/${rowId}/${columnKey}`);
+            throw new DeepCleanWriteError('conflict', `Deep Clean Shujuku Cell changed after Freeze: ${sheetKey}/${rowId}/${columnKey}`);
         }
         // Shujuku manual CRUD conflict keys use the display header, not our physical locator.
         targets.push({ change, sheetKey, rowId, columnKey: column.header, row, columnIndex: column.sourceIndex });
@@ -179,7 +180,7 @@ async function prepareIsolationCellChanges(chat, isolationKey, changes, group, p
     try {
         await describeStateSchemas(replay.state);
     } catch (cause) {
-        throw new Error('Deep Clean Shujuku 修改后的数据未通过 SQLite 校验，已取消本次聊天写入。', { cause });
+        throw new DeepCleanWriteError('shujuku_validation', 'Deep Clean Shujuku 修改后的数据未通过 SQLite 校验，已取消本次聊天写入。', { cause });
     }
 
     const changedRows = new Map();
@@ -198,7 +199,7 @@ async function prepareIsolationCellChanges(chat, isolationKey, changes, group, p
 
     const { targetMessageIndex } = replay;
     if (!Number.isInteger(targetMessageIndex) || targetMessageIndex <= 0 || !isRecord(chat[targetMessageIndex]) || chat[targetMessageIndex].is_user !== false) {
-        throw new Error(`Deep Clean Shujuku append target is invalid: ${isolationKey}`);
+        throw new DeepCleanWriteError('target_missing', `Deep Clean Shujuku append target is invalid: ${isolationKey}`);
     }
     const isolatedData = pending.get(targetMessageIndex)?.isolatedData
         ?? cloneJson(parseShujukuIsolatedData(chat[targetMessageIndex].TavernDB_ACU_IsolatedData));
@@ -237,7 +238,7 @@ export async function applyCurrentShujukuV2CellChanges(chat, changes) {
     const groups = new Map();
     for (const change of Array.isArray(changes) ? changes : []) {
         const isolationKey = change?.locator?.isolationKey;
-        if (typeof isolationKey !== 'string') throw new Error('Deep Clean Shujuku Cell has no isolation key');
+        if (typeof isolationKey !== 'string') throw new DeepCleanWriteError('target_missing', 'Deep Clean Shujuku Cell has no isolation key');
         if (!groups.has(isolationKey)) groups.set(isolationKey, []);
         groups.get(isolationKey).push(change);
     }

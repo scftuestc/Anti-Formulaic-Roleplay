@@ -2,6 +2,7 @@
 
 import { getAppContext } from '../../host/appContext.js';
 import { isLukerHost } from '../../integrations/luker.js';
+import { DeepCleanWriteError } from '../writeErrors.js';
 import { assertDeepCleanWriteAllowed, DeepCleanPartialWriteError, escapePointerSegment, isRecord, postJson, postLukerPatch, stableStringify } from './io.js';
 
 async function readWorldBook(fetchImpl, context, worldBookKey) {
@@ -27,7 +28,7 @@ export async function applyWorldBookUnit(fetchImpl, context, worldBookKey, chang
     for (const change of changes) {
         const entry = worldBook.entries[change.locator.entryKey];
         if (!isRecord(entry) || entry.content !== change.originalText) {
-            throw new Error(`Deep Clean 世界书条目在冻结后已变更: ${worldBookKey}/${change.locator.entryKey}`);
+            throw new DeepCleanWriteError(isRecord(entry) ? 'conflict' : 'target_missing', `Deep Clean 世界书条目在冻结后已变更: ${worldBookKey}/${change.locator.entryKey}`);
         }
         if (operations) {
             const path = `/entries/${escapePointerSegment(change.locator.entryKey)}`;
@@ -39,7 +40,7 @@ export async function applyWorldBookUnit(fetchImpl, context, worldBookKey, chang
 
     const latestWorldBook = await readWorldBook(fetchImpl, context, worldBookKey);
     if (stableStringify(latestWorldBook) !== initialFingerprint) {
-        throw new Error(`Deep Clean 世界书在冻结期间已变更: ${worldBookKey}`);
+        throw new DeepCleanWriteError('conflict', `Deep Clean 世界书在冻结期间已变更: ${worldBookKey}`);
     }
 
     if (operations) {
@@ -64,6 +65,6 @@ export async function applyWorldBookUnit(fetchImpl, context, worldBookKey, chang
         { name: worldBookKey, data: worldBook },
         `Deep Clean 世界书保存失败： ${worldBookKey}`,
     );
-    if (saved?.ok !== true) throw new Error(`Deep Clean 世界书保存未确认: ${worldBookKey}`);
+    if (saved?.ok !== true) throw new DeepCleanWriteError('unconfirmed', `Deep Clean 世界书保存未确认: ${worldBookKey}`);
     setWorldInfoCache(worldBookKey, worldBook);
 }

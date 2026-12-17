@@ -1,5 +1,6 @@
 // Owns late-V1 evidence reconstruction and preparation of migration to current V2 storage; current-V2 replay internals and Chat persistence remain elsewhere.
 import { projectLateV1ShujukuCells } from './replay.js';
+import { DeepCleanWriteError } from '../../deepClean/writeErrors.js';
 import { cloneJson, isRecord } from '../../util/primitives.js';
 import {
     hasShujukuTopLevelLegacyTableEvidence,
@@ -650,14 +651,14 @@ function validateFrozenTargets(cells, changes, isolationKey) {
     changes.forEach((change) => {
         const locator = change.locator || {};
         if (change.storageProtocol !== 'v1' || locator.isolationKey !== isolationKey) {
-            throw new Error('Deep Clean Shujuku V1 Apply received a mismatched storage protocol or isolation key');
+            throw new DeepCleanWriteError('target_missing', 'Deep Clean Shujuku V1 Apply received a mismatched storage protocol or isolation key');
         }
         const identity = `${locator.sheetKey}\u0000${locator.rowId}\u0000${locator.columnKey}`;
-        if (seen.has(identity)) throw new Error(`Deep Clean Shujuku V1 Cell locator is duplicated: ${identity}`);
+        if (seen.has(identity)) throw new DeepCleanWriteError('target_missing', `Deep Clean Shujuku V1 Cell locator is duplicated: ${identity}`);
         seen.add(identity);
         const cell = byIdentity.get(identity);
         if (!cell || cell.originalText !== change.originalText) {
-            throw new Error(`Deep Clean Shujuku V1 Cell changed after Freeze: ${locator.sheetKey}/${locator.rowId}/${locator.columnKey}`);
+            throw new DeepCleanWriteError(cell ? 'conflict' : 'target_missing', `Deep Clean Shujuku V1 Cell changed after Freeze: ${locator.sheetKey}/${locator.rowId}/${locator.columnKey}`);
         }
     });
 }

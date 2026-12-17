@@ -273,6 +273,7 @@ for (const [host, status] of [['Luker', 409], ['SillyTavern', 400]]) {
         ]);
         const { unitResults: [unit] } = await persistV1Batch(fetchImpl, { context: live });
         assertMigrationOnly(unit, live, receipt);
+        assert.equal(unit.failureReason, `http_${status}`);
         assert.equal(fetchImpl.calls.length, 4);
     });
 }

@@ -2,6 +2,7 @@
 
 import { getSillyTavernContextSnapshot } from '../../host/context.js';
 import { isLukerHost } from '../../integrations/luker.js';
+import { DeepCleanWriteError } from '../writeErrors.js';
 import { assertDeepCleanWriteAllowed, cloneJson, conditionalReplace, DeepCleanPartialWriteError, isRecord, postJson, postLukerPatch, postResponse, stableStringify } from './io.js';
 
 async function readCharacter(fetchImpl, context, characterKey) {
@@ -84,7 +85,7 @@ function syncCharacterLiveMirror(live, kinds, verified) {
 
 export async function applyCharacterUnit(fetchImpl, context, characterKey, changes, shouldStop) {
     const liveCharacter = findCharacterLiveMirror(characterKey);
-    if (!liveCharacter) throw new Error(`Deep Clean 角色实时镜像缺失或重复：${characterKey}`);
+    if (!liveCharacter) throw new DeepCleanWriteError('target_missing', `Deep Clean 角色实时镜像缺失或重复：${characterKey}`);
     const kinds = new Set(changes.map((change) => change.kind));
     const liveFingerprint = characterFingerprint(liveCharacter, kinds);
     const liveUnchanged = () => findCharacterLiveMirror(characterKey) === liveCharacter
@@ -104,7 +105,7 @@ export async function applyCharacterUnit(fetchImpl, context, characterKey, chang
     for (const change of changes) {
         const target = characterTarget(data, change);
         if (!target || target.value !== change.originalText) {
-            throw new Error(`Deep Clean 角色内容在冻结后已变更: ${characterKey}/${change.kind}`);
+            throw new DeepCleanWriteError(target ? 'conflict' : 'target_missing', `Deep Clean 角色内容在冻结后已变更: ${characterKey}/${change.kind}`);
         }
         const { field, index } = target;
         if (operations) {
@@ -130,7 +131,7 @@ export async function applyCharacterUnit(fetchImpl, context, characterKey, chang
     const latest = await readCharacter(fetchImpl, context, characterKey);
     if (!liveUnchanged() || characterFingerprint(latest, kinds) !== initialFingerprint
         || (liveCharacter.shallow !== true && liveFingerprint !== initialFingerprint)) {
-        throw new Error(`Deep Clean 角色在应用期间被修改，已取消写入：${characterKey}`);
+        throw new DeepCleanWriteError('conflict', `Deep Clean 角色在应用期间被修改，已取消写入：${characterKey}`);
     }
     const label = `Deep Clean 角色保存失败： ${characterKey}`;
     if (operations) {

@@ -282,7 +282,11 @@ test('V2 rejects a stale, duplicate or missing target before appending to its fr
         [missing('rowId'), /row is missing/],
         [missing('sheetKey'), /locator is invalid/],
     ]) {
-        await assert.rejects(applyCurrentShujukuV2CellChanges(chat, [valid, invalid]), error);
+        await assert.rejects(applyCurrentShujukuV2CellChanges(chat, [valid, invalid]), cause => {
+            assert.match(cause.message, error);
+            assert.equal(cause.reason, invalid.originalText === 'stale' ? 'conflict' : 'target_missing');
+            return true;
+        });
         assert.deepEqual(chat, before);
     }
 });

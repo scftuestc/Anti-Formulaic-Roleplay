@@ -6,6 +6,7 @@ import { recordAiRewriteDebug } from '../../diagnostics/runtimeLog.js';
 import { isLukerHost } from '../../integrations/luker.js';
 import { applyCurrentShujukuV2CellChanges } from '../../shujuku/deepClean/replay.js';
 import { prepareLateShujukuV1Migration } from '../../shujuku/deepClean/v1.js';
+import { DeepCleanWriteError } from '../writeErrors.js';
 import { assertDeepCleanWriteAllowed, cloneJson, DeepCleanPartialWriteError, isRecord, postJson, stableStringify } from './io.js';
 
 export function currentOpenCharacterBranch(context) {
@@ -61,7 +62,7 @@ function checkLiveBranch(expected, characterKey, chatId, receipt = null) {
         if (receipt) {
             throw new DeepCleanPartialWriteError('聊天已写入，但保存期间实时内容已变化，未同步本地聊天。请保留当前编辑并核对已保存内容，不要重复应用。');
         }
-        throw new Error('聊天在应用期间被修改，已取消写入。');
+        throw new DeepCleanWriteError('conflict', '聊天在应用期间被修改，已取消写入。');
     }
     return current;
 }
@@ -136,7 +137,7 @@ async function readStoredBranch(fetchImpl, context, characterKey, chatId) {
 async function checkStoredBranch(fetchImpl, context, characterKey, chatId, fingerprint) {
     const latest = await readStoredBranch(fetchImpl, context, characterKey, chatId);
     if (stableStringify(latest) !== fingerprint) {
-        throw new Error(`聊天在应用期间被修改，已取消写入：${characterKey}/${chatId}`);
+        throw new DeepCleanWriteError('conflict', `聊天在应用期间被修改，已取消写入：${characterKey}/${chatId}`);
     }
     return latest;
 }
@@ -149,7 +150,7 @@ async function saveChatBranch(fetchImpl, context, characterKey, chatId, branch, 
         { avatar_url: characterKey, file_name: chatId, chat: branch, force: false },
         label,
     );
-    if (result?.ok !== true) throw new Error(`${label}，未确认写入：${characterKey}/${chatId}`);
+    if (result?.ok !== true) throw new DeepCleanWriteError('unconfirmed', `${label}，未确认写入：${characterKey}/${chatId}`);
     return result;
 }
 
@@ -157,7 +158,7 @@ function assertLukerChatIntegrity(branch, characterKey, chatId) {
     if (!isLukerHost()) return;
     const integrity = String(branch?.[0]?.chat_metadata?.integrity || '').trim();
     if (!integrity) {
-        throw new Error('该聊天缺少 Luker 的版本标识，无法安全写入。请在 Luker 中打开该聊天并保存一次，然后重新扫描。');
+        throw new DeepCleanWriteError('missing_integrity', '该聊天缺少 Luker 的版本标识，无法安全写入。请在 Luker 中打开该聊天并保存一次，然后重新扫描。');
     }
 }
 
@@ -168,7 +169,7 @@ function prepareOrdinaryChatChanges(branch, changes) {
         const index = locator.messageIndex;
         const message = Number.isInteger(index) ? branch[index] : null;
         if (!isRecord(message) || message.is_system === true) {
-            throw new Error(`Deep Clean 聊天消息定位无效: ${locator.characterKey}/${locator.chatId}/${index}`);
+            throw new DeepCleanWriteError('target_missing', `Deep Clean 聊天消息定位无效: ${locator.characterKey}/${locator.chatId}/${index}`);
         }
         const updateText = () => {
             message.mes = change.reviewedText;
@@ -176,20 +177,20 @@ function prepareOrdinaryChatChanges(branch, changes) {
         };
         if (change.kind === 'user-message') {
             if (message.is_user !== true || message.mes !== change.originalText) {
-                throw new Error(`Deep Clean 用户消息在冻结后已变更: ${locator.characterKey}/${locator.chatId}/${index}`);
+                throw new DeepCleanWriteError('conflict', `Deep Clean 用户消息在冻结后已变更: ${locator.characterKey}/${locator.chatId}/${index}`);
             }
             actions.push(updateText);
             continue;
         }
         if (change.kind !== 'assistant-swipe' || message.is_user !== false) {
-            throw new Error(`Deep Clean 助手消息 Swipe 定位无效: ${locator.characterKey}/${locator.chatId}/${index}`);
+            throw new DeepCleanWriteError('target_missing', `Deep Clean 助手消息 Swipe 定位无效: ${locator.characterKey}/${locator.chatId}/${index}`);
         }
         if (Number.isInteger(locator.swipeIndex)) {
             if (!Array.isArray(message.swipes)
                 || typeof message.swipes[locator.swipeIndex] !== 'string'
                 || message.swipes[locator.swipeIndex] !== change.originalText
                 || (message.swipe_id === locator.swipeIndex && message.mes !== change.originalText)) {
-                throw new Error(`Deep Clean 助手消息 Swipe 在冻结后已变更: ${locator.characterKey}/${locator.chatId}/${index}/${locator.swipeIndex}`);
+                throw new DeepCleanWriteError('conflict', `Deep Clean 助手消息 Swipe 在冻结后已变更: ${locator.characterKey}/${locator.chatId}/${index}/${locator.swipeIndex}`);
             }
             actions.push(() => {
                 message.swipes[locator.swipeIndex] = change.reviewedText;
@@ -199,7 +200,7 @@ function prepareOrdinaryChatChanges(branch, changes) {
             continue;
         }
         if (locator.branch !== 'main' || message.swipes !== undefined || message.mes !== change.originalText) {
-            throw new Error(`Deep Clean 助手消息主分支在冻结后已变更: ${locator.characterKey}/${locator.chatId}/${index}`);
+            throw new DeepCleanWriteError('conflict', `Deep Clean 助手消息主分支在冻结后已变更: ${locator.characterKey}/${locator.chatId}/${index}`);
         }
         actions.push(updateText);
     }
@@ -218,7 +219,7 @@ export async function applyBranchUnit(fetchImpl, context, characterKey, chatId, 
     if (migrating) {
         const migration = await prepareLateShujukuV1Migration(branch, v1Shujuku, { chatId, context });
         if (shujuku.some(change => change.storageProtocol !== 'v1' && change.locator.isolationKey === migration.isolationKey)) {
-            throw new Error('Deep Clean Shujuku 同一隔离区不能混用 V1 和 V2 修改。');
+            throw new DeepCleanWriteError('shujuku_validation', 'Deep Clean Shujuku 同一隔离区不能混用 V1 和 V2 修改。');
         }
         // Preflight the whole mutation on a copy. The first save must contain only the migration.
         const validationBranch = cloneJson(branch);

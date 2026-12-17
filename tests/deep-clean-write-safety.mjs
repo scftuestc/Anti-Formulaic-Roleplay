@@ -643,6 +643,9 @@ for (const mode of ['direct', 'review']) {
                 assert.equal(previousFailure, null);
                 assert.equal(latestFailure.failureCode, 'stopped_with_failures');
                 assert.equal(latestFailure.summary.failedItemCount, 1);
+                assert.equal(latestFailure.summary.partialWriteUnitCount, receipt === 'conflict' ? 1 : 0);
+                assert.deepEqual(latestFailure.summary.writeFailureCounts, receipt === 'conflict'
+                    ? { verification_failed: 1 } : { unconfirmed: 1 });
                 assert.doesNotMatch(stored, /fixture-chat|later edit|未同步/);
             }
         });
@@ -767,7 +770,49 @@ test('direct apply reports a confirmed write with a live conflict even if every 
     const { latestFailure } = getDeepCleanDiagnosticSlots();
     assert.equal(latestFailure.failureCode, 'direct_apply_all_failed');
     assert.equal(latestFailure.summary.failedItemCount, 1);
+    assert.equal(latestFailure.summary.partialWriteUnitCount, 1);
+    assert.deepEqual(latestFailure.summary.writeFailureCounts, { verification_failed: 1 });
     assert.doesNotMatch(stored, /fixture-chat|later edit|未同步/);
+});
+
+test('safe diagnostics count one failure per chat unit and distinguish conflicts, missing targets and HTTP failures', async t => {
+    const second = { ...chatChange, locator: { ...chatChange.locator, messageIndex: 2 } };
+    const host = await setupDirectApply(t, [chatChange, second]);
+    let stored;
+    installDiagnosticStorage(t, { value: { getItem: () => stored, setItem: (_, value) => { stored = value; } } });
+    const fetch = fakeFetch([]);
+    t.mock.method(globalThis, 'fetch', fetch);
+    await assert.rejects(runDeepCleanProgramProcessing(), /direct apply failed/);
+    const { summary } = getDeepCleanDiagnosticSlots().latestFailure;
+    assert.equal(summary.failedItemCount, 2);
+    assert.equal(summary.failedUnitCount, 1);
+    assert.deepEqual(summary.writeFailureCounts, { target_missing: 1 });
+    assert.equal(fetch.calls.length, 0);
+    assert.equal(host.chat[0].mes, 'old text');
+
+    for (const [reason, setup] of [
+        ['missing_integrity', live => { delete live.chatMetadata.integrity; }],
+        ['conflict', live => { live.chat[0].mes = 'private edit'; }],
+        ['http_409', () => t.mock.method(globalThis, 'fetch', fakeFetch([new Response('private', { status: 409 })]))],
+        ['write_error', () => t.mock.method(globalThis, 'fetch', async () => { throw new Error('private'); })],
+    ]) {
+        setup(await setupDirectApply(t));
+        await assert.rejects(runDeepCleanProgramProcessing(), /direct apply failed/);
+        assert.deepEqual(getDeepCleanDiagnosticSlots().latestFailure.summary.writeFailureCounts, { [reason]: 1 });
+        assert.doesNotMatch(stored, /fixture-chat|private|fixture.png|old text/);
+    }
+});
+
+test('a rejected Luker patch retains HTTP status in the failed unit', async t => {
+    useLuker(t);
+    initAppContext({ setWorldInfoCache() {} });
+    const fetchImpl = fakeFetch([worldBook, worldBook, new Response('private', { status: 409 })]);
+    const { unitResults: [unit] } = await persistDeepCleanProposedBatch({
+        contentItems: [bookItem],
+        programProposedResults: [{ itemIndex: 0, programCandidate: bookItem.reviewedText }],
+    }, [0], { context, fetchImpl });
+    assert.equal(unit.failureReason, 'http_409');
+    assert.match(unit.error, /条件冲突/);
 });
 
 function chatBranch(text) {

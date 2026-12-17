@@ -7,7 +7,7 @@ import { applyCharacterUnit } from './character.js';
 import { applyBranchUnit, currentOpenCharacterBranch } from './chat.js';
 import { applyPersonaUnit } from './persona.js';
 import { applyWorldBookUnit } from './worldBook.js';
-import { DeepCleanPartialWriteError, DeepCleanWriteStopped } from './io.js';
+import { DeepCleanPartialWriteError, DeepCleanWriteStopped, getDeepCleanWriteFailure } from '../writeErrors.js';
 
 function collectReviewedChanges(reviewSession) {
     const changes = [];
@@ -137,6 +137,7 @@ async function persistDeepCleanChanges(changes, resultOwner, options = {}) {
         } catch (error) {
             if (error instanceof DeepCleanWriteStopped) break;
             result.status = 'failed';
+            result.failureReason = getDeepCleanWriteFailure(error);
             result.error = errorText(error);
             if (error instanceof DeepCleanPartialWriteError) result.partialWrite = true;
         }

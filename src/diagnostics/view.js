@@ -1,7 +1,7 @@
 // Owns the single local diagnostics workspace rendering.
 import { getAiRewriteDebugDisplayText } from './runtimeLog.js';
 import { formatAiCommunicationRecords } from '../aiRewrite/communicationMonitor.js';
-import { formatDeepCleanAiFailures } from '../deepClean/diagnostics.js';
+import { formatDeepCleanFailures } from '../deepClean/diagnostics.js';
 import { safeHtml as escapeHtml } from '../ui/html.js';
 import { closeModal, openModal } from '../ui/modal.js';
 
@@ -52,8 +52,11 @@ function diagnosticSummaryRows(record) {
     if (separateAiFailures) {
         rows.push(['AI 请求部分成功', summary.partialAiRequestCount], ['AI 处理失败项', summary.aiFailedItemCount]);
     }
-    const aiFailures = formatDeepCleanAiFailures(summary.aiFailureCounts);
+    const aiFailures = formatDeepCleanFailures(summary.aiFailureCounts, 'ai');
     if (aiFailures) rows.push(['AI 失败原因（按请求）', aiFailures]);
+    const writeFailures = formatDeepCleanFailures(summary.writeFailureCounts, 'write');
+    if (writeFailures) rows.push(['写入失败原因（按写入单元）', writeFailures]);
+    if (summary.partialWriteUnitCount) rows.push(['其中已写入需复核的单元', summary.partialWriteUnitCount]);
     return rows;
 }
 
