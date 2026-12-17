@@ -76,7 +76,7 @@ node --test tests/persistence.mjs
 | 文件 | 覆盖重点 |
 |---|---|
 | [deep-clean-inventory.mjs](../tests/deep-clean-inventory.mjs) | 角色与同名聊天去重、关联顺序、人设连接单次读取、批量选择与冻结的目录读取次数、缺失键拒绝冻结、实时聊天补录、目录并发上限、乱序返回、失败与取消时中止同批请求 |
-| [deep-clean-planning.mjs](../tests/deep-clean-planning.mjs) | 审核与直接应用的批次边界、V1 同一归属不得跨批。AI 组批的长度边界、超长条目、正文投影和自定义模板。缺少连接、异常、超时与主动停止时的回退和进度，HTTP、JSON、目标 ID 及返回值类型分类和请求规模峰值。冻结候选索引复用、回退顺序、跨批隔离与审核时 AI 结果优先。稀疏审核项的顺序、块选择和应用读取次数 |
+| [deep-clean-planning.mjs](../tests/deep-clean-planning.mjs) | 审核与直接应用的批次边界、V1 同一归属不得跨批。AI 组批的长度边界、超长条目、正文投影、自定义模板与本次输出示例 ID。缺少连接、异常、超时与主动停止时的回退和进度，HTTP、JSON、目标 ID 及返回值类型分类和请求规模峰值。冻结候选索引复用、回退顺序、跨批隔离与审核时 AI 结果优先。稀疏审核项的顺序、块选择和应用读取次数 |
 | [deep-clean-summary.mjs](../tests/deep-clean-summary.mjs) | 两套宿主聊天目录错误与空列表、审核等待期间的运行替换、停止与重开、仅初始选择可取消、AI 请求部分/全部失败、回退后的诊断、原因分类去重和跨批峰值、旧记录白名单过滤、跳过无变化批次时的精简统计、跨批汇总、写入计数互斥与失败明细隔离、下一批预处理失败上报、EJS |
 | [deep-clean-view.mjs](../tests/deep-clean-view.mjs) | 资源选择/搜索局部更新、选中顺序与输入复用。扫描/批处理/Apply 固定进度字段、冻结统计/身份缓存、阶段/批次回退和 Lookahead 跳过。停止等待回执与跨批次失败明细，完成页资源标签转义与零值显示，区分 AI 和写入结果，分别展示 AI 请求和写入单元失败原因并兼容旧诊断 |
 | [deep-clean-write-safety.mjs](../tests/deep-clean-write-safety.mjs) | 四类资源写前重读、指纹冲突和重读期间停止。Luker 世界书和人设条件写入、路径转义、缓存重读、活动人设冲突及回执不全。角色多标量与整数组条件、按 ID 定位、404 拒绝降级、普通宿主合并和精简镜像、写后校验、并发编辑、切聊天、字符串和对象型 Swipe、`swipes: null` 主分支、无效槽拒写、显示缓存与 Luker integrity。直接和审核应用停止后的成功、拒绝、冲突、预处理取消和跨运行隔离。全失败诊断码、写入单元原因和部分写入计数、存储受限时的汇总和原始错误 |
@@ -100,7 +100,7 @@ node --test tests/persistence.mjs
 | [event-bindings.mjs](../tests/event-bindings.mjs) | 静态检查废弃 Escape/Scope 绑定的移除，以及提示词保存、Enter 导入、Difference Escape 和主窗口重置等保留路径 |
 | [ui-motion.mjs](../tests/ui-motion.mjs) | `prefers-reduced-motion` |
 | [boot-guard.mjs](../tests/boot-guard.mjs) | 守卫内失败可重试，并发与重复调用被忽略。迁移模块可脱离宿主导入，静态检查 index 使用守卫且不直接调用旧脚本清理 |
-| [ai-prompt.mjs](../tests/ai-prompt.mjs) | 默认全局提示词内容、协议版本、旧内置提示词迁移、自定义提示词保留 |
+| [ai-prompt.mjs](../tests/ai-prompt.mjs) | 默认全局提示词内容、后续分组的输出示例 ID、协议版本、旧内置提示词迁移、自定义提示词保留 |
 | [removed-features.mjs](../tests/removed-features.mjs) | 单一诊断入口、无版本检查/反馈、已删除模块保持不存在 |
 | [display-notification-identity.mjs](../tests/display-notification-identity.mjs) | 延迟渲染/更新通知的聊天、消息、Swipe、正文、生成身份复核。用户渲染通知优先，异步监听器失败后只释放一次显示 |
 | [composer-button.mjs](../tests/composer-button.mjs) | Luker 原生按钮开关、局部重建、可访问名、单次触发、最新助手消息与无目标处理。普通 SillyTavern 助手延迟就绪、开关回滚和同 ID 脚本保护。旧脚本删除用例直接注入助手，验证匹配、计数与失败传播 |

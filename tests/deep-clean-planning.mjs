@@ -71,6 +71,15 @@ test('source budget keeps exact fits, isolates long items and skips oversized pr
     for (const request of plan.requests) assert.ok(renderDeepCleanAiRequest(run, request).prompt.length <= 50_000);
 });
 
+test('the output example uses the first target of this request and lists all required ids in order', () => {
+    const run = planningRun(['A', 'B', 'C']);
+    const [request] = planDeepCleanAiRequests(run, [2, 0]).requests;
+    const { prompt } = renderDeepCleanAiRequest(run, request);
+    assert.ok(prompt.includes('{"item-2-hit-1":"改写结果"}'));
+    assert.ok(prompt.includes('本次 id：["item-2-hit-1","item-0-hit-1"]'));
+    assert.ok(!prompt.includes('"hit-1"'));
+});
+
 test('the complete prompt limit includes repeated template fields, shared rules, escaping and response ids', () => {
     const template = '{{annotatedSource}} {{rewriteRulesJson}} {{annotatedSource}}';
     const run = planningRun(['A', 'B', 'C'], template);

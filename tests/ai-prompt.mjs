@@ -76,6 +76,9 @@ test('the default prompt renders rules, annotated source and the response guard'
     assert.ok(prompt.includes('"r1":"去掉套路表达"'));
     assert.match(prompt, /【最终输出格式】/u);
     assert.match(prompt, /本次 id：\["hit-1"\]/u);
+    const later = renderPromptPure('原文', [{ ...item, id: 'hit-21' }], settings, aiSettings);
+    assert.ok(later.includes('{"hit-21":"改写结果"}'));
+    assert.ok(!later.includes('"hit-1"'));
 });
 
 test('the protocol 8 built-in prompt migrates to the current default', () => {

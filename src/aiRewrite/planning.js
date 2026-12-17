@@ -4,7 +4,7 @@ import { collectXmlCommentRanges, maskXmlCommentRanges } from './commentProtecti
 import { recordAiRewriteDebug } from './debug.js';
 import { collectVariableUpdateRanges } from '../text/variableUpdates.js';
 
-const responseGuard = `【最终输出格式】严格输出一个 JSON 对象，每个 rewrite_target 的 id 对应一个完整替换字符串，键不增不减。删除本目标时返回空字符串；无需修改时返回本目标原文。按各目标绑定的启用规则完成本轮清理，保留必要事实、数量、否定和动作。完整替换只指标签内已有范围；目标可能是半句，在原位置与保留的前后文拼接通顺即可。locked_context 仅供理解，禁止复制或近义复述进结果，不补入标签外对白、主语或相邻动作。不得输出修改数组、代码块或解释。示例：{"hit-1":"改写结果"}。`;
+const responseGuard = `【最终输出格式】严格输出一个 JSON 对象，每个 rewrite_target 的 id 对应一个完整替换字符串，键不增不减。删除本目标时返回空字符串；无需修改时返回本目标原文。按各目标绑定的启用规则完成本轮清理，保留必要事实、数量、否定和动作。完整替换只指标签内已有范围；目标可能是半句，在原位置与保留的前后文拼接通顺即可。locked_context 仅供理解，禁止复制或近义复述进结果，不补入标签外对白、主语或相邻动作。不得输出修改数组、代码块或解释。`;
 
 export function normalizeLimit(value, fallback, min, max) {
     const parsed = Number(value);
@@ -180,8 +180,11 @@ function finishPromptRender(items, annotatedSource, promptTemplate, payload) {
     if (!hasRulesPlaceholder) rendered += `\n\n<rewrite_rules>${payload.rewriteRulesJson}</rewrite_rules>`;
     if (!hasSourcePlaceholder) rendered += `\n\n<source>${annotatedSource}</source>`;
     const expectedIds = items.map((item) => item.id);
+    const example = expectedIds.length
+        ? `首个键值示例：${JSON.stringify({ [expectedIds[0]]: '改写结果' })}。须返回全部 id。`
+        : '';
     return {
-        prompt: `${rendered}\n\n${responseGuard}\n本次 id：${JSON.stringify(expectedIds)}。`,
+        prompt: `${rendered}\n\n${responseGuard}${example}\n本次 id：${JSON.stringify(expectedIds)}。`,
         metrics: {
             templateLength: template.length,
             annotatedSourceLength: annotatedSource.length,
