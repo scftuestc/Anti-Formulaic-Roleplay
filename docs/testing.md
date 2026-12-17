@@ -100,7 +100,7 @@ node --test tests/persistence.mjs
 | [event-bindings.mjs](../tests/event-bindings.mjs) | 静态检查废弃 Escape/Scope 绑定的移除，以及提示词保存、Enter 导入、Difference Escape 和主窗口重置等保留路径 |
 | [ui-motion.mjs](../tests/ui-motion.mjs) | `prefers-reduced-motion` |
 | [boot-guard.mjs](../tests/boot-guard.mjs) | 守卫内失败可重试，并发与重复调用被忽略。迁移模块可脱离宿主导入，静态检查 index 使用守卫且不直接调用旧脚本清理 |
-| [ai-prompt.mjs](../tests/ai-prompt.mjs) | 默认全局提示词内容、规则与正文中的美元符号和占位符原样插入、后续分组的输出示例 ID、协议版本、旧内置提示词迁移、自定义提示词保留 |
+| [ai-prompt.mjs](../tests/ai-prompt.mjs) | 默认提示词的适用条件、保留例外和局部改写要求。规则与正文中的美元符号和占位符原样插入，分组示例使用实际 ID，多条目独立绑定。基础版与含附加约束的旧版分别迁移，自定义文本保留 |
 | [removed-features.mjs](../tests/removed-features.mjs) | 单一诊断入口、无版本检查/反馈、已删除模块保持不存在 |
 | [display-notification-identity.mjs](../tests/display-notification-identity.mjs) | 延迟渲染/更新通知的聊天、消息、Swipe、正文、生成身份复核。用户渲染通知优先，异步监听器失败后只释放一次显示 |
 | [composer-button.mjs](../tests/composer-button.mjs) | Luker 原生按钮开关、局部重建、可访问名、单次触发、最新助手消息与无目标处理。普通 SillyTavern 助手延迟就绪、开关回滚和同 ID 脚本保护。旧脚本删除用例直接注入助手，验证匹配、计数与失败传播 |
@@ -153,6 +153,7 @@ node --test tests/persistence.mjs
 | 场景 | 要点 |
 |---|---|
 | 启动 | 首次加载、重复启动、守卫内初始化失败后再次触发、按钮同步失败后继续启动。设置迁移发生在守卫外 |
+| 内置全局提示词 | 同句包含待改表达和规则明确保留的用法时，核对只改前者、返回完整目标。Deep Clean 同批多条目时，核对各自的规则与上下文没有串用。自动化仅核对提示词和协议，模型执行效果需实测 |
 | 流式 AI | 高频预览与跨段正则、停止或切换后无旧帧回绘、提前请求、终稿所有权、取消、空响应、异常 JSON。Luker 自动续写中间轮不提交或保存，合并终稿只处理一次。普通 SillyTavern 主聊天流式期间启动/取消插件 AI 不互相干扰，发送/停止按钮不被后台请求占用 |
 | 非流式 AI | 终稿事件上调度符合条件的 AI 任务，核对成功写回、失败回退 Program 和用户编辑后放弃旧结果。新 Swipe 槽未物化时延迟保存 |
 | 用户编辑 | 自动任务 stale；手动改写保留编辑尾部 |

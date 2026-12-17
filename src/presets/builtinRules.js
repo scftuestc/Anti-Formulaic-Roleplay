@@ -4166,5 +4166,5 @@ export const builtinDefaultAiRewrite = {
   "maxRetries": 2,
   "maxItemsPerRequest": 10,
   "maxContextChars": 12000,
-  "promptProtocolVersion": 9
+  "promptProtocolVersion": 10
 };

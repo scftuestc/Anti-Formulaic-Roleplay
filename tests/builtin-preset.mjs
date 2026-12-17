@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test, beforeEach, afterEach } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { initAppContext } from '../src/host/appContext.js';
-import { defaultAiRewriteSettings, defaultSettings, extensionName } from '../src/settings/defaults.js';
+import { aiRewritePromptProtocolVersion, defaultAiRewriteSettings, defaultSettings, extensionName } from '../src/settings/defaults.js';
 import { migrateOldData } from '../src/settings/migration.js';
 import { compileProcessors } from '../src/rules/engine.js';
 import { countEnabledAiSubRules } from '../src/rules/model.js';
@@ -47,6 +47,7 @@ test('the built-in rule module mirrors the canonical JSON preset', () => {
     assert.equal(presetJson.name, builtinPresetName);
     assert.deepEqual(builtinDefaultRules, presetJson.rules);
     assert.deepEqual(builtinDefaultAiRewrite, presetJson.aiRewrite);
+    assert.equal(builtinDefaultAiRewrite.promptProtocolVersion, aiRewritePromptProtocolVersion);
 });
 
 test('the built-in default enables only the curated core rules', () => {
@@ -150,12 +151,13 @@ test('the built-in preset entry applies conservative AI settings and a guarded p
     assert.equal(entry.aiRewrite.maxItemsPerRequest, 10);
     assert.equal(entry.aiRewrite.maxContextChars, 12000);
     assert.equal(entry.aiRewrite.timeoutMs, 120000);
-    assert.equal(entry.aiRewrite.promptProtocolVersion, 9);
+    assert.equal(entry.aiRewrite.promptProtocolVersion, aiRewritePromptProtocolVersion);
     assert.match(entry.aiRewrite.promptTemplate, /角色台词是人物原话/u);
     assert.match(entry.aiRewrite.promptTemplate, /这意味着/u);
     assert.doesNotMatch(entry.aiRewrite.promptTemplate, /绝对禁止输出改写后出现破折号/u);
 
     const prompt = buildBuiltinPresetPrompt();
+    assert.equal(entry.aiRewrite.promptTemplate, prompt);
     assert.ok(prompt.indexOf('【内置规则集附加约束】') < prompt.indexOf('【输出格式】'));
 });
 
