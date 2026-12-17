@@ -98,7 +98,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/aiRewrite/targets.js` | 自动与手动改写候选、冻结消息与分支身份、确认及查询活动目标 | `buildAiRewriteTaskCheck`、`validateAiRewriteMessageTarget`、`hasInvalidAiRewriteTarget` |
 | `src/aiRewrite/task.js` | 设置快照、配置与生成能力同步检查、分支编辑标记、任务身份、内容新鲜度、手动尾部保留 | `snapshotAiRewriteTaskSettings`、`getAiConfigIssue`、`getTaskFreshnessIssue`、`resolveManualProgramTail` |
 | `src/aiRewrite/matching.js` | AI 规则编译、XML 范围、变量/注释/代码保护、命中与句子目标 | `collectAiMatches`、`buildRewriteItems`、`resolveRewriteTrackedRanges` |
-| `src/aiRewrite/planning.js` | Prompt 渲染、上下文窗口、`locked_context`、保护范围。输出示例取本次首个目标的真实 ID，另列全部必需 ID | `groupRewriteItemsByPrompt`、`renderPrompt`、`renderMultiItemPromptPure` |
+| `src/aiRewrite/planning.js` | Prompt 渲染、上下文窗口、`locked_context`、保护范围。只展开模板自身的占位符，规则 JSON 与标注原文按字面插入。输出示例取本次首个目标的真实 ID，另列全部必需 ID | `groupRewriteItemsByPrompt`、`renderPrompt`、`renderMultiItemPromptPure` |
 | `src/aiRewrite/status.js` | 状态弹窗与操作绑定。关闭只隐藏本次进度，仅当前弹窗能向调度层发出终止请求 | `showAiRewriteProgress`、`notifyAiRewriteStatus`、`clearAiRewriteStatusToast` |
 | `src/aiRewrite/execution.js` | 普通消息分组执行、超时与取消、边界纠正、重试。每次运行独立保留已成功分组，协议错误不重试 | `executeAiRewriteRequests`、`cancelActiveAiRewriteRequest` |
 | `src/aiRewrite/generation.js` | 改写请求编排、传输选择和按 ID 取消，Deep Clean 复用底层调用 | `getAiRewriteTransport`、`requestAiRewrite`、`callAiRewriteGenerateRaw` |

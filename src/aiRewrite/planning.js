@@ -174,9 +174,9 @@ function finishPromptRender(items, annotatedSource, promptTemplate, payload) {
     const template = String(promptTemplate || '');
     const hasRulesPlaceholder = template.includes('{{rewriteRulesJson}}');
     const hasSourcePlaceholder = template.includes('{{annotatedSource}}');
-    let rendered = template
-        .replaceAll('{{rewriteRulesJson}}', payload.rewriteRulesJson)
-        .replaceAll('{{annotatedSource}}', annotatedSource);
+    // Only expand template slots. Both inputs may contain literal placeholders or $ replacement patterns.
+    let rendered = template.replace(/\{\{(rewriteRulesJson|annotatedSource)\}\}/gu,
+        (_, name) => name === 'rewriteRulesJson' ? payload.rewriteRulesJson : annotatedSource);
     if (!hasRulesPlaceholder) rendered += `\n\n<rewrite_rules>${payload.rewriteRulesJson}</rewrite_rules>`;
     if (!hasSourcePlaceholder) rendered += `\n\n<source>${annotatedSource}</source>`;
     const expectedIds = items.map((item) => item.id);

@@ -81,6 +81,17 @@ test('the default prompt renders rules, annotated source and the response guard'
     assert.ok(!later.includes('"hit-1"'));
 });
 
+test('the default template inserts rule JSON and source literally without re-expanding either', () => {
+    const text = '保留 $&、$$ 和 {{rewriteRulesJson}}';
+    const instruction = '保留 $&、$$ 和 {{annotatedSource}}';
+    const item = { id: 'hit-1', start: 0, end: text.length, matches: [{ aiPromptTemplate: instruction }] };
+    const prompt = renderPromptPure(text, [item], defaultSettings, defaultAiRewriteSettings);
+    const rules = prompt.match(/<rewrite_rules>\s*(\{.*\})\s*<\/rewrite_rules>/u);
+    assert.deepEqual(JSON.parse(rules[1]), { r1: instruction });
+    assert.ok(prompt.includes('<rewrite_target id="hit-1" rules="r1">' + text + '</rewrite_target>'));
+    assert.equal(prompt.match(/<rewrite_target id=/gu).length, 1);
+});
+
 test('the protocol 8 built-in prompt migrates to the current default', () => {
     assert.notEqual(protocol8AiRewritePrompt, defaultAiRewritePrompt);
     assert.equal(isKnownBuiltInAiRewritePrompt(protocol8AiRewritePrompt), true);
