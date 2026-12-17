@@ -4,7 +4,9 @@ import { readFileSync } from 'node:fs';
 import { initAppContext } from '../src/host/appContext.js';
 import { aiRewritePromptProtocolVersion, defaultAiRewriteSettings, defaultSettings, extensionName } from '../src/settings/defaults.js';
 import { migrateOldData } from '../src/settings/migration.js';
-import { compileProcessors } from '../src/rules/engine.js';
+import { applyCompiledReplacements, compileProcessors } from '../src/rules/engine.js';
+import { applyAiProgramFallbackMatches, buildRewriteItems, collectAiMatches } from '../src/aiRewrite/matching.js';
+import { makeSettings } from './helpers/host.mjs';
 import { countEnabledAiSubRules } from '../src/rules/model.js';
 import { compileRegexTarget, iterateRuleMatches } from '../src/rules/regex.js';
 import {
@@ -95,6 +97,37 @@ test('the built-in default keeps risky word-form rules behind a disabled warning
     assert.match(risky.activationWarning, /可能改变原意/u);
     assert.ok(risky.subRules.some((sub) => sub.remark === '颧骨用词'));
     assert.ok(risky.subRules.some((sub) => sub.remark === '指定形副词直接删除'));
+});
+
+test('optional intensity review skips fixed words and matches each modifier once', () => {
+    const group = ruleByName('修饰｜程度与量词（AI）');
+    const sub = group.subRules.find(item => item.remark === '副词与程度叠加');
+    assert.equal(sub.enabled, false);
+    const settings = makeSettings({ rules: [{ ...group, subRules: [{ ...sub, enabled: true }] }] });
+    const source = '<content>电极为正，南极冷水。他极其认真，极为谨慎，极轻地敲门，悄悄地走了。</content>';
+    const matches = collectAiMatches(source, settings, settings.aiRewrite);
+    assert.deepEqual(matches.map(m => m.matchedText), ['极其', '极为', '极轻地', '悄悄地']);
+    assert.equal(applyAiProgramFallbackMatches(source, matches), source);
+});
+
+test('parallel negatives with a closing contrast go to AI without dropping facts on fallback', () => {
+    const settings = makeSettings({ rules: builtinDefaultRules });
+    const processors = compileProcessors(settings.rules).dataProcessors;
+    for (const sentence of ['没有迟疑，也没有犹豫，唯有干脆的回答。', '没有签字，没有付款，只剩两张收据。']) {
+        const source = '<content>门开了。' + sentence + '门关了。</content>';
+        const matches = collectAiMatches(source, settings, settings.aiRewrite);
+        assert.deepEqual(matches.map(m => m.ruleLabel), ['否定铺垫']);
+        assert.match(matches[0].aiPromptTemplate, /独立的否定事实/u);
+        const items = buildRewriteItems(source, matches, settings, settings.aiRewrite);
+        assert.deepEqual(items.map(item => item.text), [sentence]);
+        assert.equal(applyCompiledReplacements(source, processors), source);
+        assert.equal(applyAiProgramFallbackMatches(source, matches), source);
+    }
+    for (const sentence of ['没有米，也没有面。', '没有米。没有面，只剩水。', '没有米，\n没有面，唯有水。']) {
+        const source = '<content>' + sentence + '</content>';
+        assert.deepEqual(collectAiMatches(source, settings, settings.aiRewrite), []);
+        assert.equal(applyCompiledReplacements(source, processors), source);
+    }
 });
 
 test('every enabled regex target compiles without warnings or zero-width matches', () => {
