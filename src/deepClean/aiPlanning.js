@@ -132,16 +132,21 @@ export function renderDeepCleanAiRequest(run, request) {
 }
 
 function findBatchEnd(context, items, start) {
-    // Each single item already fits. Double the prefix until a budget binds,
-    // then check the exact rendered prompt only within the last interval.
+    // A single item may exceed grouping limits, but always fits the prompt.
+    // Double the prefix, then bisect only the last interval if needed.
     const fits = end => renderRequestItems(context, items.slice(start, end)).length <= completePromptLimit;
     let accepted = start + 1;
     let sourceLength = items[start].requestSource.length;
+    let targetCount = items[start].rewriteItems.length;
     while (accepted < items.length) {
         const target = Math.min(items.length, start + 2 * (accepted - start));
         let end = accepted;
-        while (end < target && sourceLength + items[end].requestSource.length <= normalSourceLimit) {
-            sourceLength += items[end].requestSource.length;
+        while (end < target) {
+            const item = items[end];
+            if (sourceLength + item.requestSource.length > normalSourceLimit
+                || targetCount + item.rewriteItems.length > context.promptSettings.maxItemsPerRequest) break;
+            sourceLength += item.requestSource.length;
+            targetCount += item.rewriteItems.length;
             end++;
         }
         if (end === accepted) break;

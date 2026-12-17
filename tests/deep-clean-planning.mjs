@@ -116,9 +116,55 @@ test('body scope projects the program candidate and skips protected or ineligibl
     assert.equal(item.sourceSegments[1].start, start);
 });
 
+test('requests count projected rewrite targets, not matches or source items, in the selected order', () => {
+    const run = planningRun(['A', 'BC', 'D', 'EF', 'G']);
+    run.input.preset.aiRewrite.maxItemsPerRequest = 3;
+    for (const index of [1, 3]) {
+        const { rewriteItems, programCandidate } = run.programProposedResults[index];
+        rewriteItems.push({ id: 'item-' + index + '-hit-2', text: programCandidate[1], start: 1, end: 2, matches: [] });
+    }
+    run.programProposedResults[2].rewriteItems[0].matches.push({}, {}, {});
+    const plan = planDeepCleanAiRequests(run, [3, 2, 1, 4, 0]);
+    assert.deepEqual(plan.requests.map(request => request.itemIndexes), [[3, 2], [1, 4], [0]]);
+    assert.deepEqual(plan.oversizedItemIndexes, []);
+});
+
+test('short items use the default target limit when the preset omits it', () => {
+    const run = planningRun(Array(41).fill('A'));
+    const plan = planDeepCleanAiRequests(run);
+    assert.deepEqual(plan.requests.map(request => request.itemIndexes.length), [20, 20, 1]);
+});
+
+test('an indivisible item above the target limit runs alone and its failure stays in that request', async t => {
+    installFakeHost();
+    const run = planningRun(['A', 'BC', 'D']);
+    run.input.preset.aiRewrite.maxItemsPerRequest = 1;
+    run.input.aiConnection = { baseUrl: 'https://fixture.invalid', apiKey: 'fixture', model: 'fixture' };
+    const { rewriteItems } = run.programProposedResults[1];
+    rewriteItems[0].matches.push({ projectedStart: 0, projectedEnd: 1, programFallbackText: 'F' });
+    rewriteItems.push({ id: 'item-1-hit-2', text: 'C', start: 1, end: 2, matches: [] });
+    run.aiRequestPlan = planDeepCleanAiRequests(run);
+    assert.deepEqual(run.aiRequestPlan.requests.map(request => request.itemIndexes), [[0], [1], [2]]);
+    assert.deepEqual(run.aiRequestPlan.oversizedItemIndexes, []);
+    const responses = ['{"item-0-hit-1":"X"}', '{"item-1-hit-1":"Y"}', '{"item-2-hit-1":"Z"}'];
+    t.after(installTavernHelper(async () => responses.shift()));
+    const progress = [];
+    const result = await executeDeepCleanAiRequests(run, {
+        onProgress: ({ completed, planned }) => progress.push([completed, planned]),
+    });
+    assert.deepEqual(progress, [[0, 3], [1, 3], [2, 3], [3, 3]]);
+    assert.deepEqual(result.aiFailedRequestIndexes, [1]);
+    assert.deepEqual(result.aiFailedItemIndexes, [1]);
+    assert.deepEqual(result.aiFailureCounts, { id_mismatch: 1 });
+    assert.equal(result.aiRequestMax.targetCount, 2);
+    assert.equal(result.aiRequestMax.itemCount, 1);
+    assert.deepEqual([0, 1, 2].map(index => resolveDeepCleanFinalProposedText({ ...run, ...result }, index)), ['X', 'FC', 'Z']);
+});
+
 test('many short items form maximal ordered prompts without rescanning every rejected suffix', () => {
     const count = 400;
     const run = planningRun(Array(count).fill('A'));
+    run.input.preset.aiRewrite.maxItemsPerRequest = count;
     let ruleReads = 0;
     let candidateReads = 0;
     run.programProposedResults.forEach((candidate, index) => {
