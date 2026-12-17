@@ -185,21 +185,29 @@ function prepareOrdinaryChatChanges(branch, changes) {
         if (change.kind !== 'assistant-swipe' || message.is_user !== false) {
             throw new DeepCleanWriteError('target_missing', `Deep Clean 助手消息 Swipe 定位无效: ${locator.characterKey}/${locator.chatId}/${index}`);
         }
-        if (Number.isInteger(locator.swipeIndex)) {
-            if (!Array.isArray(message.swipes)
-                || typeof message.swipes[locator.swipeIndex] !== 'string'
-                || message.swipes[locator.swipeIndex] !== change.originalText
-                || (message.swipe_id === locator.swipeIndex && message.mes !== change.originalText)) {
-                throw new DeepCleanWriteError('conflict', `Deep Clean 助手消息 Swipe 在冻结后已变更: ${locator.characterKey}/${locator.chatId}/${index}/${locator.swipeIndex}`);
+        const { swipeIndex } = locator;
+        if (Number.isInteger(swipeIndex)) {
+            const swipe = Array.isArray(message.swipes) ? message.swipes[swipeIndex] : null;
+            const text = isRecord(swipe) ? swipe.mes : swipe;
+            if (typeof text !== 'string') {
+                throw new DeepCleanWriteError('target_missing', `Deep Clean 助手消息 Swipe 定位无效: ${locator.characterKey}/${locator.chatId}/${index}/${swipeIndex}`);
+            }
+            const active = message.swipe_id === swipeIndex;
+            if (text !== change.originalText || (active && message.mes !== change.originalText)) {
+                throw new DeepCleanWriteError('conflict', `Deep Clean 助手消息 Swipe 在冻结后已变更: ${locator.characterKey}/${locator.chatId}/${index}/${swipeIndex}`);
             }
             actions.push(() => {
-                message.swipes[locator.swipeIndex] = change.reviewedText;
-                clearMessageDisplayText(message.swipe_info?.[locator.swipeIndex]);
-                if (message.swipe_id === locator.swipeIndex) updateText();
+                if (typeof swipe === 'string') message.swipes[swipeIndex] = change.reviewedText;
+                else {
+                    swipe.mes = change.reviewedText;
+                    clearMessageDisplayText(swipe);
+                }
+                clearMessageDisplayText(message.swipe_info?.[swipeIndex]);
+                if (active) updateText();
             });
             continue;
         }
-        if (locator.branch !== 'main' || message.swipes !== undefined || message.mes !== change.originalText) {
+        if (locator.branch !== 'main' || (message.swipes !== undefined && message.swipes !== null) || message.mes !== change.originalText) {
             throw new DeepCleanWriteError('conflict', `Deep Clean 助手消息主分支在冻结后已变更: ${locator.characterKey}/${locator.chatId}/${index}`);
         }
         actions.push(updateText);

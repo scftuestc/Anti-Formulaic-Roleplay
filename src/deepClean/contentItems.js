@@ -118,7 +118,7 @@ function readChatMessageItems(items, characterKey, chatId, chat) {
             }, { programEligible: true, aiEligible: true });
             return;
         }
-        if (!Array.isArray(message.swipes)) {
+        if (message.swipes === undefined || message.swipes === null) {
             addItem(items, 'assistant-swipe', stringValue(message.mes), {
                 characterKey,
                 chatId,
@@ -127,6 +127,7 @@ function readChatMessageItems(items, characterKey, chatId, chat) {
             }, { programEligible: true, aiEligible: true });
             return;
         }
+        if (!Array.isArray(message.swipes)) return;
         const selectedSwipeIndex = getMessageSwipeIndex(message);
         message.swipes.forEach((swipe, swipeIndex) => {
             const text = typeof swipe === 'string' ? swipe : stringValue(swipe?.mes);

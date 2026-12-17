@@ -11,6 +11,7 @@ import { requestDeepCleanStop, runDeepCleanApply, runDeepCleanProgramProcessing 
 import { clearDeepCleanDiagnostics, getDeepCleanDiagnosticSlots } from '../src/deepClean/diagnostics.js';
 import { deepCleanRuntimeState } from '../src/deepClean/state.js';
 import { scanDeepCleanContentItems } from '../src/deepClean/scan.js';
+import { readDeepCleanContentItems } from '../src/deepClean/contentItems.js';
 import { resetHostGlobals } from './helpers/host.mjs';
 
 const context = { getRequestHeaders: () => ({ 'Content-Type': 'application/json' }) };
@@ -499,6 +500,77 @@ test('live and saved messages invalidate only the edited Swipe display override'
         assert.deepEqual(item.extra, { keep: true });
         assert.deepEqual(item.swipe_info, [{ extra: { anchor: 1 } }, { extra: { display_text: 'other' } }]);
     }
+});
+
+for (const active of [true, false]) {
+    test(`editing an ${active ? 'active' : 'inactive'} object Swipe preserves its identity and unrelated metadata`, async t => {
+        const host = installLiveChat(t);
+        const message = host.chat[0];
+        const swipe = { mes: 'old text', id: 42, extra: { display_text: 'cached', keep: true } };
+        Object.assign(message, {
+            swipes: [swipe, 'other'], swipe_id: active ? 0 : 1, mes: active ? 'old text' : 'other',
+            extra: { display_text: 'current' },
+            swipe_info: [{ extra: { display_text: 'cached', anchor: 1 } }, { extra: { display_text: 'other' } }],
+        });
+        const fetchImpl = fakeFetch([{ ok: true, integrity: 'saved' }]);
+        await applyBranchUnit(fetchImpl, host, 'fixture.png', 'fixture-chat', [chatChange]);
+        assert.equal(message.swipes[0], swipe);
+        assert.deepEqual(swipe, { mes: 'new text', id: 42, extra: { keep: true } });
+        assert.equal(message.mes, active ? 'new text' : 'other');
+        assert.deepEqual(message.extra, active ? {} : { display_text: 'current' });
+        assert.deepEqual(message.swipe_info, [{ extra: { anchor: 1 } }, { extra: { display_text: 'other' } }]);
+        assert.deepEqual(fetchImpl.calls[0].body.chat[1], message);
+        assert.equal(fetchImpl.calls[0].body.force, false);
+        assert.equal(host.chatMetadata.integrity, 'saved');
+    });
+}
+
+test('Deep Clean reads and saves null main branches and object Swipes together without manufacturing slots', async () => {
+    resetHostGlobals();
+    initAppContext({ getSillyTavernContext: () => ({ characters: [] }) });
+    const branch = [
+        { chat_metadata: {} },
+        { is_user: false, mes: 'main', swipes: null, extra: { display_text: 'cached' } },
+        { is_user: false, mes: 'active', swipe_id: 1, swipes: ['other', { mes: 'active', keep: 1 }] },
+    ];
+    const fetchImpl = fakeFetch([branch, branch, branch, { ok: true }]);
+    const input = {
+        characterKeys: [], chats: [{ characterKey: 'fixture.png', chatId: 'fixture-chat' }], personaKeys: [], worldBookKeys: [],
+    };
+    const reader = { ...context, loadWorldInfo() {} };
+    const malformed = [
+        branch[0], { is_user: false, mes: 'pending', swipe_id: 0, swipes: [null] },
+        { is_user: false, mes: 'invalid', swipes: {} },
+    ];
+    assert.deepEqual(await readDeepCleanContentItems(input, { context: reader, fetchImpl: fakeFetch([malformed]) }), []);
+    const contentItems = await readDeepCleanContentItems(input, { context: reader, fetchImpl });
+    assert.deepEqual(contentItems.map(item => [item.originalText, item.aiEligible]), [
+        ['main', true], ['other', false], ['active', true],
+    ]);
+    const { unitResults: [unit] } = await persistDeepCleanProposedBatch({
+        contentItems, programProposedResults: [{ itemIndex: 0, programCandidate: 'A' }, { itemIndex: 2, programCandidate: 'B' }],
+    }, [0, 2], { context, fetchImpl });
+    assert.equal(unit.status, 'applied');
+    assert.deepEqual(fetchImpl.calls.map(call => call.path), ['/api/chats/get', '/api/chats/get', '/api/chats/get', '/api/chats/save']);
+    assert.deepEqual(fetchImpl.calls[3].body.chat, [
+        branch[0], { ...branch[1], mes: 'A', extra: {} },
+        { ...branch[2], mes: 'B', swipes: ['other', { mes: 'B', keep: 1 }] },
+    ]);
+});
+
+test('stale or unmaterialized object Swipe targets and newly allocated main branches cannot be overwritten', async t => {
+    const host = installLiveChat(t);
+    const message = host.chat[0];
+    const fetchImpl = fakeFetch([]);
+    for (const slot of [null, {}, { mes: 1 }, { mes: 'edited' }, { mes: 'old text' }]) {
+        message.swipes = [slot];
+        message.mes = slot?.mes === 'old text' ? 'pending edit' : 'old text';
+        await assert.rejects(applyBranchUnit(fetchImpl, host, 'fixture.png', 'fixture-chat', [chatChange]), /Swipe/);
+    }
+    message.mes = 'old text';
+    const main = { ...chatChange, locator: { ...chatChange.locator, swipeIndex: undefined, branch: 'main' } };
+    await assert.rejects(applyBranchUnit(fetchImpl, host, 'fixture.png', 'fixture-chat', [main]), /主分支/);
+    assert.equal(fetchImpl.calls.length, 0);
 });
 
 test('a live edit not yet mirrored into the active Swipe prevents saving', async (t) => {

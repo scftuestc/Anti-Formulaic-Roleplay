@@ -114,6 +114,7 @@
   - 世界书 `deepClean/apply/worldBook.js` 写前重读完整文档并比较 `stableStringify`。Luker 在服务端检查目标条目，替换 `content` 后重读核对，用最新整本更新缓存。
   - 人设 `persona.js` 写前重读完整 settings，写前和回执后都复核实时人设条目与当前描述。Luker 条件更新目标描述，同时检查 `user_avatar` 和受影响的当前描述，缺失字段也要检查。
   - 聊天 `chat.js` 按来源重读整个分支，包含聊天头、非目标消息、其他 Swipe 和 Shujuku 数据。保存返回后再次核对实时分支指纹及消息引用，通过后才同步变更、清除对应 `display_text` 并更新 integrity。冲突用 `DeepCleanPartialWriteError` 提醒已写入、需复核，禁止自动重试。
+  - Deep Clean 仅将缺少 `swipes` 或 `swipes: null` 的助手消息视为主分支。数组中的空槽不能作为目标，其他畸形容器跳过。对象型 Swipe 原地修改 `mes`，保留其他扩展字段。清理目标槽与对应 `swipe_info` 的显示缓存，仅当前槽还需核对并同步消息正文和显示缓存。普通聊天的待分配槽仍按 P-06 处理。
   - 角色 `character.js` 按目标字段重读比对。备用开场白和内嵌世界书条目按整数组校验，忽略无关统计字段。Luker 写入时再次检查标量和受影响的整数组，只改目标位置。内嵌条目按唯一 ID 重新定位，不沿用扫描时的下标。精简角色镜像可能缺少正文，单独与自身快照比较。服务器接受请求后重新读取目标值，校验通过且本地未变才同步。
   - Luker 的 `/patch` 在一次请求内执行 `test` 和 `replace`。路径段转义 `~` 和 `/`。409 拒绝写入，成功响应缺少预期回执则报告需复核。接口不可用时也禁止转用无条件保存。
 - **回归**：`tests/deep-clean-write-safety.mjs`。
