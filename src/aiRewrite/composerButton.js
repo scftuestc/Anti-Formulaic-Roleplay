@@ -6,6 +6,7 @@ import { logger } from '../log.js';
 import { resolveLatestTrackableMessageIndex } from '../chat/cleanse.js';
 import { requestManualAiRewriteForMessage } from './runtime.js';
 import { isLukerHost } from '../integrations/luker.js';
+import { isRecord } from '../util/primitives.js';
 
 export const composerButtonScriptId = 'veridis-rewrite-composer-button';
 export const composerButtonName = 'AI 改写';
@@ -37,27 +38,24 @@ function createManagedComposerButtonScript() {
     };
 }
 
+function matchesManagedValue(value, expected) {
+    if (Array.isArray(expected)) {
+        if (!Array.isArray(value)) return false;
+    } else if (isRecord(expected)) {
+        if (!isRecord(value)) return false;
+        // A plain record from a parent window has its own Object.prototype.
+        const prototype = Object.getPrototypeOf(value);
+        if (prototype && Object.getPrototypeOf(prototype) !== null) return false;
+    } else {
+        return value === expected;
+    }
+    const keys = Reflect.ownKeys(expected);
+    return Reflect.ownKeys(value).length === keys.length
+        && keys.every(key => Object.hasOwn(value, key) && matchesManagedValue(value[key], expected[key]));
+}
+
 function isCanonicalManagedScript(script) {
-    if (!script || typeof script !== 'object') return false;
-    const canonical = createManagedComposerButtonScript();
-    return Object.keys(script).length === Object.keys(canonical).length
-        && script.type === canonical.type
-        && script.enabled === canonical.enabled
-        && script.name === canonical.name
-        && script.id === canonical.id
-        && script.content === canonical.content
-        && script.info === canonical.info
-        && Object.keys(script.data || {}).length === 0
-        && script.export_with?.data === true
-        && script.export_with?.button === true
-        && Object.keys(script.export_with || {}).length === 2
-        && script.button?.enabled === true
-        && Object.keys(script.button || {}).length === 2
-        && Array.isArray(script.button?.buttons)
-        && script.button.buttons.length === 1
-        && script.button.buttons[0]?.name === composerButtonName
-        && script.button.buttons[0]?.visible === true
-        && Object.keys(script.button.buttons[0] || {}).length === 2;
+    return matchesManagedValue(script, createManagedComposerButtonScript());
 }
 
 function updateManagedComposerButtonTree(scriptTrees, enabled) {

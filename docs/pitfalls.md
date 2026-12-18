@@ -263,6 +263,7 @@
   - 宿主收到 `veridis-ai-rewrite-*` 或 `veridis-deep-clean-*` 的停止事件时保留主流式状态，其他或无 ID 事件照常处理。
   - 普通消息的 `getAiConfigIssue` 同步检查生成和取消能力，未就绪时可在调度前返回。传输层和 Deep Clean 预检可等待助手就绪，默认超时 2 秒。Deep Clean 预检失败时保留初始选择。
   - 启用输入框按钮时遇到同 ID 用户脚本会报错并保留原脚本。开关同步失败恢复原设置，启动同步失败只记录警告。关闭时若无脚本接口，直接返回成功，不保证外部脚本已删除。
+  - 关闭按钮和旧版维护共用完整脚本匹配。只比较字段数量会把缺失 `data` 但新增用户字段的脚本误认成自有脚本。空数组、`null` 和缺失字段均不能代替标准的 `data: {}`。
 - **回归**：`tests/streaming.mjs` 覆盖静默参数、完整请求单次取消、Deep Clean 预检；`tests/sillytavern-lifecycle.mjs` 覆盖后台/宿主停止事件隔离；`tests/tavern-helper-boundary.mjs` 覆盖延迟就绪、超时和取消等待；`tests/composer-button.mjs` 覆盖异步同步、设置回滚与用户脚本保护。
 - **禁止**：为统一双宿主而把普通 SillyTavern 改成本插件裸 quiet 代理；恢复非静默后台请求；在两层重复注册停止；忽略所有 `GENERATION_STOPPED`；为开启按钮覆盖同 ID 用户脚本；用无界轮询等待酒馆助手。
 - **剩余风险**：真实 SillyTavern 1.19.1 / 酒馆助手 4.13.0 的按钮状态、并发主生成与插件取消、延迟加载、模型供应商差异和脚本树持久化均未实测；合成事件与 fake timers 不替代宿主验收。

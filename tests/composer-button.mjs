@@ -9,7 +9,6 @@ import {
     nativeComposerButtonId,
     requestLatestMessageRewrite,
     syncComposerButton,
-    syncComposerButtonScript,
     syncNativeComposerButton,
     updateComposerButtonSetting,
 } from '../src/aiRewrite/composerButton.js';
@@ -92,14 +91,14 @@ function makeDocument() {
 function withGlobals(values, run) {
     const previous = new Map();
     for (const [key, value] of Object.entries(values)) {
-        previous.set(key, globalThis[key]);
+        previous.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
         if (value === undefined) delete globalThis[key];
         else globalThis[key] = value;
     }
     return Promise.resolve().then(run).finally(() => {
-        for (const [key, value] of previous) {
-            if (value === undefined) delete globalThis[key];
-            else globalThis[key] = value;
+        for (const [key, descriptor] of previous) {
+            if (descriptor === undefined) delete globalThis[key];
+            else Object.defineProperty(globalThis, key, descriptor);
         }
     });
 }
@@ -118,10 +117,19 @@ function makeHelper(trees) {
     };
 }
 
-async function makeCanonicalScript() {
-    const helper = makeHelper([]);
-    await syncComposerButtonScript(true, helper);
-    return helper.updates[0].next[0];
+// Historical script as stored by TavernHelper, independent of the current generator.
+function makeLegacyScript() {
+    return {
+        id: 'veridis-rewrite-composer-button',
+        name: '[AI八股智能替换] 手动 AI 改写按钮',
+        enabled: true,
+        type: 'script',
+        content: "eventOn(getButtonEvent('AI 改写'), () => {\n    eventEmit('veridis-rewrite:manual-ai-rewrite-latest');\n});",
+        info: '由 AI八股智能替换管理；请通过插件工具页设置启用或停用。',
+        button: { enabled: true, buttons: [{ name: 'AI 改写', visible: true }] },
+        export_with: { button: true, data: true },
+        data: {},
+    };
 }
 
 test('Luker projects an idempotent native text button without inspecting TavernHelper', async () => {
@@ -195,17 +203,22 @@ test('composer toggle saves once and controls native visibility', async () => {
     });
 });
 
-test('Luker remains independent from a throwing global helper during button synchronization', async () => {
+test('Luker button sync and legacy cleanup never read the local or parent helper', async () => {
     const fixture = makeDocument();
+    let reads = 0;
+    const readHelper = () => { reads++; return undefined; };
     await withGlobals({
         Luker: { getContext() {} },
-        TavernHelper: { get updateScriptTreesWith() { throw new Error('Luker must not inspect global TavernHelper'); } },
+        TavernHelper: undefined,
+        parent: { get TavernHelper() { return readHelper(); } },
         document: fixture.document,
         MutationObserver: undefined,
-    }, () => {
+    }, async () => {
+        Object.defineProperty(globalThis, 'TavernHelper', { configurable: true, get: readHelper });
         assert.equal(syncComposerButton(true), true);
         assert.ok(fixture.document.getElementById(nativeComposerButtonId));
-        assert.equal(cleanupLegacyComposerButtonScript(null) instanceof Promise, true);
+        assert.equal(await cleanupLegacyComposerButtonScript(), null);
+        assert.equal(reads, 0);
     });
 });
 
@@ -234,7 +247,7 @@ test('native observer restores only its own button after composer replacement', 
 
 test('explicit legacy cleanup removes only canonical managed scripts, including nested duplicates', async () => {
     const fixture = makeDocument();
-    const canonical = await makeCanonicalScript();
+    const canonical = makeLegacyScript();
     const customized = { ...canonical, info: 'user-owned modification' };
     const unrelated = { id: 'unrelated', type: 'script' };
     const trees = [canonical, customized, { type: 'folder', scripts: [structuredClone(canonical), unrelated] }];
@@ -244,6 +257,7 @@ test('explicit legacy cleanup removes only canonical managed scripts, including 
         assert.equal(await cleanupLegacyComposerButtonScript(helper), 2);
     });
     assert.equal(helper.updates[0].options.type, 'global');
+    assert.deepEqual(helper.getScriptTrees(), [customized, { type: 'folder', scripts: [unrelated] }]);
     assert.ok(fixture.document.getElementById(nativeComposerButtonId));
     await withGlobals({ Luker: { getContext() {} }, TavernHelper: helper, document: fixture.document, MutationObserver: undefined }, async () => {
         assert.equal(await cleanupLegacyComposerButtonScript(helper), 0);
@@ -252,9 +266,32 @@ test('explicit legacy cleanup removes only canonical managed scripts, including 
     assert.equal(await cleanupLegacyComposerButtonScript({}), null);
 });
 
+for (const operation of ['cleanup', 'disable']) {
+    test(`SillyTavern ${operation} preserves same-ID scripts with replaced fields or noncanonical data`, async () => {
+        const canonical = makeLegacyScript();
+        const replacedField = { ...canonical, custom: true };
+        delete replacedField.data;
+        const modified = [null, [], '', false, { custom: true }, new Map([['user', 1]])]
+            .map(data => ({ ...canonical, data }));
+        const customButton = makeLegacyScript();
+        customButton.button.buttons[0].visible = false;
+        modified.push(customButton);
+        const folder = { type: 'folder', name: 'user', scripts: [canonical, ...modified] };
+        const expected = structuredClone([replacedField, { ...folder, scripts: modified }]);
+        const helper = makeHelper([canonical, replacedField, folder]);
+        await withGlobals({ Luker: undefined, TavernHelper: helper }, async () => {
+            if (operation === 'cleanup') assert.equal(await cleanupLegacyComposerButtonScript(), 2);
+            else await syncComposerButton(false);
+            assert.deepEqual(helper.getScriptTrees(), expected);
+            assert.equal(await cleanupLegacyComposerButtonScript(), 0);
+            assert.equal(helper.updates.length, 1);
+        });
+    });
+}
+
 test('explicit legacy cleanup rejects failures without removing the native control', async () => {
     const fixture = makeDocument();
-    const canonical = await makeCanonicalScript();
+    const canonical = makeLegacyScript();
     for (const helper of [
         { updateScriptTreesWith() {}, getScriptTrees() { throw new Error('legacy read unavailable'); } },
         { getScriptTrees() { return [canonical]; }, updateScriptTreesWith() { throw new Error('legacy cleanup unavailable'); } },
@@ -272,7 +309,7 @@ test('SillyTavern button sync awaits late helpers and preserves customized same-
     await withGlobals({ Luker: undefined, TavernHelper: undefined, document: fixture.document }, async () => {
         const pending = syncComposerButton(true);
         await new Promise(resolve => setTimeout(resolve, 60));
-        const canonical = await makeCanonicalScript();
+        const canonical = makeLegacyScript();
         const customized = { ...canonical, content: '// user owned' };
         const folderCustomized = { ...canonical, info: 'user owned' };
         const helper = makeHelper([customized, { type: 'folder', scripts: [folderCustomized] }]);
