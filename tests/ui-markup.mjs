@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 
 const markup = readFileSync(new URL('../templates/purifier.html', import.meta.url), 'utf8');
 const css = readFileSync(new URL('../styles/foundation.css', import.meta.url), 'utf8');
+const homeCss = readFileSync(new URL('../styles/home.css', import.meta.url), 'utf8');
 const aiCss = readFileSync(new URL('../styles/ai.css', import.meta.url), 'utf8');
 const toolsCss = readFileSync(new URL('../styles/tools.css', import.meta.url), 'utf8');
 
@@ -69,9 +70,16 @@ test('icon-only modal controls expose an accessible name', () => {
     }
 });
 
-test('modal focus styles cover selects and the risk indicator', () => {
-    assert.match(css, /\.blai-modal-shell select:focus-visible/u);
-    assert.match(css, /body\.blai-modal-open/u);
+test('modal selects and the rule risk indicator have visible keyboard outlines', () => {
+    const select = css.match(/\.blai-modal-shell select:focus-visible[^{]*\{([^}]*)\}/u);
+    const risk = homeCss.match(/\.blai-home-card-risk:focus-visible\s*\{([^}]*)\}/u);
+    for (const [name, rule] of [['modal select', select], ['risk indicator', risk]]) {
+        assert.match(rule?.[1] ?? '', /(?:^|;)\s*outline:\s*[1-9]\d*px\s+solid\s+(?!transparent\b)\S+/u, name);
+    }
+});
+
+test('an open modal locks body scrolling', () => {
+    assert.match(css, /body\.blai-modal-open\s*\{[^}]*\boverflow:\s*hidden\b/u);
 });
 
 test('mobile tools stack cleanup and diagnostics buttons below their descriptions', () => {

@@ -15,6 +15,7 @@ import {
     closeSingleRuleModal,
     openEditModal,
     openSingleRuleModal,
+    renderTags,
 } from '../src/rules/view.js';
 
 class FakeElement {
@@ -242,6 +243,24 @@ test('cancel and Escape both preserve the Difference source', () => {
             assert.equal(document.activeElement.id, 'blai-diff-modal-close');
         } finally { fixture.restore(); }
     }
+});
+
+test('an enabled rule warning renders a named keyboard focus target', t => {
+    const fixture = installFixture();
+    t.after(fixture.restore);
+    const [rule] = getAppContext().extension_settings[extensionName].rules;
+    rule.activationWarning = 'warning';
+    rule.activationWarningEnabled = true;
+    renderTags();
+    const grid = $('#blai-home-rule-grid');
+    const icon = grid.html().match(/<[^>]*\bblai-home-card-risk\b[^>]*>/u)?.[0];
+    assert.ok(icon);
+    assert.match(icon, /role="button"/u);
+    assert.match(icon, /tabindex="0"/u);
+    assert.match(icon, /aria-label="[^"]+"/u);
+    rule.activationWarningEnabled = false;
+    renderTags();
+    assert.doesNotMatch(grid.html(), /blai-home-card-risk/u);
 });
 
 for (const returnMode of ['subrule', 'group']) {
