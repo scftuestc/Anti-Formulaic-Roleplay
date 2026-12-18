@@ -70,9 +70,9 @@ node --test tests/persistence.mjs
 
 | 文件 | 覆盖重点 |
 |---|---|
-| [persistence.mjs](../tests/persistence.mjs) | 优先调用当前上下文的保存方法、同一聊天更换上下文、方法缺失时回退、首个保存阻塞时的合并与 flush、同名聊天与 `CHAT_CHANGED` 重开后的重试隔离、延迟 Swipe、切换后丢弃记录、同步/异步失败重试、integrity 缺失与跨聊天回执 |
+| [persistence.mjs](../tests/persistence.mjs) | 优先调用当前上下文的保存方法、同一聊天更换上下文、方法缺失时回退、首个保存阻塞时的合并与 flush 等待、同名聊天与 `CHAT_CHANGED` 重开后的重试隔离、延迟 Swipe、模拟时钟核对切换后丢弃记录及重试失败的单次提示、同步/异步失败重试、integrity 缺失与跨聊天回执 |
 | [incremental-save-count.mjs](../tests/incremental-save-count.mjs) | 分别在普通净化和 AI 回退到 Program 时触发裁剪，断言宿主各保存一次并核对快照。未直接统计入队次数 |
-| [host-order.mjs](../tests/host-order.mjs) | 流式/非流式 Swipe 顺序，Program、AI 和回退自动入队，异步填槽后只保存一次，重复请求合并、切换、`pagehide` 与 `beforeunload` 触发保存、超时和重试次数 |
+| [host-order.mjs](../tests/host-order.mjs) | 流式/非流式 Swipe 顺序，Program、AI 和回退自动入队，模拟时钟推进填槽后的保存，主动 flush 前先确认已自动保存一次，重复请求合并、切换、`pagehide` 与 `beforeunload` 触发保存、超时和重试次数 |
 | [message-branch.mjs](../tests/message-branch.mjs) | 非 record 消息拒绝、string/object Swipe 语义、Swipe extra 只镜像 `display_text` 并保留其他分支字段 |
 
 ### Deep Clean

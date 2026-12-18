@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
+import { setImmediate as settle } from 'node:timers/promises';
 import { deferred } from './helpers/async.mjs';
+import { installGlobals } from './helpers/globals.mjs';
 import {
     flushIncrementalChatSave, queueIncrementalChatSave,
     queueIncrementalChatSaveAfterHostSwipeSlot, resetIncrementalChatSaveState,
@@ -10,8 +12,6 @@ import { initAppContext } from '../src/host/appContext.js';
 import { getCurrentChatIdentity } from '../src/host/context.js';
 import { bindHostLifecycleEvents } from '../src/host/lifecycleEvents.js';
 import { installChatChangeEvents, installDocumentStub, installFakeHost } from './helpers/host.mjs';
-
-const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 beforeEach(() => {
     resetIncrementalChatSaveState();
@@ -89,7 +89,7 @@ test('a rejected save cannot retry against another owner or a chat reopened via 
             events.emit('CHAT_CHANGED', host.chatId);
             host.characterId = 0;
             events.emit('CHAT_CHANGED', host.chatId);
-            await new Promise(resolve => setImmediate(resolve));
+            await settle();
         }
         await flushIncrementalChatSave();
         assert.deepEqual(calls, [0]);
@@ -133,12 +133,16 @@ test('a different chat or a missing integrity cannot confirm an in-flight save',
 });
 
 for (const path of ['timer', 'flush', 'chat-changed', 'replacement']) {
-    test(`deferred Swipe save keeps its original chat on ${path}`, async () => {
+    test(`deferred Swipe save keeps its original chat on ${path}`, async t => {
+        t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
         const calls = [];
         const { host } = installFakeHost({ saveChat: async () => calls.push(host.chatId) });
         queueIncrementalChatSaveAfterHostSwipeSlot();
         host.chatId = 'other';
-        if (path === 'timer') await tick();
+        if (path === 'timer') {
+            t.mock.timers.tick(1);
+            assert.equal(saveEvents()[0]?.outcome, 'discarded-chat-switch');
+        }
         if (path === 'chat-changed') resetIncrementalChatSaveState();
         if (path === 'replacement') queueIncrementalChatSaveAfterHostSwipeSlot();
         await flushIncrementalChatSave();
@@ -147,8 +151,9 @@ for (const path of ['timer', 'flush', 'chat-changed', 'replacement']) {
     });
 }
 
-function blockFirstSave() {
+function blockFirstSave(t) {
     const gate = deferred();
+    t.after(() => gate.resolve());
     const captures = [];
     const { host } = installFakeHost({
         saveChat: async () => {
@@ -159,23 +164,26 @@ function blockFirstSave() {
     return { host, captures, release: gate.resolve };
 }
 
-test('queued saves coalesce while a save is in flight', async () => {
-    const { captures, release } = blockFirstSave();
+test('queued saves coalesce while a save is in flight', async t => {
+    const { captures, release } = blockFirstSave(t);
     queueIncrementalChatSave();
     queueIncrementalChatSave();
     queueIncrementalChatSave();
-    await tick();
+    assert.equal(captures.length, 1);
     release();
     await flushIncrementalChatSave();
     assert.equal(captures.length, 2);
 });
 
-test('flush waits for in-flight and pending saves', async () => {
-    const { captures, release } = blockFirstSave();
+test('flush waits for in-flight and pending saves', async t => {
+    const { captures, release } = blockFirstSave(t);
     queueIncrementalChatSave();
     queueIncrementalChatSave();
-    const flushed = flushIncrementalChatSave();
-    await tick();
+    const completed = t.mock.fn(result => result);
+    const flushed = flushIncrementalChatSave().then(completed);
+    await settle();
+    assert.equal(completed.mock.callCount(), 0);
+    assert.equal(captures.length, 1);
     release();
     assert.equal(await flushed, true);
     assert.equal(captures.length, 2);
@@ -189,22 +197,23 @@ test('flush drains a deferred host swipe save', async () => {
     assert.equal(calls, 1);
 });
 
-test('a save queued for a new chat is dispatched before the previous save settles', async () => {
-    const { host, captures, release } = blockFirstSave();
+test('a save queued for a new chat is dispatched before the previous save settles', async t => {
+    const { host, captures, release } = blockFirstSave(t);
     queueIncrementalChatSave();
-    await tick();
+    assert.equal(captures.length, 1);
     host.chatId = 'chat-b';
     queueIncrementalChatSave();
+    assert.deepEqual(captures, ['host:fixture-chat', 'host:chat-b']);
     host.chatId = 'chat-c';
     release();
     await flushIncrementalChatSave();
     assert.deepEqual(captures, ['host:fixture-chat', 'host:chat-b']);
 });
 
-test('a pending save that cannot follow its chat switch is reported', async () => {
-    const { host, captures, release } = blockFirstSave();
+test('a pending save that cannot follow its chat switch is reported', async t => {
+    const { host, captures, release } = blockFirstSave(t);
     queueIncrementalChatSave();
-    await tick();
+    assert.equal(captures.length, 1);
     queueIncrementalChatSave();
     host.chatId = 'other-chat';
     release();
@@ -275,13 +284,13 @@ for (const [name, fail] of [
     ['incremental saves report failed when both save attempts reject', async () => { throw new Error('fixture save failure'); }],
 ]) {
     test(name, async t => {
+        t.mock.timers.enable({ apis: ['setTimeout'] });
         const saveChat = t.mock.fn(fail);
         installFakeHost({ saveChat });
-        globalThis.alert = t.mock.fn();
-        t.after(() => { delete globalThis.alert; });
+        t.after(installGlobals({ alert: t.mock.fn() }));
         queueIncrementalChatSave();
         await flushIncrementalChatSave();
-        await tick(); // The failure notification runs on the next timer turn.
+        t.mock.timers.tick(1);
         assert.equal(saveChat.mock.callCount(), 2);
         assert.equal(globalThis.alert.mock.callCount(), 1);
         const [event] = saveEvents();

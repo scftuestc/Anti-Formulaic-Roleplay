@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { setImmediate as settle } from 'node:timers/promises';
+import { installGlobals } from './helpers/globals.mjs';
 import { cleanseMessageDataAtIndex, performIncrementalCleanse } from '../src/chat/cleanse.js';
 import { getMessageDiffBranchKey } from '../src/chat/messageBranch.js';
 import { flushIncrementalChatSave, queueIncrementalChatSave, resetIncrementalChatSaveState } from '../src/chat/persistence.js';
@@ -36,9 +38,6 @@ function setup(message, options = {}) {
     generationLifecycle.markFinalSource(session.generationId, 'message-received');
     return { chat, msg: message, session, settings, host };
 }
-
-const nextTurn = () => new Promise(resolve => setTimeout(resolve, 0));
-const settle = () => new Promise(resolve => setImmediate(resolve));
 
 function delayedSwipe(t, saveChat) {
     resetIncrementalChatSaveState();
@@ -188,9 +187,8 @@ test('switching back to a filled branch cannot flush a still empty sibling', asy
 });
 
 test('deferring a failed save preserves its single retry budget', async (t) => {
-    const previousAlert = globalThis.alert;
-    globalThis.alert = () => {};
-    t.after(() => { globalThis.alert = previousAlert; });
+    t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+    t.after(installGlobals({ alert: t.mock.fn() }));
     let calls = 0;
     let release;
     const { msg } = delayedSwipe(t, () => {
@@ -206,7 +204,8 @@ test('deferring a failed save preserves its single retry budget', async (t) => {
     assert.equal(calls, 1);
     msg.swipes[1] = original;
     await flushIncrementalChatSave();
-    await nextTurn();
+    t.mock.timers.tick(1);
+    assert.equal(globalThis.alert.mock.callCount(), 1);
     assert.equal(calls, 2);
     assert.ok(getAiRewriteRuntimeLog().some(e => e.details.outcome === 'failed'));
 });
@@ -225,7 +224,7 @@ for (const mode of ['queued', 'retry']) {
         generationLifecycle.startGeneration({ chatId: session.chatId, chat, mode: 'swipe' });
         msg.swipes[1] = null;
         release(mode !== 'retry');
-        await nextTurn();
+        await settle();
         assert.deepEqual(snapshots, [['prior', original]]);
         msg.swipes[1] = cleaned;
         await flushIncrementalChatSave();
@@ -247,7 +246,8 @@ test('streaming swipe order cleans the materialized slot and message', () => {
     }
 });
 
-test('pending host swipe slots defer the incremental save until the host fills them', async () => {
+test('pending host swipe slots defer the incremental save until the host fills them', async t => {
+    t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
     resetIncrementalChatSaveState();
     const message = makeAssistantMessage(original);
     message.swipes = [];
@@ -264,9 +264,10 @@ test('pending host swipe slots defer the incremental save until the host fills t
         assert.equal(msg.mes, cleaned);
         assert.equal(saves, 0);
         msg.swipes[0] = msg.mes;
-        await new Promise((resolve) => setTimeout(resolve, 0));
-        await flushIncrementalChatSave();
+        t.mock.timers.tick(1);
+        await settle();
         assert.equal(saves, 1);
+        assert.equal(await flushIncrementalChatSave(), false);
         assert.equal(msg.swipes[0], cleaned);
     } finally {
         resetIncrementalChatSaveState();
@@ -291,7 +292,8 @@ test('non-streaming swipe order cleans the message before the host fills the slo
     }
 });
 
-test('pending swipe slots above zero keep their branch and defer saving', async () => {
+test('pending swipe slots above zero keep their branch and defer saving', async t => {
+    t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
     resetIncrementalChatSaveState();
     const message = makeAssistantMessage(original);
     message.swipes = ['first branch'];
@@ -311,9 +313,10 @@ test('pending swipe slots above zero keep their branch and defer saving', async 
         assert.equal(Object.hasOwn(msg.swipes, 1), false);
         assert.equal(saves, 0);
         msg.swipes[1] = msg.mes;
-        await new Promise((resolve) => setTimeout(resolve, 0));
-        await flushIncrementalChatSave();
+        t.mock.timers.tick(1);
+        await settle();
         assert.equal(saves, 1);
+        assert.equal(await flushIncrementalChatSave(), false);
         assert.equal(msg.swipes[1], cleaned);
     } finally {
         resetIncrementalChatSaveState();
