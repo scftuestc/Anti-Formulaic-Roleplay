@@ -11,96 +11,62 @@ function oldMeta(text) {
     };
 }
 
-test('one message cleanse queues one save including retention changes', async () => {
+function setupRetention(t, text, rules = []) {
     resetIncrementalChatSaveState();
+    t.after(resetIncrementalChatSaveState);
     installDocumentStub();
-    const chat = [
-        makeAssistantMessage('旧消息 0'),
-        makeAssistantMessage('旧消息 1'),
-        makeAssistantMessage('旧消息 2'),
-        makeAssistantMessage('旧消息 3'),
-        makeAssistantMessage('他极其认真地检查桌面。'),
-    ];
-    chat[0].__blai_diff_branch_meta = oldMeta('旧消息 0');
-    let saves = 0;
-    let savedChat = null;
-    const settings = makeSettings({
-        diffTrackedMessageLimit: 3,
-        rules: [{
-            name: 'Fixture',
-            enabled: true,
-            subRules: [{
-                enabled: true,
-                mode: 'text',
-                rewriteMode: 'program',
-                targets: ['极其'],
-                replacements: ['严肃'],
-            }],
-        }],
-    });
+    const chat = Array.from({ length: 4 }, (_, i) => makeAssistantMessage(`旧消息 ${i}`));
+    chat[0].__blai_diff_branch_meta = oldMeta(chat[0].mes);
+    const message = makeAssistantMessage(text);
+    const index = chat.push(message) - 1;
+    const settings = makeSettings({ diffTrackedMessageLimit: 3, rules });
+    const snapshots = [];
     installFakeHost({
-        chat,
-        settings,
-        saveChat: async () => {
-            saves += 1;
-            savedChat = structuredClone(chat);
-        },
+        chat, settings,
+        saveChat: async () => { snapshots.push(structuredClone(chat)); },
     });
-    try {
-        performIncrementalCleanse(4);
+    async function assertSingleSave(expected) {
         await flushIncrementalChatSave();
-        assert.equal(saves, 1);
-        assert.equal(savedChat[4].mes, '他严肃认真地检查桌面。');
-        assert.equal(Object.hasOwn(savedChat[0].__blai_diff_branch_meta || {}, 'main'), false);
-    } finally {
-        resetIncrementalChatSaveState();
+        assert.equal(snapshots.length, 1);
+        const [saved] = snapshots;
+        assert.equal(saved[index].mes, expected);
+        assert.equal(Object.hasOwn(saved[0].__blai_diff_branch_meta || {}, 'main'), false);
     }
+    return { message, index, settings, assertSingleSave };
+}
+
+test('one message cleanse queues one save including retention changes', async t => {
+    const { index, assertSingleSave } = setupRetention(t, '他极其认真地检查桌面。', [{
+        name: 'Fixture',
+        enabled: true,
+        subRules: [{
+            enabled: true,
+            mode: 'text',
+            rewriteMode: 'program',
+            targets: ['极其'],
+            replacements: ['严肃'],
+        }],
+    }]);
+    performIncrementalCleanse(index);
+    await assertSingleSave('他严肃认真地检查桌面。');
 });
 
-test('one AI apply queues one save including retention changes', async () => {
-    resetIncrementalChatSaveState();
-    installDocumentStub();
-    const chat = [
-        makeAssistantMessage('旧消息 0'),
-        makeAssistantMessage('旧消息 1'),
-        makeAssistantMessage('旧消息 2'),
-        makeAssistantMessage('旧消息 3'),
-        makeAssistantMessage('当前正文'),
-    ];
-    chat[0].__blai_diff_branch_meta = oldMeta('旧消息 0');
-    const previousMeta = { originalMes: '当前正文', aiMes: null, programMes: '当前正文', reverted: false };
-    chat[4].__blai_diff_branch_meta = { main: previousMeta };
-    let saves = 0;
-    let savedChat = null;
-    const settings = makeSettings({ diffTrackedMessageLimit: 3 });
-    installFakeHost({
-        chat,
+test('one AI apply queues one save including retention changes', async t => {
+    const { message, index, settings, assertSingleSave } = setupRetention(t, '当前正文');
+    message.__blai_diff_branch_meta = oldMeta(message.mes);
+    const result = applyProgramFallbackRewrites({
+        automatic: false,
+        index,
+        messageRef: message,
+        branchKey: 'main',
+        claimedMessageText: message.mes,
+        claimedMeta: message.__blai_diff_branch_meta.main,
+        originalText: '旧原文',
+        items: [],
+        aiSettings: {},
+        programProcessors: [],
         settings,
-        saveChat: async () => {
-            saves += 1;
-            savedChat = structuredClone(chat);
-        },
     });
-    try {
-        const result = applyProgramFallbackRewrites({
-            automatic: false,
-            index: 4,
-            messageRef: chat[4],
-            branchKey: 'main',
-            claimedMessageText: '当前正文',
-            claimedMeta: previousMeta,
-            originalText: '旧原文',
-            items: [],
-            aiSettings: {},
-            programProcessors: [],
-            settings,
-        });
-        assert.equal(result.committed, true);
-        await flushIncrementalChatSave();
-        assert.equal(saves, 1);
-        assert.equal(savedChat[4].mes, '旧原文');
-        assert.equal(Object.hasOwn(savedChat[0].__blai_diff_branch_meta || {}, 'main'), false);
-    } finally {
-        resetIncrementalChatSaveState();
-    }
+    assert.equal(result.committed, true);
+    await assertSingleSave('旧原文');
 });

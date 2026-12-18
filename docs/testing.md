@@ -67,7 +67,7 @@ node --test tests/persistence.mjs
 
 | 文件 | 覆盖重点 |
 |---|---|
-| [persistence.mjs](../tests/persistence.mjs) | 优先调用当前上下文的保存方法、同一聊天更换上下文、方法缺失时回退、合并、同名聊天与 `CHAT_CHANGED` 重开后的重试隔离、延迟 Swipe、切换后丢弃记录、同步/异步失败重试、integrity 缺失与跨聊天回执 |
+| [persistence.mjs](../tests/persistence.mjs) | 优先调用当前上下文的保存方法、同一聊天更换上下文、方法缺失时回退、首个保存阻塞时的合并与 flush、同名聊天与 `CHAT_CHANGED` 重开后的重试隔离、延迟 Swipe、切换后丢弃记录、同步/异步失败重试、integrity 缺失与跨聊天回执 |
 | [incremental-save-count.mjs](../tests/incremental-save-count.mjs) | 分别在普通净化和 AI 回退到 Program 时触发裁剪，断言宿主各保存一次并核对快照。未直接统计入队次数 |
 | [host-order.mjs](../tests/host-order.mjs) | 流式/非流式 Swipe 顺序，Program、AI 和回退自动入队，异步填槽后只保存一次，重复请求合并、切换、`pagehide` 与 `beforeunload` 触发保存、超时和重试次数 |
 | [message-branch.mjs](../tests/message-branch.mjs) | 非 record 消息拒绝、string/object Swipe 语义、Swipe extra 只镜像 `display_text` 并保留其他分支字段 |
@@ -141,6 +141,7 @@ node --test tests/persistence.mjs
   - `trackTavernHelperReads(t, api)` 返回读取次数查询函数。验证宿主隔离时断言读取次数为零，避免发现逻辑捕获 getter 异常后测试仍通过。
   - `resetHostGlobals` 清理 Luker/CultivationRuleRouter/TavernHelper。
 - Deep Clean 写入测试复用 [fakeFetch](../tests/helpers/deep-clean.mjs)。每个聊天按 `avatar_url` 和 `file_name` 区分，分别模拟读取、写前重读和保存回执。目录请求须带 `metadata: true`。
+- 需要控制首个保存或请求的完成时机时，用 [async.mjs](../tests/helpers/async.mjs) 的 `deferred()`。等待外部状态变化用 `waitFor(predicate, timeoutMs)`，默认 500 毫秒超时，失败时附最近的改写阶段。
 - 测试名描述可观察行为，不写实现细节；断言“结果”和“副作用”，不只断言某个内部函数被调用。
 - 改边界启发式时同时测试：
   - 安全裁剪；
