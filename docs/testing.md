@@ -63,7 +63,7 @@ node --test tests/persistence.mjs
 | [luker-host.mjs](../tests/luker-host.mjs) | 从设置页刷新按钮验证模型列表路由和结果。Luker 有无助手均走宿主，SillyTavern 有无规则路由均走助手。另测宿主检测、生成路由、模型列表规范化与鉴权、请求头脱敏、integrity 和 Tauri 已移除 |
 | [tavern-helper-boundary.mjs](../tests/tavern-helper-boundary.mjs) | 按读取次数验证 Luker 的配置检查、能力等待和剪贴板回退不读取助手，普通 SillyTavern 支持本窗口/父窗口发现。模拟延迟就绪、自定义超时和中止等待，静态检查生成、设置、按钮及剪贴板入口 |
 | [diagnostics-clipboard.mjs](../tests/diagnostics-clipboard.mjs) | 静态核对入口的宿主工具模块来源，模拟原生复制、旧宿主回退与不可用错误 |
-| [log-time.mjs](../tests/log-time.mjs) | 本地时间显示、UTC 保留、按任务分组 |
+| [log-time.mjs](../tests/log-time.mjs) | 每个时区按需启动一个隔离子进程，同区样本共用进程并独立断言。本地时间显示、UTC 保留、按任务分组 |
 | [diagnostics-throttle.mjs](../tests/diagnostics-throttle.mjs) | 微任务完成后检查连续事件的 localStorage 写入次数和最近 60 条记录。清空后旧任务不重建日志，同一轮新增事件只写入一次，分别核对普通和关键日志的内容 |
 
 ### 聊天保存与分支

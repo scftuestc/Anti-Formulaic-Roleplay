@@ -5,18 +5,33 @@ import { formatLocalLogTime } from '../src/aiRewrite/logTime.js';
 import { recordAiCommunicationSuccess, clearAiCommunicationRecords, getAiCommunicationRecords, formatAiCommunicationRecords, getAiCommunicationDisplayGroups } from '../src/aiRewrite/communicationMonitor.js';
 import { recordAiRewriteDebug, getAiRewriteDebugDisplayText, getAiRewriteDebugLogText, groupDebugDisplayEvents } from '../src/aiRewrite/debug.js';
 
-for (const [zone, input, expected] of [
-    ['Asia/Shanghai', '2026-10-28T05:39:00.000Z', '2026-10-28 13:39:00.000 UTC+08:00'],
-    ['Asia/Shanghai', '2026-10-28T10:19:21.475Z', '2026-10-28 18:19:21.475 UTC+08:00'],
-    ['America/New_York', '2026-01-01T01:00:00.000Z', '2025-12-31 20:00:00.000 UTC-05:00'],
-    ['UTC', '2026-10-28T05:39:00.000Z', '2026-10-28 05:39:00.000 UTC+00:00'],
-]) test(`local log time ${zone}: ${input}`, () => {
+const samplesByZone = {
+    'Asia/Shanghai': [
+        ['2026-10-28T05:39:00.000Z', '2026-10-28 13:39:00.000 UTC+08:00'],
+        ['2026-10-28T10:19:21.475Z', '2026-10-28 18:19:21.475 UTC+08:00'],
+    ],
+    'America/New_York': [['2026-01-01T01:00:00.000Z', '2025-12-31 20:00:00.000 UTC-05:00']],
+    UTC: [['2026-10-28T05:39:00.000Z', '2026-10-28 05:39:00.000 UTC+00:00']],
+};
+
+function formatInZone(zone, inputs) {
     const module = new URL('../src/aiRewrite/logTime.js', import.meta.url).href;
-    const script = `import {formatLocalLogTime} from ${JSON.stringify(module)}; console.log(formatLocalLogTime(${JSON.stringify(input)}));`;
-    assert.equal(execFileSync(process.execPath, ['--input-type=module', '-e', script], {
+    const script = `import { formatLocalLogTime } from ${JSON.stringify(module)};
+        console.log(JSON.stringify(process.argv.slice(1).map(formatLocalLogTime)));`;
+    return JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', script, ...inputs], {
         env: { ...process.env, TZ: zone }, encoding: 'utf8',
-    }).trim(), expected);
-});
+    }));
+}
+
+for (const [zone, samples] of Object.entries(samplesByZone)) {
+    let formatted;
+    for (const [index, [input, expected]] of samples.entries()) {
+        test(`local log time ${zone}: ${input}`, () => {
+            formatted ??= formatInZone(zone, samples.map(([value]) => value));
+            assert.equal(formatted[index], expected);
+        });
+    }
+}
 
 test('communication display labels request start and preserves the stored UTC instant', () => {
     clearAiCommunicationRecords();
