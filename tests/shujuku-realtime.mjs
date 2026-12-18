@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { clearAiRewriteDebugLog, getAiRewriteRuntimeLog } from '../src/aiRewrite/debug.js';
 import { bindHostLifecycleEvents } from '../src/host/lifecycleEvents.js';
 import { clearPendingShujukuRewrite, markLatestMessageShujukuRewritePending } from '../src/shujuku/realtime.js';
+import { deferred, waitFor } from './helpers/async.mjs';
 import { installChatChangeEvents, installDocumentStub, installFakeHost, makeSettings } from './helpers/host.mjs';
 
 const programRule = {
@@ -106,20 +107,6 @@ function setup({ rows, message, updateRow }) {
     };
 }
 
-async function waitFor(predicate, timeoutMs = 500) {
-    const startedAt = Date.now();
-    while (!predicate()) {
-        if (Date.now() - startedAt > timeoutMs) {
-            const stages = (globalThis.__veridisAiRewriteLog || [])
-                .slice(-10)
-                .map((event) => `${event.stage}: ${JSON.stringify(event.details)}`)
-                .join('\n');
-            throw new Error(`waitFor timeout\n${stages}`);
-        }
-        await tick(5);
-    }
-}
-
 function findCheckEvent(result) {
     return getAiRewriteRuntimeLog().find((event) => (
         event.stage === 'shujuku-program-check' && event.details.result === result
@@ -127,18 +114,16 @@ function findCheckEvent(result) {
 }
 
 test('a callback during an active rewrite drains the pending follow-up', async () => {
-    let releaseFirst;
-    let signalFirstStarted;
-    const firstGate = new Promise((resolve) => { releaseFirst = resolve; });
-    const firstStarted = new Promise((resolve) => { signalFirstStarted = resolve; });
+    const firstGate = deferred();
+    const firstStarted = deferred();
     const message = makeMessage('iso-a', initialFrame(0, 'row1', '极其认真'));
     const ctx = setup({
         rows: [['row1', '极其认真'], ['row2', '极其认真2']],
         message,
         updateRow: async (payload, count) => {
             if (count === 1) {
-                signalFirstStarted();
-                await firstGate;
+                firstStarted.resolve();
+                await firstGate.promise;
             }
             return true;
         },
@@ -147,19 +132,19 @@ test('a callback during an active rewrite drains the pending follow-up', async (
         assert.equal(markLatestMessageShujukuRewritePending(0), true);
         appendFrameEntry(message.TavernDB_ACU_IsolatedData['iso-a'].storageFrame, 0, 'row1', '极其认真', 'r2');
         ctx.callbacks[0]();
-        await firstStarted;
+        await firstStarted.promise;
 
         const nextMessage = makeMessage('iso-b', initialFrame(1, 'row2', '极其认真2'));
         ctx.chat.push(nextMessage);
         assert.equal(markLatestMessageShujukuRewritePending(1), true);
         appendFrameEntry(nextMessage.TavernDB_ACU_IsolatedData['iso-b'].storageFrame, 1, 'row2', '极其认真2', 'r2');
         ctx.callbacks[0]();
-        releaseFirst();
+        firstGate.resolve();
 
         await waitFor(() => ctx.calls.length === 2);
         assert.deepEqual(ctx.calls[1].data, { content: '严肃认真2' });
     } finally {
-        releaseFirst();
+        firstGate.resolve();
         ctx.restore();
     }
 });

@@ -84,7 +84,8 @@ node --test tests/persistence.mjs
 | [deep-clean-view.mjs](../tests/deep-clean-view.mjs) | 选择与搜索局部更新、切换规则集重置合批选项、冻结选择、进度字段、限流等待与预处理跳过、停止回执、跨批回执汇总到完成页的成功、保留与失败项数、失败资源提示及成功后清除旧提示、转义与零值、旧诊断兼容 |
 | [deep-clean-write-safety.mjs](../tests/deep-clean-write-safety.mjs) | 四类资源写前重读、指纹冲突、条件写入、缓存与回执、角色合并、并发编辑和切聊天、Swipe 形态与无效槽、Luker integrity。两个宿主跨角色同名聊天的读取与写回隔离，两种应用路径的停止与运行隔离、部分写入、失败原因与存储受限 |
 | [deep-clean-v1-retry.mjs](../tests/deep-clean-v1-retry.mjs) | V2 约束、V1 迁移与重试的聊天身份及整档复核、混合版本、并发修改、宿主拒写不重试、临时失败仅在同一迁移版本重试一次、分阶段停止与部分写入、仅允许加载仓库内的 SQLite WASM |
-| [shujuku-replay.mjs](../tests/shujuku-replay.mjs) | Late-V1 种子行、V2 分区回放与损坏快照拒写、版本与时间线、表身份与别名、结构事件与行更新、SQL 与检查点、Schema 迁移和列映射、批量定位与克隆次数、冲突分类、唯一与 CHECK 约束、追加 revision 与重读 |
+| [shujuku-replay.mjs](../tests/shujuku-replay.mjs) | Late-V1 种子行、V2 分区回放与行更新、SQL、Schema 迁移和列映射、批量定位与克隆次数、冲突分类、唯一与 CHECK 约束、追加 revision 与重读 |
+| [shujuku-replay-timeline.mjs](../tests/shujuku-replay-timeline.mjs) | 表身份与别名、时间线结构事件、损坏检查点与私有切换拒写、revision 继承 |
 | [shujuku-realtime.mjs](../tests/shujuku-realtime.mjs) | 登记后新增日志、处理中回调排空、`updateRow` 失败保留待处理任务。切走再切回时旧回调失效，重新登记后可写。在途写入遇到聊天重开或外部修改时停止后续行并报告 partial |
 
 ### UI、启动与产品边界
@@ -145,6 +146,7 @@ node --test tests/persistence.mjs
 - Deep Clean 写入测试复用 [fakeFetch](../tests/helpers/deep-clean.mjs)。每个聊天按 `avatar_url` 和 `file_name` 区分，分别模拟读取、写前重读和保存回执。目录请求须带 `metadata: true`。
 - 需要控制首个保存或请求的完成时机时，用 [async.mjs](../tests/helpers/async.mjs) 的 `deferred()`。等待外部状态变化用 `waitFor(predicate, timeoutMs)`，默认 500 毫秒超时，失败时附最近的改写阶段。
 - 终稿测试复用 [finalization.mjs](../tests/helpers/finalization.mjs) 的生成会话、助手回复和进度提示。各用例自行安排消息事件与响应顺序。
+- Shujuku 回放测试通过 [shujuku.mjs](../tests/helpers/shujuku.mjs) 构造合成存档，各用例保留待验证的日志和版本变化。
 - 测试名描述可观察行为，不写实现细节；断言“结果”和“副作用”，不只断言某个内部函数被调用。
 - 改边界启发式时同时测试：
   - 安全裁剪；

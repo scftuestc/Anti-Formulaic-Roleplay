@@ -24,7 +24,7 @@
 | P-14 | 边界回抄只做有证据的裁剪，不能越修越激进 | `boundary-*`、`narration-copies` 等 |
 | P-15 | Diff 是持久 schema，字段和迁移必须全链路同步 | `unchanged-targets` 等 |
 | P-16 | 不得借合并/重构复活已删除功能 | `removed-features`、`luker-host` |
-| P-17 | Shujuku V2 回放和真实存档兼容风险 | `shujuku-replay`、`shujuku-realtime` |
+| P-17 | Shujuku V2 回放和真实存档兼容风险 | `shujuku-replay`、`shujuku-replay-timeline`、`shujuku-realtime` |
 | P-18 | 用户正则没有 ReDoS 隔离，不得声称已有防护 | 无专项测试 |
 | P-19 | 顶层事件绑定和原生对话框是已知技术债 | `event-bindings`、`guided-tour`，命名空间冲突仍缺测 |
 | P-20 | 自动预设绑定不得绕过未保存检查 | `presets` |
@@ -206,7 +206,7 @@
   - `sheetIdentity.js` 以规范化显示名和 `sourceData.tableAliases` 判断表身份，排除作为键或自身 UID 的别名。结构事件沿用旧名，隐藏按身份处理。缺少模板依据时禁止按字典序挑选活动表。
   - `replay.js` 分开处理宿主可见性、物理列定位与手工写集，重排或缺列时只处理宿主与 SQL 映射都可见的列，写前检查行标识和原值。整批赋值后重新入库校验。`sqlRuntime.js` 装载快照时使用 `INSERT OR ABORT`，防止唯一约束冲突时静默丢行或覆盖行。
   - `realtime.js` 只处理 arm 后新增日志并校验 revision 连续。处理期间到达的 callback 会排空重跑，`updateRow` 失败保留 pending，部分写入记录 `partial`。
-- **回归**：`tests/shujuku-realtime.mjs` 覆盖 arm 后回调解交织、失败重试、partial 报告和切聊天清理；`tests/deep-clean-v1-retry.mjs` 覆盖 V1 迁移；`tests/shujuku-replay.mjs` 覆盖 V2 回放、迁移契约、冲突拒写与 revision 追加。
+- **回归**：`tests/shujuku-realtime.mjs` 覆盖 arm 后回调解交织、失败重试、partial 报告和切聊天清理；`tests/deep-clean-v1-retry.mjs` 覆盖 V1 迁移；`tests/shujuku-replay.mjs` 覆盖 V2 回放、迁移契约、冲突拒写与 revision 追加。新增表身份、结构事件与版本继承的用例见 `tests/shujuku-replay-timeline.mjs`。
 - **禁止**：用“本地 fixture 通过”宣布兼容；只读 `perSheetCheckpoints` 或按表名排序事件；简化 revision 校验；按行号或 DDL 列顺序猜测单元格位置；把部分写入记成 `no-changes`。
 - **剩余风险**：宿主可依赖当前模板区分共享别名的不同表，离线回放可能保守拒绝。复杂历史和新格式仍需在真实存档副本上验证。
 
