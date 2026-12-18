@@ -216,9 +216,8 @@ function scheduleDebugStorageFlush() {
     debugStorageFlushScheduled = true;
     const revision = debugStorageRevision;
     const run = () => {
-        if (!debugStorageFlushScheduled) return;
-        debugStorageFlushScheduled = false;
         if (revision !== debugStorageRevision) return;
+        debugStorageFlushScheduled = false;
         flushDebugStorage();
     };
     if (typeof queueMicrotask === 'function') queueMicrotask(run);
