@@ -18,7 +18,7 @@ import {
 } from '../src/deepClean/lifecycle.js';
 
 const settings = { enabled: true, streamingEnabled: true, baseUrl: 'https://fixture.invalid/v1', apiKey: 'fixture-secret', model: 'fixture-model' };
-let previous, body, requests, parserLoads, cancelled;
+let previous, body, headers, requests, parserLoads, cancelled;
 const chunk = (content, extra = {}) => `data: ${JSON.stringify({ choices: [{ index: 0, delta: { content }, ...extra }] })}\n\n`;
 const finish = chunk('', { finish_reason: 'stop' });
 
@@ -48,7 +48,9 @@ beforeEach(() => {
             if (buffer.startsWith('data:')) data.push(buffer.slice(5).replace(/^ /u, ''));
             dispatch(controller);
         } });
-    }, getSillyTavernContext: () => ({ getRequestHeaders: () => ({ 'X-Test': 'fixture-csrf' }) }) });
+    }, getSillyTavernContext: () => ({
+        getRequestHeaders: () => ({ 'Content-Type': 'application/json', 'X-CSRF-Token': 'fixture-csrf' }),
+    }) });
 });
 
 afterEach(() => {
@@ -60,7 +62,9 @@ afterEach(() => {
 
 function respond(text, { splitBytes = 7, keepOpen = false, contentType = 'text/event-stream' } = {}) {
     globalThis.fetch = async (_url, options) => {
-        requests++; body = JSON.parse(options.body);
+        requests++;
+        body = JSON.parse(options.body);
+        headers = new Headers(options.headers);
         const bytes = new TextEncoder().encode(text); let offset = 0;
         return new Response(new ReadableStream({
             pull(controller) {
@@ -79,9 +83,14 @@ test('default remains non-streaming and enabled flag reaches proxy config', () =
 });
 
 test('SSE aggregates split UTF-8/CRLF chunks and forwards host request headers', async () => {
-    respond(': heartbeat\n\n' + chunk('{"hit-1":"中文') + chunk('结果') + finish + 'data: [DONE]\n\n', { splitBytes: 1 });
-    assert.equal(await request(), '{"hit-1":"中文结果');
-    assert.equal(body.stream, true); assert.equal(parserLoads, 1); assert.equal(requests, 1);
+    const stream = ': heartbeat\n\n' + chunk('{"hit-1":"中文') + chunk('结果"}') + finish + 'data: [DONE]\n\n';
+    respond(stream.replaceAll('\n', '\r\n'), { splitBytes: 1 });
+    assert.equal(await request(), '{"hit-1":"中文结果"}');
+    assert.equal(requests, 1);
+    assert.equal(parserLoads, 1);
+    assert.equal(body.stream, true);
+    assert.equal(headers.get('Content-Type'), 'application/json');
+    assert.equal(headers.get('X-CSRF-Token'), 'fixture-csrf');
 });
 
 test('DONE without finish_reason and JSON fallback are supported', async () => {
