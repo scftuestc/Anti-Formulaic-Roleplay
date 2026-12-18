@@ -73,10 +73,15 @@ function inventoryOptions(context, personas, chats) {
     const { host } = installFakeHost({ context: { getWorldInfoNames: () => [], ...context } });
     return {
         context: host,
-        fetchImpl: async (path, options) => ({
-            ok: true,
-            json: async () => path === '/api/avatars/get' ? personas : chats(JSON.parse(options.body).avatar_url, options.signal),
-        }),
+        fetchImpl: async (path, options) => {
+            assert.equal(options.method, 'POST');
+            if (path === '/api/avatars/get') return { ok: true, json: async () => personas };
+            assert.equal(path, '/api/characters/chats');
+            const { avatar_url, metadata, simple } = JSON.parse(options.body);
+            assert.equal(metadata, true);
+            assert.notEqual(simple, true);
+            return { ok: true, json: async () => chats(avatar_url, options.signal) };
+        },
     };
 }
 
@@ -104,7 +109,7 @@ test('inventory preserves first occurrences, host order and live chat relations 
         return [
             { file_id: 'same', file_name: 'ignored', chat_metadata: { persona: 'linked', world_info: 'primary' } },
             { file_name: 'same.jsonl', chat_metadata: { persona: 'live', world_info: 'live-book' } },
-            { file_name: 'other.JSONL', chat_metadata: { persona: 'missing', world_info: 'missing' } }, {},
+            { file_name: key === 'a.png' ? 'third.jsonl' : 'other.JSONL', chat_metadata: { persona: 'missing', world_info: 'missing' } }, {},
         ];
     });
     const result = await loadDeepCleanResourceInventory({
@@ -121,7 +126,7 @@ test('inventory preserves first occurrences, host order and live chat relations 
         { characterKey: 'b.png', displayLabel: 'B', hasEmbeddedWorldBook: true },
         { characterKey: 'a.png', displayLabel: 'a.png', hasEmbeddedWorldBook: false },
     ]);
-    assert.deepEqual(result.chats.map(chat => chat.key), [b, 'b.png\0other', a, 'a.png\0other']);
+    assert.deepEqual(result.chats.map(chat => chat.key), [b, 'b.png\0other', a, 'a.png\0third']);
     assert.deepEqual(result.personas, [
         { personaKey: 'linked', displayLabel: 'Linked', characterKeys: calls, chatKeys: [b, a] },
         { personaKey: 'live', displayLabel: 'live', characterKeys: ['b.png'], chatKeys: [b] },

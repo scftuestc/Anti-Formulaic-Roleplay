@@ -12,23 +12,10 @@ import { clearDeepCleanDiagnostics, getDeepCleanDiagnosticSlots } from '../src/d
 import { deepCleanRuntimeState } from '../src/deepClean/state.js';
 import { scanDeepCleanContentItems } from '../src/deepClean/scan.js';
 import { readDeepCleanContentItems } from '../src/deepClean/contentItems.js';
+import { fakeFetch } from './helpers/deep-clean.mjs';
 import { resetHostGlobals } from './helpers/host.mjs';
 
 const context = { getRequestHeaders: () => ({ 'Content-Type': 'application/json' }) };
-
-function fakeFetch(sequence) {
-    const calls = [];
-    const fetchImpl = async (path, options = {}) => {
-        calls.push({ path, body: options.body ? JSON.parse(options.body) : null });
-        if (sequence.length === 0) throw new Error(`unexpected fetch: ${path}`);
-        const step = sequence.shift();
-        const next = typeof step === 'function' ? step() : step;
-        if (next instanceof Response) return next;
-        return { ok: true, status: 200, json: async () => structuredClone(next) };
-    };
-    fetchImpl.calls = calls;
-    return fetchImpl;
-}
 
 const worldBook = {
     entries: {
@@ -456,8 +443,9 @@ const chatChange = {
     reviewedText: 'new text',
 };
 
-function installLiveChat(t) {
-    useLuker(t);
+function installLiveChat(t, luker = true) {
+    if (luker) useLuker(t);
+    else resetHostGlobals();
     const host = lukerChatContext({ integrity: 'fixture-integrity' });
     initAppContext({ getSillyTavernContext: () => host });
     return host;
@@ -522,6 +510,45 @@ for (const active of [true, false]) {
         assert.deepEqual(fetchImpl.calls[0].body.chat[1], message);
         assert.equal(fetchImpl.calls[0].body.force, false);
         assert.equal(host.chatMetadata.integrity, 'saved');
+    });
+}
+
+for (const hostName of ['Luker', 'SillyTavern']) {
+    test(`${hostName} Deep Clean isolates same-named chats across owners on every read and save`, async t => {
+        const live = installLiveChat(t, hostName === 'Luker');
+        const chats = [
+            { characterKey: 'fixture.png', chatId: 'fixture-chat' },
+            { characterKey: 'other.png', chatId: 'fixture-chat' },
+            { characterKey: 'other.png', chatId: 'another-chat' },
+        ];
+        const target = chatBranch('target');
+        target[0].chat_metadata.integrity = 'target-revision';
+        const receipt = hostName === 'Luker' ? { ok: true, integrity: 'saved' } : { ok: true };
+        const stores = new Map([
+            ['fixture.png/fixture-chat', fakeFetch([chatBranch('old text')], chats[0])],
+            ['other.png/fixture-chat', fakeFetch([target, target, target, receipt], chats[1])],
+            ['other.png/another-chat', fakeFetch([chatBranch('sibling')], chats[2])],
+        ]);
+        const fetchImpl = async (path, options) => {
+            const { avatar_url, file_name } = JSON.parse(options.body);
+            const store = stores.get(avatar_url + '/' + file_name);
+            assert.ok(store, `unknown chat: ${avatar_url}/${file_name}`);
+            return store(path, options);
+        };
+        const input = { characterKeys: [], chats, personaKeys: [], worldBookKeys: [] };
+        const contentItems = await readDeepCleanContentItems(input, { context: { ...context, loadWorldInfo() {} }, fetchImpl });
+        assert.deepEqual(contentItems.map(item => item.originalText), ['old text', 'target', 'sibling']);
+        const { unitResults } = await persistDeepCleanProposedBatch({
+            contentItems, programProposedResults: [{ itemIndex: 1, programCandidate: 'updated' }],
+        }, [1], { context, fetchImpl });
+        assert.deepEqual(unitResults.map(unit => unit.status), ['applied']);
+        const { calls } = stores.get('other.png/fixture-chat');
+        assert.deepEqual(calls.map(call => call.path), ['/api/chats/get', '/api/chats/get', '/api/chats/get', '/api/chats/save']);
+        assert.deepEqual(calls[3].body.chat, [target[0], chatBranch('updated')[1]]);
+        assert.deepEqual(stores.get('fixture.png/fixture-chat').calls.map(call => call.path), ['/api/chats/get']);
+        assert.deepEqual(stores.get('other.png/another-chat').calls.map(call => call.path), ['/api/chats/get']);
+        assert.equal(live.chat[0].mes, 'old text');
+        assert.equal(live.chatMetadata.integrity, 'fixture-integrity');
     });
 }
 

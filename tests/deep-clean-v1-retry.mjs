@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { initAppContext } from '../src/host/appContext.js';
 import { applyBranchUnit } from '../src/deepClean/apply/chat.js';
 import { persistDeepCleanProposedBatch } from '../src/deepClean/apply/index.js';
 import { prepareLateShujukuV1Migration, readLateShujukuV1Cells } from '../src/shujuku/deepClean/v1.js';
 import initSqlJs from '../vendor/sql.js/sql-wasm.mjs';
+import { fakeFetch } from './helpers/deep-clean.mjs';
 import { resetHostGlobals } from './helpers/host.mjs';
 
 const settingsNamespace = 'shujuku_v120__userscript_settings_v1';
@@ -90,33 +91,12 @@ async function migratedBranch() {
 }
 
 const realFetch = globalThis.fetch;
-globalThis.fetch = async (input, init) => {
-    const url = typeof input === 'string' ? input : input?.url || '';
-    if (url.startsWith('file:')) {
-        return new Response(await readFile(new URL(url)), { headers: { 'Content-Type': 'application/wasm' } });
-    }
-    return realFetch(input, init);
+const wasm = new URL('../vendor/sql.js/sql-wasm.wasm', import.meta.url);
+globalThis.fetch = async input => {
+    assert.equal(input?.url ?? String(input), wasm.href, 'only the bundled SQLite WASM may be loaded');
+    return new Response(await readFile(wasm), { headers: { 'Content-Type': 'application/wasm' } });
 };
-
-function fakeFetch(sequence) {
-    const calls = [];
-    let saved;
-    const fetchImpl = async (path, options = {}) => {
-        const body = options.body ? JSON.parse(options.body) : null;
-        calls.push({ path, body });
-        if (sequence.length === 0) throw new Error(`unexpected fetch: ${path}`);
-        const next = sequence.shift();
-        const value = typeof next === 'function' ? next(saved) : next;
-        if (value instanceof Response) return value;
-        if (path === '/api/chats/save' && value.ok) {
-            saved = structuredClone(body.chat);
-            if (value.integrity) saved[0].chat_metadata.integrity = value.integrity;
-        }
-        return { ok: true, status: 200, json: async () => structuredClone(value) };
-    };
-    fetchImpl.calls = calls;
-    return fetchImpl;
-}
+after(() => { globalThis.fetch = realFetch; });
 
 // Re-read the exact checkpoint sent by this migration, including its generated revision.
 const readSaved = saved => saved;
