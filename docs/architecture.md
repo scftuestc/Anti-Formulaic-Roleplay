@@ -17,7 +17,7 @@
 | AI 回抄/边界 | `aiRewrite/boundary*.js`、`narrationCopies.js`、`adjacentContinuation.js` | C-05、C-14；P-14 | `boundary-dialogue`、`boundary-writeback`、`narration-copies`、`adjacent-continuation` |
 | 流式视觉预览 | `host/streaming.js`、`host/generationLifecycle.js`、`rules/engine.js`、`dom/streaming.js` | C-03、C-28，P-01 | `streaming-final-text`、`sillytavern-lifecycle`、`finalization` |
 | AI 终稿/取消/写回保存 | `aiRewrite/runtime.js`、`targets.js`、`execution.js`、`finalization.js`、`task.js`、`apply.js`、`host/lifecycleEvents.js`、`chat/cleanse.js` | C-03～C-06、C-10、C-28，P-01～P-04、P-07、P-23 | `finalization`、`streaming-final-text`、`incremental-save-count`、`streaming`、`sillytavern-lifecycle` |
-| 消息/Swipe | `chat/messageBranch.js`、`chat/display.js`、`host/lifecycleEvents.js` | C-01、C-05、C-09、C-21、C-22，P-03、P-06 | `message-branch`、`host-order`、`manual-rebase`、`display-notification-identity`、`diff-button-live` |
+| 消息/Swipe | `chat/messageBranch.js`、`chat/display.js`、`host/lifecycleEvents.js` | C-01、C-05、C-09、C-21、C-22，P-03、P-06 | `message-branch`、`host-order`、`finalization`、`manual-rebase`、`display-notification-identity`、`diff-button-live` |
 | 消息栏透视按钮 | `diff/view.js`、`dom/observer.js`、`host/lifecycleEvents.js`、`styles/diff.css` | P-22 | `diff-button-live` |
 | 聊天保存 | `host/context.js`、`chat/persistence.js`、`host/lifecycleEvents.js` | C-08～C-10；P-05～P-08 | `persistence`、`incremental-save-count`、`host-order` |
 | Difference/撤回 | `diff/events.js`、`messageMeta.js`、`state.js`、`compare.js`、`background.js`、`relatedRules.js`、`retention.js` | C-02、C-07、C-10，P-07、P-15 | `diff-compare`、`diff-document`、`diff-related-rules`、`unchanged-targets`、`manual-rebase`、`incremental-save-count` |

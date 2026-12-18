@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { getCurrentChatIdentity } from '../src/host/context.js';
-import { initAppContext } from '../src/host/appContext.js';
 import { bindHostLifecycleEvents } from '../src/host/lifecycleEvents.js';
 import { generationLifecycle } from '../src/host/generationLifecycle.js';
 import { flushIncrementalChatSave } from '../src/chat/persistence.js';
@@ -28,6 +27,7 @@ import { defaultAiRewriteSettings } from '../src/settings/defaults.js';
 import {
     installDocumentStub,
     installFakeHost,
+    installHostEvents,
     installTavernHelper,
     makeAssistantMessage,
     makeSettings,
@@ -65,7 +65,7 @@ function setup({ text = '他极其认真地检查桌面。', ai = {}, extra = []
     });
     const msg = makeAssistantMessage(text);
     const chat = [msg, ...extra];
-    installFakeHost({ chat, settings, chatId: 'fixture-chat' });
+    const { host } = installFakeHost({ chat, settings });
     const chatId = getCurrentChatIdentity();
     const session = generationLifecycle.startGeneration({ chatId, chat, mode: 'normal' });
     generationLifecycle.bindMessage(0, { generationId: session.generationId, chatId, chat });
@@ -77,7 +77,7 @@ function setup({ text = '他极其认真地检查桌面。', ai = {}, extra = []
         source: 'test',
         streamingSnapshot: true,
     };
-    return { chat, msg, settings, session, generationId: session.generationId, chatId, payload };
+    return { chat, host, msg, settings, session, generationId: session.generationId, chatId, payload };
 }
 
 function installReply(counter) {
@@ -112,26 +112,23 @@ function setupReceipt(t) {
         enabled: true, mode: 'text', rewriteMode: 'program', targets: ['独立'], replacements: ['另行'],
     });
     markRegexDirty();
-    const listeners = {};
+    const events = installHostEvents(t, [
+        'MESSAGE_EDITED', 'MESSAGE_RECEIVED', 'MESSAGE_SWIPED', 'MESSAGE_DELETED', 'MESSAGE_SWIPE_DELETED',
+    ]);
     const saves = [];
-    const previousWindow = globalThis.window;
-    globalThis.window = { addEventListener() {} };
-    initAppContext({
-        event_types: { MESSAGE_EDITED: 'edit', MESSAGE_RECEIVED: 'receive' },
-        eventSource: { on(name, listener) { listeners[name] = listener; } },
-        saveChat: async () => saves.push(structuredClone(h.msg)),
-    });
+    h.host.saveChat = async () => { saves.push(structuredClone(h.msg)); };
     bindHostLifecycleEvents();
     t.after(async () => {
         resetAiRewriteRuntimeState();
         generationLifecycle.cancelActive('test-reset');
         await flushIncrementalChatSave();
-        initAppContext({ event_types: null, eventSource: null });
-        if (previousWindow === undefined) delete globalThis.window;
-        else globalThis.window = previousWindow;
         markRegexDirty();
     });
-    return { ...h, ...listeners, saves };
+    return {
+        ...h, events, saves,
+        edit: id => events.emit('MESSAGE_EDITED', id),
+        receive: id => events.emit('MESSAGE_RECEIVED', id),
+    };
 }
 
 async function startEarlyRequest(t, withProgress = false) {
@@ -145,6 +142,52 @@ async function startEarlyRequest(t, withProgress = false) {
     await waitFor(() => reply);
     return { ...h, reply, toasts };
 }
+
+for (const event of ['MESSAGE_SWIPED', 'MESSAGE_DELETED']) {
+    test(`${event} cancels only the targeted rewrite and discards a late response`, async t => {
+        const h = await startEarlyRequest(t);
+        h.receive(0);
+        h.chat.push(makeAssistantMessage('other'));
+        function change(index) {
+            const msg = h.chat[index];
+            if (event === 'MESSAGE_DELETED') {
+                h.chat.splice(index, 1);
+            } else {
+                msg.swipes = [msg.mes, 'selected'];
+                msg.swipe_id = 1;
+                msg.mes = msg.swipes[1];
+            }
+            const snapshot = structuredClone(msg);
+            h.events.emit(event, event === 'MESSAGE_DELETED' ? h.chat.length : index);
+            return snapshot;
+        }
+        change(1);
+        assert.equal(generationLifecycle.getActive(), h.session);
+        assert.equal(h.session.requestState, 'running');
+        const snapshot = change(0);
+        assert.equal(generationLifecycle.getActive(), null);
+        h.reply('{"hit-1":"late"}');
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(await flushIncrementalChatSave(), false);
+        assert.deepEqual(h.msg, snapshot);
+        assert.deepEqual(h.saves, []);
+    });
+}
+
+test('deleting a middle Swipe shifts the surviving Diff history and saves it once', async t => {
+    const { msg, events, saves } = setupReceipt(t);
+    msg.swipes = ['first', 'middle', 'last'];
+    msg.swipes.forEach((text, index) => writeMessageDiffProgram(msg, `swipe:${index}`, 'original ' + text, text));
+    msg.swipes.splice(1, 1);
+    msg.swipe_id = 1;
+    msg.mes = msg.swipes[1];
+    events.emit('MESSAGE_SWIPE_DELETED', { messageId: 0, swipeId: 1, newSwipeId: 1 });
+    await flushIncrementalChatSave();
+    assert.equal(getMessageDiffMeta(msg, 'swipe:0').originalMes, 'original first');
+    assert.equal(getMessageDiffMeta(msg).originalMes, 'original last');
+    assert.equal(getMessageDiffMeta(msg, 'swipe:2'), null);
+    assert.deepEqual(saves, [msg]);
+});
 
 for (const layout of ['materialized', 'unallocated', 'pending']) {
     test(`an edit before any early request prevents automatic finalization (${layout})`, (t) => {
