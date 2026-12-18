@@ -14,8 +14,8 @@ function readThemeTokens(theme) {
 
     const tokens = {};
     for (const line of css.slice(blockStart + 1, blockEnd).split(';')) {
-        const match = line.match(/^\s*(--[\w-]+)\s*:\s*(#[0-9a-fA-F]{6})\s*$/u);
-        if (match) tokens[match[1]] = match[2];
+        const match = line.match(/^\s*(--[\w-]+)\s*:\s*([^;]+)$/u);
+        if (match) tokens[match[1]] = match[2].trim();
     }
     return tokens;
 }
@@ -28,6 +28,7 @@ function channelLuminance(value) {
 }
 
 function relativeLuminance(hex) {
+    assert.match(hex, /^#[0-9a-f]{6}$/iu);
     const red = channelLuminance(parseInt(hex.slice(1, 3), 16));
     const green = channelLuminance(parseInt(hex.slice(3, 5), 16));
     const blue = channelLuminance(parseInt(hex.slice(5, 7), 16));
@@ -79,32 +80,25 @@ for (const theme of ['light', 'dark']) {
     });
 }
 
-test('auto theme keeps accent, secondary and status text readable on representative host palettes', () => {
-    const marker = '#blai-purifier-popup[data-theme="auto"]';
-    const markerIndex = css.indexOf(marker);
-    assert.notEqual(markerIndex, -1, 'missing auto theme block');
-    const blockStart = css.indexOf('{', markerIndex);
-    const blockEnd = css.indexOf('}', blockStart);
-    const autoBlock = css.slice(blockStart + 1, blockEnd);
-
-    assert.match(autoBlock, /--accent-color:\s*color-mix\(\s*in srgb,\s*var\(--SmartThemeQuoteColor\)\s+35%,\s*var\(--text-main\)\s*\)/u);
-    assert.match(autoBlock, /--text-secondary:\s*color-mix\(\s*in srgb,\s*var\(--text-main\)\s+82%,\s*var\(--bg-surface\)\s*\)/u);
-    for (const name of ['--status-danger', '--status-success', '--status-warning']) {
-        assert.match(autoBlock, new RegExp(`${name}:\\s*color-mix\\(\\s*in srgb,\\s*#[0-9a-fA-F]{6}\\s+45%,\\s*var\\(--text-main\\)\\s*\\)`, 'u'));
-    }
-
-    const palettes = [
-        { name: 'light host with a pale accent', background: '#FFFFFF', text: '#3A403C', accent: '#D4B872' },
-        { name: 'dark host with a muted accent', background: '#252622', text: '#E0E3DD', accent: '#5C7662' },
-    ];
-    for (const palette of palettes) {
-        const accent = mixColors(palette.accent, palette.text, 0.35);
-        const secondary = mixColors(palette.text, palette.background, 0.82);
-        assert.ok(contrastRatio(accent, palette.background) >= 4.5, `${palette.name} accent contrast`);
-        assert.ok(contrastRatio(secondary, palette.background) >= 4.5, `${palette.name} secondary contrast`);
-        for (const status of ['#B6494B', '#5D8A68', '#8A6A2F']) {
-            const projected = mixColors(status, palette.text, 0.45);
-            assert.ok(contrastRatio(projected, palette.background) >= 4.5, `${palette.name} ${status} contrast`);
+for (const [theme, opposite] of [['light', 'dark'], ['dark', 'light']]) {
+    test(`auto theme keeps accent, secondary and status text readable on a ${theme} host`, () => {
+        const auto = readThemeTokens('auto');
+        // Use the opposite theme's accent to simulate a low-contrast host quote color.
+        const host = readThemeTokens(theme);
+        const palette = {
+            '--text-main': host['--text-main'],
+            '--bg-surface': host['--bg-surface'],
+            '--SmartThemeQuoteColor': readThemeTokens(opposite)['--accent-color'],
+        };
+        for (const name of ['--accent-color', '--text-secondary', '--status-danger', '--status-success', '--status-warning']) {
+            const value = auto[name]?.replace(/var\((--[\w-]+)\)/gu, (_, token) => palette[token]);
+            const mix = value?.match(/^color-mix\(\s*in srgb,\s*(#[0-9a-f]{6})\s+(\d+(?:\.\d+)?)%,\s*(#[0-9a-f]{6})\s*\)$/iu);
+            assert.ok(mix, `unsupported ${name} mix: ${auto[name]}`);
+            const [, first, percent, second] = mix;
+            assert.ok(Number(percent) <= 100, `invalid ${name} weight: ${percent}%`);
+            const projected = mixColors(first, second, Number(percent) / 100);
+            const ratio = contrastRatio(projected, palette['--bg-surface']);
+            assert.ok(ratio >= 4.5, `${theme} host ${name} ${projected} contrast is ${ratio.toFixed(2)}:1`);
         }
-    }
-});
+    });
+}
