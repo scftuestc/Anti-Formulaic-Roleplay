@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test, beforeEach, afterEach } from 'node:test';
-import { installFakeHost, installHostEvents, makeSettings, resetHostGlobals } from './helpers/host.mjs';
+import { installFakeHost, installHostEvents, makeSettings, resetHostGlobals, trackTavernHelperReads } from './helpers/host.mjs';
 import { initAppContext } from '../src/host/appContext.js';
 import { bindHostLifecycleEvents } from '../src/host/lifecycleEvents.js';
 import { generationLifecycle } from '../src/host/generationLifecycle.js';
@@ -54,7 +54,10 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-    globalThis.fetch = previous.fetch; globalThis.CultivationRuleRouter = previous.router; globalThis.TavernHelper = previous.helper;
+    globalThis.fetch = previous.fetch;
+    globalThis.CultivationRuleRouter = previous.router;
+    delete globalThis.TavernHelper;
+    if (previous.helper !== undefined) globalThis.TavernHelper = previous.helper;
     if (previous.luker === undefined) delete globalThis.Luker;
     else globalThis.Luker = previous.luker;
     deepCleanRuntimeState.deepCleanAiController = null;
@@ -120,11 +123,8 @@ test('abort cancels the upstream stream', async () => {
     assert.equal(cancelled, true);
 });
 
-test('proxy does not inspect or stop TavernHelper generations', async () => {
-    globalThis.TavernHelper = {
-        get generateRaw() { throw new Error('proxy must not inspect TavernHelper'); },
-        stopGenerationById() { throw new Error('proxy must not stop TavernHelper'); },
-    };
+test('proxy does not inspect or stop TavernHelper generations', async t => {
+    const reads = trackTavernHelperReads(t, { generateRaw() {}, stopGenerationById() {} });
     const controller = new AbortController();
     globalThis.fetch = (_url, options) => {
         requests++;
@@ -139,35 +139,45 @@ test('proxy does not inspect or stop TavernHelper generations', async () => {
     controller.abort();
     await assert.rejects(pending, { name: 'AbortError' });
     assert.equal(requests, 1);
+    assert.equal(reads(), 0);
 });
 
-test('full proxy requests never inspect TavernHelper', async () => {
-    globalThis.TavernHelper = {
-        get generateRaw() { throw new Error('proxy must not inspect TavernHelper'); },
-        stopGenerationById() { throw new Error('proxy must not stop TavernHelper'); },
-    };
-    respond(JSON.stringify({ choices: [{ message: { content: '{}' } }] }), { contentType: 'application/json' });
-    assert.equal(await requestAiRewrite('P', settings), '{}');
-    assert.equal(requests, 1);
-    assert.equal(body.type, 'quiet');
-});
+const rewriteHosts = [
+    ['Luker', { luker: true }, 'proxy'],
+    ['Luker with TavernHelper', { luker: true, hasHelper: true }, 'proxy'],
+    ['SillyTavern with a rule router', { router: true, hasHelper: true }, 'proxy'],
+    ['plain SillyTavern', { hasHelper: true }, 'helper'],
+];
 
-test('unknown transports fail without inspecting TavernHelper', async () => {
-    globalThis.TavernHelper = { get generateRaw() { throw new Error('unknown transport must not inspect helper'); } };
+for (const [name, { luker, router, hasHelper }, transport] of rewriteHosts) {
+    test(`${name} sends quiet rewrites via ${transport}`, async t => {
+        if (!router) delete globalThis.CultivationRuleRouter;
+        if (luker) globalThis.Luker = { getContext() {} };
+        const helper = { generateRaw: t.mock.fn(async () => '{}'), stopGenerationById() {} };
+        const reads = trackTavernHelperReads(t, hasHelper ? helper : undefined);
+        respond(JSON.stringify({ choices: [{ message: { content: '{}' } }] }), { contentType: 'application/json' });
+        assert.equal(await requestAiRewrite('P', settings), '{}');
+        if (transport === 'proxy') {
+            assert.equal(requests, 1);
+            assert.equal(body.type, 'quiet');
+            assert.equal(reads(), 0);
+        } else {
+            assert.equal(requests, 0);
+            assert.equal(helper.generateRaw.mock.callCount(), 1);
+            const [config] = helper.generateRaw.mock.calls[0].arguments;
+            assert.equal(config.should_stream, true);
+            assert.equal(config.should_silence, true);
+        }
+    });
+}
+
+test('unknown transports fail without inspecting TavernHelper', async t => {
+    const reads = trackTavernHelperReads(t);
     await assert.rejects(
         callAiRewriteGenerateRaw(buildAiRewriteGenerateRawConfig('fixture', {}, ''), null, 'unknown-transport'),
         /未知 AI 改写传输方式/u,
     );
-});
-
-test('helper keeps its native request path and streaming option', async () => {
-    delete globalThis.CultivationRuleRouter;
-    let received;
-    globalThis.TavernHelper = { generateRaw: async config => { received = config; return '{}'; }, stopGenerationById() {} };
-    assert.equal(await requestAiRewrite('P', settings), '{}');
-    assert.equal(received.should_stream, true);
-    assert.equal(received.should_silence, true);
-    assert.equal(requests, 0);
+    assert.equal(reads(), 0);
 });
 
 test('task snapshots freeze request options', () => {
@@ -454,12 +464,7 @@ test('a superseded content read cannot publish scan progress or a result for a n
     assert.equal(getDeepCleanInitialSelection(), next);
 });
 
-for (const [name, { luker, router, hasHelper }, transport] of [
-    ['Luker', { luker: true }, 'proxy'],
-    ['Luker with TavernHelper', { luker: true, hasHelper: true }, 'proxy'],
-    ['SillyTavern with a rule router', { router: true, hasHelper: true }, 'proxy'],
-    ['plain SillyTavern', { hasHelper: true }, 'helper'],
-]) {
+for (const [name, { luker, router, hasHelper }, transport] of rewriteHosts) {
     test(`${name} stops only the active Deep Clean request and leaves the main stream running`, async t => {
         if (!router) delete globalThis.CultivationRuleRouter;
         const { host } = installFakeHost();
@@ -478,7 +483,6 @@ for (const [name, { luker, router, hasHelper }, transport] of [
         });
 
         const stopped = [];
-        let helperReads = 0;
         let config, signal, deliver;
         const pendingReply = new Promise(resolve => { deliver = resolve; });
         const helper = {
@@ -498,46 +502,39 @@ for (const [name, { luker, router, hasHelper }, transport] of [
             body = JSON.parse(options.body);
             return pendingReply;
         };
-        Object.defineProperty(globalThis, 'TavernHelper', {
-            configurable: true,
-            get() { helperReads++; return hasHelper ? helper : undefined; },
-        });
-        try {
-            assert.equal(await getDeepCleanAiTransportIssue(), null);
-            const run = {
-                input: { preset: { aiRewrite: {} }, aiConnection: { ...settings, streamingEnabled: false }, processingSemantics: {} },
-                contentItems: [], programProposedResults: [],
-                aiRequestPlan: { requests: [{ requestItems: [] }, { requestItems: [] }] },
-            };
-            deepCleanRuntimeState.deepCleanPhase = 'batch-processing';
-            deepCleanRuntimeState.deepCleanSelection = { run };
-            const pending = executeDeepCleanAiRequests(run);
-            await new Promise(resolve => setImmediate(resolve));
-            assert.equal(requestDeepCleanStop(), 'stopped');
-            // A late response must not start the next request.
-            deliver(transport === 'proxy' ? Response.json({ choices: [{ message: { content: '{}' } }] }) : '{}');
-            const result = await pending;
-            assert.equal(requests, 1);
-            if (transport === 'proxy') {
-                assert.equal(helperReads, 0);
-                assert.equal(body.type, 'quiet');
-                assert.equal(signal.aborted, true);
-                assert.deepEqual(stopped, []);
-            } else {
-                assert.equal(signal, undefined);
-                assert.equal(config.should_silence, true);
-                assert.match(config.generation_id, /^veridis-deep-clean-./u);
-                assert.deepEqual(stopped, [config.generation_id]);
-            }
-            assert.equal(result.stopped, true);
-            assert.deepEqual(result.aiFailedRequestIndexes, []);
-            assert.deepEqual(result.aiProposedResults, []);
-            assert.equal(generationLifecycle.getActive(), session);
-            assert.equal(streamingRuntimeState.isStreamingGeneration, true);
-            events.emit('GENERATION_ENDED', host.chat.length);
-            assert.equal(streamingRuntimeState.isStreamingGeneration, false);
-        } finally {
-            delete globalThis.TavernHelper;
+        const reads = trackTavernHelperReads(t, hasHelper ? helper : undefined);
+        assert.equal(await getDeepCleanAiTransportIssue(), null);
+        const run = {
+            input: { preset: { aiRewrite: {} }, aiConnection: { ...settings, streamingEnabled: false }, processingSemantics: {} },
+            contentItems: [], programProposedResults: [],
+            aiRequestPlan: { requests: [{ requestItems: [] }, { requestItems: [] }] },
+        };
+        deepCleanRuntimeState.deepCleanPhase = 'batch-processing';
+        deepCleanRuntimeState.deepCleanSelection = { run };
+        const pending = executeDeepCleanAiRequests(run);
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(requestDeepCleanStop(), 'stopped');
+        // A late response must not start the next request.
+        deliver(transport === 'proxy' ? Response.json({ choices: [{ message: { content: '{}' } }] }) : '{}');
+        const result = await pending;
+        assert.equal(requests, 1);
+        if (transport === 'proxy') {
+            assert.equal(reads(), 0);
+            assert.equal(body.type, 'quiet');
+            assert.equal(signal.aborted, true);
+            assert.deepEqual(stopped, []);
+        } else {
+            assert.equal(signal, undefined);
+            assert.equal(config.should_silence, true);
+            assert.match(config.generation_id, /^veridis-deep-clean-./u);
+            assert.deepEqual(stopped, [config.generation_id]);
         }
+        assert.equal(result.stopped, true);
+        assert.deepEqual(result.aiFailedRequestIndexes, []);
+        assert.deepEqual(result.aiProposedResults, []);
+        assert.equal(generationLifecycle.getActive(), session);
+        assert.equal(streamingRuntimeState.isStreamingGeneration, true);
+        events.emit('GENERATION_ENDED', host.chat.length);
+        assert.equal(streamingRuntimeState.isStreamingGeneration, false);
     });
 }

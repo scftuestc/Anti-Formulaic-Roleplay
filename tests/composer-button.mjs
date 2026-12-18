@@ -12,7 +12,6 @@ import {
     syncNativeComposerButton,
     updateComposerButtonSetting,
 } from '../src/aiRewrite/composerButton.js';
-import { getAiConfigIssue } from '../src/aiRewrite/task.js';
 import { initAppContext } from '../src/host/appContext.js';
 import { extensionName, defaultSettings } from '../src/settings/defaults.js';
 import { installFakeHost, installHostEvents, makeAssistantMessage } from './helpers/host.mjs';
@@ -401,15 +400,6 @@ test('plain SillyTavern retains canonical helper scripts and does not insert nat
 test('disabling the SillyTavern button without script APIs is a successful no-op', async () => {
     await withGlobals({ Luker: undefined, TavernHelper: {}, document: makeDocument().document }, async () => {
         assert.equal(await syncComposerButton(false), true);
-    });
-});
-
-test('Luker AI configuration does not inspect TavernHelper', async () => {
-    await withGlobals({
-        Luker: { getContext() {} },
-        TavernHelper: { get generateRaw() { throw new Error('Luker must not inspect TavernHelper'); } },
-    }, () => {
-        assert.equal(getAiConfigIssue({ enabled: true, baseUrl: 'https://fixture.invalid/v1', apiKey: 'fixture-key', model: 'fixture-model' }), null);
     });
 });
 

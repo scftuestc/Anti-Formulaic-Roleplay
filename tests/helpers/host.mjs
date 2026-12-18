@@ -92,6 +92,21 @@ export function installTavernHelper(generateRaw) {
     };
 }
 
+// Count reads even when discovery catches errors from a host getter.
+export function trackTavernHelperReads(t, api) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, 'TavernHelper');
+    let reads = 0;
+    Object.defineProperty(globalThis, 'TavernHelper', {
+        configurable: true,
+        get() { reads++; return api; },
+    });
+    t.after(() => {
+        if (previous) Object.defineProperty(globalThis, 'TavernHelper', previous);
+        else delete globalThis.TavernHelper;
+    });
+    return () => reads;
+}
+
 export function resetHostGlobals() {
     delete globalThis.TavernHelper;
     delete globalThis.CultivationRuleRouter;

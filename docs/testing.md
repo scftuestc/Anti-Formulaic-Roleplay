@@ -54,11 +54,11 @@ node --test tests/persistence.mjs
 | 文件 | 覆盖重点 |
 |---|---|
 | [request-options.mjs](../tests/request-options.mjs) | provider 参数、false/0 保留、排除字段、流式开关、YAML 注入、请求快照 |
-| [streaming.mjs](../tests/streaming.mjs) | SSE 单字节分片下的 UTF-8 与 CRLF、宿主 JSON 和 CSRF 请求头、DONE、JSON fallback、abort。Deep Clean 覆盖 Luker 有无助手、SillyTavern 有无规则路由四种环境，验证代理不读取助手、静默请求按 ID 停止、后台停止不打断主聊天，迟到响应不启动下一请求。另测目录迟到、冻结选择、预检取消与回退、旧扫描隔离、超时、响应错误分类、429 跨批等待及取消、Retry-After 秒数和日期 |
+| [streaming.mjs](../tests/streaming.mjs) | SSE 单字节分片下的 UTF-8 与 CRLF、宿主 JSON 和 CSRF 请求头、DONE、JSON fallback、abort。普通改写与 Deep Clean 均覆盖 Luker 有无助手、SillyTavern 有无规则路由四种环境，验证代理不读取助手、静默请求按 ID 停止、后台停止不打断主聊天，迟到响应不启动下一请求。另测目录迟到、冻结选择、预检取消与回退、旧扫描隔离、超时、响应错误分类、429 跨批等待及取消、Retry-After 秒数和日期 |
 | [sillytavern-lifecycle.mjs](../tests/sillytavern-lifecycle.mjs) | 插件后台 generation ID 的停止事件不清除宿主主流式状态；其他/无 ID 停止事件保留原行为 |
 | [privacy.mjs](../tests/privacy.mjs) | 无正文预览，异常 JSON、未知 ID、旧请求异常、取消原因和代理凭据在显示、复制、存储、DOM 和全局日志中不回显正文，清空同步移除全局记录，净化调试日志不序列化载荷，代理与助手快照遮蔽连接地址，助手请求失败保留 HTTP 状态码 |
 | [luker-host.mjs](../tests/luker-host.mjs) | Luker 检测/传输路由/custom 模型列表与鉴权、请求头脱敏/integrity、Tauri 已移除 |
-| [tavern-helper-boundary.mjs](../tests/tavern-helper-boundary.mjs) | Luker 的配置检查和剪贴板回退不读取助手，普通 SillyTavern 支持本窗口/父窗口发现。模拟延迟就绪、自定义超时和中止等待，静态检查生成、设置、按钮及剪贴板入口 |
+| [tavern-helper-boundary.mjs](../tests/tavern-helper-boundary.mjs) | 按读取次数验证 Luker 的配置检查、能力等待和剪贴板回退不读取助手，普通 SillyTavern 支持本窗口/父窗口发现。模拟延迟就绪、自定义超时和中止等待，静态检查生成、设置、按钮及剪贴板入口 |
 | [diagnostics-clipboard.mjs](../tests/diagnostics-clipboard.mjs) | 静态核对入口的宿主工具模块来源，模拟原生复制、旧宿主回退与不可用错误 |
 | [log-time.mjs](../tests/log-time.mjs) | 本地时间显示、UTC 保留、按任务分组 |
 | [diagnostics-throttle.mjs](../tests/diagnostics-throttle.mjs) | 微任务完成后检查连续事件的 localStorage 写入次数和最近 60 条记录。清空后旧任务不重建日志，同一轮新增事件只写入一次，分别核对普通和关键日志的内容 |
@@ -138,6 +138,7 @@ node --test tests/persistence.mjs
   - `installHostEvents(t, names)` 提供临时 window 和指定的宿主事件，配合 `bindHostLifecycleEvents()` 触发实际监听器，测试结束后恢复环境；
   - `installChatChangeEvents(t)` 为 `CHAT_CHANGED` 额外模拟预设和 Diff 刷新需要的界面，适合验证同一聊天重开后的旧任务隔离；
   - `installTavernHelper` 注入 `generateRaw` 和空实现的 `stopGenerationById`，验证取消次数时需自行记录调用；
+  - `trackTavernHelperReads(t, api)` 返回读取次数查询函数。验证宿主隔离时断言读取次数为零，避免发现逻辑捕获 getter 异常后测试仍通过。
   - `resetHostGlobals` 清理 Luker/CultivationRuleRouter/TavernHelper。
 - Deep Clean 写入测试复用 [fakeFetch](../tests/helpers/deep-clean.mjs)。每个聊天按 `avatar_url` 和 `file_name` 区分，分别模拟读取、写前重读和保存回执。目录请求须带 `metadata: true`。
 - 测试名描述可观察行为，不写实现细节；断言“结果”和“副作用”，不只断言某个内部函数被调用。

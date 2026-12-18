@@ -5,6 +5,7 @@ import { getTavernHelperGenerationApi, getTavernHelperGlobalApi, waitForTavernHe
 import { copyDiagnosticText } from '../src/diagnostics/clipboard.js';
 import { getAiConfigIssue } from '../src/aiRewrite/task.js';
 import { initAppContext } from '../src/host/appContext.js';
+import { trackTavernHelperReads } from './helpers/host.mjs';
 
 async function withGlobals(values, run) {
     const previous = new Map();
@@ -22,16 +23,13 @@ async function withGlobals(values, run) {
     }
 }
 
-const throwingHelper = {
-    get generateRaw() { throw new Error('Luker must not discover TavernHelper'); },
-    get builtin() { throw new Error('Luker must not discover TavernHelper'); },
-};
-
-test('shared helper discovery refuses Luker before reading the helper global', async () => {
-    await withGlobals({ Luker: { getContext() {} }, TavernHelper: throwingHelper }, () => {
+test('shared helper discovery refuses Luker before reading the helper global', async t => {
+    const reads = trackTavernHelperReads(t, { generateRaw() {}, stopGenerationById() {} });
+    await withGlobals({ Luker: { getContext() {} } }, () => {
         assert.equal(getTavernHelperGlobalApi(), null);
         assert.equal(getTavernHelperGenerationApi(), null);
         assert.equal(getAiConfigIssue({ enabled: true, baseUrl: 'https://fixture.invalid/v1', apiKey: 'fixture-key', model: 'fixture-model' }), null);
+        assert.equal(reads(), 0);
     });
 });
 
@@ -61,16 +59,20 @@ test('capability wait observes delayed helper readiness, times out and never pol
         await t.mock.timers.tick(100);
         assert.equal(await missing, null);
     });
-    await withGlobals({ Luker: { getContext() {} }, TavernHelper: throwingHelper }, async () => {
+    const reads = trackTavernHelperReads(t);
+    await withGlobals({ Luker: { getContext() {} } }, async () => {
         assert.equal(await waitForTavernHelperGenerationApi({ timeoutMs: 1000 }), null);
+        assert.equal(reads(), 0);
     });
 });
 
 
-test('Luker clipboard never discovers the legacy helper fallback', async () => {
+test('Luker clipboard never discovers the legacy helper fallback', async t => {
     initAppContext({ copyText: null });
-    await withGlobals({ Luker: { getContext() {} }, TavernHelper: throwingHelper }, async () => {
+    const reads = trackTavernHelperReads(t);
+    await withGlobals({ Luker: { getContext() {} } }, async () => {
         await assert.rejects(copyDiagnosticText('fixture'), /剪贴板不可用/u);
+        assert.equal(reads(), 0);
     });
 });
 
