@@ -10,7 +10,8 @@
 
 ## 硬约束
 
-- 只在 `dev` 开发。不要修改、reset、rebase 或直接提交到 `main`，不要 force-push 共享分支。
+- 本轮分阶段测试改进只在本地 `test` 分支进行，分批提交，不推送。仅在用户明确确认测试完成并同意合并后，才合入 `dev`。其他日常开发仍在 `dev`。
+- 不要修改、reset、rebase 或直接提交到 `main`，不要 force-push 共享分支。
 - 吸收 main 时从 `dev` 普通 merge 并逐项取舍；禁止整提交 cherry-pick、全选 `ours`/`theirs`。
 - 不恢复 TauriTavern、匿名反馈、远程版本检查及其已删除模块。
 - 不恢复 main 的 `localEdits`、片段编辑、AI 正文持久化、全局 AI 预设语义或 Playwright/YAML 栈。
