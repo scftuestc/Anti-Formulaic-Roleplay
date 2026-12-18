@@ -3,7 +3,7 @@ import { normalizeAiSamplingSettings } from '../settings/defaults.js';
 import { logger } from '../log.js';
 import { recordAiRewriteDebug, safeAiRequestError } from './debug.js';
 import { parseAiRequestOptions } from './requestOptions.js';
-import { aiRewriteProxyEndpoint, buildAiRewriteProxyBody, hasRuleRouter, requestAiRewriteViaProxy } from './isolatedRequest.js';
+import { AiProxyResponseError, aiRewriteProxyEndpoint, buildAiRewriteProxyBody, hasRuleRouter, requestAiRewriteViaProxy } from './isolatedRequest.js';
 import { isLukerHost } from '../integrations/luker.js';
 import { getTavernHelperGenerationApi, getTavernHelperRawGenerationApi, waitForTavernHelperGenerationApi, waitForTavernHelperRawGenerationApi } from '../integrations/tavernHelper.js';
 export { getTavernHelperGenerationApi } from '../integrations/tavernHelper.js';
@@ -134,6 +134,7 @@ export async function requestAiRewrite(prompt, aiSettings, signal, task = null) 
         response = await callAiRewriteGenerateRaw(requestConfig, signal, transport, tavernHelper);
     } catch (cause) {
         const error = safeAiRequestError(isBadRequestError(cause) ? { status: 400 } : cause);
+        if (cause instanceof AiProxyResponseError) error.diagnostic = { reason: cause.reason };
         recordAiCommunicationFailure({
             startedAt: communicationStartedAt,
             endedAt: Date.now(),
@@ -156,7 +157,11 @@ export async function requestAiRewrite(prompt, aiSettings, signal, task = null) 
         throw abortError;
     }
     const content = typeof response === 'string' ? response : String(response ?? '');
-    if (!content) throw new Error(isolated ? 'AI 改写接口返回空响应' : '酒馆助手自定义 API 返回空响应');
+    if (!content) {
+        const error = new Error(isolated ? 'AI 改写接口返回空响应' : '酒馆助手自定义 API 返回空响应');
+        error.diagnostic = { reason: 'empty_response' };
+        throw error;
+    }
     recordAiRewriteDebug('fetch-response', {
         endpoint,
         transport,

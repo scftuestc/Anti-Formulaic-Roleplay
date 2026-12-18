@@ -94,6 +94,7 @@ export function applyAiProgramFallback(taskLike, reason = '') {
     if (applyResult.committed !== true) return { applied: false, reason: applyResult.reason };
 
     recordAiRewriteDebug('program-commit', {
+        generationId: taskLike.generationId || '',
         source: 'ai-fallback',
         messageId: index,
         beforeLength: String(taskLike.snapshotText || '').length,
@@ -101,6 +102,7 @@ export function applyAiProgramFallback(taskLike, reason = '') {
     });
 
     recordAiRewriteDebug('fallback-applied', {
+        generationId: taskLike.generationId || '',
         index,
         branchKey: getMessageDiffBranchKey(msg),
         trigger: String(reason || ''),

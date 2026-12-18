@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { clearAiRewriteDebugLog, recordAiRewriteDebug } from '../src/aiRewrite/debug.js';
+import { clearAiRewriteDebugLog, getAiRewriteDebugDisplayText, getAiRewriteRuntimeLog, recordAiRewriteDebug } from '../src/aiRewrite/debug.js';
+import { installGlobals } from './helpers/globals.mjs';
 import { extensionName } from '../src/settings/defaults.js';
 import { installFakeHost } from './helpers/host.mjs';
 
@@ -61,4 +62,36 @@ test('diagnostics recorded immediately after clearing persist once without earli
     assert.deepEqual(writes.sort(), [storageKey, criticalKey].sort());
     assert.deepEqual(JSON.parse(store.get(storageKey)), [current, next]);
     assert.deepEqual(JSON.parse(store.get(criticalKey)), [current]);
+});
+
+test('same-millisecond events keep order and multiplicity across both logs and reload', async t => {
+    const { store } = installStorage(t);
+    t.mock.timers.enable({ apis: ['Date'], now: 1000 });
+    const events = [
+        recordAiRewriteDebug('request-group', { attempt: 1 }),
+        recordAiRewriteDebug('fetch-start'),
+        recordAiRewriteDebug('fetch-start'),
+        recordAiRewriteDebug('request-error', { reason: '请求超时' }, 'warn'),
+    ];
+    await Promise.resolve();
+    assert.deepEqual(getAiRewriteRuntimeLog(), events);
+    const snapshot = [...store];
+    clearAiRewriteDebugLog();
+    for (const [key, value] of snapshot) store.set(key, value);
+    assert.deepEqual(getAiRewriteRuntimeLog(), events);
+    assert.equal(getAiRewriteRuntimeLog().at(-1).level, 'warn');
+    assert.match(getAiRewriteDebugDisplayText(), /警告.*request-error/);
+});
+
+test('live diagnostics retain critical failures and agree with the log after ordinary events roll over', async t => {
+    const { store } = installStorage(t);
+    const panel = { closest: () => ({ getAttribute: () => 'false' }) };
+    t.after(installGlobals({ document: { getElementById: () => panel } }));
+    recordAiRewriteDebug('parse-failed', { reason: 'invalid-rewrite-value' }, 'warn');
+    for (let index = 0; index < 61; index++) recordAiRewriteDebug('test-throttle', { index });
+    await Promise.resolve();
+    assert.match(panel.textContent, /invalid-rewrite-value/);
+    assert.equal(panel.textContent, getAiRewriteDebugDisplayText());
+    assert.equal(JSON.parse(store.get(criticalKey))[0].level, 'warn');
+    assert.equal(getAiRewriteRuntimeLog().length, 61);
 });

@@ -1,6 +1,6 @@
 # 测试与验收手册
 
-> 类型：手册 | 状态：current | 最后核对：2026-12-18 | 适用：dev、test / manifest 3.10.x
+> 类型：手册 | 状态：current | 最后核对：2026-12-19 | 适用：dev、test / manifest 3.10.x
 
 按 [architecture 的修改导航](architecture.md#修改导航)定位任务要跑的测试；完整 C-xx 契约到回归测试的映射集中在该文档的契约表，本页不重复。
 
@@ -46,7 +46,7 @@ node --test tests/persistence.mjs
 | [boundary-writeback.mjs](../tests/boundary-writeback.mjs) | runtime/apply/messageMeta 组合、纠正请求只包含越界目标，失败后只写回安全部分 |
 | [rewrite-targets.mjs](../tests/rewrite-targets.mjs) | 多 XML 内容段的改写目标不跨段、目标缓存结果与原文范围一致 |
 | [finalization.mjs](../tests/finalization.mjs) | 终稿归属、延迟提交与失败回退、编辑和任务过期保护、独立手动任务隔离、重置后解除绑定、AI 目标消失时只提交一次 Program。切换 Swipe 或删除消息只取消目标任务，删除中间 Swipe 后重排 Diff 并保存一次 |
-| [finalization-requests.mjs](../tests/finalization-requests.mjs) | 模拟时钟验证调度到期前 1 毫秒取消、到期不发请求，以及在途请求取消、用户编辑后禁止回退、分组重试与格式错误回退 |
+| [finalization-requests.mjs](../tests/finalization-requests.mjs) | 模拟时钟验证调度到期前 1 毫秒取消、到期不发请求，以及在途请求取消、用户编辑后禁止回退、分组重试、格式错误回退和原样响应的写入日志 |
 | [finalization-progress.mjs](../tests/finalization-progress.mjs) | 进度提示终止延迟响应、关闭提示后继续执行、旧提示不能终止当前任务 |
 | [streaming-final-text.mjs](../tests/streaming-final-text.mjs) | 同帧合并、过期帧失效、无帧回退、XML 提前调度、Program 终稿排除 AI 候选。模拟 Luker 自动续写更换处理器、中间轮不保存、合并终稿只写一次及延后回执，覆盖异常退出与普通宿主结束回调 |
 | [manual-rebase.mjs](../tests/manual-rebase.mjs) | 手动改写、编辑后 rebase、取消/过期、空正文、三种 Swipe 形态 |
@@ -56,15 +56,15 @@ node --test tests/persistence.mjs
 | 文件 | 覆盖重点 |
 |---|---|
 | [request-options.mjs](../tests/request-options.mjs) | provider 参数、false/0 保留、排除字段、流式开关、YAML 注入、请求快照 |
-| [streaming.mjs](../tests/streaming.mjs) | SSE 单字节分片下的 UTF-8 与 CRLF、宿主 JSON 和 CSRF 请求头、DONE、JSON fallback。流式解析器启动后中止未结束的流，限时核对请求拒绝和上游取消。Deep Clean 流式开关、超时、响应错误分类、429 跨批等待与取消、Retry-After 秒数和日期 |
+| [streaming.mjs](../tests/streaming.mjs) | SSE 单字节分片下的 UTF-8 与 CRLF、宿主 JSON 和 CSRF 请求头、DONE、JSON fallback。流式解析器启动后中止未结束的流，限时核对请求拒绝和上游取消。普通改写与 Deep Clean 的响应错误分类，Deep Clean 流式开关、超时、429 跨批等待与取消、Retry-After 秒数和日期 |
 | [ai-transport.mjs](../tests/ai-transport.mjs) | 普通改写和 Deep Clean 在四种宿主组合下的传输选择、助手预检与读取次数、静默请求按 ID 停止、后台停止不打断主聊天、迟到响应不启动下一请求 |
 | [sillytavern-lifecycle.mjs](../tests/sillytavern-lifecycle.mjs) | 插件后台 generation ID 的停止事件不清除宿主主流式状态；其他/无 ID 停止事件保留原行为 |
 | [privacy.mjs](../tests/privacy.mjs) | 无正文预览，异常 JSON、未知 ID、旧请求异常、取消原因和代理凭据在显示、复制、存储、DOM 和全局日志中不回显正文，清空同步移除全局记录，净化调试日志不序列化载荷，代理与助手快照遮蔽连接地址，助手请求失败保留 HTTP 状态码 |
 | [luker-host.mjs](../tests/luker-host.mjs) | 从设置页刷新按钮验证模型列表路由和结果。Luker 有无助手均走宿主，SillyTavern 有无规则路由均走助手。另测宿主检测、生成路由、模型列表规范化与鉴权、请求头脱敏、integrity 和 Tauri 已移除 |
 | [tavern-helper-boundary.mjs](../tests/tavern-helper-boundary.mjs) | 按读取次数验证 Luker 的配置检查、能力等待和剪贴板回退不读取助手，普通 SillyTavern 支持本窗口/父窗口发现。模拟延迟就绪、自定义超时和中止等待，静态检查生成、设置、按钮及剪贴板入口 |
 | [diagnostics-clipboard.mjs](../tests/diagnostics-clipboard.mjs) | 静态核对入口的宿主工具模块来源，模拟原生复制、旧宿主回退与不可用错误 |
-| [log-time.mjs](../tests/log-time.mjs) | 每个时区按需启动一个隔离子进程，同区样本共用进程并独立断言。本地时间显示、UTC 保留、按任务分组 |
-| [diagnostics-throttle.mjs](../tests/diagnostics-throttle.mjs) | 微任务完成后检查连续事件的 localStorage 写入次数和最近 60 条记录。清空后旧任务不重建日志，同一轮新增事件只写入一次，分别核对普通和关键日志的内容 |
+| [log-time.mjs](../tests/log-time.mjs) | 每个时区按需启动一个隔离子进程，同区样本共用进程并独立断言。本地时间显示、UTC 保留、连续手动改写的准备和终态分组 |
+| [diagnostics-throttle.mjs](../tests/diagnostics-throttle.mjs) | 微任务完成后检查连续事件的 localStorage 写入次数和最近 60 条记录。清空后旧任务不重建日志，同一轮新增事件只写入一次，核对同毫秒的重复事件、级别、重载顺序及实时显示中的关键失败 |
 
 ### 聊天保存与分支
 

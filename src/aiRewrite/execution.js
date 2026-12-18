@@ -83,6 +83,7 @@ async function requestAcceptedRewritesOnce(task, run, attempt) {
             return { stale: true, accepted };
         }
 
+        const startedAt = Date.now();
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort('timeout'), timeoutMs);
         activeRequest = { task, controller };
@@ -139,9 +140,13 @@ async function requestAcceptedRewritesOnce(task, run, attempt) {
             recordAiRewriteDebug('request-error', {
                 generationId: task.generationId || '',
                 attempt,
+                maxAttempts,
                 group: group.key,
                 groupItemCount: group.items.length,
-                reason,
+                timeoutMs,
+                elapsedMs: Math.max(0, Date.now() - startedAt),
+                status: err?.status,
+                reason: abortReason === 'timeout' ? reason : err?.diagnostic?.reason || reason,
             }, 'warn');
             if (isAiRewriteResponseFormatError(err)) throw err;
             if (isBadRequestError(err)) throw new AiRewriteRequestFormatError(reason, err);

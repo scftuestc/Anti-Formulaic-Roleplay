@@ -2,7 +2,6 @@
  * Owns AI rewrite diagnostic storage, export, and logging.
  */
 import { extensionName } from '../settings/defaults.js';
-import { aiRewriteState } from './state.js';
 import { logger } from '../log.js';
 import { formatLocalLogTime } from './logTime.js';
 
@@ -21,6 +20,12 @@ const criticalDebugStages = new Set([
     'run-start',
     'fetch-start',
     'fetch-response',
+    'parse-failed',
+    'request-error',
+    'retry',
+    'run-error',
+    'fallback-applied',
+    'generation-created',
     'apply-deferred',
     'response-deferred',
     'final-cleanse-ready',
@@ -44,6 +49,21 @@ const debugDisplayLabels = {
     reason: '原因',
     status: '状态',
     attempt: '尝试次数',
+    nextAttempt: '下次尝试',
+    maxAttempts: '最多尝试',
+    group: '请求组',
+    groupItemCount: '本组目标数',
+    promptLength: '提示词长度',
+    responseLength: '响应长度',
+    rawLength: '原始响应长度',
+    elapsedMs: '耗时（毫秒）',
+    timeoutMs: '超时限制（毫秒）',
+    transport: '请求通道',
+    expectedCount: '预期项目',
+    returnedCount: '返回项目',
+    acceptedCount: '接受项目',
+    rejectedCount: '拒绝项目',
+    unchangedCount: '其中保持原文',
     task: '任务',
     itemCount: '项目数',
     matchedAiRuleCount: '匹配 AI 规则',
@@ -71,7 +91,15 @@ const debugDisplayLabels = {
 };
 const debugStageDisplayLabels = {
     'program-commit': '程序净化完成',
-    'apply-success': 'AI 改写完成',
+    'apply-success': '改写写入完成',
+    'request-group': '准备请求',
+    'fetch-start': '开始请求',
+    'fetch-response': '收到响应',
+    'parse-failed': '响应校验失败',
+    'request-error': '请求失败',
+    'retry': '准备重试',
+    'run-error': '改写失败',
+    'fallback-applied': '已应用程序回退',
     'shujuku-program-commit': 'Shujuku 净化完成',
     'shujuku-program-check': 'Shujuku 净化检查',
     'shujuku-pending-armed': 'Shujuku 等待目标已建立',
@@ -89,7 +117,7 @@ const debugSourceDisplayLabels = {
 };
 const compactDebugStageFields = {
     'program-commit': ['source', 'messageId', 'changedTargets', 'changedSwipeCount', 'beforeLength', 'afterLength'],
-    'apply-success': ['index', 'appliedCount', 'skippedCount'],
+    'apply-success': ['index', 'appliedCount', 'unchangedCount', 'rejectedCount', 'skippedCount', 'beforeLength', 'afterLength'],
     'shujuku-program-commit': ['source', 'messageId', 'targetCount', 'changedCount'],
     'shujuku-program-check': [
         'source',
@@ -152,7 +180,8 @@ const failureStages = new Set([
     'streaming-processor-install-failed', 'task-ended', 'task-cancelled', 'popup-cleared', 'request-aborted', 'run-cancelled',
 ]);
 const safeFailureReasons = new Set([
-    'host-api-error', 'not-json-object', 'json-parse-error', 'invalid-rewrite-map', 'rewrite-count-mismatch',
+    'invalid_json', 'provider_error', 'stream_interrupted', 'empty_response',
+    'host-api-error', 'not-json-object', 'json-parse-error', 'invalid-rewrite-map', 'invalid-rewrite-value', 'rewrite-count-mismatch',
     '请求已取消', '请求超时', '请求未完成', '请求失败，请检查连接和接口配置', 'API 返回未知改写 id',
     'request-cancelled', 'request-failed', 'user-dismissed', 'program-fallback', 'superseded-by-new-generation',
     'user-terminated', 'cancelled', 'status-info', 'status-success', 'status-error', 'status-warning',
@@ -163,7 +192,7 @@ function sanitizeDebugDetails(stage, details) {
     if (!failureStages.has(stage)) return sanitizeDebugValue(details);
     const safe = {};
     for (const key of ['index', 'messageId', 'attempt', 'nextAttempt', 'maxAttempts', 'groupItemCount',
-        'rawLength', 'expectedCount', 'returnedCount', 'status']) {
+        'rawLength', 'expectedCount', 'returnedCount', 'status', 'elapsedMs', 'timeoutMs']) {
         if (Number.isSafeInteger(details?.[key])) safe[key] = details[key];
     }
     if (typeof details?.generationId === 'string' && /^generation-\d+$/.test(details.generationId)) safe.generationId = details.generationId;
@@ -181,11 +210,17 @@ let debugStorageFlushScheduled = false;
 let debugStorageFlushing = false;
 let debugStorageRevision = 0;
 
-function parseStoredEvents(raw) {
+const debugLevels = { info: '信息', warn: '警告', error: '错误' };
+
+function parseStoredEvents(raw, limit) {
     const events = JSON.parse(raw || '[]');
     if (!Array.isArray(events)) return [];
-    return events.filter(event => typeof event?.stage === 'string').map(({ time, stage, details }) => ({
-        time, stage, details: sanitizeDebugDetails(stage, details),
+    return events.slice(-limit).filter(event => typeof event?.stage === 'string').map(({ time, sequence, level, stage, details }) => ({
+        time,
+        ...(Number.isSafeInteger(sequence) && sequence >= 0 ? { sequence } : {}),
+        ...(typeof level === 'string' && Object.hasOwn(debugLevels, level) ? { level } : {}),
+        stage,
+        details: sanitizeDebugDetails(stage, details),
     }));
 }
 
@@ -193,7 +228,7 @@ function readStoredDebugEvents() {
     if (storedDebugEventsCache) return storedDebugEventsCache;
     try {
         const raw = localStorage.getItem(debugLogStorageKey);
-        storedDebugEventsCache = parseStoredEvents(raw);
+        storedDebugEventsCache = parseStoredEvents(raw, debugLogLimit);
     } catch {
         storedDebugEventsCache = [];
     }
@@ -204,7 +239,7 @@ function readStoredCriticalDebugEvents() {
     if (storedCriticalDebugEventsCache) return storedCriticalDebugEventsCache;
     try {
         const raw = localStorage.getItem(criticalDebugLogStorageKey);
-        storedCriticalDebugEventsCache = parseStoredEvents(raw);
+        storedCriticalDebugEventsCache = parseStoredEvents(raw, criticalDebugLogLimit);
     } catch {
         storedCriticalDebugEventsCache = [];
     }
@@ -241,74 +276,56 @@ function flushDebugStorage() {
         } catch {
             // Ignore storage failures; runtime logs still work.
         }
+        const events = getMergedAiRewriteDebugEvents();
         try {
             document?.documentElement?.setAttribute?.(
                 debugLogDomAttribute,
-                JSON.stringify(getMergedAiRewriteDebugEvents()),
+                JSON.stringify(events),
             );
         } catch {
             // Ignore DOM exposure failures; storage/console logs still work.
         }
-        refreshMountedDebugDisplay(aiRewriteState.debugEvents);
+        refreshMountedDebugDisplay(events);
     } finally {
         debugStorageFlushing = false;
     }
 }
 
-function writeStoredDebugEvents(events) {
-    storedDebugEventsCache = events.slice(-debugLogLimit);
-    scheduleDebugStorageFlush();
-}
-
-function writeStoredCriticalDebugEvents(events) {
-    storedCriticalDebugEventsCache = events.slice(-criticalDebugLogLimit);
-    scheduleDebugStorageFlush();
-}
-
-function mergeDebugEvents(...groups) {
+function getMergedAiRewriteDebugEvents() {
+    // Critical events also occur in the ordinary log. Keep distinct calls within the same millisecond.
     const seen = new Set();
-    return groups.flat().filter((event) => {
-        const key = `${event?.time}|${event?.stage}|${JSON.stringify(event?.details || {})}`;
+    return [...readStoredDebugEvents(), ...readStoredCriticalDebugEvents()].filter(event => {
+        const key = event.sequence === undefined
+            ? JSON.stringify([event.time, event.stage, event.details])
+            : `${event.time}|${event.sequence}`;
         if (seen.has(key)) return false;
         seen.add(key);
         return true;
-    }).sort((a, b) => String(a?.time || '').localeCompare(String(b?.time || '')));
+    }).sort((a, b) => String(a.time || '').localeCompare(String(b.time || '')) || (a.sequence ?? -1) - (b.sequence ?? -1));
 }
 
 export function recordAiRewriteDebug(stage, details = {}, level = 'info') {
+    const stored = readStoredDebugEvents();
+    const previous = stored.at(-1);
+    const time = new Date().toISOString();
     const sanitizedDetails = sanitizeDebugDetails(stage, details);
     const event = {
-        time: new Date().toISOString(),
+        time,
+        sequence: previous?.time === time ? (previous.sequence ?? -1) + 1 : 0,
+        level: Object.hasOwn(debugLevels, level) ? level : 'info',
         stage: String(stage || 'unknown'),
         details: sanitizedDetails,
     };
-    const stateEvents = Array.isArray(aiRewriteState.debugEvents)
-        ? aiRewriteState.debugEvents
-        : [];
-    stateEvents.push(event);
-    aiRewriteState.debugEvents = stateEvents.slice(-debugLogLimit);
+    storedDebugEventsCache = [...stored, event].slice(-debugLogLimit);
     if (criticalDebugStages.has(event.stage)) {
-        const criticalEvents = Array.isArray(aiRewriteState.criticalDebugEvents)
-            ? aiRewriteState.criticalDebugEvents
-            : [];
-        criticalEvents.push(event);
-        aiRewriteState.criticalDebugEvents = criticalEvents.slice(-criticalDebugLogLimit);
-        const storedCritical = readStoredCriticalDebugEvents();
-        storedCritical.push(event);
-        writeStoredCriticalDebugEvents(storedCritical);
+        storedCriticalDebugEventsCache = [...readStoredCriticalDebugEvents(), event].slice(-criticalDebugLogLimit);
     }
-    const exposedEvents = mergeDebugEvents(
-        aiRewriteState.criticalDebugEvents || [],
-        aiRewriteState.debugEvents || [],
-    );
+    scheduleDebugStorageFlush();
     try {
-        globalThis.__veridisAiRewriteLog = exposedEvents;
+        globalThis.__veridisAiRewriteLog = getMergedAiRewriteDebugEvents();
     } catch {
         // Ignore global exposure failures.
     }
-    const stored = readStoredDebugEvents();
-    stored.push(event);
-    writeStoredDebugEvents(stored);
     let summary = '';
     try {
         summary = JSON.stringify(sanitizedDetails);
@@ -327,27 +344,13 @@ export function recordAiRewriteRuntimeDebug(stage, details = {}, level = 'info')
     return recordAiRewriteDebug(stage, details, level);
 }
 
-function getMergedAiRewriteDebugEvents() {
-    const combined = mergeDebugEvents(
-        readStoredCriticalDebugEvents(),
-        aiRewriteState.criticalDebugEvents || [],
-        readStoredDebugEvents(),
-        aiRewriteState.debugEvents || [],
-    );
-    const seen = new Set();
-    const deduped = combined.filter((event) => {
-        const key = `${event.time}|${event.stage}|${JSON.stringify(event.details || {})}`;
-        if (seen.has(key)) return false;
-        seen.add(key);
-        return true;
-    }).slice(-(criticalDebugLogLimit + debugLogLimit));
-    aiRewriteState.debugEvents = deduped.slice(-debugLogLimit);
-    aiRewriteState.criticalDebugEvents = deduped
-        .filter(event => criticalDebugStages.has(event.stage))
-        .slice(-criticalDebugLogLimit);
-    writeStoredDebugEvents(aiRewriteState.debugEvents);
-    writeStoredCriticalDebugEvents(aiRewriteState.criticalDebugEvents);
-    return deduped;
+function formatStageLabel(stage, details) {
+    if (stage === 'apply-success') {
+        if (details.mode === 'program') return '程序回退写入完成';
+        if (details.rejectedCount || details.unchangedCount) return '写入结果含保留原文的目标';
+        if (details.mode === 'ai') return 'AI 改写完成';
+    }
+    return debugStageDisplayLabels[stage];
 }
 
 function formatDebugDisplayValue(value, field = '') {
@@ -374,7 +377,9 @@ function formatDebugDisplayFields(details, fields) {
 function formatDebugDisplayEvent(event) {
     const details = event?.details && typeof event.details === 'object' ? event.details : {};
     const stage = String(event?.stage || '');
-    const lines = [`[${formatLocalLogTime(event?.time)}] ${debugStageDisplayLabels[stage] || stage}`];
+    const label = formatStageLabel(stage, details);
+    const level = event.level ? ` [${debugLevels[event.level]}]` : '';
+    const lines = [`[${formatLocalLogTime(event?.time)}]${level} ${label ? `${label} (${stage})` : stage}`];
     const compactFields = compactDebugStageFields[stage];
     if (compactFields) {
         const compactLine = formatDebugDisplayFields(details, compactFields);
@@ -412,7 +417,7 @@ export function groupDebugDisplayEvents(events) {
         other ||= make('');
         other.events.push(...items);
     };
-    for (const event of Array.isArray(events) ? events : []) {
+    for (const [index, event] of (Array.isArray(events) ? events : []).entries()) {
         const d = event.details || {};
         const id = d.generationId;
         if (event.stage === 'generation-start-ignored') {
@@ -424,14 +429,22 @@ export function groupDebugDisplayEvents(events) {
             continue;
         }
         if (!id) {
-            if (event.stage === 'task-built' || event.stage === 'run-start' && !manual) {
+            const last = manual?.events.at(-1)?.stage;
+            if (event.stage === 'task-built' || event.stage === 'task-ready'
+                || (event.stage === 'manual-request' && last !== 'task-ready')
+                || (event.stage === 'run-start' && !['task-built', 'task-ready', 'manual-request'].includes(last))) {
                 addOther(pending); pending = [];
                 manual = make('手动改写', d.chatId || '');
                 previous = manual;
             }
             if (manual) {
                 manual.events.push(event);
-                if (['run-success', 'run-cancelled', 'run-error', 'task-cancelled'].includes(event.stage)) manual = null;
+                const next = events[index + 1];
+                const fallback = next?.stage === 'apply-start' && !next.details?.generationId;
+                if (['run-success', 'task-cancelled', 'run-no-change', 'fallback-applied',
+                    'run-unchanged-targets', 'run-stale', 'run-stale-before-apply', 'run-skip'].includes(event.stage)
+                    || (!fallback && ['run-cancelled', 'run-error', 'run-apply-failed'].includes(event.stage))
+                    || (event.stage === 'apply-success' && d.rejectedCount > 0)) manual = null;
             } else pending.push(event);
             continue;
         }
@@ -503,8 +516,6 @@ export function clearAiRewriteDebugLog() {
     debugStorageFlushing = false;
     storedDebugEventsCache = null;
     storedCriticalDebugEventsCache = null;
-    aiRewriteState.debugEvents = [];
-    aiRewriteState.criticalDebugEvents = [];
     try {
         globalThis.__veridisAiRewriteLog = [];
     } catch {

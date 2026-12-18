@@ -233,9 +233,11 @@ function applyRewritePlan(task, selectedReplacements, mode) {
 
     recordAiRewriteDebug('apply-success', {
         generationId: task.generationId || '',
+        mode,
         index: task.index,
         appliedCount: selectedItems.length - rejectedCopies.length,
         rejectedCount: rejectedCopies.length,
+        unchangedCount,
         strategies: guarded.replacements.map((replacement) => replacement.strategy),
         beforeLength: currentText.length,
         afterLength: finalText.length,

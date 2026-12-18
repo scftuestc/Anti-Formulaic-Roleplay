@@ -10,7 +10,7 @@ import {
     runAiRewriteForMessageNow,
     scheduleAiRewriteForMessage,
 } from '../src/aiRewrite/runtime.js';
-import { clearAiRewriteDebugLog, getAiRewriteRuntimeLog } from '../src/aiRewrite/debug.js';
+import { clearAiRewriteDebugLog, getAiRewriteDebugDisplayText, getAiRewriteRuntimeLog, groupDebugDisplayEvents } from '../src/aiRewrite/debug.js';
 import { deferred } from './helpers/async.mjs';
 import { installReply, setupFinalization, startScheduledRewrite } from './helpers/finalization.mjs';
 import { installTavernHelper } from './helpers/host.mjs';
@@ -54,11 +54,11 @@ async function startOwnedRequest(t) {
 }
 
 test('cancelling a running request that owns the final commit returns it to Program', async (t) => {
-    const { msg, reply, generate } = await startOwnedRequest(t);
+    const { msg, task, reply, generate } = await startOwnedRequest(t);
     cancelAiRewriteTask('user-terminated');
     reply.resolve('{}');
     await settle();
-    assert.ok(getAiRewriteRuntimeLog().some(event => event.stage === 'fallback-applied'));
+    assert.equal(getAiRewriteRuntimeLog().find(event => event.stage === 'fallback-applied').details.generationId, task.generationId);
     assert.equal(generate.mock.callCount(), 1);
     assert.equal(msg.mes, '他认真认真地检查桌面。');
 });
@@ -93,6 +93,7 @@ test('a retry keeps accepted groups and commits both results together', async (t
 
 test('an invalid response skips retries and applies the Program fallback once', async (t) => {
     const h = setupFinalization({ ai: { maxRetries: 2 } });
+    clearAiRewriteDebugLog();
     let calls = 0;
     t.after(installTavernHelper(async () => {
         calls++;
@@ -102,4 +103,27 @@ test('an invalid response skips retries and applies the Program fallback once', 
     assert.equal(calls, 1);
     assert.equal(result.status, 'fallback-applied');
     assert.equal(h.msg.mes, '他认真认真地检查桌面。');
+    const events = getAiRewriteRuntimeLog();
+    const failure = events.find(event => event.stage === 'request-error');
+    assert.equal(failure.details.reason, 'not-json-object');
+    assert.equal(failure.details.maxAttempts, 3);
+    assert.ok(failure.details.elapsedMs >= 0);
+    assert.equal(events.find(event => event.stage === 'apply-success').details.mode, 'program');
+    const manual = groupDebugDisplayEvents(events).find(group => group.title.includes('手动改写'));
+    assert.match(manual.text, /run-error[\s\S]*fallback-applied/);
+    const display = getAiRewriteDebugDisplayText();
+    assert.match(display, /拒绝项目=0/);
+    assert.match(display, /程序回退写入完成/);
+    assert.doesNotMatch(display, /AI 改写完成/);
+});
+
+test('a successful reply that echoes the original is marked unchanged in the write receipt', async t => {
+    const { msg } = setupFinalization();
+    clearAiRewriteDebugLog();
+    t.after(installTavernHelper(async () => JSON.stringify({ 'hit-1': msg.mes })));
+    const result = await runAiRewriteForMessageNow(0, { manual: true });
+    assert.equal(result.status, 'unchanged-targets');
+    const receipt = getAiRewriteRuntimeLog().find(event => event.stage === 'apply-success');
+    assert.equal(receipt.details.unchangedCount, 1);
+    assert.doesNotMatch(getAiRewriteDebugDisplayText(), /AI 改写完成/);
 });

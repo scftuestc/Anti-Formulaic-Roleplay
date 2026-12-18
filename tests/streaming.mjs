@@ -3,7 +3,7 @@ import { beforeEach, test } from 'node:test';
 import { setImmediate as settle } from 'node:timers/promises';
 import { installGlobals } from './helpers/globals.mjs';
 import { initAppContext } from '../src/host/appContext.js';
-import { buildAiRewriteGenerateRawConfig } from '../src/aiRewrite/generation.js';
+import { buildAiRewriteGenerateRawConfig, requestAiRewrite } from '../src/aiRewrite/generation.js';
 import { requestAiRewriteViaProxy } from '../src/aiRewrite/isolatedRequest.js';
 import { executeDeepCleanAiRequests } from '../src/deepClean/aiProcessing.js';
 import { deepCleanRuntimeState } from '../src/deepClean/state.js';
@@ -117,7 +117,7 @@ test('Deep Clean passes frozen stream options to the proxy', async () => {
     assert.equal(body.stream, true); assert.equal(parserLoads, 1);
 });
 
-test('Deep Clean distinguishes proxy stream and JSON response failures', async () => {
+test('ordinary rewrite and Deep Clean distinguish proxy stream and JSON response failures', async () => {
     const run = { input: { preset: { aiRewrite: {} }, aiConnection: settings },
         contentItems: [], programProposedResults: [], aiRequestPlan: { requests: [{ requestItems: [] }] } };
     for (const [text, reason] of [
@@ -128,6 +128,11 @@ test('Deep Clean distinguishes proxy stream and JSON response failures', async (
     ]) {
         respond(text);
         assert.deepEqual((await executeDeepCleanAiRequests(run)).aiFailureCounts, { [reason]: 1 });
+        await assert.rejects(requestAiRewrite('fixture', settings), error => {
+            assert.equal(error.diagnostic?.reason, reason);
+            assert.doesNotMatch(JSON.stringify(error), /private|secret/);
+            return true;
+        });
     }
     respond('broken-secret', { contentType: 'application/json' });
     assert.deepEqual((await executeDeepCleanAiRequests(run)).aiFailureCounts, { invalid_json: 1 });

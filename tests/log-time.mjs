@@ -124,6 +124,24 @@ test('different chats and ambiguous unlabelled boundaries stay separate', () => 
     assert.match(groups.find(g=>g.title.startsWith('历史记录')).text,/parse-result/);
 });
 
+test('consecutive manual requests include preparation and stop at unchanged or partial results', () => {
+    const event = (stage, details = {}) => ({ stage, details: { index: 0, ...details } });
+    const groups = groupDebugDisplayEvents([
+        event('task-ready'), event('manual-request'), event('run-start'),
+        event('apply-success', { mode: 'ai', unchangedCount: 1 }), event('run-unchanged-targets'),
+        event('incremental-save'), event('task-ready'), event('manual-request'), event('run-start'),
+        event('apply-success', { mode: 'ai', rejectedCount: 1 }), event('incremental-save'),
+    ]);
+    const manual = groups.filter(group => group.title.includes('手动改写'));
+    assert.equal(manual.length, 2);
+    for (const group of manual) {
+        assert.match(group.text, /task-ready[\s\S]*manual-request[\s\S]*run-start/);
+        assert.doesNotMatch(group.text, /incremental-save|AI 改写完成/);
+    }
+    assert.match(manual[0].text, /拒绝项目=1/);
+    assert.match(manual[1].text, /保持原文=1/);
+});
+
 test('AI requests group only by the same existing task context', () => {
     clearAiCommunicationRecords();
     for (const [n,startedAtMs] of [[1,100],[2,100],[3,200]]) recordAiCommunicationSuccess({
