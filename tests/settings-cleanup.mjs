@@ -1,15 +1,8 @@
 import assert from 'node:assert/strict';
 import { test, afterEach } from 'node:test';
-import { initAppContext } from '../src/host/appContext.js';
+import { installFakeHost } from './helpers/host.mjs';
 import { defaultSettings, extensionName } from '../src/settings/defaults.js';
 import { ensureSettingsShape } from '../src/settings/migration.js';
-
-function initSettings(settings) {
-    initAppContext({
-        extension_settings: { [extensionName]: settings },
-        saveSettingsDebounced() {},
-    });
-}
 
 afterEach(() => {
     delete globalThis.window;
@@ -42,7 +35,7 @@ test('settings migration clears removed Chinese variant fields and cached dictio
             },
         },
     };
-    initSettings(settings);
+    installFakeHost({ settings });
 
     ensureSettingsShape();
 

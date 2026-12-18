@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import { renderMultiItemPromptPure, renderPromptPure } from '../src/aiRewrite/planning.js';
-import { initAppContext } from '../src/host/appContext.js';
+import { installFakeHost } from './helpers/host.mjs';
 import { buildBuiltinPresetPrompt, builtinPresetName } from '../src/presets/builtin.js';
 import { withBuiltinPresetConstraints } from '../src/presets/builtinPrompt.js';
 import {
@@ -10,7 +10,6 @@ import {
     defaultAiRewritePrompt,
     defaultAiRewriteSettings,
     defaultSettings,
-    extensionName,
     isKnownBuiltInAiRewritePrompt,
     migrateKnownAiRewritePrompt,
     needsCustomGlobalPromptMigrationConfirmation,
@@ -18,15 +17,6 @@ import {
     protocol9AiRewritePrompt,
 } from '../src/settings/defaults.js';
 import { migrateOldData } from '../src/settings/migration.js';
-
-function initSettings(settings) {
-    initAppContext({
-        extension_settings: { [extensionName]: settings },
-        saveSettingsDebounced() {},
-        chat: [],
-        getSillyTavernContext: () => ({}),
-    });
-}
 
 test('the installed default global prompt is the built-in protocol 10 contract', () => {
     assert.equal(aiRewritePromptProtocolVersion, 10);
@@ -148,7 +138,7 @@ test('protocol 9 upgrades plain and guarded prompts separately without replacing
         Plain: { rules: [], aiRewrite: { ...previous, promptTemplate: protocol9AiRewritePrompt } },
         Custom: { rules: [], aiRewrite: { ...previous, promptTemplate: edited } },
     };
-    initSettings(settings);
+    installFakeHost({ settings });
 
     migrateOldData();
 
@@ -195,7 +185,7 @@ test('startup migration upgrades the saved built-in prompt and preset prompt', (
             aiRewrite: { ...defaultAiRewriteSettings, promptTemplate: protocol8AiRewritePrompt },
         },
     };
-    initSettings(settings);
+    installFakeHost({ settings });
 
     migrateOldData();
 
@@ -209,7 +199,7 @@ test('startup migration keeps a custom global prompt unchanged', () => {
     settings.logLevel = 0;
     settings.aiRewrite.promptTemplate = 'My custom rewrite prompt';
     settings.aiRewrite.globalPromptMigrationDecisionMade = true;
-    initSettings(settings);
+    installFakeHost({ settings });
 
     migrateOldData();
 

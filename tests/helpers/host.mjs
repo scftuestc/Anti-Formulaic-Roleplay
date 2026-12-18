@@ -25,6 +25,16 @@ export function makeSettings(overrides = {}) {
     return settings;
 }
 
+export function makeRewriteSettings(subRules, ai = {}) {
+    const settings = makeSettings({ rules: [{ name: 'Fixture', enabled: true, subRules }] });
+    Object.assign(settings.aiRewrite, {
+        enabled: true, xmlScopeTag: '', maxRetries: 0,
+        baseUrl: 'https://fixture.invalid/v1', apiKey: 'fixture-key', model: 'fixture-model',
+        ...ai,
+    });
+    return settings;
+}
+
 export function makeAssistantMessage(mes, extra = {}) {
     return { is_user: false, mes, extra };
 }

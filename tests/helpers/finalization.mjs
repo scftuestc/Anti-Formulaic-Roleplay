@@ -1,13 +1,12 @@
 import { getCurrentChatIdentity } from '../../src/host/context.js';
 import { generationLifecycle } from '../../src/host/generationLifecycle.js';
 import { resetAiRewriteRuntimeState } from '../../src/aiRewrite/runtime.js';
-import { defaultAiRewriteSettings } from '../../src/settings/defaults.js';
 import {
     installDocumentStub,
     installFakeHost,
     installTavernHelper,
     makeAssistantMessage,
-    makeSettings,
+    makeRewriteSettings,
     resetHostGlobals,
 } from './host.mjs';
 
@@ -16,30 +15,14 @@ export function setupFinalization({ text = '他极其认真地检查桌面。', 
     generationLifecycle.cancelActive('test-reset');
     installDocumentStub();
     resetHostGlobals();
-    const settings = makeSettings({
-        rules: [{
-            name: 'Fixture',
-            enabled: true,
-            subRules: [{
-                enabled: true,
-                mode: 'text',
-                rewriteMode: 'ai',
-                targets: ['极其'],
-                replacements: ['认真'],
-                aiPromptTemplate: 'Rewrite the marked sentence.',
-            }],
-        }],
-        aiRewrite: {
-            ...structuredClone(defaultAiRewriteSettings),
-            enabled: true,
-            xmlScopeTag: '',
-            baseUrl: 'https://fixture.invalid/v1',
-            apiKey: 'fixture-key',
-            model: 'fixture-model',
-            maxRetries: 0,
-            ...ai,
-        },
-    });
+    const settings = makeRewriteSettings([{
+        enabled: true,
+        mode: 'text',
+        rewriteMode: 'ai',
+        targets: ['极其'],
+        replacements: ['认真'],
+        aiPromptTemplate: 'Rewrite the marked sentence.',
+    }], ai);
     const msg = makeAssistantMessage(text);
     const chat = [msg, ...extra];
     const { host } = installFakeHost({ chat, settings });

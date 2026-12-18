@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test, beforeEach, afterEach } from 'node:test';
 import { readFileSync } from 'node:fs';
-import { initAppContext } from '../src/host/appContext.js';
-import { aiRewritePromptProtocolVersion, defaultAiRewriteSettings, defaultSettings, extensionName } from '../src/settings/defaults.js';
+import { installFakeHost } from './helpers/host.mjs';
+import { aiRewritePromptProtocolVersion, defaultAiRewriteSettings, defaultSettings } from '../src/settings/defaults.js';
 import { migrateOldData } from '../src/settings/migration.js';
 import { applyCompiledReplacements, compileProcessors } from '../src/rules/engine.js';
 import { applyAiProgramFallbackMatches, buildRewriteItems, collectAiMatches } from '../src/aiRewrite/matching.js';
@@ -24,21 +24,12 @@ const presetJson = JSON.parse(readFileSync(
     'utf8',
 ));
 
-function initSettings(settings) {
-    initAppContext({
-        extension_settings: { [extensionName]: settings },
-        saveSettingsDebounced() {},
-        chat: [],
-        getSillyTavernContext: () => ({}),
-    });
-}
-
 function ruleByName(name) {
     return builtinDefaultRules.find((rule) => rule.name === name);
 }
 
 beforeEach(() => {
-    initSettings(structuredClone(defaultSettings));
+    installFakeHost({ settings: structuredClone(defaultSettings) });
 });
 
 afterEach(() => {
@@ -250,7 +241,7 @@ test('ensureBuiltinPreset creates and activates the default for an empty install
 
 test('migration seeds the built-in preset for a new install', () => {
     const settings = structuredClone(defaultSettings);
-    initSettings(settings);
+    installFakeHost({ settings });
 
     migrateOldData();
 
@@ -275,7 +266,7 @@ test('migration adds the built-in preset without replacing an existing active pr
     settings.activePreset = 'Custom';
     settings.defaultPreset = 'Custom';
     settings.aiRewrite = { ...defaultAiRewriteSettings, temperature: 0.9 };
-    initSettings(settings);
+    installFakeHost({ settings });
 
     migrateOldData();
 
@@ -293,7 +284,7 @@ test('migration preserves the legacy default archive while adding the built-in p
     settings.presets = {};
     settings.activePreset = '';
     settings.defaultPreset = '';
-    initSettings(settings);
+    installFakeHost({ settings });
 
     migrateOldData();
 
@@ -305,7 +296,7 @@ test('migration preserves the legacy default archive while adding the built-in p
 
 test('migration recreates a missing built-in preset without touching other presets', () => {
     const settings = structuredClone(defaultSettings);
-    initSettings(settings);
+    installFakeHost({ settings });
     migrateOldData();
 
     delete settings.presets[builtinPresetName];

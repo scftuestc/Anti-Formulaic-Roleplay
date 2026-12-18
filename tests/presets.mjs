@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test, beforeEach, afterEach } from 'node:test';
-import { initAppContext } from '../src/host/appContext.js';
-import { defaultAiRewriteSettings, defaultSettings, extensionName } from '../src/settings/defaults.js';
+import { installFakeHost } from './helpers/host.mjs';
+import { defaultAiRewriteSettings, defaultSettings } from '../src/settings/defaults.js';
 import { migrateOldData } from '../src/settings/migration.js';
 import { buildImportedPresetEntry } from '../src/presets/model.js';
 import { applyCharacterPresetBinding, applyPresetByName } from '../src/presets/application.js';
@@ -23,15 +23,6 @@ function installJQueryStub() {
         },
     });
     globalThis.$ = () => chain;
-}
-
-function initSettings(settings, hostContext = {}) {
-    initAppContext({
-        extension_settings: { [extensionName]: settings },
-        saveSettingsDebounced() {},
-        chat: [],
-        getSillyTavernContext: () => hostContext,
-    });
 }
 
 function makeBindingFixture({ chatCompletion = false } = {}) {
@@ -90,7 +81,7 @@ test('legacy array preset migration inherits the current global AI generation se
         maxRetries: 4,
         promptTemplate: 'Custom global prompt',
     };
-    initSettings(settings);
+    installFakeHost({ settings });
 
     migrateOldData();
 
@@ -144,7 +135,7 @@ test('applying a preset with AI settings marks the global prompt migration decis
         promptTemplate: 'Old custom global prompt',
         globalPromptMigrationDecisionMade: false,
     };
-    initSettings(settings);
+    installFakeHost({ settings });
 
     applyPresetByName('Custom', { skipRender: true });
 
@@ -155,7 +146,7 @@ test('applying a preset with AI settings marks the global prompt migration decis
 
 test('automatic character binding saves unsaved changes before switching when confirmed', async () => {
     const { settings, boundRule } = makeBindingFixture();
-    initSettings(settings, { characters: [{ name: 'Fixture' }], characterId: 0 });
+    installFakeHost({ settings, context: { characters: [{ name: 'Fixture' }], characterId: 0 } });
     let confirmCalls = 0;
 
     await applyCharacterPresetBinding(true, {
@@ -175,7 +166,7 @@ test('automatic character binding saves unsaved changes before switching when co
 
 test('automatic character binding keeps unsaved changes when the switch is declined', async () => {
     const { settings, dirtyRule } = makeBindingFixture();
-    initSettings(settings, { characters: [{ name: 'Fixture' }], characterId: 0 });
+    installFakeHost({ settings, context: { characters: [{ name: 'Fixture' }], characterId: 0 } });
     let confirmCalls = 0;
 
     await applyCharacterPresetBinding(true, {
@@ -196,7 +187,7 @@ test('automatic character binding switches without prompting when nothing is uns
     const { settings, savedRule, boundRule } = makeBindingFixture();
     settings.rules = [structuredClone(savedRule)];
     settings.aiRewrite = { ...settings.presets.Active.aiRewrite };
-    initSettings(settings, { characters: [{ name: 'Fixture' }], characterId: 0 });
+    installFakeHost({ settings, context: { characters: [{ name: 'Fixture' }], characterId: 0 } });
 
     await applyCharacterPresetBinding(true, {
         confirmUnsaved: async () => {
@@ -210,7 +201,7 @@ test('automatic character binding switches without prompting when nothing is uns
 
 test('automatic character binding skips when the active preset changes while confirming', async () => {
     const { settings } = makeBindingFixture();
-    initSettings(settings, { characters: [{ name: 'Fixture' }], characterId: 0 });
+    installFakeHost({ settings, context: { characters: [{ name: 'Fixture' }], characterId: 0 } });
 
     await applyCharacterPresetBinding(true, {
         confirmUnsaved: async () => {
@@ -231,7 +222,7 @@ test('automatic character binding skips when the active preset changes while con
 
 test('automatic chat-completion preset binding honors unsaved changes', async () => {
     const { settings, boundRule } = makeBindingFixture({ chatCompletion: true });
-    initSettings(settings, { characters: [], characterId: '' });
+    installFakeHost({ settings, context: { characters: [], characterId: '' } });
     globalThis.HTMLSelectElement = class {};
     const select = Object.assign(Object.create(globalThis.HTMLSelectElement.prototype), {
         selectedIndex: 0,

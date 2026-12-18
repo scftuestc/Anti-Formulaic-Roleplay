@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
-import { initAppContext } from '../src/host/appContext.js';
-import { extensionName, defaultSettings, defaultAiRewriteSettings } from '../src/settings/defaults.js';
+import { beforeEach, test } from 'node:test';
+import { deferred } from './helpers/async.mjs';
+import { installGlobals } from './helpers/globals.mjs';
+import { installDocumentStub, installFakeHost, makeAssistantMessage, makeRewriteSettings } from './helpers/host.mjs';
 import { buildAiRewriteTaskCheck, runAiRewriteForMessageNow, cancelAiRewriteTask, resetAiRewriteRuntimeState } from '../src/aiRewrite/runtime.js';
 import { applyAcceptedRewrites, applyProgramFallbackRewrites } from '../src/aiRewrite/apply.js';
 import { resolveManualProgramTail } from '../src/aiRewrite/task.js';
 import { writeMessageDiffProgram, writeMessageDiffAiStage, getMessageDiffMeta, setMessageDiffReverted } from '../src/diff/messageMeta.js';
-import { getMessageDiffBranchKey, setCurrentSwipeText } from '../src/chat/messageBranch.js';
+import { getMessageDiffBranchKey } from '../src/chat/messageBranch.js';
 import { applyScopedCompiledReplacements } from '../src/rules/engine.js';
 import { getAiRewriteRuntimeLog, clearAiRewriteDebugLog } from '../src/aiRewrite/debug.js';
 
@@ -14,31 +15,27 @@ const oldOriginal = '他极其认真地检查桌面——随后停下。';
 const oldProgram = '他极其认真地检查桌面，随后停下。';
 const edited = '他极其认真地检查柜子——随后离开。\n“保留对白。”他拿起两个杯子。';
 const rewritten = '他认真地检查柜子，随后离开。';
-globalThis.document = { getElementById: () => null, querySelector: () => null,
-    documentElement: { setAttribute() {} } };
-globalThis.CultivationRuleRouter = {};
+
+beforeEach(t => {
+    t.after(installDocumentStub());
+    t.after(installGlobals({ CultivationRuleRouter: {}, fetch: undefined }));
+});
 
 function harness(kind = 'main', text = edited, previousAi = false) {
     resetAiRewriteRuntimeState();
-    const settings = structuredClone(defaultSettings);
-    Object.assign(settings, { logLevel: 0, diffTrackedMessageLimit: 20, scopeTagMode: 'protect', scopeTags: [],
-        rules: [{ name: 'Fixture', enabled: true, subRules: [
-            { enabled: true, mode: 'text', rewriteMode: 'ai', targets: ['极其'], replacements: [''], aiPromptTemplate: 'Remove excess intensity; preserve meaning.' },
-            { enabled: true, mode: 'regex', rewriteMode: 'program', targets: ['—+'], replacements: ['，'] },
-        ] }], aiRewrite: { ...defaultAiRewriteSettings, enabled: true, xmlScopeTag: '',
-            baseUrl: 'https://fixture.invalid/v1', apiKey: 'fixture-key', model: 'fixture-model', maxRetries: 0 } });
+    const settings = makeRewriteSettings([
+        { enabled: true, mode: 'text', rewriteMode: 'ai', targets: ['极其'], replacements: [''], aiPromptTemplate: 'Remove excess intensity; preserve meaning.' },
+        { enabled: true, mode: 'regex', rewriteMode: 'program', targets: ['—+'], replacements: ['，'] },
+    ]);
     const neighbor = { is_user: false, mes: '其他楼层。', __blai_diff_branch_meta: { main: {
         originalMes: '其他楼层。', programMes: '其他楼层。', aiMes: null, reverted: false } } };
-    const msg = { is_user: false, mes: text, extra: { fixture: true } };
+    const msg = makeAssistantMessage(text, { fixture: true });
     if (kind !== 'main') {
         msg.swipe_id = 1;
         msg.swipes = ['另一个分支。', kind === 'object' ? { mes: text, custom: 'preserve' } : text];
         writeMessageDiffProgram(msg, 'swipe:0', '另一个分支。', '另一个分支。');
     }
-    const chat = [neighbor, msg];
-    const host = { chat, chatId: 'fixture', getRequestHeaders: () => ({ 'Content-Type': 'application/json' }), updateMessageBlock() {} };
-    initAppContext({ chat, extension_settings: { [extensionName]: settings }, saveSettingsDebounced() {},
-        saveChat: async () => {}, getSillyTavernContext: () => host });
+    const { chat } = installFakeHost({ chat: [neighbor, msg], settings, chatId: 'fixture' });
     const key = getMessageDiffBranchKey(msg);
     if (previousAi) writeMessageDiffAiStage(msg, key, oldOriginal, oldProgram, oldProgram);
     else writeMessageDiffProgram(msg, key, oldOriginal, oldProgram);
@@ -227,13 +224,15 @@ test('full manual request, valid model response, rebase and native atomic writeb
 });
 test('cancelling an edited-body request preserves live text and old history', async () => {
     const h = harness(), before = structuredClone(h.chat);
-    let started;
-    const sent = new Promise(resolve => { started = resolve; });
+    const sent = deferred();
     globalThis.fetch = (_url, options) => new Promise((_resolve, reject) => {
-        options.signal.addEventListener('abort', () => reject(options.signal.reason || new DOMException('Aborted', 'AbortError')), { once: true }); started();
+        options.signal.addEventListener('abort', () => reject(options.signal.reason || new DOMException('Aborted', 'AbortError')), { once: true });
+        sent.resolve();
     });
     const running = runAiRewriteForMessageNow(1, { manual: true });
-    await sent; cancelAiRewriteTask('fixture-cancel'); await running;
+    await sent.promise;
+    cancelAiRewriteTask('fixture-cancel');
+    await running;
     assert.deepEqual(h.chat, before);
 });
 

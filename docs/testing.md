@@ -43,7 +43,7 @@ node --test tests/persistence.mjs
 | [boundary-dialogue.mjs](../tests/boundary-dialogue.mjs) | 对白复制裁剪、事实/否定/邻居保护、保守拒绝、幂等 |
 | [adjacent-continuation.mjs](../tests/adjacent-continuation.mjs) | 相邻句/逗号连接补充的复制裁剪 |
 | [narration-copies.mjs](../tests/narration-copies.mjs) | 叙述复制、引语后缀、源范围不变 |
-| [boundary-writeback.mjs](../tests/boundary-writeback.mjs) | runtime/apply/messageMeta 组合、纠正失败后的局部写回 |
+| [boundary-writeback.mjs](../tests/boundary-writeback.mjs) | runtime/apply/messageMeta 组合、纠正请求只包含越界目标，失败后只写回安全部分 |
 | [rewrite-targets.mjs](../tests/rewrite-targets.mjs) | 多 XML 内容段的改写目标不跨段、目标缓存结果与原文范围一致 |
 | [finalization.mjs](../tests/finalization.mjs) | 终稿归属、延迟提交与失败回退、编辑和任务过期保护、独立手动任务隔离、重置后解除绑定、AI 目标消失时只提交一次 Program。切换 Swipe 或删除消息只取消目标任务，删除中间 Swipe 后重排 Diff 并保存一次 |
 | [finalization-requests.mjs](../tests/finalization-requests.mjs) | 定时与在途请求取消、用户编辑后禁止回退、分组重试与格式错误回退 |
@@ -138,7 +138,8 @@ node --test tests/persistence.mjs
 ## 新增测试规范
 
 - 优先复用 [tests/helpers/host.mjs](../tests/helpers/host.mjs)：
-  - `installFakeHost` 注入 settings/chat/saveChat/context。模拟 Luker 和 SillyTavern 的首选保存入口时传入 `context.saveChat`，顶层 `saveChat` 对应备用入口；
+  - `installFakeHost` 注入 settings/chat/saveChat/context。预设和迁移测试可直接传入待测 settings，角色绑定信息放在 context。模拟 Luker 和 SillyTavern 的首选保存入口时传入 `context.saveChat`，顶层 `saveChat` 对应备用入口；
+  - `makeRewriteSettings(subRules, ai)` 为手动写回和终稿测试创建独立配置，默认使用模拟连接、禁用重试。规则和覆盖参数由用例指定。
   - `installDocumentStub()` 提供最小 document，可用 `t.after(installDocumentStub())` 在测试结束时恢复原值。
   - `installHostEvents(t, names)` 提供临时 window 和指定的宿主事件，配合 `bindHostLifecycleEvents()` 触发实际监听器，测试结束后恢复环境；
   - `installChatChangeEvents(t)` 为 `CHAT_CHANGED` 额外模拟预设和 Diff 刷新需要的界面，适合验证同一聊天重开后的旧任务隔离；
