@@ -4,7 +4,7 @@ import { parseAiRequestOptions } from '../src/aiRewrite/requestOptions.js';
 import { buildAiRewriteGenerateRawConfig } from '../src/aiRewrite/generation.js';
 import { snapshotAiRewriteTaskSettings } from '../src/aiRewrite/task.js';
 import { initAppContext } from '../src/host/appContext.js';
-import { defaultAiRewriteSettings, defaultSettings, extensionName } from '../src/settings/defaults.js';
+import { defaultSettings, extensionName } from '../src/settings/defaults.js';
 import { ensureSettingsShape } from '../src/settings/migration.js';
 
 const connection = { enabled: true, baseUrl: 'https://fixture.invalid/v1', apiKey: 'fixture-key', model: 'fixture-model' };

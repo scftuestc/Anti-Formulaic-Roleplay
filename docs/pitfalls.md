@@ -28,9 +28,9 @@
 | P-18 | 用户正则没有 ReDoS 隔离，不得声称已有防护 | 无专项测试 |
 | P-19 | 顶层事件绑定和原生对话框是已知技术债 | `event-bindings`、`guided-tour`，命名空间冲突仍缺测 |
 | P-20 | 自动预设绑定不得绕过未保存检查 | `presets` |
-| P-21 | Deep Clean 超时必须用预设配置，停止必须用请求 id | `streaming` |
+| P-21 | Deep Clean 超时必须用预设配置，停止必须用请求 id | `streaming`、`ai-transport` |
 | P-22 | 消息栏原生 button 会带出浏览器默认外观 | `diff-button-live` |
-| P-23 | SillyTavern 后台 AI 请求不得占用或干扰宿主生成状态 | `streaming`、`sillytavern-lifecycle`、`tavern-helper-boundary`、`composer-button` |
+| P-23 | SillyTavern 后台 AI 请求不得占用或干扰宿主生成状态 | `ai-transport`、`sillytavern-lifecycle`、`tavern-helper-boundary`、`composer-button` |
 
 索引中的测试名均位于 `tests/`。正文保留证据和剩余风险；不要仅凭这一行的摘要修改防护条件。
 
@@ -241,7 +241,7 @@
 - **现象**：Deep Clean 请求固定 300 秒超时，用户把 AI 超时调短也不生效；停止 Deep Clean 时用空 `generation_id` 调用 `stopGenerationById`，可能停错生成或停不掉。
 - **根因**：旧路径固定超时，生成配置没有携带请求 ID，取消时也未排除空 ID。
 - **当前防护**：`deepClean/aiProcessing.js` 取冻结预设的 `timeoutMs`（1–120 秒），每个请求生成独立 `veridis-deep-clean-*` ID。`aiRewrite/generation.js` 的 `callAiRewriteGenerateRaw` 仅在助手传输中按非空 ID 调用 `stopGenerationById`。
-- **回归**：`tests/streaming.mjs` 覆盖预设超时、空 ID 不停止、按 ID 精确停止。主聊天生成期间通过 `requestDeepCleanStop` 停止后台请求，核对主聊天状态和下一请求是否发出。代理路径直接统计助手全局对象读取次数，避免访问异常被捕获后漏报。
+- **回归**：`tests/streaming.mjs` 覆盖预设超时。`tests/ai-transport.mjs` 覆盖空 ID 不停止、按 ID 精确停止。主聊天生成期间通过 `requestDeepCleanStop` 停止后台请求，核对主聊天状态和下一请求是否发出。代理路径直接统计助手全局对象读取次数，避免访问异常被捕获后漏报。
 - **禁止**：恢复固定 300 秒；用空 id 调 stop；在代理传输里依赖 `stopGenerationById`。
 - **剩余风险**：真实 TavernHelper 是否按 id 精确停止、超时后宿主是否立即中断上游均未实测；代理路径仍只依赖 fetch abort。
 
@@ -264,7 +264,7 @@
   - 普通消息的 `getAiConfigIssue` 同步检查生成和取消能力，未就绪时可在调度前返回。传输层和 Deep Clean 预检可等待助手就绪，默认超时 2 秒。Deep Clean 预检失败时保留初始选择。
   - 启用输入框按钮时遇到同 ID 用户脚本会报错并保留原脚本。开关同步失败恢复原设置，启动同步失败只记录警告。关闭时若无脚本接口，直接返回成功，不保证外部脚本已删除。
   - 关闭按钮和旧版维护共用完整脚本匹配。只比较字段数量会把缺失 `data` 但新增用户字段的脚本误认成自有脚本。空数组、`null` 和缺失字段均不能代替标准的 `data: {}`。
-- **回归**：`tests/streaming.mjs` 覆盖静默参数、完整请求单次取消、Deep Clean 预检；`tests/sillytavern-lifecycle.mjs` 覆盖后台/宿主停止事件隔离；`tests/tavern-helper-boundary.mjs` 覆盖延迟就绪、超时和取消等待；`tests/composer-button.mjs` 覆盖异步同步、设置回滚与用户脚本保护。
+- **回归**：`tests/ai-transport.mjs` 覆盖静默参数、完整请求单次取消、Deep Clean 预检；`tests/sillytavern-lifecycle.mjs` 覆盖后台/宿主停止事件隔离；`tests/tavern-helper-boundary.mjs` 覆盖延迟就绪、超时和取消等待；`tests/composer-button.mjs` 覆盖异步同步、设置回滚与用户脚本保护。
 - **禁止**：为统一双宿主而把普通 SillyTavern 改成本插件裸 quiet 代理；恢复非静默后台请求；在两层重复注册停止；忽略所有 `GENERATION_STOPPED`；为开启按钮覆盖同 ID 用户脚本；用无界轮询等待酒馆助手。
 - **剩余风险**：真实 SillyTavern 1.19.1 / 酒馆助手 4.13.0 的按钮状态、并发主生成与插件取消、延迟加载、模型供应商差异和脚本树持久化均未实测；合成事件与 fake timers 不替代宿主验收。
 

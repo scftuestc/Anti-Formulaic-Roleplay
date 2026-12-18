@@ -84,6 +84,21 @@ export function installChatChangeEvents(t) {
     return installHostEvents(t, ['CHAT_CHANGED']);
 }
 
+export const rewriteHosts = [
+    ['Luker', { luker: true }, 'proxy'],
+    ['Luker with TavernHelper', { luker: true, hasHelper: true }, 'proxy'],
+    ['SillyTavern with a rule router', { router: true, hasHelper: true }, 'proxy'],
+    ['plain SillyTavern', { hasHelper: true }, 'helper'],
+];
+
+export function installRewriteHost(t, { luker, router, hasHelper }, host, helper) {
+    t.after(installGlobals({
+        Luker: luker ? { getContext: () => host } : undefined,
+        CultivationRuleRouter: router ? {} : undefined,
+    }));
+    return trackTavernHelperReads(t, hasHelper ? helper : undefined);
+}
+
 export function installTavernHelper(generateRaw) {
     return installGlobals({ TavernHelper: { generateRaw, stopGenerationById() {} } });
 }

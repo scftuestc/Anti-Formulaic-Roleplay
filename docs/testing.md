@@ -56,7 +56,8 @@ node --test tests/persistence.mjs
 | 文件 | 覆盖重点 |
 |---|---|
 | [request-options.mjs](../tests/request-options.mjs) | provider 参数、false/0 保留、排除字段、流式开关、YAML 注入、请求快照 |
-| [streaming.mjs](../tests/streaming.mjs) | SSE 单字节分片下的 UTF-8 与 CRLF、宿主 JSON 和 CSRF 请求头、DONE、JSON fallback、abort。普通改写与 Deep Clean 均覆盖 Luker 有无助手、SillyTavern 有无规则路由四种环境，验证代理不读取助手、静默请求按 ID 停止、后台停止不打断主聊天，迟到响应不启动下一请求。另测目录迟到、冻结选择、预检取消与回退、旧扫描隔离、超时、响应错误分类、429 跨批等待及取消、Retry-After 秒数和日期 |
+| [streaming.mjs](../tests/streaming.mjs) | SSE 单字节分片下的 UTF-8 与 CRLF、宿主 JSON 和 CSRF 请求头、DONE、JSON fallback、abort。Deep Clean 流式开关、超时、响应错误分类、429 跨批等待与取消、Retry-After 秒数和日期 |
+| [ai-transport.mjs](../tests/ai-transport.mjs) | 普通改写和 Deep Clean 在四种宿主组合下的传输选择、助手预检与读取次数、静默请求按 ID 停止、后台停止不打断主聊天、迟到响应不启动下一请求 |
 | [sillytavern-lifecycle.mjs](../tests/sillytavern-lifecycle.mjs) | 插件后台 generation ID 的停止事件不清除宿主主流式状态；其他/无 ID 停止事件保留原行为 |
 | [privacy.mjs](../tests/privacy.mjs) | 无正文预览，异常 JSON、未知 ID、旧请求异常、取消原因和代理凭据在显示、复制、存储、DOM 和全局日志中不回显正文，清空同步移除全局记录，净化调试日志不序列化载荷，代理与助手快照遮蔽连接地址，助手请求失败保留 HTTP 状态码 |
 | [luker-host.mjs](../tests/luker-host.mjs) | 从设置页刷新按钮验证模型列表路由和结果。Luker 有无助手均走宿主，SillyTavern 有无规则路由均走助手。另测宿主检测、生成路由、模型列表规范化与鉴权、请求头脱敏、integrity 和 Tauri 已移除 |
@@ -79,6 +80,7 @@ node --test tests/persistence.mjs
 | 文件 | 覆盖重点 |
 |---|---|
 | [deep-clean-inventory.mjs](../tests/deep-clean-inventory.mjs) | 按头像请求完整聊天元数据、角色与同名聊天去重、关联顺序、人设连接单次读取、批量选择与冻结的目录读取次数、缺失键拒绝冻结、实时聊天补录、目录并发上限、乱序返回、失败与取消时中止同批请求 |
+| [deep-clean-selection.mjs](../tests/deep-clean-selection.mjs) | 目录迟到、冻结选择、助手预检取消与回退、旧扫描进度与结果隔离 |
 | [deep-clean-planning.mjs](../tests/deep-clean-planning.mjs) | 审核与直接应用分批、V1 同归属不跨批、两种 AI 合批上限、输出 JSON 与提示词预算、模板和示例 ID、超长回退 |
 | [deep-clean-execution.mjs](../tests/deep-clean-execution.mjs) | 合批执行与失败隔离、参数覆盖与排除、请求进度与诊断、超时与停止、助手 429 退避（截止前 1 毫秒和到期时的请求数、8 秒上限及重置）、候选索引复用和稀疏审核 |
 | [deep-clean-summary.mjs](../tests/deep-clean-summary.mjs) | 目录错误与空列表、选择取消、审核等待时停止或替换运行、EJS、跳过与跨批汇总、预处理失败、AI 回退与写入结果分计、失败原因去重、旧诊断白名单 |
@@ -146,6 +148,7 @@ node --test tests/persistence.mjs
   - `installChatChangeEvents(t)` 为 `CHAT_CHANGED` 额外模拟预设和 Diff 刷新需要的界面，适合验证同一聊天重开后的旧任务隔离；
   - `installTavernHelper` 注入 `generateRaw` 和空实现的 `stopGenerationById`，验证取消次数时需自行记录调用；
   - `trackTavernHelperReads(t, api)` 返回读取次数查询函数。验证宿主隔离时断言读取次数为零，避免发现逻辑捕获 getter 异常后测试仍通过。
+  - `rewriteHosts` 与 `installRewriteHost` 统一模拟 Luker 有无助手、SillyTavern 有无规则路由。表中传输方式只适用于正文改写与 Deep Clean，模型列表在 SillyTavern 上始终由助手提供。
   - `resetHostGlobals` 清理 Luker/CultivationRuleRouter/TavernHelper。
 - Deep Clean 请求规划和执行共用 [deep-clean-planning.mjs](../tests/helpers/deep-clean-planning.mjs)，分别按原文和内置预设的目标数量构造批次。
 - Deep Clean 写入测试复用 [deep-clean.mjs](../tests/helpers/deep-clean.mjs) 的聊天分支、世界书和写入候选。`fakeFetch` 按 `avatar_url` 和 `file_name` 区分聊天，分别模拟读取、写前重读和保存回执。目录请求须带 `metadata: true`。

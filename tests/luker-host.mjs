@@ -9,7 +9,7 @@ import { snapshotAiCommunicationRequest } from '../src/aiRewrite/communicationMo
 import { applySavedChatIntegrity } from '../src/deepClean/apply/chat.js';
 import { getAppContext, initAppContext } from '../src/host/appContext.js';
 import { installGlobals } from './helpers/globals.mjs';
-import { installDocumentStub, installFakeHost, resetHostGlobals, trackTavernHelperReads } from './helpers/host.mjs';
+import { installDocumentStub, installFakeHost, installRewriteHost, rewriteHosts } from './helpers/host.mjs';
 
 test('Luker detection uses the host global without changing other hosts', () => {
     delete globalThis.Luker;
@@ -60,23 +60,17 @@ async function refreshModelsFromSettings(t) {
     assert.equal(state, 'ok');
 }
 
-for (const [name, { luker, hasHelper, router }] of [
-    ['Luker', { luker: true }],
-    ['Luker with TavernHelper', { luker: true, hasHelper: true }],
-    ['plain SillyTavern', { hasHelper: true }],
-    ['SillyTavern with a rule router', { hasHelper: true, router: true }],
-]) {
+for (const [name, environment] of rewriteHosts) {
+    const { luker } = environment;
     test(`${name} refreshes models via ${luker ? 'the host' : 'TavernHelper'} from the settings button`, async t => {
         const previous = { ...getAppContext() };
-        t.after(() => { resetHostGlobals(); initAppContext(previous); });
+        t.after(() => initAppContext(previous));
         const { host, settings } = installFakeHost();
         const baseUrl = 'https://fixture.invalid/v1/';
         const apiKey = 'fixture-key';
         Object.assign(settings.aiRewrite, { enabled: true, baseUrl, apiKey, modelOptions: ['stale'] });
-        if (luker) globalThis.Luker = { getContext: () => host };
-        if (router) globalThis.CultivationRuleRouter = {};
         const getModelList = t.mock.fn(async () => ['helper-model']);
-        const reads = trackTavernHelperReads(t, hasHelper ? { getModelList } : undefined);
+        const reads = installRewriteHost(t, environment, host, { getModelList });
         const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ data: [{ id: 'host-model' }] }));
         await refreshModelsFromSettings(t);
         if (luker) {
