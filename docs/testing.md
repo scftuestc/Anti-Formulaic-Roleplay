@@ -91,7 +91,7 @@ node --test tests/persistence.mjs
 | [deep-clean-v1-retry.mjs](../tests/deep-clean-v1-retry.mjs) | V2 约束、V1 迁移与重试的聊天身份及整档复核、混合版本、并发修改、宿主拒写不重试、临时失败仅在同一迁移版本重试一次、分阶段停止与部分写入、仅允许加载仓库内的 SQLite WASM |
 | [shujuku-replay.mjs](../tests/shujuku-replay.mjs) | Late-V1 种子行、V2 分区回放与行更新、SQL、Schema 迁移和列映射、批量定位与克隆次数、冲突分类、唯一与 CHECK 约束、追加 revision 与重读 |
 | [shujuku-replay-timeline.mjs](../tests/shujuku-replay-timeline.mjs) | 表身份与别名、时间线结构事件、损坏检查点与私有切换拒写、revision 继承 |
-| [shujuku-realtime.mjs](../tests/shujuku-realtime.mjs) | 登记后新增日志、处理中回调排空、`updateRow` 失败保留待处理任务。切走再切回时旧回调失效，重新登记后可写。在途写入遇到聊天重开或外部修改时停止后续行并报告 partial |
+| [shujuku-realtime.mjs](../tests/shujuku-realtime.mjs) | 登记后新增日志、首行写入期间的回调排队。`updateRow` 首次失败无提交，下一次回调重试相同行且仅提交一次。切走再切回时旧回调失效，重新登记后可写。在途写入遇到聊天重开或外部修改时停止后续行并报告 partial |
 
 ### UI、启动与产品边界
 

@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { setImmediate as settle } from 'node:timers/promises';
 import { clearAiRewriteDebugLog, getAiRewriteRuntimeLog } from '../src/aiRewrite/debug.js';
 import { bindHostLifecycleEvents } from '../src/host/lifecycleEvents.js';
 import { clearPendingShujukuRewrite, markLatestMessageShujukuRewritePending } from '../src/shujuku/realtime.js';
-import { deferred, waitFor } from './helpers/async.mjs';
+import { deferred } from './helpers/async.mjs';
 import { installChatChangeEvents, installDocumentStub, installFakeHost, makeSettings } from './helpers/host.mjs';
 
 const programRule = {
@@ -17,9 +18,6 @@ const programRule = {
         replacements: ['严肃'],
     }],
 };
-
-const tick = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
-const settle = () => new Promise(resolve => setImmediate(resolve));
 
 function makeFrame(headRevision, entries = []) {
     return { version: 2, headRevision, logEntries: entries };
@@ -115,16 +113,12 @@ function findCheckEvent(result) {
 
 test('a callback during an active rewrite drains the pending follow-up', async () => {
     const firstGate = deferred();
-    const firstStarted = deferred();
     const message = makeMessage('iso-a', initialFrame(0, 'row1', '极其认真'));
     const ctx = setup({
         rows: [['row1', '极其认真'], ['row2', '极其认真2']],
         message,
         updateRow: async (payload, count) => {
-            if (count === 1) {
-                firstStarted.resolve();
-                await firstGate.promise;
-            }
+            if (count === 1) await firstGate.promise;
             return true;
         },
     });
@@ -132,16 +126,20 @@ test('a callback during an active rewrite drains the pending follow-up', async (
         assert.equal(markLatestMessageShujukuRewritePending(0), true);
         appendFrameEntry(message.TavernDB_ACU_IsolatedData['iso-a'].storageFrame, 0, 'row1', '极其认真', 'r2');
         ctx.callbacks[0]();
-        await firstStarted.promise;
+        await settle();
+        assert.equal(ctx.calls.length, 1);
 
         const nextMessage = makeMessage('iso-b', initialFrame(1, 'row2', '极其认真2'));
         ctx.chat.push(nextMessage);
         assert.equal(markLatestMessageShujukuRewritePending(1), true);
         appendFrameEntry(nextMessage.TavernDB_ACU_IsolatedData['iso-b'].storageFrame, 1, 'row2', '极其认真2', 'r2');
         ctx.callbacks[0]();
+        await settle();
+        assert.equal(ctx.calls.length, 1);
         firstGate.resolve();
 
-        await waitFor(() => ctx.calls.length === 2);
+        await settle();
+        assert.equal(ctx.calls.length, 2);
         assert.deepEqual(ctx.calls[1].data, { content: '严肃认真2' });
     } finally {
         firstGate.resolve();
@@ -150,14 +148,13 @@ test('a callback during an active rewrite drains the pending follow-up', async (
 });
 
 test('a failed row update keeps the rewrite armed for the next callback', async () => {
-    let attempts = 0;
+    const commits = () => getAiRewriteRuntimeLog().filter(event => event.stage === 'shujuku-program-commit');
     const message = makeMessage('iso-a', initialFrame(0, 'row1', '极其认真'));
     const ctx = setup({
         rows: [['row1', '极其认真']],
         message,
-        updateRow: async () => {
-            attempts += 1;
-            if (attempts === 1) throw new Error('fixture update failure');
+        updateRow: async (_payload, count) => {
+            if (count === 1) throw new Error('fixture update failure');
             return true;
         },
     });
@@ -166,12 +163,15 @@ test('a failed row update keeps the rewrite armed for the next callback', async 
         appendFrameEntry(message.TavernDB_ACU_IsolatedData['iso-a'].storageFrame, 0, 'row1', '极其认真', 'r2');
 
         ctx.callbacks[0]();
-        await waitFor(() => attempts === 1);
-        await tick(10);
+        await settle();
+        assert.equal(ctx.calls.length, 1);
+        assert.equal(commits().length, 0);
 
         ctx.callbacks[0]();
-        await waitFor(() => attempts === 2);
+        await settle();
         assert.equal(ctx.calls.length, 2);
+        assert.deepEqual(ctx.calls[1], ctx.calls[0]);
+        assert.equal(commits().length, 1);
     } finally {
         ctx.restore();
     }
