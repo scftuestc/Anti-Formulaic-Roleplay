@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { setImmediate as settle } from 'node:timers/promises';
 import { bindHostLifecycleEvents } from '../src/host/lifecycleEvents.js';
 import { generationLifecycle } from '../src/host/generationLifecycle.js';
 import { flushIncrementalChatSave } from '../src/chat/persistence.js';
@@ -21,8 +22,8 @@ import {
 import { getTaskFreshnessIssue } from '../src/aiRewrite/task.js';
 import { streamingRuntimeState } from '../src/host/streamingState.js';
 import { getMessageDiffMeta, writeMessageDiffProgram } from '../src/diff/messageMeta.js';
-import { waitFor } from './helpers/async.mjs';
-import { installProgressToasts, installReply, setupFinalization } from './helpers/finalization.mjs';
+import { deferred, waitFor } from './helpers/async.mjs';
+import { installProgressToasts, installReply, setupFinalization, startScheduledRewrite } from './helpers/finalization.mjs';
 import { installHostEvents, installTavernHelper, makeAssistantMessage } from './helpers/host.mjs';
 
 function setupReceipt(t) {
@@ -56,12 +57,18 @@ function setupReceipt(t) {
 async function startEarlyRequest(t, withProgress = false) {
     const h = setupReceipt(t);
     const toasts = withProgress ? installProgressToasts(t) : [];
-    let reply;
-    t.after(installTavernHelper(() => new Promise(resolve => { reply = resolve; })));
-    t.after(() => reply?.('{}'));
-    const { task } = buildAiRewriteTaskCheck(h.payload);
-    assert.equal(scheduleAiRewriteForMessage(h.payload, { preparedTask: task }), true);
-    await waitFor(() => reply);
+    const response = deferred();
+    const generate = t.mock.fn(() => response.promise);
+    t.after(installTavernHelper(generate));
+    t.after(() => response.resolve('{}'));
+    await startScheduledRewrite(t, h.payload);
+    assert.equal(generate.mock.callCount(), 1);
+    assert.equal(h.session.requestState, 'running');
+    async function reply(text) {
+        response.resolve(text);
+        await settle();
+        assert.notEqual(h.session.requestState, 'running');
+    }
     return { ...h, reply, toasts };
 }
 
@@ -88,8 +95,7 @@ for (const event of ['MESSAGE_SWIPED', 'MESSAGE_DELETED']) {
         assert.equal(h.session.requestState, 'running');
         const snapshot = change(0);
         assert.equal(generationLifecycle.getActive(), null);
-        h.reply('{"hit-1":"late"}');
-        await new Promise(resolve => setImmediate(resolve));
+        await h.reply('{"hit-1":"late"}');
         assert.equal(await flushIncrementalChatSave(), false);
         assert.deepEqual(h.msg, snapshot);
         assert.deepEqual(h.saves, []);
@@ -165,8 +171,8 @@ test('a stale scheduled request cannot release a different Swipe to Program', as
 
 test('an edit notification without changed text preserves the pending result', async (t) => {
     const h = await startEarlyRequest(t);
-    h.reply('{"hit-1":"改写。"}');
-    await waitFor(() => h.session.requestState === 'succeeded');
+    await h.reply('{"hit-1":"改写。"}');
+    assert.equal(h.session.requestState, 'succeeded');
     h.edit(0);
     h.receive(0);
     assert.equal(h.msg.mes, '改写。');
@@ -196,19 +202,16 @@ for (const order of ['accepted-first', 'failure-first', 'edit-first', 'receipt-b
         const previous = getMessageDiffMeta(h.msg);
         const response = '{"hit-1":"改写。"}';
         if (order === 'accepted-first' || order === 'failure-first') {
-            h.reply(order === 'accepted-first' ? response : 'invalid json');
-            await waitFor(() => h.session.requestState !== 'running');
+            await h.reply(order === 'accepted-first' ? response : 'invalid json');
         }
         h.msg.mes = '用户独立编辑。';
         h.edit(0);
         if (order === 'edit-first') {
-            h.reply(response);
-            await waitFor(() => h.session.requestState !== 'running');
+            await h.reply(response);
         }
         h.receive(0);
         if (order === 'receipt-before-reply') {
-            h.reply(response);
-            await waitFor(() => h.session.requestState !== 'running');
+            await h.reply(response);
         }
         await flushIncrementalChatSave();
         assert.equal(h.msg.mes, '用户独立编辑。');
@@ -220,8 +223,8 @@ for (const order of ['accepted-first', 'failure-first', 'edit-first', 'receipt-b
 
 test('a mismatched final Swipe cannot clear the other branch history', async (t) => {
     const h = await startEarlyRequest(t);
-    h.reply('{"hit-1":"改写。"}');
-    await waitFor(() => h.session.requestState === 'succeeded');
+    await h.reply('{"hit-1":"改写。"}');
+    assert.equal(h.session.requestState, 'succeeded');
     h.msg.swipe_id = 1;
     h.msg.mes = '独立分支。';
     h.msg.swipes.push(h.msg.mes);
@@ -237,8 +240,7 @@ for (const order of ['success-first', 'failure-first', 'success-last', 'failure-
         const final = '独立终稿。';
         const response = order.startsWith('failure') ? 'invalid json' : '{"hit-1":"改写。"}';
         if (order.endsWith('first')) {
-            h.reply(response);
-            await waitFor(() => h.session.requestState !== 'running');
+            await h.reply(response);
         }
         h.msg.mes = final;
         h.msg.swipes[0] = final;
@@ -246,8 +248,7 @@ for (const order of ['success-first', 'failure-first', 'success-last', 'failure-
         if (order.endsWith('last')) {
             assert.deepEqual(h.saves, []);
             if (order === 'cancel-last') cancelAiRewriteTask('user-terminated');
-            h.reply(response);
-            await waitFor(() => h.session.requestState !== 'running');
+            await h.reply(response);
         }
         h.receive(0);
         await flushIncrementalChatSave();
@@ -262,6 +263,7 @@ for (const order of ['success-first', 'failure-first', 'success-last', 'failure-
 }
 
 test('terminating a scheduled task after its receipt returns the final to Program', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
     const h = setupReceipt(t);
     const toasts = installProgressToasts(t);
     const counter = installReply(t);
@@ -274,6 +276,8 @@ test('terminating a scheduled task after its receipt returns the final to Progra
     h.receive(0);
     assert.equal(h.session.requestState, 'scheduled');
     toasts[0].stop();
+    t.mock.timers.tick(1);
+    await settle();
     await flushIncrementalChatSave();
     assert.equal(h.msg.mes, '<body>认真认真。</body>');
     assert.equal(getMessageDiffMeta(h.msg).aiMes, null);
@@ -284,10 +288,8 @@ test('terminating a scheduled task after its receipt returns the final to Progra
 test('failed deferred apply releases final ownership to the normal cleanse', async (t) => {
     const h = setupFinalization();
     installReply(t);
-    const task = buildAiRewriteTaskCheck(h.payload).task;
-    assert.ok(task, 'fixture task should build');
-    assert.equal(scheduleAiRewriteForMessage(h.payload, { delayMs: 0, preparedTask: task }), true);
-    await waitFor(() => generationLifecycle.getSession(h.generationId)?.requestState === 'succeeded');
+    await startScheduledRewrite(t, h.payload);
+    assert.equal(generationLifecycle.getSession(h.generationId)?.requestState, 'succeeded');
     h.msg.mes = '完全不同的正文。';
     assert.equal(markAiRewriteFinalCleanseReady(h.payload), false);
 });
@@ -296,9 +298,8 @@ test('a deferred commit with an unchanged target keeps final ownership and the a
     const h = setupFinalization({ text: '甲极其认真。\n乙极其专注。' });
     const original = h.msg.mes;
     t.after(installTavernHelper(async () => '{"hit-1":"甲认真。","hit-2":"乙极其专注。"}'));
-    const { task } = buildAiRewriteTaskCheck(h.payload);
-    assert.equal(scheduleAiRewriteForMessage(h.payload, { preparedTask: task }), true);
-    await waitFor(() => h.session.requestState === 'succeeded');
+    await startScheduledRewrite(t, h.payload);
+    assert.equal(h.session.requestState, 'succeeded');
     assert.equal(h.msg.mes, original);
     const ownsFinal = markAiRewriteFinalCleanseReady(h.payload);
     assert.equal(h.msg.mes, '甲认真。\n乙极其专注。');
@@ -310,9 +311,8 @@ test('a failed early request waits for the final source before applying Program 
     const h = setupFinalization();
     const original = h.msg.mes;
     t.after(installTavernHelper(async () => 'invalid json'));
-    const { task } = buildAiRewriteTaskCheck(h.payload);
-    assert.equal(scheduleAiRewriteForMessage(h.payload, { preparedTask: task }), true);
-    await waitFor(() => h.session.requestState === 'failed');
+    await startScheduledRewrite(t, h.payload);
+    assert.equal(h.session.requestState, 'failed');
     assert.equal(h.msg.mes, original);
     assert.equal(getMessageDiffMeta(h.msg), null);
     h.msg.mes += '追加。';

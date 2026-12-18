@@ -1,6 +1,8 @@
+import assert from 'node:assert/strict';
+import { setImmediate as settle } from 'node:timers/promises';
 import { getCurrentChatIdentity } from '../../src/host/context.js';
 import { generationLifecycle } from '../../src/host/generationLifecycle.js';
-import { resetAiRewriteRuntimeState } from '../../src/aiRewrite/runtime.js';
+import { buildAiRewriteTaskCheck, resetAiRewriteRuntimeState, scheduleAiRewriteForMessage } from '../../src/aiRewrite/runtime.js';
 import {
     installDocumentStub,
     installFakeHost,
@@ -38,6 +40,17 @@ export function setupFinalization({ text = '他极其认真地检查桌面。', 
         streamingSnapshot: true,
     };
     return { chat, host, msg, settings, session, generationId: session.generationId, payload };
+}
+
+// Dispatch the scheduled callback, leaving any deferred helper response under test control.
+export async function startScheduledRewrite(t, payload) {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const { task, reason } = buildAiRewriteTaskCheck(payload);
+    assert.ok(task, reason);
+    assert.equal(scheduleAiRewriteForMessage(payload, { preparedTask: task }), true);
+    t.mock.timers.tick(1);
+    await settle();
+    return task;
 }
 
 export function installReply(t) {

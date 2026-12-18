@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { setImmediate as settle } from 'node:timers/promises';
 import { generationLifecycle } from '../src/host/generationLifecycle.js';
 import {
     buildAiRewriteTaskCheck,
@@ -10,18 +11,23 @@ import {
     scheduleAiRewriteForMessage,
 } from '../src/aiRewrite/runtime.js';
 import { clearAiRewriteDebugLog, getAiRewriteRuntimeLog } from '../src/aiRewrite/debug.js';
-import { deferred, waitFor } from './helpers/async.mjs';
-import { installReply, setupFinalization } from './helpers/finalization.mjs';
+import { deferred } from './helpers/async.mjs';
+import { installReply, setupFinalization, startScheduledRewrite } from './helpers/finalization.mjs';
 import { installTavernHelper } from './helpers/host.mjs';
 
 test('cancelling a scheduled automatic run prevents it from starting', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
     const h = setupFinalization();
     const counter = installReply(t);
     const task = buildAiRewriteTaskCheck(h.payload).task;
     assert.ok(task, 'fixture task should build');
     assert.equal(scheduleAiRewriteForMessage(h.payload, { delayMs: 30, preparedTask: task }), true);
+    t.mock.timers.tick(29);
+    assert.equal(h.session.requestState, 'scheduled');
+    assert.equal(counter.calls, 0);
     cancelAiRewriteTask('test-cancel');
-    await new Promise((resolve) => setTimeout(resolve, 60));
+    t.mock.timers.tick(1);
+    await settle();
     assert.equal(counter.calls, 0);
     assert.equal(generationLifecycle.getSession(h.generationId)?.requestState, 'cancelled');
 });
@@ -39,10 +45,9 @@ async function startOwnedRequest(t) {
     });
     h.msg.swipes = [h.msg.mes];
     h.msg.swipe_id = 0;
-    const task = buildAiRewriteTaskCheck(h.payload).task;
-    assert.ok(task, 'fixture task should build');
-    assert.equal(scheduleAiRewriteForMessage(h.payload, { delayMs: 0, preparedTask: task }), true);
-    await waitFor(() => generationLifecycle.getSession(h.generationId)?.requestState === 'running' && generate.mock.callCount() > 0);
+    const task = await startScheduledRewrite(t, h.payload);
+    assert.equal(h.session.requestState, 'running');
+    assert.equal(generate.mock.callCount(), 1);
     assert.equal(generationLifecycle.markFinalSource(h.generationId, 'message-received'), true);
     assert.equal(markAiRewriteFinalCleanseReady(h.payload), true);
     return { msg: h.msg, task, reply, generate };
@@ -52,7 +57,8 @@ test('cancelling a running request that owns the final commit returns it to Prog
     const { msg, reply, generate } = await startOwnedRequest(t);
     cancelAiRewriteTask('user-terminated');
     reply.resolve('{}');
-    await waitFor(() => getAiRewriteRuntimeLog().some((event) => event.stage === 'fallback-applied'));
+    await settle();
+    assert.ok(getAiRewriteRuntimeLog().some(event => event.stage === 'fallback-applied'));
     assert.equal(generate.mock.callCount(), 1);
     assert.equal(msg.mes, '他认真认真地检查桌面。');
 });
@@ -63,8 +69,9 @@ test('cancelling after a user edit does not apply the Program fallback', async (
     msg.mes = '用户编辑后的正文。';
     cancelAiRewriteTask('user-terminated');
     reply.resolve('{}');
-    await waitFor(() => getAiRewriteRuntimeLog().some((event) => event.stage === 'run-cancelled'));
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await settle();
+    assert.ok(getAiRewriteRuntimeLog().some(event => event.stage === 'run-cancelled'));
+    assert.ok(!getAiRewriteRuntimeLog().some(event => event.stage === 'fallback-applied'));
     assert.equal(msg.mes, '用户编辑后的正文。');
 });
 

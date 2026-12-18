@@ -1,14 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-    buildAiRewriteTaskCheck,
     markAiRewriteFinalCleanseReady,
     runAiRewriteForMessageNow,
-    scheduleAiRewriteForMessage,
 } from '../src/aiRewrite/runtime.js';
 import { getMessageDiffMeta } from '../src/diff/messageMeta.js';
-import { waitFor } from './helpers/async.mjs';
-import { installProgressToasts, installReply, setupFinalization } from './helpers/finalization.mjs';
+import { installProgressToasts, installReply, setupFinalization, startScheduledRewrite } from './helpers/finalization.mjs';
 import { installTavernHelper } from './helpers/host.mjs';
 
 test('terminating a deferred response discards it before the host finalizes', async (t) => {
@@ -16,9 +13,8 @@ test('terminating a deferred response discards it before the host finalizes', as
     const original = h.msg.mes;
     const toasts = installProgressToasts(t);
     const counter = installReply(t);
-    const { task } = buildAiRewriteTaskCheck(h.payload);
-    assert.equal(scheduleAiRewriteForMessage(h.payload, { preparedTask: task }), true);
-    await waitFor(() => h.session.requestState === 'succeeded');
+    await startScheduledRewrite(t, h.payload);
+    assert.equal(h.session.requestState, 'succeeded');
     toasts[0].stop();
     assert.equal(h.session.requestState, 'cancelled');
     assert.equal(markAiRewriteFinalCleanseReady(h.payload), false);
