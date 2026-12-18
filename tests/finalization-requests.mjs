@@ -1,0 +1,98 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { generationLifecycle } from '../src/host/generationLifecycle.js';
+import {
+    buildAiRewriteTaskCheck,
+    cancelAiRewriteTask,
+    markAiRewriteFinalCleanseReady,
+    markAiRewriteTargetEdited,
+    runAiRewriteForMessageNow,
+    scheduleAiRewriteForMessage,
+} from '../src/aiRewrite/runtime.js';
+import { clearAiRewriteDebugLog, getAiRewriteRuntimeLog } from '../src/aiRewrite/debug.js';
+import { deferred, waitFor } from './helpers/async.mjs';
+import { installReply, setupFinalization } from './helpers/finalization.mjs';
+import { installTavernHelper } from './helpers/host.mjs';
+
+test('cancelling a scheduled automatic run prevents it from starting', async (t) => {
+    const h = setupFinalization();
+    const counter = installReply(t);
+    const task = buildAiRewriteTaskCheck(h.payload).task;
+    assert.ok(task, 'fixture task should build');
+    assert.equal(scheduleAiRewriteForMessage(h.payload, { delayMs: 30, preparedTask: task }), true);
+    cancelAiRewriteTask('test-cancel');
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    assert.equal(counter.calls, 0);
+    assert.equal(generationLifecycle.getSession(h.generationId)?.requestState, 'cancelled');
+});
+
+async function startOwnedRequest(t) {
+    const h = setupFinalization({ ai: { timeoutMs: 1000 } });
+    clearAiRewriteDebugLog();
+    const reply = deferred();
+    const generate = t.mock.fn(() => reply.promise);
+    const restore = installTavernHelper(generate);
+    t.after(() => {
+        cancelAiRewriteTask('test-cleanup');
+        reply.resolve('{}');
+        restore();
+    });
+    h.msg.swipes = [h.msg.mes];
+    h.msg.swipe_id = 0;
+    const task = buildAiRewriteTaskCheck(h.payload).task;
+    assert.ok(task, 'fixture task should build');
+    assert.equal(scheduleAiRewriteForMessage(h.payload, { delayMs: 0, preparedTask: task }), true);
+    await waitFor(() => generationLifecycle.getSession(h.generationId)?.requestState === 'running' && generate.mock.callCount() > 0);
+    assert.equal(generationLifecycle.markFinalSource(h.generationId, 'message-received'), true);
+    assert.equal(markAiRewriteFinalCleanseReady(h.payload), true);
+    return { msg: h.msg, task, reply, generate };
+}
+
+test('cancelling a running request that owns the final commit returns it to Program', async (t) => {
+    const { msg, reply, generate } = await startOwnedRequest(t);
+    cancelAiRewriteTask('user-terminated');
+    reply.resolve('{}');
+    await waitFor(() => getAiRewriteRuntimeLog().some((event) => event.stage === 'fallback-applied'));
+    assert.equal(generate.mock.callCount(), 1);
+    assert.equal(msg.mes, '他认真认真地检查桌面。');
+});
+
+test('cancelling after a user edit does not apply the Program fallback', async (t) => {
+    const { msg, task, reply } = await startOwnedRequest(t);
+    markAiRewriteTargetEdited(0, task.branchKey);
+    msg.mes = '用户编辑后的正文。';
+    cancelAiRewriteTask('user-terminated');
+    reply.resolve('{}');
+    await waitFor(() => getAiRewriteRuntimeLog().some((event) => event.stage === 'run-cancelled'));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(msg.mes, '用户编辑后的正文。');
+});
+
+test('a retry keeps accepted groups and commits both results together', async (t) => {
+    const h = setupFinalization({ text: '甲极其认真。\n乙极其专注。', ai: { maxItemsPerRequest: 1, maxRetries: 1 } });
+    const original = h.msg.mes;
+    const calls = [];
+    t.after(installTavernHelper(async (config) => {
+        const id = config.ordered_prompts[0].content.match(/<rewrite_target id="([^"]+)"/)[1];
+        calls.push([id, h.msg.mes]);
+        if (calls.length === 2) throw new Error('temporary error');
+        return JSON.stringify({ [id]: id === 'hit-1' ? '甲认真。' : '乙专注。' });
+    }));
+    const result = await runAiRewriteForMessageNow(0, { manual: true });
+    assert.deepEqual(calls, [['hit-1', original], ['hit-2', original], ['hit-2', original]]);
+    assert.equal(result.status, 'applied');
+    assert.equal(h.msg.mes, '甲认真。\n乙专注。');
+});
+
+test('an invalid response skips retries and applies the Program fallback once', async (t) => {
+    const h = setupFinalization({ ai: { maxRetries: 2 } });
+    let calls = 0;
+    t.after(installTavernHelper(async () => {
+        calls++;
+        return 'invalid json';
+    }));
+    const result = await runAiRewriteForMessageNow(0, { manual: true });
+    assert.equal(calls, 1);
+    assert.equal(result.status, 'fallback-applied');
+    assert.equal(h.msg.mes, '他认真认真地检查桌面。');
+});

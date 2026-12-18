@@ -9,9 +9,9 @@
 | ID | 一句话问题 | 主要回归 |
 |---|---|---|
 | P-01 | 流式 AI/Program 预览不得落为终稿 | `streaming-final-text` |
-| P-02 | deferred apply 失败必须交还 Program | `finalization` |
+| P-02 | deferred apply 失败必须交还 Program | `finalization`、`finalization-requests` |
 | P-03 | 用户编辑后自动 AI 不得按旧快照覆盖 | `finalization` |
-| P-04 | 定时任务必须可取消、异常不得悬挂 | `finalization` |
+| P-04 | 定时任务必须可取消、异常不得悬挂 | `finalization-requests` |
 | P-05 | 切聊天不能串写，卸载不能丢保存 | `persistence`、`host-order` |
 | P-06 | Luker 新 Swipe 槽未物化时只写 `mes` 并延迟保存 | `host-order` |
 | P-07 | retention 与 cleanse/apply 不得重复入队 | `incremental-save-count` |
@@ -48,7 +48,7 @@
 - **现象**：AI 改写失败/过期/未应用，但普通规则没有接管终稿，消息停在旧内容或被错误标记。
 - **根因**：忽略 `flushPendingAiRewriteApplyForMessageKey` 的返回值，或在 fallback 未应用时无条件 `return true`。
 - **当前防护**：`aiRewrite/finalization.js` 的 `resolveAiRewriteFinalCleanse` 处理延迟结果时核对实际提交或回退是否成功。部分目标未改写或被拒绝时，已提交的结果仍拥有终稿。未提交才交还 Program。AI 已接管终稿时，主动终止定时任务或在途请求均尝试 Program 回退。原目标无法定位且消息仍有效时，由宿主事件或晚到的回退路径执行一次普通净化。
-- **回归**：`tests/finalization.mjs`。
+- **回归**：`tests/finalization.mjs`、`tests/finalization-requests.mjs`。
 - **禁止**：只判断“有任务”而不判断“写回真的发生”；把 pending apply 的失败当作成功。
 - **剩余风险**：部分目标被边界检查拒绝时仍需核对真实宿主顺序。
 
@@ -66,7 +66,7 @@
 - **现象**：用户取消后定时器仍发起请求；回调抛错后任务永久停在 scheduled。
 - **根因**：`setTimeout` 句柄没有保存；回调没有统一 catch。
 - **当前防护**：`aiRewrite/runtime.js` 保存 `scheduledRun.timer`，取消时 clear 并终止请求；调度回调有统一错误处理。
-- **回归**：`tests/finalization.mjs` 的“cancelling a scheduled automatic run prevents it from starting”。
+- **回归**：`tests/finalization-requests.mjs` 的“cancelling a scheduled automatic run prevents it from starting”。
 - **禁止**：使用不可取消的裸 `setTimeout`；在调度任务里吞掉异常。
 - **剩余风险**：底层 fetch/TavernHelper 不响应 abort 时，取消只能丢弃结果，不能保证立即停止上游。
 

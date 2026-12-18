@@ -45,7 +45,9 @@ node --test tests/persistence.mjs
 | [narration-copies.mjs](../tests/narration-copies.mjs) | 叙述复制、引语后缀、源范围不变 |
 | [boundary-writeback.mjs](../tests/boundary-writeback.mjs) | runtime/apply/messageMeta 组合、纠正失败后的局部写回 |
 | [rewrite-targets.mjs](../tests/rewrite-targets.mjs) | 多 XML 内容段的改写目标不跨段、目标缓存结果与原文范围一致 |
-| [finalization.mjs](../tests/finalization.mjs) | 延迟提交与失败回退、编辑及任务过期保护、独立手动任务隔离、Swipe 与消息引用变化。切换 Swipe 或删除消息只取消目标任务，删除中间 Swipe 后重排 Diff 并保存一次。重置后解除绑定、分组重试与格式错误回退、关闭提示后继续执行、旧弹窗终止失效、定时与在途请求取消、AI 目标消失时两种到达顺序均只提交一次 Program |
+| [finalization.mjs](../tests/finalization.mjs) | 终稿归属、延迟提交与失败回退、编辑和任务过期保护、独立手动任务隔离、重置后解除绑定、AI 目标消失时只提交一次 Program。切换 Swipe 或删除消息只取消目标任务，删除中间 Swipe 后重排 Diff 并保存一次 |
+| [finalization-requests.mjs](../tests/finalization-requests.mjs) | 定时与在途请求取消、用户编辑后禁止回退、分组重试与格式错误回退 |
+| [finalization-progress.mjs](../tests/finalization-progress.mjs) | 进度提示终止延迟响应、关闭提示后继续执行、旧提示不能终止当前任务 |
 | [streaming-final-text.mjs](../tests/streaming-final-text.mjs) | 同帧合并、过期帧失效、无帧回退、XML 提前调度、Program 终稿排除 AI 候选。模拟 Luker 自动续写更换处理器、中间轮不保存、合并终稿只写一次及延后回执，覆盖异常退出与普通宿主结束回调 |
 | [manual-rebase.mjs](../tests/manual-rebase.mjs) | 手动改写、编辑后 rebase、取消/过期、空正文、三种 Swipe 形态 |
 
@@ -142,6 +144,7 @@ node --test tests/persistence.mjs
   - `resetHostGlobals` 清理 Luker/CultivationRuleRouter/TavernHelper。
 - Deep Clean 写入测试复用 [fakeFetch](../tests/helpers/deep-clean.mjs)。每个聊天按 `avatar_url` 和 `file_name` 区分，分别模拟读取、写前重读和保存回执。目录请求须带 `metadata: true`。
 - 需要控制首个保存或请求的完成时机时，用 [async.mjs](../tests/helpers/async.mjs) 的 `deferred()`。等待外部状态变化用 `waitFor(predicate, timeoutMs)`，默认 500 毫秒超时，失败时附最近的改写阶段。
+- 终稿测试复用 [finalization.mjs](../tests/helpers/finalization.mjs) 的生成会话、助手回复和进度提示。各用例自行安排消息事件与响应顺序。
 - 测试名描述可观察行为，不写实现细节；断言“结果”和“副作用”，不只断言某个内部函数被调用。
 - 改边界启发式时同时测试：
   - 安全裁剪；
