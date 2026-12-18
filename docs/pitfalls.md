@@ -1,6 +1,6 @@
 # 复发陷阱与防护手册
 
-> 类型：手册/经验库 | 状态：current | 最后核对：2026-12-18 | 适用：dev / manifest 3.10.x
+> 类型：手册/经验库 | 状态：current | 最后核对：2026-12-18 | 适用：dev、test / manifest 3.10.x
 
 按 architecture 的修改导航或下方索引定位 P-xx，只展开相关条目。每条依次记录现象、根因、防护、回归、禁止捷径和剩余风险；代码和测试是最终事实。
 
@@ -39,7 +39,7 @@
 - **现象**：AI 规则候选或流式临时替换进入聊天正文，刷新后仍在。
 - **根因**：把 `streamingFrame.programText` 直接当成最终 Program 结果；流式 frame 只是视觉投影，包含临时替换和 AI 候选。
 - **当前防护**：`chat/cleanse.js` 的 `cleanseMessageDataAtIndex` 始终从源文本调用 `applyScopedReplacements`。绘制前复核当前生成、processor、消息、Swipe 和原文，终稿或宿主报错撤销待绘制帧。Luker 自动续写中间轮也会传 `isFinal: true`，`host/streaming.js` 按外层 `suppressEmit` 将这帧限制为预览。真正终稿也会传 `deferEmit`，不能据此跳过终稿。
-- **回归**：`tests/streaming-final-text.mjs`。
+- **回归**：`tests/streaming-final-text.mjs` 模拟两轮生成，使用跨轮匹配、重复执行会再次改变正文的规则，核对原文、Swipe、Diff 和插件保存次数。
 - **禁止**：为了“保持流式视觉一致”直接提交预览帧；在 UI/流式模块里另跑终稿规则。
 - **剩余风险**：宿主 processor 的补丁与宿主版本耦合，仍需真机验证。
 

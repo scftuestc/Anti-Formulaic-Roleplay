@@ -1,15 +1,18 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { cleanseMessageDataAtIndex } from '../src/chat/cleanse.js';
+import { flushIncrementalChatSave, resetIncrementalChatSaveState } from '../src/chat/persistence.js';
 import { resetAiRewriteRuntimeState } from '../src/aiRewrite/runtime.js';
+import { getMessageDiffMeta } from '../src/diff/messageMeta.js';
 import { initAppContext } from '../src/host/appContext.js';
 import { getCurrentChatIdentity } from '../src/host/context.js';
 import { generationLifecycle } from '../src/host/generationLifecycle.js';
+import { bindHostLifecycleEvents } from '../src/host/lifecycleEvents.js';
 import { handleStreamingToken } from '../src/host/streaming.js';
 import { streamingRuntimeState } from '../src/host/streamingState.js';
 import { markRegexDirty } from '../src/rules/state.js';
 import { defaultAiRewriteSettings } from '../src/settings/defaults.js';
-import { installDocumentStub, installFakeHost, installTavernHelper, makeAssistantMessage, makeSettings } from './helpers/host.mjs';
+import { installDocumentStub, installFakeHost, installHostEvents, installTavernHelper, makeAssistantMessage, makeSettings } from './helpers/host.mjs';
 
 test('Luker auto-continue suppresses intermediate finalization but not a deferred final or ordinary finish', async (t) => {
     const { chat, host } = installFakeHost({ chat: [makeAssistantMessage('')], settings: makeSettings({ rules: [] }) });
@@ -64,10 +67,9 @@ test('final cleanup applies only program rules and never AI replacements', () =>
     assert.doesNotMatch(msg.mes, /严肃/u);
 });
 
-function previewHost(t, withFrames = true) {
+function previewFixture(t, withFrames = true) {
     const frames = new Map();
     const rendered = [];
-    const finals = [];
     let nextFrame = 0;
     if (withFrames) {
         globalThis.requestAnimationFrame = callback => {
@@ -87,7 +89,7 @@ function previewHost(t, withFrames = true) {
             { mode: 'text', rewriteMode: 'ai', targets: ['!'], replacements: ['?'] },
         ] }],
     });
-    const { chat } = installFakeHost({
+    const { chat, host } = installFakeHost({
         settings, chat: [makeAssistantMessage('')],
         context: {
             powerUserSettings: {},
@@ -96,14 +98,14 @@ function previewHost(t, withFrames = true) {
     });
     const processor = {
         async onProgressStreaming(id, text) { chat[id].mes = text.trim(); return text; },
-        async finalizeIntermediaryMessage(id, text) { await this.onProgressStreaming(id, text, true); },
+        async finalizeIntermediaryMessage(id, text) {
+            await this.onProgressStreaming(id, text, true);
+            const msg = chat[id];
+            if (msg.swipes) msg.swipes[msg.swipe_id] = msg.mes;
+        },
         onErrorStreaming() {},
     };
-    initAppContext({ getStreamingProcessor: () => processor });
     markRegexDirty();
-    const session = generationLifecycle.startGeneration({ chatId: getCurrentChatIdentity(), chat });
-    streamingRuntimeState.isStreamingGeneration = true;
-    handleStreamingToken(id => { finals.push(chat[id].mes); });
     t.after(() => {
         delete globalThis.requestAnimationFrame;
         delete globalThis.cancelAnimationFrame;
@@ -119,8 +121,82 @@ function previewHost(t, withFrames = true) {
         frames.clear();
         pending.forEach(callback => callback());
     }
-    return { chat, settings, processor, session, rendered, finals, frames, paint };
+    return { chat, host, settings, processor, rendered, frames, paint };
 }
+
+function previewHost(t, withFrames) {
+    const fixture = previewFixture(t, withFrames);
+    const { chat, processor } = fixture;
+    const finals = [];
+    initAppContext({ getStreamingProcessor: () => processor });
+    const session = generationLifecycle.startGeneration({ chatId: getCurrentChatIdentity(), chat });
+    streamingRuntimeState.isStreamingGeneration = true;
+    handleStreamingToken(id => { finals.push(chat[id].mes); });
+    return { ...fixture, session, finals };
+}
+
+test('Luker auto-continue replaces the processor and saves only the merged Program final across both rounds', async t => {
+    const { chat, host, settings, processor, rendered, frames } = previewFixture(t);
+    const events = installHostEvents(t, [
+        'GENERATION_STARTED', 'STREAM_TOKEN_RECEIVED', 'GENERATION_ENDED', 'MESSAGE_RECEIVED', 'CHARACTER_MESSAGE_RENDERED',
+    ]);
+    const saves = [];
+    let current;
+    initAppContext({ getStreamingProcessor: () => current });
+    settings.aiRewrite.autoTriggerEnabled = false;
+    settings.rules[0].subRules[0].replacements = ['abX']; // A second pass would append another X.
+    chat[0] = { is_user: true, mes: 'start' };
+    const msg = { ...makeAssistantMessage(''), swipe_id: 0, swipes: [''], swipe_info: [{}] };
+    host.saveChat = async () => { saves.push(structuredClone(msg)); };
+    t.after(() => {
+        resetIncrementalChatSaveState();
+        resetAiRewriteRuntimeState();
+    });
+    bindHostLifecycleEvents();
+
+    events.emit('GENERATION_STARTED', 'normal', {}, false);
+    const first = generationLifecycle.getActive();
+    chat.push(msg);
+    current = { ...processor, type: 'normal' };
+    events.emit('STREAM_TOKEN_RECEIVED', 'ab!');
+    await current.onProgressStreaming(1, 'ab!');
+    const [lateFrame] = frames.values();
+    events.emit('STREAM_TOKEN_RECEIVED', 'ab! a');
+    await current.finalizeIntermediaryMessage(1, 'ab! a', { unlockUI: false, deferEmit: true, suppressEmit: true });
+    assert.deepEqual(rendered, ['abX? a']);
+    assert.equal(msg.mes, 'ab! a');
+    assert.deepEqual(msg.swipes, ['ab! a']);
+    assert.equal(getMessageDiffMeta(msg), null);
+    assert.equal(await flushIncrementalChatSave(), false);
+    assert.deepEqual(saves, []);
+
+    // No receipt between rounds. The token event carries only the continuation, progress sees the full text.
+    current = null;
+    events.emit('GENERATION_STARTED', 'continue', {}, false);
+    assert.notEqual(generationLifecycle.getActive().generationId, first.generationId);
+    current = { ...processor, type: 'continue' };
+    const merged = msg.mes + 'b!';
+    events.emit('STREAM_TOKEN_RECEIVED', 'b!');
+    await current.onProgressStreaming(1, merged);
+    lateFrame();
+    assert.deepEqual(rendered, ['abX? a']);
+    assert.equal(msg.mes, merged);
+    assert.deepEqual(saves, []);
+    await current.finalizeIntermediaryMessage(1, merged, { unlockUI: false, deferEmit: true });
+    await flushIncrementalChatSave();
+    assert.equal(msg.mes, 'abX! abX!');
+    assert.deepEqual(msg.swipes, [msg.mes]);
+    assert.deepEqual(getMessageDiffMeta(msg), {
+        originalMes: 'ab! ab!', programMes: msg.mes, aiMes: null, reverted: false,
+    });
+    assert.deepEqual(saves, [msg]);
+
+    events.emit('GENERATION_ENDED', chat.length);
+    events.emit('MESSAGE_RECEIVED', 1, 'continue');
+    events.emit('CHARACTER_MESSAGE_RENDERED', 1, 'continue');
+    assert.equal(await flushIncrementalChatSave(), false);
+    assert.deepEqual(saves, [msg]);
+});
 
 test('stream previews coalesce on the latest full host text without delaying the host or changing chat', async t => {
     const { chat, processor, rendered, frames, paint } = previewHost(t);
