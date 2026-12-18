@@ -316,17 +316,22 @@ test('explicit legacy cleanup rejects failures without removing the native contr
     }
 });
 
-test('SillyTavern button sync awaits late helpers and preserves customized same-ID scripts', async () => {
+test('SillyTavern button sync awaits late helpers and preserves customized same-ID scripts', async t => {
+    t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
     const fixture = makeDocument();
     await withGlobals({ Luker: undefined, TavernHelper: undefined, document: fixture.document }, async () => {
         const pending = syncComposerButton(true);
-        await new Promise(resolve => setTimeout(resolve, 60));
+        t.mock.timers.tick(50);
+        await Promise.resolve(); // The first poll still sees no helper.
         const canonical = makeLegacyScript();
         const customized = { ...canonical, content: '// user owned' };
         const folderCustomized = { ...canonical, info: 'user owned' };
         const helper = makeHelper([customized, { type: 'folder', scripts: [folderCustomized] }]);
+        const update = t.mock.method(helper, 'updateScriptTreesWith');
         globalThis.TavernHelper = helper;
+        t.mock.timers.tick(50);
         await assert.rejects(pending, /用户自定义脚本/u);
+        assert.equal(update.mock.callCount(), 1);
         assert.equal(helper.updates.length, 0);
         await syncComposerButton(false, helper);
         assert.deepEqual(helper.updates[0].next[0], customized);

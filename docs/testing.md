@@ -56,7 +56,7 @@ node --test tests/persistence.mjs
 | 文件 | 覆盖重点 |
 |---|---|
 | [request-options.mjs](../tests/request-options.mjs) | provider 参数、false/0 保留、排除字段、流式开关、YAML 注入、请求快照 |
-| [streaming.mjs](../tests/streaming.mjs) | SSE 单字节分片下的 UTF-8 与 CRLF、宿主 JSON 和 CSRF 请求头、DONE、JSON fallback、abort。Deep Clean 流式开关、超时、响应错误分类、429 跨批等待与取消、Retry-After 秒数和日期 |
+| [streaming.mjs](../tests/streaming.mjs) | SSE 单字节分片下的 UTF-8 与 CRLF、宿主 JSON 和 CSRF 请求头、DONE、JSON fallback。流式解析器启动后中止未结束的流，限时核对请求拒绝和上游取消。Deep Clean 流式开关、超时、响应错误分类、429 跨批等待与取消、Retry-After 秒数和日期 |
 | [ai-transport.mjs](../tests/ai-transport.mjs) | 普通改写和 Deep Clean 在四种宿主组合下的传输选择、助手预检与读取次数、静默请求按 ID 停止、后台停止不打断主聊天、迟到响应不启动下一请求 |
 | [sillytavern-lifecycle.mjs](../tests/sillytavern-lifecycle.mjs) | 插件后台 generation ID 的停止事件不清除宿主主流式状态；其他/无 ID 停止事件保留原行为 |
 | [privacy.mjs](../tests/privacy.mjs) | 无正文预览，异常 JSON、未知 ID、旧请求异常、取消原因和代理凭据在显示、复制、存储、DOM 和全局日志中不回显正文，清空同步移除全局记录，净化调试日志不序列化载荷，代理与助手快照遮蔽连接地址，助手请求失败保留 HTTP 状态码 |
@@ -112,7 +112,7 @@ node --test tests/persistence.mjs
 | [ai-prompt.mjs](../tests/ai-prompt.mjs) | 默认提示词的适用条件、保留例外和局部改写要求。规则与正文中的美元符号和占位符原样插入，分组示例使用实际 ID，多条目独立绑定。基础版与含附加约束的旧版分别迁移，自定义文本保留 |
 | [removed-features.mjs](../tests/removed-features.mjs) | 单一诊断入口、无版本检查/反馈、已删除模块保持不存在 |
 | [display-notification-identity.mjs](../tests/display-notification-identity.mjs) | 延迟渲染/更新通知的聊天、消息、Swipe、正文、生成身份复核。用户渲染通知优先，异步监听器失败后只释放一次显示 |
-| [composer-button.mjs](../tests/composer-button.mjs) | Luker 原生按钮开关、局部重建与整个 `send_form` 替换后的按钮恢复、可访问名、单次触发、`pagehide` 断开观察、最新助手消息与无目标处理，按钮同步和旧版维护均不读取本窗口或父窗口的助手。普通 SillyTavern 助手延迟就绪、开关回滚。关闭按钮与清理旧脚本时检查字段替换、异常 data、嵌套按钮修改、完整剩余脚本树、重复清理与失败传播 |
+| [composer-button.mjs](../tests/composer-button.mjs) | Luker 原生按钮开关、局部重建与整个 `send_form` 替换后的按钮恢复、可访问名、单次触发、`pagehide` 断开观察、最新助手消息与无目标处理，按钮同步和旧版维护均不读取本窗口或父窗口的助手。用模拟时钟让 SillyTavern 助手在首次轮询后才就绪，核对自定义脚本保护和开关回滚。关闭按钮与清理旧脚本时检查字段替换、异常 data、嵌套按钮修改、完整剩余脚本树、重复清理与失败传播 |
 | [legacy-maintenance.mjs](../tests/legacy-maintenance.mjs) | 取消时不调用清理，确认后模拟无变化、已清理、助手不可用和失败四种结果，检查失败提示。静态检查工具页入口与事件绑定 |
 | [diff-button-live.mjs](../tests/diff-button-live.mjs) | 输入框识别、跳过用户消息与插件容器保护。工具栏局部重建后的按钮投影、原生键盘控件和可访问名、原生按钮外观重置、消息外变更忽略、渲染事件只投影不改正文、编辑后清除 `display_text` 并按 `mes` 重渲染 |
 | [presets.mjs](../tests/presets.mjs) | 旧数组预设迁移/导入继承当前 AI 生成配置；自动角色/补全预设绑定在未保存改动时确认保存或跳过 |

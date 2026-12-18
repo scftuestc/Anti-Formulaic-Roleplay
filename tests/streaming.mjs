@@ -96,13 +96,16 @@ for (const [name, text, pattern] of [
     await assert.rejects(request(), error => { assert.match(error.message, pattern); assert.doesNotMatch(error.message, /fixture-secret|broken-secret/); return true; });
 });
 
-test('abort cancels the upstream stream', async () => {
+test('abort cancels the upstream stream', { timeout: 1000 }, async () => {
     respond(chunk('{'), { keepOpen: true });
     const controller = new AbortController();
     const pending = request(controller.signal);
-    setTimeout(() => controller.abort(), 15);
+    await settle();
+    assert.equal(parserLoads, 1);
+    assert.equal(cancelled, false);
+    controller.abort();
     await assert.rejects(pending, { name: 'AbortError' });
-    await new Promise(resolve => setTimeout(resolve, 0));
+    await settle();
     assert.equal(cancelled, true);
 });
 
