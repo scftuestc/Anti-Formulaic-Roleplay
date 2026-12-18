@@ -241,7 +241,7 @@
 - **现象**：Deep Clean 请求固定 300 秒超时，用户把 AI 超时调短也不生效；停止 Deep Clean 时用空 `generation_id` 调用 `stopGenerationById`，可能停错生成或停不掉。
 - **根因**：旧路径固定超时，生成配置没有携带请求 ID，取消时也未排除空 ID。
 - **当前防护**：`deepClean/aiProcessing.js` 取冻结预设的 `timeoutMs`（1–120 秒），每个请求生成独立 `veridis-deep-clean-*` ID。`aiRewrite/generation.js` 的 `callAiRewriteGenerateRaw` 仅在助手传输中按非空 ID 调用 `stopGenerationById`。
-- **回归**：`tests/streaming.mjs` 覆盖预设超时、空 id 不停止、非空 id 精确停止和 Deep Clean 停止。
+- **回归**：`tests/streaming.mjs` 覆盖预设超时、空 ID 不停止、按 ID 精确停止。主聊天生成期间通过 `requestDeepCleanStop` 停止后台请求，核对主聊天状态和下一请求是否发出。代理路径直接统计助手全局对象读取次数，避免访问异常被捕获后漏报。
 - **禁止**：恢复固定 300 秒；用空 id 调 stop；在代理传输里依赖 `stopGenerationById`。
 - **剩余风险**：真实 TavernHelper 是否按 id 精确停止、超时后宿主是否立即中断上游均未实测；代理路径仍只依赖 fetch abort。
 
