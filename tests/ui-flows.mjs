@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { initAppContext } from '../src/host/appContext.js';
+import { getAppContext, initAppContext } from '../src/host/appContext.js';
 import { extensionName } from '../src/settings/defaults.js';
+import { bindRuleEvents } from '../src/rules/events.js';
 import { rulesUiState } from '../src/rules/state.js';
 import { deepCleanRuntimeState } from '../src/deepClean/state.js';
 import { closeDeepCleanWorkspace, openDeepCleanInitialSelection } from '../src/deepClean/view.js';
@@ -13,7 +14,6 @@ import {
     closeEditModal,
     closeSingleRuleModal,
     openEditModal,
-    openRuleSearchModal,
     openSingleRuleModal,
 } from '../src/rules/view.js';
 
@@ -110,7 +110,9 @@ function jquery(selector) {
         html(value) { if (value === undefined) return element?.html || ''; element.html = value; return api; },
         text(value) { if (value === undefined) return element?.text || ''; element.text = value; return api; },
     };
-    for (const method of ['empty', 'prop', 'attr', 'removeAttr', 'removeClass', 'addClass', 'toggleClass', 'css']) api[method] = () => api;
+    for (const method of ['empty', 'prop', 'attr', 'removeAttr', 'removeClass', 'addClass', 'toggleClass', 'css', 'remove', 'append', 'on']) {
+        api[method] = () => api;
+    }
     api.focus = () => { element?.focus(); return api; };
     api.closest = api.find = () => api;
     api.children = () => ({ length: 0 });
@@ -130,9 +132,20 @@ function installFixture() {
         }
     }
     const keydownListeners = new Set();
+    const clicks = new Map();
+    const delegated = {
+        off(type, selector) {
+            if (type === 'click') clicks.delete(selector);
+            return this;
+        },
+        on(type, selector, handler) {
+            if (type === 'click') clicks.set(selector, handler);
+            return this;
+        },
+    };
     const previous = { document: globalThis.document, window: globalThis.window, Element: globalThis.Element, $: globalThis.$ };
     globalThis.Element = FakeElement;
-    globalThis.$ = jquery;
+    globalThis.$ = selector => selector === document ? delegated : jquery(selector);
     globalThis.document = {
         activeElement: null,
         body: { classList: { add() {}, remove() {} } },
@@ -141,11 +154,23 @@ function installFixture() {
         addEventListener(type, listener) { if (type === 'keydown') keydownListeners.add(listener); },
         removeEventListener(type, listener) { keydownListeners.delete(listener); },
     };
-    globalThis.window = { setTimeout: callback => { callback(); return 0; } };
+    globalThis.window = { setTimeout: callback => { callback(); return 0; }, clearTimeout() {} };
     resetModalState();
-    initAppContext({ extension_settings: { [extensionName]: { rules: [{ name: 'Group', subRules: [{ targets: ['old'], replacements: ['new'], mode: 'simple' }] }] } } });
+    const previousContext = { ...getAppContext() };
+    const settings = { rules: [{ name: 'Group', subRules: [{ targets: ['old'], replacements: ['new'], mode: 'simple' }] }] };
+    const saves = [];
+    initAppContext({
+        extension_settings: { [extensionName]: settings },
+        saveSettingsDebounced() { saves.push(structuredClone(settings)); },
+    });
     clearRuleSearchEditFlow();
     return {
+        saves,
+        click(selector) {
+            const handler = clicks.get(selector);
+            assert.equal(typeof handler, 'function', `missing click handler for ${selector}`);
+            handler.call($(selector)[0]);
+        },
         escape() {
             for (const listener of [...keydownListeners]) listener({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
         },
@@ -154,6 +179,7 @@ function installFixture() {
         },
         restore() {
             resetModalState();
+            initAppContext(previousContext);
             for (const [key, value] of Object.entries(previous)) {
                 if (value === undefined) delete globalThis[key];
                 else globalThis[key] = value;
@@ -218,18 +244,33 @@ test('cancel and Escape both preserve the Difference source', () => {
     }
 });
 
-test('successful saves close editors without invoking their cancellation flow', () => {
-    const fixture = installFixture();
-    try {
-        openEditModal(0, { source: 'search', returnMode: 'subrule', subRuleIndex: 0 });
-        openSingleRuleModal(0, { hideEditModal: true });
-        closeModal('#blai-subrule-edit-modal', { restoreFocus: false });
-        closeModal('#blai-rule-edit-modal', { restoreFocus: false });
-        clearRuleSearchEditFlow();
-        openRuleSearchModal();
+for (const returnMode of ['subrule', 'group']) {
+    test(`saving a search edit queues the changed mapping once and returns to search (${returnMode})`, t => {
+        const fixture = installFixture();
+        t.after(fixture.restore);
+        bindRuleEvents();
+        openEditModal(0, { source: 'search', returnMode, subRuleIndex: 0 });
+        openSingleRuleModal(0, { hideEditModal: returnMode === 'subrule' });
+        $('#blai-modal-sub-target').val('edited');
+        $('#blai-modal-sub-rep').val('replacement');
+        fixture.click('#blai-modal-sub-save');
+        assert.equal(isModalOpen('#blai-subrule-edit-modal'), false);
+        if (returnMode === 'group') {
+            assert.deepEqual(fixture.saves, []);
+            assert.equal(isModalOpen('#blai-rule-edit-modal'), true);
+            assert.equal(isModalOpen('#blai-rule-search-modal'), false);
+            fixture.click('#blai-edit-save');
+        }
+        assert.equal(fixture.saves.length, 1);
+        const [mapping] = fixture.saves[0].rules[0].subRules;
+        assert.deepEqual(mapping.targets, ['edited']);
+        assert.deepEqual(mapping.replacements, ['replacement']);
+        assert.equal(isModalOpen('#blai-rule-edit-modal'), false);
         assert.equal(isModalOpen('#blai-rule-search-modal'), true);
-    } finally { fixture.restore(); }
-});
+        assert.equal(document.activeElement.id, 'blai-rule-search-input');
+        assert.equal(rulesUiState.searchEditFlow.active, false);
+    });
+}
 
 test('user cancellation is single-shot while programmatic close preserves onClose semantics', () => {
     const fixture = installFixture();
