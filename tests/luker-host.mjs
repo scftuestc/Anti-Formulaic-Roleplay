@@ -4,8 +4,11 @@ import { readFileSync, existsSync } from 'node:fs';
 import { isLukerHost, getHostRuntimeLabel } from '../src/integrations/luker.js';
 import { getAiRewriteTransport } from '../src/aiRewrite/generation.js';
 import { requestAiModelListViaProxy } from '../src/aiRewrite/isolatedRequest.js';
+import { bindAiSettingsEvents } from '../src/aiRewrite/settingsEvents.js';
 import { snapshotAiCommunicationRequest } from '../src/aiRewrite/communicationMonitor.js';
 import { applySavedChatIntegrity } from '../src/deepClean/apply/chat.js';
+import { getAppContext, initAppContext } from '../src/host/appContext.js';
+import { installDocumentStub, installFakeHost, resetHostGlobals, trackTavernHelperReads } from './helpers/host.mjs';
 
 test('Luker detection uses the host global without changing other hosts', () => {
     delete globalThis.Luker;
@@ -29,35 +32,93 @@ test('Luker and rule-routed hosts use the native proxy; plain SillyTavern keeps 
     delete globalThis.CultivationRuleRouter;
 });
 
-test('Luker model discovery uses custom host routing without TavernHelper', async () => {
-    const previous = { fetch: globalThis.fetch, helper: globalThis.TavernHelper };
-    delete globalThis.TavernHelper;
-    const requests = [];
-    globalThis.fetch = async (url, options) => {
-        requests.push({ url, options });
+async function refreshModelsFromSettings(t) {
+    const previous = { document: globalThis.document, window: globalThis.window, $: globalThis.$ };
+    t.after(() => {
+        for (const [key, value] of Object.entries(previous)) {
+            if (value === undefined) delete globalThis[key];
+            else globalThis[key] = value;
+        }
+    });
+    installDocumentStub();
+    globalThis.window = { matchMedia: () => ({ matches: true, addEventListener() {} }) };
+    let click, state;
+    globalThis.$ = target => ({
+        length: 0,
+        off() { return this; },
+        on(type, selector, handler) {
+            if (target === document && type === 'click' && selector === '#blai-ai-model-fetch') click = handler;
+            return this;
+        },
+        attr(key, value) {
+            if (target === '#blai-ai-connection-status' && key === 'data-state') state = value;
+            return this;
+        },
+        is() { return false; },
+        text() { return this; }, prop() { return this; }, val() { return this; },
+        toggleClass() { return this; }, insertAfter() { return this; }, appendTo() { return this; },
+    });
+    bindAiSettingsEvents();
+    assert.equal(typeof click, 'function');
+    click({ preventDefault() {} });
+    assert.equal(state, 'checking');
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(state, 'ok');
+}
+
+for (const [name, { luker, hasHelper, router }] of [
+    ['Luker', { luker: true }],
+    ['Luker with TavernHelper', { luker: true, hasHelper: true }],
+    ['plain SillyTavern', { hasHelper: true }],
+    ['SillyTavern with a rule router', { hasHelper: true, router: true }],
+]) {
+    test(`${name} refreshes models via ${luker ? 'the host' : 'TavernHelper'} from the settings button`, async t => {
+        const previous = { ...getAppContext() };
+        t.after(() => { resetHostGlobals(); initAppContext(previous); });
+        const { host, settings } = installFakeHost();
+        const baseUrl = 'https://fixture.invalid/v1/';
+        const apiKey = 'fixture-key';
+        Object.assign(settings.aiRewrite, { enabled: true, baseUrl, apiKey, modelOptions: ['stale'] });
+        if (luker) globalThis.Luker = { getContext: () => host };
+        if (router) globalThis.CultivationRuleRouter = {};
+        const getModelList = t.mock.fn(async () => ['helper-model']);
+        const reads = trackTavernHelperReads(t, hasHelper ? { getModelList } : undefined);
+        const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ data: [{ id: 'host-model' }] }));
+        await refreshModelsFromSettings(t);
+        if (luker) {
+            assert.equal(reads(), 0);
+            assert.equal(fetch.mock.callCount(), 1);
+            assert.equal(fetch.mock.calls[0].arguments[0], '/api/backends/chat-completions/status');
+            assert.deepEqual(settings.aiRewrite.modelOptions, ['host-model']);
+        } else {
+            assert.equal(fetch.mock.callCount(), 0);
+            assert.equal(getModelList.mock.callCount(), 1);
+            assert.deepEqual(getModelList.mock.calls[0].arguments, [{ apiurl: baseUrl, key: apiKey }]);
+            assert.deepEqual(settings.aiRewrite.modelOptions, ['helper-model']);
+        }
+    });
+}
+
+test('model proxy normalizes model IDs and sends custom authorization with host headers', async t => {
+    const fetch = t.mock.method(globalThis, 'fetch', async () => {
         return Response.json({ data: [{ id: ' model-b ' }, { name: 'model-a' }, { id: 'model-b' }, {}, null] });
-    };
-    try {
-        const models = await requestAiModelListViaProxy(
-            { apiurl: 'https://fixture.invalid/v1/', key: 'fixture-key' },
-            { getRequestHeaders: () => ({ 'X-Test': 'fixture-csrf' }) },
-        );
-        assert.deepEqual(models, ['model-a', 'model-b']);
-        assert.equal(requests.length, 1);
-        assert.equal(requests[0].url, '/api/backends/chat-completions/status');
-        assert.equal(requests[0].options.method, 'POST');
-        assert.equal(requests[0].options.cache, 'no-cache');
-        assert.deepEqual(requests[0].options.headers, { 'X-Test': 'fixture-csrf' });
-        const body = JSON.parse(requests[0].options.body);
-        assert.equal(body.chat_completion_source, 'custom');
-        assert.equal(body.custom_url, 'https://fixture.invalid/v1');
-        assert.equal(JSON.parse(body.custom_include_headers).Authorization, 'Bearer fixture-key');
-        assert.equal(Object.hasOwn(body, 'proxy_password'), false);
-    } finally {
-        globalThis.fetch = previous.fetch;
-        if (previous.helper === undefined) delete globalThis.TavernHelper;
-        else globalThis.TavernHelper = previous.helper;
-    }
+    });
+    const models = await requestAiModelListViaProxy(
+        { apiurl: 'https://fixture.invalid/v1/', key: 'fixture-key' },
+        { getRequestHeaders: () => ({ 'X-Test': 'fixture-csrf' }) },
+    );
+    assert.deepEqual(models, ['model-a', 'model-b']);
+    assert.equal(fetch.mock.callCount(), 1);
+    const [url, options] = fetch.mock.calls[0].arguments;
+    assert.equal(url, '/api/backends/chat-completions/status');
+    assert.equal(options.method, 'POST');
+    assert.equal(options.cache, 'no-cache');
+    assert.deepEqual(options.headers, { 'X-Test': 'fixture-csrf' });
+    const body = JSON.parse(options.body);
+    assert.equal(body.chat_completion_source, 'custom');
+    assert.equal(body.custom_url, 'https://fixture.invalid/v1');
+    assert.equal(JSON.parse(body.custom_include_headers).Authorization, 'Bearer fixture-key');
+    assert.equal(Object.hasOwn(body, 'proxy_password'), false);
 });
 
 test('Luker model discovery rejects unsuccessful or malformed responses', async () => {
