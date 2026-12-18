@@ -129,11 +129,13 @@ function observeComposerForm(form, documentRef) {
     composerObserver?.disconnect();
     observedComposerForm = form;
     composerObserver = new globalThis.MutationObserver(() => {
-        if (documentRef.getElementById('send_form') !== form) return;
-        syncNativeComposerButton();
+        if (!composerButtonEnabled || observedComposerForm !== form) return;
+        syncNativeComposerButton(documentRef);
         if (observedComposerForm === form) composerObserver?.takeRecords();
     });
     composerObserver.observe(form, { childList: true, subtree: true });
+    // Replacing send_form mutates its parent, outside the observed form subtree.
+    if (form.parentElement) composerObserver.observe(form.parentElement, { childList: true });
     if (composerPagehideBound) return;
     composerPagehideBound = true;
     globalThis.addEventListener?.('pagehide', () => {

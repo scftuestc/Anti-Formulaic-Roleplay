@@ -15,6 +15,7 @@ import {
 import { getAiConfigIssue } from '../src/aiRewrite/task.js';
 import { initAppContext } from '../src/host/appContext.js';
 import { extensionName, defaultSettings } from '../src/settings/defaults.js';
+import { installFakeHost, installHostEvents, makeAssistantMessage } from './helpers/host.mjs';
 
 function makeElement(id = '') {
     return {
@@ -57,14 +58,12 @@ function makeElement(id = '') {
 }
 
 function makeDocument() {
-    const form = makeElement('send_form');
-    const input = makeElement('nonQRFormItems');
-    form.appendChild(input);
-    const roots = new Set([form]);
+    const root = makeElement('form_sheld');
+    const form = root.appendChild(makeElement('send_form'));
+    form.appendChild(makeElement('nonQRFormItems'));
     const document = {
         createElement: () => makeElement(),
         getElementById(id) {
-            if (id === 'send_form') return form;
             const find = (node) => {
                 if (node.id === id) return node;
                 for (const child of node.children) {
@@ -73,11 +72,7 @@ function makeDocument() {
                 }
                 return null;
             };
-            for (const root of roots) {
-                const match = find(root);
-                if (match) return match;
-            }
-            return null;
+            return find(root);
         },
         querySelectorAll(selector) {
             if (selector !== `#${nativeComposerButtonBarId}`) return [];
@@ -85,7 +80,7 @@ function makeDocument() {
             return bar ? [bar] : [];
         },
     };
-    return { document, form, roots };
+    return { document, form, root };
 }
 
 function withGlobals(values, run) {
@@ -222,26 +217,59 @@ test('Luker button sync and legacy cleanup never read the local or parent helper
     });
 });
 
-test('native observer restores only its own button after composer replacement', async () => {
-    const fixture = makeDocument();
-    const observers = [];
+test('Luker restores one working button after local changes and complete send_form replacement', async t => {
+    const { document, form, root } = makeDocument();
+    const observers = new Set();
     class Observer {
-        constructor(callback) { this.callback = callback; observers.push(this); }
-        observe() {}
-        disconnect() {}
+        targets = new Map();
+        constructor(callback) { this.callback = callback; }
+        observe(node, options) { this.targets.set(node, options); observers.add(this); }
+        disconnect() { this.targets.clear(); observers.delete(this); }
         takeRecords() { return []; }
     }
-    await withGlobals({ Luker: { getContext() {} }, document: fixture.document, MutationObserver: Observer, addEventListener() {} }, async () => {
-        syncComposerButton(true, null);
-        const unrelated = makeElement('external-button');
-        fixture.form.appendChild(unrelated);
-        fixture.form.children[0].remove();
-        observers[0].callback([]);
-        assert.ok(fixture.document.getElementById(nativeComposerButtonId));
-        assert.ok(fixture.form.children.includes(unrelated));
-        fixture.form.appendChild(makeElement('nonQRFormItems'));
-        syncNativeComposerButton();
-        assert.equal(fixture.form.children[0].id, nativeComposerButtonBarId);
+    function notify(target, removedNodes, addedNodes = []) {
+        for (const observer of [...observers]) {
+            for (let node = target; node; node = node.parentElement) {
+                const options = observer.targets.get(node);
+                if (!options?.childList || (node !== target && !options.subtree)) continue;
+                observer.callback([{ type: 'childList', target, removedNodes, addedNodes }]);
+                break;
+            }
+        }
+    }
+    installFakeHost({ chat: [makeAssistantMessage('reply')] });
+    const requests = [];
+    bindComposerButtonAiRewriteEvent(installHostEvents(t), index => requests.push(index));
+    await withGlobals({
+        Luker: { getContext() {} }, document, MutationObserver: Observer,
+        addEventListener: window.addEventListener.bind(window),
+    }, () => {
+        syncComposerButton(true);
+        const unrelated = form.appendChild(makeElement('external-button'));
+        const bar = form.firstChild;
+        bar.remove();
+        notify(form, [bar], [unrelated]);
+        assert.equal(form.firstChild.id, nativeComposerButtonBarId);
+        assert.equal(unrelated.parentElement, form);
+
+        form.remove();
+        const replacement = root.appendChild(makeElement('send_form'));
+        const input = replacement.appendChild(makeElement('nonQRFormItems'));
+        notify(root, [form], [replacement]);
+        assert.equal(replacement.firstChild.id, nativeComposerButtonBarId);
+        assert.equal(replacement.children[1], input);
+        assert.equal(replacement.querySelectorAll('button').length, 1);
+        const button = document.getElementById(nativeComposerButtonId);
+        button.click();
+        assert.deepEqual(requests, [0]);
+
+        const parent = button.parentElement;
+        button.remove();
+        notify(parent, [button]);
+        assert.equal(replacement.querySelectorAll('button').length, 1);
+        assert.equal(replacement.children.length, 2);
+        window.dispatchEvent(new Event('pagehide'));
+        assert.equal(observers.size, 0);
     });
 });
 

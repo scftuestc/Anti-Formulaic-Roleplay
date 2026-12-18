@@ -109,7 +109,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/aiRewrite/finalization.js` | 终稿归属、延迟提交、失败与取消时的 Program 回退。需要新请求时交回调度层 | `resolveAiRewriteFinalCleanse`、`finishAiRewriteRequest`、`failAiRewriteRequest` |
 | `src/aiRewrite/apply.js` | 合成 AI/fallback 文本、重跑 Program、保留手写尾部、边界修剪、元数据与消息原子提交 | `applyAcceptedRewrites`、`applyProgramFallbackRewrites` |
 | `src/aiRewrite/boundaryDialogue.js`、`boundaryCompletion.js`、`narrationCopies.js`、`adjacentContinuation.js`、`boundaryRepair.js` | 回抄边界防护、锚定补全、二次纠正请求 | 各模块 `trim*` / `repair*` 入口 |
-| `src/aiRewrite/composerButton.js` | 输入框按钮同步、开关失败回滚、旧脚本匹配和手动改写事件。同步和旧版维护逐层核对自有字段、容器类型和值，忽略字段顺序，保留任何不完全匹配的同 ID 脚本 | `syncComposerButton`、`updateComposerButtonSetting`、`cleanupLegacyComposerButtonScript`、`bindComposerButtonAiRewriteEvent` |
+| `src/aiRewrite/composerButton.js` | Luker 观察 `send_form` 子树和父节点的直接子节点，表单被替换后重新绑定观察并恢复按钮。负责开关失败回滚、手动改写事件和旧脚本匹配。同步与旧版维护逐层核对自有字段、容器类型和值，忽略字段顺序，保留任何不完全匹配的同 ID 脚本 | `syncComposerButton`、`updateComposerButtonSetting`、`cleanupLegacyComposerButtonScript`、`bindComposerButtonAiRewriteEvent` |
 | `src/aiRewrite/debug.js`、`communicationMonitor.js` | 运行日志脱敏与本地分组。清空使已排队的旧微任务失效，旧任务不能取消清空后的新写入。AI 上下文保留最近内存请求/响应供用户查看，请求遮蔽凭据且不持久化 | `recordAiRewriteDebug`、`clearAiRewriteDebugLog`、`formatAiCommunicationRecords` |
 
 ### 聊天、差异与保存
