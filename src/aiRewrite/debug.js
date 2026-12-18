@@ -4,6 +4,7 @@
 import { extensionName } from '../settings/defaults.js';
 import { logger } from '../log.js';
 import { formatLocalLogTime } from './logTime.js';
+import { safeDiagnosticModel, safeDiagnosticTime } from '../diagnostics/fields.js';
 
 const debugLogStorageKey = `${extensionName}_ai_rewrite_debug_events`;
 const criticalDebugLogStorageKey = `${extensionName}_ai_rewrite_critical_debug_events`;
@@ -160,6 +161,10 @@ function sanitizeDebugValue(value, depth = 0) {
     if (typeof value === 'object') {
         const output = {};
         Object.entries(value).forEach(([key, item]) => {
+            if (key === 'model') {
+                output.model = safeDiagnosticModel(item);
+                return;
+            }
             if (/^(prompt|promptTemplate|aiPromptTemplate|rewritten|originalMessage|messageText|text|preview|rawResponse)$/i.test(key)
                 || /^(baseUrl|apiurl|headers|customHeaders|custom_headers|custom_include_headers|custom_url|custom_api)$/i.test(key)
                 || /api.?key|authorization/i.test(key)) {
@@ -216,7 +221,7 @@ function parseStoredEvents(raw, limit) {
     const events = JSON.parse(raw || '[]');
     if (!Array.isArray(events)) return [];
     return events.slice(-limit).filter(event => typeof event?.stage === 'string').map(({ time, sequence, level, stage, details }) => ({
-        time,
+        time: safeDiagnosticTime(time),
         ...(Number.isSafeInteger(sequence) && sequence >= 0 ? { sequence } : {}),
         ...(typeof level === 'string' && Object.hasOwn(debugLevels, level) ? { level } : {}),
         stage,

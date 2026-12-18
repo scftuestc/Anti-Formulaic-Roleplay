@@ -1,4 +1,7 @@
 // Owns privacy-safe Deep Clean diagnostic projection and its dedicated local retention slots.
+import { safeDiagnosticModel, safeDiagnosticTime } from '../diagnostics/fields.js';
+import { resolveDeepCleanAiBatchMode } from './aiPlanning.js';
+
 export const deepCleanDiagnosticsStorageKey = 'ultimate_purifier_ai_rewrite_deep_clean_diagnostics_v1';
 const terminalStages = new Set(['read', 'scan', 'processing', 'lookahead-processing', 'direct-apply', 'review-apply', 'complete', 'stopped']);
 const failureCodes = new Set([
@@ -20,6 +23,7 @@ const completionCounts = [
     'failedUnitCount',
     'partialWriteUnitCount',
     'totalAiRequestCount',
+    'successfulAiRequestCount',
     'partialAiRequestCount',
     'failedAiRequestCount',
     'aiFailedItemCount',
@@ -91,13 +95,13 @@ function copyExistingNumbers(source, keys) {
 }
 
 export function projectDeepCleanSafeDiagnostic(record) {
-    if (!record || record.schemaVersion !== 1) return null;
+    if (record?.schemaVersion !== 1 || !['success', 'failure'].includes(record.outcome)) return null;
     const projected = {
         schemaVersion: 1,
-        startedAt: String(record.startedAt || ''),
-        endedAt: String(record.endedAt || ''),
+        startedAt: safeDiagnosticTime(record.startedAt),
+        endedAt: safeDiagnosticTime(record.endedAt),
         durationMs: Math.max(0, finiteNumber(record.durationMs) ?? 0),
-        outcome: record.outcome === 'success' ? 'success' : 'failure',
+        outcome: record.outcome,
         terminalStage: terminalStages.has(record.terminalStage) ? record.terminalStage : '',
     };
     if (projected.outcome === 'failure' && failureCodes.has(record.failureCode)) {
@@ -108,8 +112,11 @@ export function projectDeepCleanSafeDiagnostic(record) {
             processingMode: ['program', 'program-ai'].includes(record.mode.processingMode) ? record.mode.processingMode : '',
             programApplyPolicy: ['direct', 'review'].includes(record.mode.programApplyPolicy) ? record.mode.programApplyPolicy : '',
             messageAiScope: ['body', 'whole-message'].includes(record.mode.messageAiScope) ? record.mode.messageAiScope : '',
-            model: String(record.mode.model || ''),
+            model: safeDiagnosticModel(record.mode.model),
         };
+        if (projected.mode.processingMode === 'program-ai' && ['balanced', 'preset'].includes(record.mode.aiBatchMode)) {
+            projected.mode.aiBatchMode = record.mode.aiBatchMode;
+        }
     }
     if (record.resources && typeof record.resources === 'object') {
         projected.resources = copyExistingNumbers(record.resources, [
@@ -151,8 +158,9 @@ export function createDeepCleanSafeDiagnostic({
             processingMode: String(input.processingMode || ''),
             programApplyPolicy: String(input.programApplyPolicy || ''),
             messageAiScope: String(input.messageAiScope || ''),
-            model: String(input.aiConnection?.model || ''),
+            model: input.aiConnection?.model,
         };
+        if (input.processingMode === 'program-ai') record.mode.aiBatchMode = resolveDeepCleanAiBatchMode(input);
         record.resources = {
             characters: Array.isArray(input.characterKeys) ? input.characterKeys.length : 0,
             chatBranches: Array.isArray(input.chats) ? input.chats.length : 0,
@@ -178,10 +186,10 @@ export function readDeepCleanDiagnostics(storage) {
         if (parsed?.schemaVersion !== 1) return emptyStore();
         return {
             schemaVersion: 1,
-            lastSuccess: projectDeepCleanSafeDiagnostic(parsed.lastSuccess),
+            lastSuccess: parsed.lastSuccess?.outcome === 'success' ? projectDeepCleanSafeDiagnostic(parsed.lastSuccess) : null,
             recentFailures: (Array.isArray(parsed.recentFailures) ? parsed.recentFailures : [])
                 .map(projectDeepCleanSafeDiagnostic)
-                .filter(Boolean)
+                .filter(record => record?.outcome === 'failure')
                 .slice(0, 2),
         };
     } catch {

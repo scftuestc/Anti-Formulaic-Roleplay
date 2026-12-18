@@ -173,7 +173,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/ui/tour.js` | 主界面与 Deep Clean 导览的步骤、动态目标、教学预览和独立图层；消费自身 Esc、恢复入口焦点，不启动真实处理 | `offerMainTourFirstUse`、`offerDeepCleanTourFirstUse`、`bindTourEvents`、`closeGuidedTour` |
 | `src/ui/theme.js` | 统一应用 `auto`/`light`/`dark` 到主界面、modal shell、非 shell 弹层和 toast；启动确认前与主题切换共用同一入口 | `applyThemeMode`、`bindThemeEvents` |
 | `src/ui/html.js`、`motion.js`、`fontScale.js` | HTML 转义、减少动效、双字号 | `safeHtml`、`prefersReducedMotion`、`normalizeUiFontScale` |
-| `src/diagnostics/*` | 本地诊断工作区和复制。由 `index.js` 从宿主 `scripts/utils.js` 注入可选的 `copyText`，仅非 Luker 缺少该函数时回退到助手 | `bindDiagnosticsEvents`、`renderDiagnostics`、`copyDiagnosticText` |
+| `src/diagnostics/*` | 本地诊断工作区、复制和时间与模型字段校验。由 `index.js` 从宿主 `scripts/utils.js` 注入可选的 `copyText`，仅非 Luker 缺少该函数时回退到助手 | `bindDiagnosticsEvents`、`renderDiagnostics`、`copyDiagnosticText` |
 | `src/util/primitives.js`、`regex.js` | 纯共享工具 | `isRecord`、`cloneJson`、`createId`、`escapeRegExp` |
 
 ## 硬边界
@@ -238,7 +238,7 @@ index.js（唯一直接导入宿主模块的组合根）
 
 仅发送 XML 正文时，`aiPlanning.js` 先在完整 Program 候选上计算提示词保护范围，再将保护范围和改写目标一起映射到各正文段。即使外层标签位于截取范围之外，`locked_context` 也会遮蔽受保护的内容。
 
-`aiPlanning.js` 按顺序扩展候选组，提示词超限时二分查找能放下的最长前缀，请求串行执行。界面和规划共用 `resolveDeepCleanAiBatchMode`。切换规则集重置 `aiBatchMode`，选择仅限本次运行，不改预设或普通聊天。
+`aiPlanning.js` 按顺序扩展候选组，提示词超限时二分查找能放下的最长前缀，请求串行执行。界面、规划和新诊断记录共用 `resolveDeepCleanAiBatchMode`。切换规则集重置 `aiBatchMode`，选择仅限本次运行，不改预设或普通聊天。
 
 - **合批**　内置默认规则集的 `maxItemsPerRequest` 为出厂值 10 时默认“均衡”，每组最多 20 条内容、40 个改写目标。其余默认“按预设”，目标上限取冻结的 `maxItemsPerRequest`。按投影后的 `rewriteItems` 计数，重复命中同一目标只算一次。
 - **长度**　合批来源总长上限 40,000。`renderMultiItemPromptPure` 渲染的完整提示词上限 50,000，均按字符串 `length` 计。单条超过合批限制时独占请求，单条提示词超限则保留投影并回退 Program，不拆分。
@@ -279,7 +279,7 @@ Program、AI 和回退共用槽位检查。新 Swipe 数组已扩展、槽仍为
 | C-14 | AI 响应必须是单个 JSON 对象，id 数量/未知 id/值类型严格校验；宿主 `[API 错误]` 文本必须识别为格式错误，不得当作改写结果 | `aiRewrite/response.js` | `tests/boundary-writeback.mjs`、`tests/privacy.mjs` |
 | C-15 | Deep Clean 世界书/人设/聊天写前重读并比较完整指纹。Luker 世界书、人设和角色卡在服务端校验旧值后更新指定字段，失败不得回退整份保存或无条件合并。聊天按实际来源复核实时分支或存档，Luker 读写都要求 integrity。Deep Clean 按原格式写回字符串或对象型 Swipe，见 P-09。保存后冲突保留实时编辑并报告需复核 | `deepClean/apply/*` | `tests/deep-clean-write-safety.mjs`、`tests/deep-clean-write-chat.mjs` |
 | C-16 | Shujuku V1 迁移只写一次。后续修改和重试均以迁移快照及回执版本为准，重读整分支并复核实时聊天。指纹不符或宿主拒写（400、409）立即停止，其他保存失败最多重试一次。迁移已写入但修改未确认时提示核对，禁止重复迁移 | `deepClean/apply/chat.js`、`shujuku/deepClean/v1.js` | `tests/deep-clean-v1-retry.mjs` |
-| C-17 | Deep Clean 分开统计 AI 请求（成功、部分成功、失败）和最终写入（应用、保留、失败或需复核），两组各自互斥。回退写入成功仍报告 AI 失败。安全诊断按请求累计失败原因并记录单次请求规模峰值，按写入单元统计失败和部分写入，分类规则见 P-11。Direct Apply 写入全失败中止。停止时不把未处理项计入保留原文 | `deepClean/aiProcessing.js`、`deepClean/summary.js`、`deepClean/lifecycle.js` | `tests/deep-clean-summary.mjs`、`tests/deep-clean-view.mjs` |
+| C-17 | Deep Clean 分开统计 AI 请求（成功、部分成功、失败）和最终写入（应用、保留、失败或需复核），两组各自互斥。回退写入成功仍报告 AI 失败。安全诊断按请求累计失败原因并记录单次请求规模峰值，按写入单元统计失败和部分写入，分类规则见 P-11。Direct Apply 写入全失败中止。停止或异常中止时不推算保留原文的项数 | `deepClean/aiProcessing.js`、`deepClean/summary.js`、`deepClean/lifecycle.js` | `tests/deep-clean-summary.mjs`、`tests/deep-clean-view.mjs` |
 | C-18 | 初始选择取消或被替换时中止目录请求和助手预检。冻结前核对选择，读取、扫描、批处理、预处理与写入单元之间核对运行归属。每次实际保存前再次检查，包括 V1 迁移、后续修改和重试。旧任务不得开始下一次写入、发布进度、结果或覆盖新工作区 | `deepClean/selection.js`、`deepClean/state.js`、`deepClean/lifecycle.js`、`deepClean/apply/*` | `tests/deep-clean-summary.mjs`、`tests/deep-clean-selection.mjs`、`tests/deep-clean-write-safety.mjs`、`tests/deep-clean-write-lifecycle.mjs`、`tests/deep-clean-v1-retry.mjs` |
 | C-19 | 每套预设保存规则和 AI 生成设置（采样、超时、重试、批量与上下文限制、提示词）。连接地址、密钥、模型等不随规则集切换或导出。旧数组迁移或导入时继承当前生成设置。规则或生成设置偏离已保存快照时显示未保存，自动绑定覆盖前先检查，手动保存后复位 | `presets/application.js`、`presets/model.js`、`presets/view.js`、`presets/events.js` | `tests/presets.mjs`、`tests/preset-save-state.mjs`，导出见[缺测区](testing.md#已知缺测区) |
 | C-20 | 已移除的 TauriTavern、匿名反馈、版本检查、manifest helper 不得重新出现 | 产品边界 | `tests/removed-features.mjs`、`tests/luker-host.mjs` |

@@ -59,7 +59,7 @@ node --test tests/persistence.mjs
 | [streaming.mjs](../tests/streaming.mjs) | SSE 单字节分片下的 UTF-8 与 CRLF、宿主 JSON 和 CSRF 请求头、DONE、JSON fallback。流式解析器启动后中止未结束的流，限时核对请求拒绝和上游取消。普通改写与 Deep Clean 的响应错误分类，Deep Clean 流式开关、超时、429 跨批等待与取消、Retry-After 秒数和日期 |
 | [ai-transport.mjs](../tests/ai-transport.mjs) | 普通改写和 Deep Clean 在四种宿主组合下的传输选择、助手预检与读取次数、静默请求按 ID 停止、后台停止不打断主聊天、迟到响应不启动下一请求 |
 | [sillytavern-lifecycle.mjs](../tests/sillytavern-lifecycle.mjs) | 插件后台 generation ID 的停止事件不清除宿主主流式状态；其他/无 ID 停止事件保留原行为 |
-| [privacy.mjs](../tests/privacy.mjs) | 无正文预览，异常 JSON、未知 ID、旧请求异常、取消原因和代理凭据在显示、复制、存储、DOM 和全局日志中不回显正文，清空同步移除全局记录，净化调试日志不序列化载荷，代理与助手快照遮蔽连接地址，助手请求失败保留 HTTP 状态码 |
+| [privacy.mjs](../tests/privacy.mjs) | 无正文预览，异常 JSON、未知 ID、旧请求异常、取消原因和代理凭据在显示、复制、存储、DOM 和全局日志中不回显正文，清空同步移除全局记录，模型字段误填的连接地址不入日志，净化调试日志不序列化载荷，代理与助手快照遮蔽连接地址，助手请求失败保留 HTTP 状态码 |
 | [luker-host.mjs](../tests/luker-host.mjs) | 从设置页刷新按钮验证模型列表路由和结果。Luker 有无助手均走宿主，SillyTavern 有无规则路由均走助手。另测宿主检测、生成路由、模型列表规范化与鉴权、请求头脱敏、integrity 和 Tauri 已移除 |
 | [tavern-helper-boundary.mjs](../tests/tavern-helper-boundary.mjs) | 按读取次数验证 Luker 的配置检查、能力等待和剪贴板回退不读取助手，普通 SillyTavern 支持本窗口/父窗口发现。模拟延迟就绪、自定义超时和中止等待，静态检查生成、设置、按钮及剪贴板入口 |
 | [diagnostics-clipboard.mjs](../tests/diagnostics-clipboard.mjs) | 静态核对入口的宿主工具模块来源，模拟原生复制、旧宿主回退与不可用错误 |
@@ -83,11 +83,11 @@ node --test tests/persistence.mjs
 | [deep-clean-selection.mjs](../tests/deep-clean-selection.mjs) | 目录迟到、冻结选择、助手预检取消与回退、旧扫描进度与结果隔离 |
 | [deep-clean-planning.mjs](../tests/deep-clean-planning.mjs) | 审核与直接应用分批、V1 同归属不跨批、两种 AI 合批上限、输出 JSON 与提示词预算、模板和示例 ID、超长回退 |
 | [deep-clean-execution.mjs](../tests/deep-clean-execution.mjs) | 合批执行与失败隔离、参数覆盖与排除、请求进度与诊断、超时与停止、助手 429 退避（截止前 1 毫秒和到期时的请求数、8 秒上限及重置）、候选索引复用和稀疏审核 |
-| [deep-clean-summary.mjs](../tests/deep-clean-summary.mjs) | 目录错误与空列表、选择取消、审核等待时停止或替换运行、EJS、跳过与跨批汇总、预处理失败、AI 回退与写入结果分计、失败原因去重、旧诊断白名单 |
+| [deep-clean-summary.mjs](../tests/deep-clean-summary.mjs) | 目录错误与空列表、选择取消、审核等待时停止或替换运行、EJS、跳过与跨批汇总、预处理失败、AI 回退与写入结果分计、失败原因去重、AI 请求成功数与批量模式、旧诊断字段和结果槽位校验 |
 | [deep-clean-view.mjs](../tests/deep-clean-view.mjs) | 共用视图夹具，按需创建进度节点，测试后恢复 DOM、上下文和运行状态。选择与搜索局部更新、切换规则集重置合批选项、冻结选择、进度字段、限流等待与预处理跳过、停止回执、跨批回执汇总到完成页的成功、保留与失败项数、失败资源提示及成功后清除旧提示、转义与零值、旧诊断兼容 |
 | [deep-clean-write-safety.mjs](../tests/deep-clean-write-safety.mjs) | 世界书、角色卡和人设的写前重读、指纹冲突、条件写入、合并、缓存与回执，四类资源重读期间停止 |
 | [deep-clean-write-chat.mjs](../tests/deep-clean-write-chat.mjs) | 聊天整档重读与写回，跨角色同名聊天隔离、并发编辑与切换、Swipe 形态与无效槽、Luker integrity 和回执 |
-| [deep-clean-write-lifecycle.mjs](../tests/deep-clean-write-lifecycle.mjs) | 直接应用与审核路径的停止、运行隔离、部分写入与回执、诊断失败分类和存储受限 |
+| [deep-clean-write-lifecycle.mjs](../tests/deep-clean-write-lifecycle.mjs) | 直接应用与审核路径的停止、运行隔离、部分写入与回执、异常中止后未处理项不计入保留数、诊断失败分类和存储受限 |
 | [deep-clean-v1-retry.mjs](../tests/deep-clean-v1-retry.mjs) | V2 约束、V1 迁移与重试的聊天身份及整档复核、混合版本、并发修改、宿主拒写不重试、临时失败仅在同一迁移版本重试一次、分阶段停止与部分写入、仅允许加载仓库内的 SQLite WASM |
 | [shujuku-replay.mjs](../tests/shujuku-replay.mjs) | Late-V1 种子行、V2 分区回放与行更新、SQL、Schema 迁移和列映射、批量定位与克隆次数、冲突分类、唯一与 CHECK 约束、追加 revision 与重读 |
 | [shujuku-replay-timeline.mjs](../tests/shujuku-replay-timeline.mjs) | 表身份与别名、时间线结构事件、损坏检查点与私有切换拒写、revision 继承 |

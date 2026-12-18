@@ -5,6 +5,7 @@ import { loadDeepCleanResourceInventory } from '../src/deepClean/inventory.js';
 import { executeDeepCleanAiRequests } from '../src/deepClean/aiProcessing.js';
 import { summarizeDeepCleanAiBatch } from '../src/deepClean/summary.js';
 import { createDeepCleanSafeDiagnostic, getDeepCleanDiagnosticSlots, recordDeepCleanFailure } from '../src/deepClean/diagnostics.js';
+import { builtinPlanningRun } from './helpers/deep-clean-planning.mjs';
 import { installFakeHost, installTavernHelper, resetHostGlobals } from './helpers/host.mjs';
 
 test('Luker chat listing distinguishes a failed index from an empty catalog', async (t) => {
@@ -208,9 +209,33 @@ test('applied fallback after a partial AI failure still produces a safe failure 
     const { latestFailure, lastSuccess } = getDeepCleanDiagnosticSlots();
     assert.equal(lastSuccess, null);
     assert.equal(latestFailure.failureCode, 'completed_with_failures');
+    assert.equal(latestFailure.summary.successfulAiRequestCount, 0);
     assert.equal(latestFailure.summary.partialAiRequestCount, 1);
     assert.equal(latestFailure.summary.aiFailedItemCount, 1);
     assert.doesNotMatch(stored, /private-marker/);
+});
+
+test('diagnostics retain effective AI batch mode and reject unsafe timestamps, models and misplaced outcomes', () => {
+    const record = createDeepCleanSafeDiagnostic({
+        outcome: 'failure', startedAt: 100, endedAt: 200,
+        input: {
+            ...builtinPlanningRun([1]).input, processingMode: 'program-ai',
+            aiConnection: { model: 'https://private.invalid/?key=private' },
+        },
+    });
+    assert.equal(record.mode.aiBatchMode, 'balanced');
+    assert.doesNotMatch(JSON.stringify(record), /private/);
+    const old = { ...record, startedAt: 'private', endedAt: ['private'], mode: { model: 'fixture/model-1:free' } };
+    const storage = { getItem: () => JSON.stringify({
+        schemaVersion: 1, lastSuccess: record,
+        recentFailures: [{ ...record, outcome: 'success' }, old, record],
+    }) };
+    const { latestFailure, previousFailure, lastSuccess } = getDeepCleanDiagnosticSlots(storage);
+    assert.equal(lastSuccess, null);
+    assert.equal(latestFailure.mode.model, 'fixture/model-1:free');
+    assert.equal(latestFailure.mode.aiBatchMode, undefined);
+    assert.doesNotMatch(JSON.stringify(latestFailure), /private/);
+    assert.deepEqual(previousFailure, record);
 });
 
 test('safe diagnostic storage only keeps known AI and write reasons, HTTP codes and numeric peaks', () => {

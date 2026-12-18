@@ -225,6 +225,19 @@ for (const failure of ['access denied', 'quota exceeded']) {
     });
 }
 
+test('an aborted first batch does not count unvisited items as retained originals', async t => {
+    await setupDirectApply(t, [chatChange, { ...bookItem, originalText: 'old' + 'x'.repeat(100000) }]);
+    captureDiagnostics(t);
+    const fetch = fakeFetch([{ ok: false }]);
+    t.mock.method(globalThis, 'fetch', fetch);
+    await assert.rejects(runDeepCleanProgramProcessing(), /direct apply failed/);
+    const { latestFailure } = getDeepCleanDiagnosticSlots();
+    assert.equal(latestFailure.summary.affectedItemCount, 2);
+    assert.equal(latestFailure.summary.failedItemCount, 1);
+    assert.equal(Object.hasOwn(latestFailure.summary, 'retainedOriginalItemCount'), false);
+    assert.equal(fetch.calls.length, 1);
+});
+
 test('direct apply reports a confirmed write with a live conflict even if every unit needs review', async (t) => {
     const host = await setupDirectApply(t);
     const readStored = captureDiagnostics(t);

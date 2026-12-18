@@ -343,7 +343,7 @@ function recordRunFailure(lifecycle, terminalStage, failureCode, values = {}) {
         failureCode,
         input: values.input || lifecycle.run?.input,
         scanResult: values.scanResult || lifecycle.run?.scanResult,
-        summary: values.summary || (lifecycle.run?.scanResult ? deriveDeepCleanCompletionSummary(lifecycle) : null),
+        summary: values.summary || (lifecycle.run?.scanResult ? deriveDeepCleanCompletionSummary(lifecycle, { stopped: true }) : null),
     }));
 }
 

@@ -40,6 +40,7 @@ test('runtime diagnostics redact previews and base URLs', () => {
     clearAiRewriteDebugLog();
     recordAiRewriteDebug('fixture', {
         preview: 'fixture AI reply body',
+        model: 'https://example.invalid/?key=sk-secret',
         baseUrl: 'https://user:pass@example.invalid/v1?key=sk-secret',
     });
     const log = JSON.stringify(getAiRewriteRuntimeLog());
