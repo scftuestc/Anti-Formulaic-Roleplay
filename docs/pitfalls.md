@@ -100,7 +100,7 @@
 - **现象**：`saveChat` 返回 undefined 或没有抛错，但 Luker integrity 没变，实际没有确认落盘。
 - **根因**：Luker 的 `saveChatConditional` 可能内部吞错；integrity 是服务端确认信号，不是普通的返回布尔值。
 - **当前防护**：只有保存前后属于同一会话且两次 integrity 均非空、值不同才记 `success`。切换后收到回执、缺失或未变化时记 `unconfirmed`。缺少保存函数记 `unavailable`。同步或异步返回 `false`、抛错或拒绝时只在原会话重试一次，再失败记 `failed`。
-- **回归**：`tests/persistence.mjs` 覆盖保存函数缺失、返回 `false`、抛错重试和 integrity 观测。
+- **回归**：`tests/persistence.mjs` 分别记录上下文和备用入口的调用，覆盖上下文更换、保存函数缺失、返回 `false`、抛错重试和 integrity 观测。
 - **禁止**：只看函数是否抛错；把 `saveChat` 返回 undefined 当作成功；把 integrity 未变化直接认定为失败并反复重试；把诊断结果展示给用户时泄漏聊天正文。
 - **剩余风险**：无 integrity 环境只能报告 `unconfirmed`，无法得到强确认。
 

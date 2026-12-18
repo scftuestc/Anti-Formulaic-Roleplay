@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { queueIncrementalChatSave } from '../src/chat/persistence.js';
 import { clearAiRewriteDebugLog, getAiRewriteRuntimeLog } from '../src/aiRewrite/debug.js';
+import { initAppContext } from '../src/host/appContext.js';
 import { getCurrentChatIdentity } from '../src/host/context.js';
 import { installDocumentStub, installFakeHost } from './helpers/host.mjs';
 
@@ -20,6 +21,42 @@ async function reset() {
 function saveEvents() {
     return getAiRewriteRuntimeLog().filter(event => event.stage === 'incremental-save').map(event => event.details);
 }
+
+test('queued saves prefer the current host context and fall back only when its save method is absent', async () => {
+    const module = await persistence();
+    await reset();
+    clearAiRewriteDebugLog();
+    const calls = [];
+    const { host } = installFakeHost({
+        context: {
+            chatMetadata: { integrity: 'first' },
+            async saveChat() { calls.push('original'); },
+        },
+        saveChat: async () => { calls.push('fallback'); },
+    });
+    let current = host;
+    initAppContext({ getSillyTavernContext: () => current });
+
+    // The host may return a new context object for the same open chat.
+    queueIncrementalChatSave();
+    queueIncrementalChatSave();
+    current = {
+        ...host,
+        async saveChat() {
+            calls.push('current');
+            this.chatMetadata.integrity = 'second';
+        },
+    };
+    await module.flushIncrementalChatSave();
+    assert.deepEqual(calls, ['original', 'current']);
+    assert.deepEqual(saveEvents().map(event => event.outcome), ['unconfirmed', 'success']);
+
+    delete current.saveChat;
+    queueIncrementalChatSave();
+    await module.flushIncrementalChatSave();
+    assert.deepEqual(calls, ['original', 'current', 'fallback']);
+    assert.equal(saveEvents().at(-1).outcome, 'unconfirmed');
+});
 
 test('same-named chats are scoped to the character avatar or group, including reused host arrays', () => {
     const { host } = installFakeHost({ context: { characterId: 0, characters: [{ avatar: 'a.png' }] } });
@@ -59,18 +96,26 @@ test('a rejected save cannot retry against another owner or a reopened chat', as
     }
 });
 
-test('a resolved false result is retried once and cannot confirm a save', async () => {
+test('a false host result retries the context save once without invoking the fallback', async () => {
     await reset();
     clearAiRewriteDebugLog();
     let calls = 0;
     const chatMetadata = { integrity: 'first' };
-    installFakeHost({ context: { chatMetadata }, saveChat: async () => {
-        if (++calls === 1) return false;
-        chatMetadata.integrity = 'second';
-    } });
+    let fallbackCalls = 0;
+    installFakeHost({
+        context: {
+            chatMetadata,
+            async saveChat() {
+                if (++calls === 1) return false;
+                chatMetadata.integrity = 'second';
+            },
+        },
+        saveChat: async () => { fallbackCalls++; },
+    });
     queueIncrementalChatSave();
     await (await persistence()).flushIncrementalChatSave();
     assert.equal(calls, 2);
+    assert.equal(fallbackCalls, 0);
     assert.deepEqual(saveEvents().map(event => event.outcome), ['success']);
 });
 

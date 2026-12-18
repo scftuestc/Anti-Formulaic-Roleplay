@@ -254,7 +254,7 @@ index.js（唯一直接导入宿主模块的组合根）
 
 ### 8. 保存
 
-普通聊天修改 → `queueIncrementalChatSave` 绑定聊天身份 → 同一会话内合并/派发 → 调用宿主保存，明确失败时仅在原会话重试一次 → 比较同一会话的 integrity。卸载时 flush。切换后无法派发的任务记录 `discarded-chat-switch`，已发出但无法核实的回执记 `unconfirmed`。
+普通聊天修改 → `queueIncrementalChatSave` 绑定聊天身份 → 同一会话内合并/派发 → 调用宿主保存 → 比较同一会话的 integrity。每次派发或重试都重新获取当前上下文，优先调用 `context.saveChat()`，仅在该方法缺失时使用入口注入的 `saveChat`。明确失败时仅在原会话重试一次。卸载时 flush。切换后无法派发的任务记录 `discarded-chat-switch`，已发出但无法核实的回执记 `unconfirmed`。
 
 Program、AI 和回退共用槽位检查。新 Swipe 数组已扩展、槽仍为空时，队列保留消息引用与索引及 Swipe 编号，等宿主填入字符串或含 `mes` 的对象。排队后的派发和重试都复查，flush 也不能强存空槽。异常退出见 [P-06](pitfalls.md#p-06-luker-新-swipe-槽尚未物化)。
 
