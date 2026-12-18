@@ -84,7 +84,7 @@
 - **现象**：非流式或流式生成后，保存的 Swipe 数组中新槽是 `null`，界面或下次加载异常。
 - **根因**：Luker 和 SillyTavern 的 `saveReply` 先扩展 `swipes`，等消息与渲染事件处理完才把 `mes` 复制到槽。单次定时器可能早于异步监听器结束。
 - **当前防护**：`getPendingHostSwipeSlot` 可在 Swipe 消息事件前阻止保存。只有绑定的消息回执允许 `commitCurrentMessageText` 在空槽时只写 `msg.mes`。队列复核真实槽位，目标变化记 `swipe-target-changed`，等满 30 秒仍为空记 `swipe-slot-timeout`，两者均跳过本次保存。
-- **回归**：`tests/host-order.mjs`。
+- **回归**：`tests/host-order.mjs` 在 Program、AI 和回退写回后直接观察宿主保存快照。验证自动入队时手动补入队或提前 flush 会掩盖漏存，重复请求合并需单独验证。
 - **禁止**：直接写未物化的槽；把 pending slot 当成 `null` 分支拒绝；把延迟保存改成同步保存。
 - **剩余风险**：页面若在宿主填槽前关闭，异步 flush 可能来不及完成。超时后需核实宿主存档。
 

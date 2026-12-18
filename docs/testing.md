@@ -69,7 +69,7 @@ node --test tests/persistence.mjs
 |---|---|
 | [persistence.mjs](../tests/persistence.mjs) | 优先调用当前上下文的保存方法、同一聊天更换上下文、方法缺失时回退、合并、同名聊天与重开隔离、延迟 Swipe、切换后丢弃记录、同步/异步失败重试、integrity 缺失与跨聊天回执 |
 | [incremental-save-count.mjs](../tests/incremental-save-count.mjs) | 分别在普通净化和 AI 回退到 Program 时触发裁剪，断言宿主各保存一次并核对快照。未直接统计入队次数 |
-| [host-order.mjs](../tests/host-order.mjs) | 流式/非流式 Swipe 顺序，普通净化、AI 和回退的保存快照，异步监听、切换、卸载、超时和重试次数 |
+| [host-order.mjs](../tests/host-order.mjs) | 流式/非流式 Swipe 顺序，Program、AI 和回退自动入队，异步填槽后只保存一次，重复请求合并、切换、卸载、超时和重试次数 |
 | [message-branch.mjs](../tests/message-branch.mjs) | 非 record 消息拒绝、string/object Swipe 语义、Swipe extra 只镜像 `display_text` 并保留其他分支字段 |
 
 ### Deep Clean

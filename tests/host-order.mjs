@@ -28,7 +28,7 @@ function setup(message, options = {}) {
         }],
     });
     const chat = [message];
-    const { host } = installFakeHost({ chat, settings, chatId: 'fixture-chat', saveChat: options.saveChat });
+    const { host } = installFakeHost({ chat, settings, context: { saveChat: options.saveChat } });
     const chatId = getCurrentChatIdentity();
     const session = generationLifecycle.startGeneration({ chatId, chat, mode: 'swipe' });
     generationLifecycle.bindMessage(0, { generationId: session.generationId, chatId, chat });
@@ -47,7 +47,7 @@ function delayedSwipe(t, saveChat) {
     msg.swipes.length++;
     msg.swipe_id = 1;
     const snapshots = [];
-    const h = setup(msg, { saveChat: saveChat || (() => snapshots.push(JSON.parse(JSON.stringify(msg.swipes)))) });
+    const h = setup(msg, { saveChat: saveChat || (() => snapshots.push(structuredClone(msg.swipes))) });
     t.after(async () => {
         resetIncrementalChatSaveState();
         resetAiRewriteRuntimeState();
@@ -58,7 +58,8 @@ function delayedSwipe(t, saveChat) {
 }
 
 for (const mode of ['Program', 'fallback', 'AI']) {
-    test(`${mode} waits for the actual Swipe slot across asynchronous host listeners`, async (t) => {
+    test(`${mode} automatically saves once after the host fills the Swipe slot`, async (t) => {
+        t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
         const { msg, session, settings, snapshots } = delayedSwipe(t);
         if (mode === 'Program') {
             performIncrementalCleanse(0);
@@ -73,20 +74,31 @@ for (const mode of ['Program', 'fallback', 'AI']) {
                 automatic: true, messageId: 0, generationId: session.generationId, chatId: session.chatId,
             }), true);
         }
-        await nextTurn();
-        await nextTurn();
-        assert.equal(msg.mes, mode === 'AI' ? '改写完成。' : cleaned);
+        // Allow the scheduled AI request and its promise chain to finish while the slot is empty.
+        t.mock.timers.tick(1);
+        await new Promise(resolve => setImmediate(resolve));
+        t.mock.timers.tick(100);
+        const expected = mode === 'AI' ? '改写完成。' : cleaned;
+        assert.equal(msg.mes, expected);
         assert.equal(Object.hasOwn(msg.swipes, 1), false);
         assert.deepEqual(snapshots, []);
-        queueIncrementalChatSave();
-        const flushed = flushIncrementalChatSave();
-        await nextTurn();
-        assert.deepEqual(snapshots, []);
         msg.swipes[1] = mode === 'AI' ? { mes: msg.mes } : msg.mes;
-        assert.equal(await flushed, true);
-        assert.deepEqual(snapshots, [msg.swipes]);
+        t.mock.timers.tick(100);
+        await new Promise(resolve => setImmediate(resolve));
+        assert.deepEqual(snapshots, [['prior', mode === 'AI' ? { mes: expected } : expected]]);
+        assert.equal(await flushIncrementalChatSave(), false);
     });
 }
+
+test('repeated save requests coalesce while the same Swipe slot is pending', async t => {
+    const { msg, snapshots } = delayedSwipe(t);
+    queueIncrementalChatSave();
+    queueIncrementalChatSave();
+    assert.deepEqual(snapshots, []);
+    msg.swipes[1] = msg.mes;
+    assert.equal(await flushIncrementalChatSave(), true);
+    assert.deepEqual(snapshots, [['prior', original]]);
+});
 
 test('unload flush retains the pending slot after generation cancellation', async (t) => {
     const { msg, snapshots } = delayedSwipe(t);
@@ -178,7 +190,7 @@ for (const mode of ['queued', 'retry']) {
         const snapshots = [];
         let release;
         const { msg, chat, session } = delayedSwipe(t, () => {
-            snapshots.push(JSON.parse(JSON.stringify(msg.swipes)));
+            snapshots.push(structuredClone(msg.swipes));
             if (snapshots.length === 1) return new Promise(resolve => { release = resolve; });
         });
         msg.swipes[1] = original;
