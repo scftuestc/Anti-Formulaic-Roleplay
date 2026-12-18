@@ -1,6 +1,6 @@
 # 开发文档中心
 
-> 类型：索引 | 状态：current | 最后核对：2026-12-17
+> 类型：索引 | 状态：current | 最后核对：2026-12-18
 
 这里是维护者与开发 Agent 的文档入口。用户说明见根目录 [README](../README.md)，当前版本以 [manifest.json](../manifest.json) 为准。
 
@@ -16,7 +16,7 @@
 | 评估测试风险、准备手工验收 | testing 的[已知缺测区](testing.md#已知缺测区)与[手工验收矩阵](testing.md#手工验收矩阵) |
 | 分支、提交、发布或本地加载 | 按需选读[分支模型](development.md#分支模型)、[提交规范](development.md#提交规范)、[发布流程](development.md#发布流程)或[本地开发](development.md#本地开发) |
 | 修复复发问题 | [pitfalls「陷阱索引」](pitfalls.md#陷阱索引) → 指定 P-xx，不通读其他条目 |
-| 合并 main、评估产品边界变更 | [分支模型](development.md#分支模型) → [决策索引](decisions.md#决策索引)中的 D-001/D-013 等相关条目 → [总体时间线](history.md#总体时间线)对应阶段 |
+| 在 test 吸收 main、评估产品边界变更 | [分支模型](development.md#分支模型) → [决策索引](decisions.md#决策索引)中的 D-020/D-013 等相关条目 → [总体时间线](history.md#总体时间线)对应阶段 |
 | 追查设计原因或版本演变 | [decisions「决策索引」](decisions.md#决策索引)或[history「总体时间线」](history.md#总体时间线)，只展开相关条目 |
 | 维护文档 | [文档地图](#文档地图) → [维护文档](#维护文档)与[校验](#校验)，按变更核对对应章节、源码与回归 |
 

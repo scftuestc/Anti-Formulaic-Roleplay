@@ -10,9 +10,9 @@
 
 ## 硬约束
 
-- 本轮分阶段测试改进只在本地 `test` 分支进行，分批提交，不推送。仅在用户明确确认测试完成并同意合并后，才合入 `dev`。其他日常开发仍在 `dev`。
-- 不要修改、reset、rebase 或直接提交到 `main`，不要 force-push 共享分支。
-- 吸收 main 时从 `dev` 普通 merge 并逐项取舍；禁止整提交 cherry-pick、全选 `ours`/`theirs`。
+- 所有开发、修复、测试、文档和发布准备都在 `test` 分支进行，按问题分批提交。未经用户明确要求不推送。
+- `dev` 仅用于发布。只有用户明确确认 `test` 测试完成并同意合并，才能将其合入 `dev` 并按[发布流程](docs/development.md#发布流程)发布新版本。
+- `main` 仅作上游同步参考，保持只读。需要吸收上游时，在 `test` 上普通 merge 并逐项取舍。禁止整提交 cherry-pick、全选 `ours`/`theirs` 或 force-push 共享分支。
 - 不恢复 TauriTavern、匿名反馈、远程版本检查及其已删除模块。
 - 不恢复 main 的 `localEdits`、片段编辑、AI 正文持久化、全局 AI 预设语义或 Playwright/YAML 栈。
 - 每套预设继续拥有自己的规则和 AI 配置；保持 Luker native quiet proxy / SillyTavern TavernHelper 路由。

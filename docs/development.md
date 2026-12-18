@@ -13,16 +13,16 @@
 
 ## 分支模型
 
-- `dev` 是产品、默认和日常开发分支。不为追求线性历史而 rebase 既有历史。
-- 本轮分阶段测试改进使用本地 `test` 分支，按问题提交测试、必要修复及对应文档，不推送。自动检查通过后仍须等用户明确确认测试完成并同意合并，才能合入 `dev`。
-- `main` 是上游/外部贡献同步线；不直接修改、reset、rebase 或提交。
-- 吸收 main 时从 `dev` 普通 merge，逐项判断“吸收 / dev 已有 / 保留 dev / 不采用”。禁止整提交 cherry-pick、全选 `ours`/`theirs` 或 force-push 共享分支。
-- 原因和既有取舍见 [decisions.md](decisions.md) 的 D-001、D-013；只有合并上游或追查决策时才需要阅读。
+- `test` 是唯一工作分支。开始工作前核对当前分支和工作区。功能、修复、测试、文档、上游适配与发布准备都在这里分批提交。未经用户明确要求不推送。
+- `dev` 仅用于发布。只有用户明确确认 `test` 测试完成并同意合并，才按[发布流程](#发布流程)将稳定内容合入 `dev` 并发布新版本。自动检查通过不代表用户已同意合并。
+- `main` 仅作上游仓库提交的同步参考，保持只读。禁止修改、提交、reset 或 rebase。
+- 需要吸收上游时，在 `test` 上普通 merge `main`，逐项判断“吸收 / test 已有 / 保留 test / 不采用”。不改写已有历史，禁止整提交 cherry-pick、全选 `ours`/`theirs` 或 force-push 共享分支。
+- 仅在合并上游或追查决策时查阅 [D-020](decisions.md#d-020-分支与发布) 与 D-013。
 
 合并上游最低要求：
 
 1. 核对两边 HEAD、共同祖先、工作区、main 独有提交和最终内容差异。
-2. 以 dev 的产品边界与数据安全机制为基线处理冲突；文本无冲突不等于功能兼容。
+2. 以 `test` 的产品边界与数据安全机制为基线处理冲突，逐项核查功能兼容性。
 3. 合并后运行全量测试，并在真实 Luker 验证宿主路径。
 
 ## 本地开发
@@ -64,12 +64,11 @@
 
 ## 发布流程
 
-1. 确认 `dev` 工作区干净、完整测试真实通过，并核对需要的手工验收。
-2. 更新 `manifest.json` 的 `version` 和简短 `update_note`。
-3. 追加 [history.md](history.md) 版本节点；有决策变化时追加 [decisions.md](decisions.md)，并检查用户 README 与 current 手册。
-4. 创建 `chore(release): bump version to X` 提交和与 manifest 版本一致的 annotated tag；沿用当前签名配置。
-5. 在用户明确要求后推送分支和 tag、创建 GitHub Release。当前没有自动 release workflow。
-6. 用户安装说明以根 README 为准，发布摘要以 manifest 和 GitHub Release 为准；不要改写历史或把 main 当发布分支。
+1. 在 `test` 核对完整测试和手工验收结果。等待用户明确确认测试完成并同意合并，未获确认时保留在 `test`。
+2. 在 `test` 更新 `manifest.json` 的 `version` 和简短 `update_note`，追加 [history.md](history.md) 版本节点。有决策变化时追加 [decisions.md](decisions.md)，并检查用户 README 与 current 手册。
+3. 按提交规范复验后，在 `test` 创建 `chore(release): bump version to X` 提交。核对待发布差异和工作区，确保未混入未经用户验收的功能改动。
+4. 将 `test` 合入 `dev`，核对发布结果，在 `dev` 的发布提交创建与 manifest 版本一致的 annotated tag，沿用当前签名配置。后续工作回到 `test`。
+5. 仅在用户明确要求后推送发布分支和 tag、创建 GitHub Release。当前没有自动 release workflow。用户安装说明以根 README 为准，发布摘要以 manifest 和 GitHub Release 为准。
 
 ## 文档维护
 
