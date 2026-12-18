@@ -1,27 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { withGlobals } from './helpers/globals.mjs';
 import { readFileSync } from 'node:fs';
 import { getTavernHelperGenerationApi, getTavernHelperGlobalApi, waitForTavernHelperGenerationApi } from '../src/integrations/tavernHelper.js';
 import { copyDiagnosticText } from '../src/diagnostics/clipboard.js';
 import { getAiConfigIssue } from '../src/aiRewrite/task.js';
 import { initAppContext } from '../src/host/appContext.js';
 import { trackTavernHelperReads } from './helpers/host.mjs';
-
-async function withGlobals(values, run) {
-    const previous = new Map();
-    for (const [key, value] of Object.entries(values)) {
-        previous.set(key, globalThis[key]);
-        if (value === undefined) delete globalThis[key];
-        else globalThis[key] = value;
-    }
-    try { return await run(); }
-    finally {
-        for (const [key, value] of previous) {
-            if (value === undefined) delete globalThis[key];
-            else globalThis[key] = value;
-        }
-    }
-}
 
 test('shared helper discovery refuses Luker before reading the helper global', async t => {
     const reads = trackTavernHelperReads(t, { generateRaw() {}, stopGenerationById() {} });

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { installGlobals } from './helpers/globals.mjs';
 import { getAppContext, initAppContext } from '../src/host/appContext.js';
 import { extensionName, defaultSettings } from '../src/settings/defaults.js';
 import { builtinPresetName } from '../src/presets/builtin.js';
@@ -39,7 +40,13 @@ function makeSelection() {
     };
 }
 
-function installSelectionFixture() {
+function installViewFixture(t) {
+    const previousContext = { ...getAppContext() };
+    const previousState = { ...deepCleanRuntimeState };
+    t.after(() => {
+        initAppContext(previousContext);
+        Object.assign(deepCleanRuntimeState, previousState);
+    });
     const elements = new Map();
     const handlers = new Map();
     let id = 0;
@@ -92,28 +99,29 @@ function installSelectionFixture() {
         };
         return api;
     }
-    globalThis.document = {
+    const document = {
         activeElement: null,
         querySelector: selector => query(selector)[0] || null,
         getElementById: id => elements.get(id) || null,
     };
-    globalThis.$ = selector => typeof selector === 'string' ? wrap(query(selector)) : wrap(selector);
-    $.fn = {};
-    const original = {
-        off(type, selector) { return original; },
-        on(type, selector, handler) { handlers.set(`${type}:${selector}`, handler); return original; },
+    const delegated = {
+        off(type, selector) { handlers.delete(`${type}:${selector}`); return this; },
+        on(type, selector, handler) { handlers.set(`${type}:${selector}`, handler); return this; },
     };
-    globalThis.$ = selector => selector === globalThis.document ? original : typeof selector === 'string' ? wrap(query(selector)) : wrap(selector);
+    t.after(installGlobals({
+        document,
+        $: selector => selector === document ? delegated : wrap(typeof selector === 'string' ? query(selector) : selector),
+    }));
     const register = (selector, tag = 'div') => { const node = element(tag, selector); elements.set(node.id || `${tag}-${++id}`, node); return node; };
     for (const selector of ['#blai-deep-clean-workspace', '#blai-deep-clean-content', '#blai-deep-clean-header-actions', '#blai-deep-clean-eyebrow', '#blai-deep-clean-title', '#blai-deep-clean-description', '#blai-deep-clean-controls', '#blai-deep-clean-live']) register(selector);
     initAppContext({ extension_settings: { [extensionName]: { ...structuredClone(defaultSettings), guidedTourSeen: { main: true, deepClean: true } } } });
+    const content = elements.get('blai-deep-clean-content');
     return {
-        register,
+        content, register, handlers,
         render(selection) {
             deepCleanRuntimeState.deepCleanPhase = 'initial-selection';
             deepCleanRuntimeState.deepCleanSelection = selection;
             renderDeepCleanInitialSelection(selection, {});
-            const content = elements.get('blai-deep-clean-content');
             const panel = register(`#blai-deep-clean-character-panel`);
             panel.setAttribute('data-deep-clean-resource-panel', 'character');
             const search = register('#blai-deep-clean-character-search', 'input');
@@ -132,19 +140,11 @@ function installSelectionFixture() {
             }
             return { content, panel, search, list, summary, total };
         },
-        handlers,
-        restore() {
-            deepCleanRuntimeState.deepCleanPhase = null;
-            deepCleanRuntimeState.deepCleanSelection = null;
-            delete globalThis.document;
-            delete globalThis.$;
-        },
     };
 }
 
 test('AI batch choices follow the selected preset and freeze only for the current run', t => {
-    const fixture = installSelectionFixture();
-    t.after(fixture.restore);
+    const fixture = installViewFixture(t);
     const presets = {
         [builtinPresetName]: { aiRewrite: { maxItemsPerRequest: 10 } },
         small: { aiRewrite: { maxItemsPerRequest: 2 } },
@@ -184,39 +184,33 @@ test('AI batch choices follow the selected preset and freeze only for the curren
     assert.equal(input.preset.aiRewrite.maxItemsPerRequest, 10);
 });
 
-test('resource selection updates only the active list and preserves search', () => {
-    const fixture = installSelectionFixture();
-    try {
-        const selection = makeSelection();
-        const dom = fixture.render(selection);
-        const contentWrites = dom.content.htmlWrites;
-        const search = dom.search;
-        const list = dom.list;
-        selection.characterKeys = ['char&b'];
-        updateDeepCleanSelectionProjection(selection, { kind: 'character' });
-        assert.equal(dom.content.htmlWrites, contentWrites);
-        assert.equal(queryNode(fixture, '#blai-deep-clean-character-search'), search);
-        assert.equal(list.htmlWrites, 1);
-        assert.match(list.html, /data-deep-clean-value="char%26b" checked/u);
-        assert.ok(list.html.indexOf('Beta') < list.html.indexOf('Alpha'), 'selected resources stay before unselected resources');
-        assert.match(dom.summary.html, /已选择 <strong>1<\/strong>/u);
-        assert.match(dom.total.html, /共选择 <strong>1<\/strong>/u);
-        assert.equal(elementsText(fixture, '#blai-deep-clean-character-tab span'), '1');
-        search.value = 'Beta';
-        updateDeepCleanSelectionProjection(selection, { kind: 'character', searchName: 'characters' });
-        assert.equal(queryNode(fixture, '#blai-deep-clean-character-search'), search);
-        assert.doesNotMatch(list.html, /Alpha/u);
-        assert.match(list.html, /Beta/u);
-        assert.equal(dom.content.htmlWrites, contentWrites);
-    } finally { fixture.restore(); }
+test('resource selection updates only the active list and preserves search', t => {
+    const fixture = installViewFixture(t);
+    const selection = makeSelection();
+    const dom = fixture.render(selection);
+    const contentWrites = dom.content.htmlWrites;
+    const search = dom.search;
+    const list = dom.list;
+    selection.characterKeys = ['char&b'];
+    updateDeepCleanSelectionProjection(selection, { kind: 'character' });
+    assert.equal(dom.content.htmlWrites, contentWrites);
+    assert.equal($('#blai-deep-clean-character-search')[0], search);
+    assert.equal(list.htmlWrites, 1);
+    assert.match(list.html, /data-deep-clean-value="char%26b" checked/u);
+    assert.ok(list.html.indexOf('Beta') < list.html.indexOf('Alpha'), 'selected resources stay before unselected resources');
+    assert.match(dom.summary.html, /已选择 <strong>1<\/strong>/u);
+    assert.match(dom.total.html, /共选择 <strong>1<\/strong>/u);
+    assert.equal($('#blai-deep-clean-character-tab span').text(), '1');
+    search.value = 'Beta';
+    updateDeepCleanSelectionProjection(selection, { kind: 'character', searchName: 'characters' });
+    assert.equal($('#blai-deep-clean-character-search')[0], search);
+    assert.doesNotMatch(list.html, /Alpha/u);
+    assert.match(list.html, /Beta/u);
+    assert.equal(dom.content.htmlWrites, contentWrites);
 });
 
-function queryNode(fixture, selector) { return globalThis.$(selector)[0]; }
-function elementsText(fixture, selector) { return globalThis.$(selector).text(); }
-
-function installProgressFixture() {
-    const fixture = installSelectionFixture();
-    const content = queryNode(fixture, '#blai-deep-clean-content');
+function installProgressFixture(t) {
+    const { register, content } = installViewFixture(t);
     const nodes = {};
     for (const [name, selector, tag] of [
         ['detail', '[data-deep-clean-progress-detail]', 'p'],
@@ -226,7 +220,7 @@ function installProgressFixture() {
         ['status', '.blai-deep-clean-batch-status', 'p'],
         ['lookahead', '#blai-deep-clean-lookahead', 'aside'],
     ]) {
-        nodes[name] = fixture.register(selector, tag);
+        nodes[name] = register(selector, tag);
         nodes[name].parent = content;
         const attribute = selector.match(/^\[([^\]]+)\]$/u)?.[1];
         if (attribute) nodes[name].setAttribute(attribute, '');
@@ -239,7 +233,7 @@ function installProgressFixture() {
         const key = content.html.match(/data-deep-clean-batch-key="([^"]*)"/u)?.[1] || '';
         nodes.summary.setAttribute('data-deep-clean-batch-key', key);
     };
-    return { fixture, content, nodes, syncSummary };
+    return { content, nodes, syncSummary };
 }
 
 function progressRun() {
@@ -253,8 +247,8 @@ function progressRun() {
 }
 
 test('stopping a review save shows the pending state, previous receipts and escaped failures once', async t => {
-    const { fixture, content } = installProgressFixture();
-    t.after(() => fixture.restore());
+    const fixture = installViewFixture(t);
+    const { content } = fixture;
     bindDeepCleanEvents();
     const stop = fixture.register('#blai-deep-clean-stop', 'button');
     const apply = fixture.register('#blai-deep-clean-apply', 'button');
@@ -296,8 +290,7 @@ test('stopping a review save shows the pending state, previous receipts and esca
 });
 
 test('completion reports failed items separately from applied and retained items across batches', t => {
-    const { fixture, content } = installProgressFixture();
-    t.after(() => fixture.restore());
+    const { content } = installViewFixture(t);
     const lifecycle = {
         run: {
             input: { characterKeys: ['fixture.png'], chats: [], processingMode: 'program' },
@@ -325,237 +318,211 @@ test('completion reports failed items separately from applied and retained items
     assert.doesNotMatch(content.html, /存在失败项|fixture\.png|conflict/u);
 });
 
-test('completion separates failed AI items from successful fallback writes', () => {
-    const { fixture, content } = installProgressFixture();
-    try {
-        renderDeepCleanComplete({
-            characterResourceCount: 1, chatBranchResourceCount: 0, scannedItemCount: 2, affectedItemCount: 2,
-            hasFailures: true,
-            appliedItemCount: 2, retainedOriginalItemCount: 0, failedItemCount: 0,
-            totalAiRequestCount: 1, successfulAiRequestCount: 0, partialAiRequestCount: 1, failedAiRequestCount: 0,
-            aiFailedItemCount: 1, aiFailedAppliedItemCount: 1, aiFailedOriginalItemCount: 0, oversizedAiItemCount: 0,
-        });
-        assert.match(content.html, /已完成，存在失败项/);
-        assert.match(content.html, /部分成功<\/dt>\s*<dd>1/);
-        assert.match(content.html, /AI 处理失败/);
-        assert.match(content.html, /已应用其他结果<\/dt>\s*<dd>1/);
-        assert.doesNotMatch(content.html, /AI 失败保留原文/);
-    } finally { fixture.restore(); }
+test('completion separates failed AI items from successful fallback writes', t => {
+    const { content } = installViewFixture(t);
+    renderDeepCleanComplete({
+        characterResourceCount: 1, chatBranchResourceCount: 0, scannedItemCount: 2, affectedItemCount: 2,
+        hasFailures: true,
+        appliedItemCount: 2, retainedOriginalItemCount: 0, failedItemCount: 0,
+        totalAiRequestCount: 1, successfulAiRequestCount: 0, partialAiRequestCount: 1, failedAiRequestCount: 0,
+        aiFailedItemCount: 1, aiFailedAppliedItemCount: 1, aiFailedOriginalItemCount: 0, oversizedAiItemCount: 0,
+    });
+    assert.match(content.html, /已完成，存在失败项/);
+    assert.match(content.html, /部分成功<\/dt>\s*<dd>1/);
+    assert.match(content.html, /AI 处理失败/);
+    assert.match(content.html, /已应用其他结果<\/dt>\s*<dd>1/);
+    assert.doesNotMatch(content.html, /AI 失败保留原文/);
 });
 
-test('completion escapes host resource labels once and preserves a zero key', () => {
-    const { fixture, content } = installProgressFixture();
-    try {
-        renderDeepCleanComplete({
-            characterResourceCount: 1, chatBranchResourceCount: 0, scannedItemCount: 1, affectedItemCount: 1,
-            hasFailures: true, appliedItemCount: 0, retainedOriginalItemCount: 0, failedItemCount: 1,
-            failedUnits: [{ resourceType: '<host>', resourceKey: 0, error: `"A" & 'B'` }],
-        });
-        assert.ok(content.html.includes('<strong>&lt;host&gt;</strong> 0：&quot;A&quot; &amp; &#39;B&#39;'));
-    } finally { fixture.restore(); }
+test('completion escapes host resource labels once and preserves a zero key', t => {
+    const { content } = installViewFixture(t);
+    renderDeepCleanComplete({
+        characterResourceCount: 1, chatBranchResourceCount: 0, scannedItemCount: 1, affectedItemCount: 1,
+        hasFailures: true, appliedItemCount: 0, retainedOriginalItemCount: 0, failedItemCount: 1,
+        failedUnits: [{ resourceType: '<host>', resourceKey: 0, error: `"A" & 'B'` }],
+    });
+    assert.ok(content.html.includes('<strong>&lt;host&gt;</strong> 0：&quot;A&quot; &amp; &#39;B&#39;'));
 });
 
-test('diagnostics distinguish write failures from AI failures without reclassifying older records', () => {
-    const fixture = installSelectionFixture();
-    try {
-        const panel = fixture.register('#blai-diagnostics-workspace-content');
-        fixture.register('#blai-ai-debug-log').parent = panel;
-        fixture.register('#blai-ai-monitor-output').parent = panel;
-        renderDiagnostics({
-            latestFailure: { summary: {
-                failedItemCount: 16, partialAiRequestCount: 1, failedAiRequestCount: 2, aiFailedItemCount: 3,
-                writeFailureCounts: { http_409: 1, conflict: 1 }, partialWriteUnitCount: 1,
-                aiFailureCounts: { timeout: 1, http_429: 1, id_mismatch: 1 },
-            } },
-            previousFailure: { summary: { failedItemCount: 3, failedAiRequestCount: 1 } },
-        });
-        assert.match(panel.innerHTML, /写入失败或需复核<\/dt><dd>16/);
-        assert.match(panel.innerHTML, /写入失败原因.*HTTP 409.*1.*内容冲突.*1/);
-        assert.match(panel.innerHTML, /已写入需复核.*<\/dt><dd>1/);
-        assert.match(panel.innerHTML, /AI 请求部分成功<\/dt><dd>1/);
-        assert.match(panel.innerHTML, /AI 处理失败项<\/dt><dd>3/);
-        assert.match(panel.innerHTML, /AI 失败原因.*超时.*1.*HTTP 429.*1.*ID 不匹配.*1/);
-        assert.match(panel.innerHTML, /<dt>失败项<\/dt><dd>3/);
-    } finally { fixture.restore(); }
+test('diagnostics distinguish write failures from AI failures without reclassifying older records', t => {
+    const fixture = installViewFixture(t);
+    const panel = fixture.register('#blai-diagnostics-workspace-content');
+    fixture.register('#blai-ai-debug-log').parent = panel;
+    fixture.register('#blai-ai-monitor-output').parent = panel;
+    renderDiagnostics({
+        latestFailure: { summary: {
+            failedItemCount: 16, partialAiRequestCount: 1, failedAiRequestCount: 2, aiFailedItemCount: 3,
+            writeFailureCounts: { http_409: 1, conflict: 1 }, partialWriteUnitCount: 1,
+            aiFailureCounts: { timeout: 1, http_429: 1, id_mismatch: 1 },
+        } },
+        previousFailure: { summary: { failedItemCount: 3, failedAiRequestCount: 1 } },
+    });
+    assert.match(panel.innerHTML, /写入失败或需复核<\/dt><dd>16/);
+    assert.match(panel.innerHTML, /写入失败原因.*HTTP 409.*1.*内容冲突.*1/);
+    assert.match(panel.innerHTML, /已写入需复核.*<\/dt><dd>1/);
+    assert.match(panel.innerHTML, /AI 请求部分成功<\/dt><dd>1/);
+    assert.match(panel.innerHTML, /AI 处理失败项<\/dt><dd>3/);
+    assert.match(panel.innerHTML, /AI 失败原因.*超时.*1.*HTTP 429.*1.*ID 不匹配.*1/);
+    assert.match(panel.innerHTML, /<dt>失败项<\/dt><dd>3/);
 });
 
-test('scan progress patches fixed fields and rebuilds for a new stage', () => {
-    const { fixture, content, nodes, syncSummary } = installProgressFixture();
-    try {
-        const run = progressRun();
-        let sourceReads = 0;
-        run.contentItems = run.contentItems.map(item => ({
-            ...item,
-            get originalText() { sourceReads++; return item.originalText; },
-        }));
-        deepCleanRuntimeState.deepCleanSelection = { run };
-        renderDeepCleanScanProgress({ stage: 'analyze', current: 0, total: 2 });
-        syncSummary();
-        const initialHtml = content.html;
-        nodes.detail.text = '';
-        renderDeepCleanScanProgress({ stage: 'analyze', current: 1, total: 2 });
-        assert.equal(sourceReads, 2);
-        assert.equal(content.html, initialHtml);
-        assert.equal(nodes.stage.text, '1 / 2 · 50%');
-        assert.equal(nodes.progress.getAttribute('value'), '1');
-        assert.equal(nodes.progress.getAttribute('max'), '2');
-        renderDeepCleanScanProgress({ stage: 'summarize' });
-        assert.notEqual(content.html, initialHtml);
-        assert.match(content.html, /汇总结果/u);
-    } finally { fixture.restore(); }
+test('scan progress patches fixed fields and rebuilds for a new stage', t => {
+    const { content, nodes, syncSummary } = installProgressFixture(t);
+    const run = progressRun();
+    let sourceReads = 0;
+    run.contentItems = run.contentItems.map(item => ({
+        ...item,
+        get originalText() { sourceReads++; return item.originalText; },
+    }));
+    deepCleanRuntimeState.deepCleanSelection = { run };
+    renderDeepCleanScanProgress({ stage: 'analyze', current: 0, total: 2 });
+    syncSummary();
+    const initialHtml = content.html;
+    nodes.detail.text = '';
+    renderDeepCleanScanProgress({ stage: 'analyze', current: 1, total: 2 });
+    assert.equal(sourceReads, 2);
+    assert.equal(content.html, initialHtml);
+    assert.equal(nodes.stage.text, '1 / 2 · 50%');
+    assert.equal(nodes.progress.getAttribute('value'), '1');
+    assert.equal(nodes.progress.getAttribute('max'), '2');
+    renderDeepCleanScanProgress({ stage: 'summarize' });
+    assert.notEqual(content.html, initialHtml);
+    assert.match(content.html, /汇总结果/u);
 });
 
-test('batch progress reuses AI stage nodes and rejects a different batch', () => {
-    const { fixture, content, nodes, syncSummary } = installProgressFixture();
-    try {
-        deepCleanRuntimeState.deepCleanSelection = { run: progressRun() };
-        const progress = { stage: 'ai-processing', completed: 0, planned: 2, itemIndexes: [0, 1], itemCount: 2, sourceCharacterCount: 11 };
-        renderDeepCleanBatchProgress(progress);
-        syncSummary();
-        const initialHtml = content.html;
-        const waiting = { ...progress, completed: 1, rateLimitWaitMs: 3800 };
-        renderDeepCleanBatchProgress(waiting);
-        assert.equal(nodes.stage.text, 'AI 请求限流，等待约 4 秒 · 1 / 2 · 50%');
-        renderDeepCleanLookaheadProgress(waiting);
-        assert.match(nodes.lookahead.html, /AI 请求限流，等待约 4 秒/u);
-        renderDeepCleanBatchProgress({ ...progress, completed: 1 });
-        assert.equal(content.html, initialHtml);
-        assert.equal(nodes.detail.text, '11 字符 · 2 个内容项');
-        assert.equal(nodes.stage.text, '等待 AI 返回 · 1 / 2 · 50%');
-        assert.equal(nodes.progress.getAttribute('value'), '1');
-        renderDeepCleanBatchProgress({ ...progress, completed: 1, itemIndexes: [0] });
-        assert.notEqual(content.html, initialHtml);
-        assert.match(content.html, /data-deep-clean-batch-key="\[0\]"/u);
-    } finally { fixture.restore(); }
+test('batch progress reuses AI stage nodes and rejects a different batch', t => {
+    const { content, nodes, syncSummary } = installProgressFixture(t);
+    deepCleanRuntimeState.deepCleanSelection = { run: progressRun() };
+    const progress = { stage: 'ai-processing', completed: 0, planned: 2, itemIndexes: [0, 1], itemCount: 2, sourceCharacterCount: 11 };
+    renderDeepCleanBatchProgress(progress);
+    syncSummary();
+    const initialHtml = content.html;
+    const waiting = { ...progress, completed: 1, rateLimitWaitMs: 3800 };
+    renderDeepCleanBatchProgress(waiting);
+    assert.equal(nodes.stage.text, 'AI 请求限流，等待约 4 秒 · 1 / 2 · 50%');
+    renderDeepCleanLookaheadProgress(waiting);
+    assert.match(nodes.lookahead.html, /AI 请求限流，等待约 4 秒/u);
+    renderDeepCleanBatchProgress({ ...progress, completed: 1 });
+    assert.equal(content.html, initialHtml);
+    assert.equal(nodes.detail.text, '11 字符 · 2 个内容项');
+    assert.equal(nodes.stage.text, '等待 AI 返回 · 1 / 2 · 50%');
+    assert.equal(nodes.progress.getAttribute('value'), '1');
+    renderDeepCleanBatchProgress({ ...progress, completed: 1, itemIndexes: [0] });
+    assert.notEqual(content.html, initialHtml);
+    assert.match(content.html, /data-deep-clean-batch-key="\[0\]"/u);
 });
 
-test('apply updates real unit counts and unchanged lookahead skips DOM writes', () => {
-    const { fixture, content, nodes, syncSummary } = installProgressFixture();
-    try {
-        deepCleanRuntimeState.deepCleanSelection = {
-            run: progressRun(),
-            currentReviewSession: { processedRun: { ...progressRun(), reviewBatch: { itemIndexes: [0, 1], sourceCharacterCount: 11 } } },
-        };
-        renderDeepCleanApplyProgress({ completed: 0, total: 2 });
-        syncSummary();
-        const initialHtml = content.html;
-        renderDeepCleanApplyProgress({ completed: 1, total: 2, resourceType: 'world-book', resourceKey: 'book', status: 'applied' });
-        assert.equal(content.html, initialHtml);
-        assert.equal(nodes.detail.text, '世界书 · book · 已应用');
-        assert.equal(nodes.stage.text, '1 / 2');
-        const lookaheadProgress = { stage: 'program-processing', itemIndexes: [0, 1], sourceCharacterCount: 11 };
-        renderDeepCleanLookaheadProgress(lookaheadProgress);
-        assert.equal(nodes.lookahead.htmlWrites, 1);
-        renderDeepCleanLookaheadProgress(lookaheadProgress);
-        assert.equal(nodes.lookahead.htmlWrites, 1);
-        renderDeepCleanLookaheadProgress({ ...lookaheadProgress, stage: 'failed', error: 'partial failure' });
-        assert.equal(nodes.lookahead.htmlWrites, 2);
-        assert.match(nodes.lookahead.html, /partial failure/u);
-    } finally { fixture.restore(); }
+test('apply updates real unit counts and unchanged lookahead skips DOM writes', t => {
+    const { content, nodes, syncSummary } = installProgressFixture(t);
+    deepCleanRuntimeState.deepCleanSelection = {
+        run: progressRun(),
+        currentReviewSession: { processedRun: { ...progressRun(), reviewBatch: { itemIndexes: [0, 1], sourceCharacterCount: 11 } } },
+    };
+    renderDeepCleanApplyProgress({ completed: 0, total: 2 });
+    syncSummary();
+    const initialHtml = content.html;
+    renderDeepCleanApplyProgress({ completed: 1, total: 2, resourceType: 'world-book', resourceKey: 'book', status: 'applied' });
+    assert.equal(content.html, initialHtml);
+    assert.equal(nodes.detail.text, '世界书 · book · 已应用');
+    assert.equal(nodes.stage.text, '1 / 2');
+    const lookaheadProgress = { stage: 'program-processing', itemIndexes: [0, 1], sourceCharacterCount: 11 };
+    renderDeepCleanLookaheadProgress(lookaheadProgress);
+    assert.equal(nodes.lookahead.htmlWrites, 1);
+    renderDeepCleanLookaheadProgress(lookaheadProgress);
+    assert.equal(nodes.lookahead.htmlWrites, 1);
+    renderDeepCleanLookaheadProgress({ ...lookaheadProgress, stage: 'failed', error: 'partial failure' });
+    assert.equal(nodes.lookahead.htmlWrites, 2);
+    assert.match(nodes.lookahead.html, /partial failure/u);
 });
 
-test('a replacement run cannot patch the previous run progress view', () => {
-    const { fixture, content, nodes, syncSummary } = installProgressFixture();
-    try {
-        const run = progressRun();
-        deepCleanRuntimeState.deepCleanSelection = { run };
-        const progress = { stage: 'ai-processing', completed: 0, planned: 2, itemIndexes: [0, 1], itemCount: 2, sourceCharacterCount: 11 };
-        renderDeepCleanBatchProgress(progress);
-        syncSummary();
-        const initialHtml = content.html;
-        deepCleanRuntimeState.deepCleanSelection = { run: progressRun() };
-        renderDeepCleanBatchProgress({ ...progress, completed: 1 });
-        assert.notEqual(content.html, initialHtml);
-        assert.match(content.html, /1 \/ 2 · 50%/u);
-    } finally { fixture.restore(); }
+test('a replacement run cannot patch the previous run progress view', t => {
+    const { content, syncSummary } = installProgressFixture(t);
+    const run = progressRun();
+    deepCleanRuntimeState.deepCleanSelection = { run };
+    const progress = { stage: 'ai-processing', completed: 0, planned: 2, itemIndexes: [0, 1], itemCount: 2, sourceCharacterCount: 11 };
+    renderDeepCleanBatchProgress(progress);
+    syncSummary();
+    const initialHtml = content.html;
+    deepCleanRuntimeState.deepCleanSelection = { run: progressRun() };
+    renderDeepCleanBatchProgress({ ...progress, completed: 1 });
+    assert.notEqual(content.html, initialHtml);
+    assert.match(content.html, /1 \/ 2 · 50%/u);
 });
 
-test('a mode change rebuilds the pipeline instead of reusing its fields', () => {
-    const { fixture, content, nodes, syncSummary } = installProgressFixture();
-    try {
-        const run = progressRun();
-        deepCleanRuntimeState.deepCleanSelection = { run };
-        const progress = { stage: 'program-processing', itemIndexes: [0, 1], itemCount: 2, sourceCharacterCount: 11 };
-        renderDeepCleanBatchProgress(progress);
-        syncSummary();
-        const initialHtml = content.html;
-        run.input = { processingMode: 'program', programApplyPolicy: 'direct' };
-        renderDeepCleanBatchProgress(progress);
-        assert.notEqual(content.html, initialHtml);
-        assert.match(content.html, /正在处理并直接应用/u);
-    } finally { fixture.restore(); }
+test('a mode change rebuilds the pipeline instead of reusing its fields', t => {
+    const { content, syncSummary } = installProgressFixture(t);
+    const run = progressRun();
+    deepCleanRuntimeState.deepCleanSelection = { run };
+    const progress = { stage: 'program-processing', itemIndexes: [0, 1], itemCount: 2, sourceCharacterCount: 11 };
+    renderDeepCleanBatchProgress(progress);
+    syncSummary();
+    const initialHtml = content.html;
+    run.input = { processingMode: 'program', programApplyPolicy: 'direct' };
+    renderDeepCleanBatchProgress(progress);
+    assert.notEqual(content.html, initialHtml);
+    assert.match(content.html, /正在处理并直接应用/u);
 });
 
-test('incomplete progress fields fall back to a full projection', () => {
-    const { fixture, content, nodes, syncSummary } = installProgressFixture();
-    try {
-        deepCleanRuntimeState.deepCleanSelection = { run: progressRun() };
-        const progress = { stage: 'ai-processing', completed: 0, planned: 2, itemIndexes: [0], itemCount: 1, sourceCharacterCount: 5 };
-        renderDeepCleanBatchProgress(progress);
-        syncSummary();
-        const initialHtml = content.html;
-        nodes.progress.parent = null;
-        renderDeepCleanBatchProgress({ ...progress, completed: 1 });
-        assert.notEqual(content.html, initialHtml);
-        assert.match(content.html, /1 \/ 2 · 50%/u);
-    } finally { fixture.restore(); }
+test('incomplete progress fields fall back to a full projection', t => {
+    const { content, nodes, syncSummary } = installProgressFixture(t);
+    deepCleanRuntimeState.deepCleanSelection = { run: progressRun() };
+    const progress = { stage: 'ai-processing', completed: 0, planned: 2, itemIndexes: [0], itemCount: 1, sourceCharacterCount: 5 };
+    renderDeepCleanBatchProgress(progress);
+    syncSummary();
+    const initialHtml = content.html;
+    nodes.progress.parent = null;
+    renderDeepCleanBatchProgress({ ...progress, completed: 1 });
+    assert.notEqual(content.html, initialHtml);
+    assert.match(content.html, /1 \/ 2 · 50%/u);
 });
 
-test('unchanged lookahead skips both identity projection and DOM writes', () => {
-    const { fixture, nodes } = installProgressFixture();
-    try {
-        const run = progressRun();
-        let identityReads = 0;
-        run.contentItems = run.contentItems.map(item => ({
-            ...item,
-            get kind() { identityReads++; return item.kind; },
-        }));
-        deepCleanRuntimeState.deepCleanSelection = { run };
-        const progress = { stage: 'program-processing', itemIndexes: [0, 1], sourceCharacterCount: 11 };
-        renderDeepCleanLookaheadProgress(progress);
-        const readsAfterRender = identityReads;
-        renderDeepCleanLookaheadProgress(progress);
-        assert.equal(identityReads, readsAfterRender);
-        assert.equal(nodes.lookahead.htmlWrites, 1);
-    } finally { fixture.restore(); }
+test('unchanged lookahead skips both identity projection and DOM writes', t => {
+    const { nodes } = installProgressFixture(t);
+    const run = progressRun();
+    let identityReads = 0;
+    run.contentItems = run.contentItems.map(item => ({
+        ...item,
+        get kind() { identityReads++; return item.kind; },
+    }));
+    deepCleanRuntimeState.deepCleanSelection = { run };
+    const progress = { stage: 'program-processing', itemIndexes: [0, 1], sourceCharacterCount: 11 };
+    renderDeepCleanLookaheadProgress(progress);
+    const readsAfterRender = identityReads;
+    renderDeepCleanLookaheadProgress(progress);
+    assert.equal(identityReads, readsAfterRender);
+    assert.equal(nodes.lookahead.htmlWrites, 1);
 });
 
-test('bound checkbox updates the selected set without replacing the page', () => {
-    const fixture = installSelectionFixture();
-    try {
-        const selection = makeSelection();
-        const dom = fixture.render(selection);
-        bindDeepCleanEvents();
-        const handler = fixture.handlers.get('change:[data-deep-clean-resource]');
-        const input = fixture.register('resource-checkbox', 'input');
-        input.setAttribute('data-deep-clean-resource', 'character');
-        input.setAttribute('data-deep-clean-value', 'char%26b');
-        input.checked = true;
-        const contentWrites = dom.content.htmlWrites;
-        handler.call(input);
-        assert.deepEqual(selection.characterKeys, ['char&b']);
-        assert.equal(dom.content.htmlWrites, contentWrites);
-        assert.equal(queryNode(fixture, '#blai-deep-clean-character-search'), dom.search);
-        assert.match(dom.list.html, /data-deep-clean-value="char%26b" checked/u);
-        assert.match(dom.summary.html, /已选择 <strong>1<\/strong>/u);
-    } finally { fixture.restore(); }
+test('bound checkbox updates the selected set without replacing the page', t => {
+    const fixture = installViewFixture(t);
+    const selection = makeSelection();
+    const dom = fixture.render(selection);
+    bindDeepCleanEvents();
+    const handler = fixture.handlers.get('change:[data-deep-clean-resource]');
+    const input = fixture.register('resource-checkbox', 'input');
+    input.setAttribute('data-deep-clean-resource', 'character');
+    input.setAttribute('data-deep-clean-value', 'char%26b');
+    input.checked = true;
+    const contentWrites = dom.content.htmlWrites;
+    handler.call(input);
+    assert.deepEqual(selection.characterKeys, ['char&b']);
+    assert.equal(dom.content.htmlWrites, contentWrites);
+    assert.equal($('#blai-deep-clean-character-search')[0], dom.search);
+    assert.match(dom.list.html, /data-deep-clean-value="char%26b" checked/u);
+    assert.match(dom.summary.html, /已选择 <strong>1<\/strong>/u);
 });
 
-test('bound search input uses the scoped list projection', () => {
-    const fixture = installSelectionFixture();
-    try {
-        const selection = makeSelection();
-        const dom = fixture.render(selection);
-        deepCleanRuntimeState.deepCleanPhase = 'initial-selection';
-        deepCleanRuntimeState.deepCleanSelection = selection;
-        bindDeepCleanEvents();
-        const handler = fixture.handlers.get('input:[data-deep-clean-search]');
-        assert.equal(typeof handler, 'function');
-        const input = dom.search;
-        input.value = 'Beta';
-        handler.call(input);
-        assert.equal(queryNode(fixture, '#blai-deep-clean-character-search'), input);
-        assert.match(dom.list.html, /Beta/u);
-        assert.doesNotMatch(dom.list.html, /Alpha/u);
-    } finally { fixture.restore(); }
+test('bound search input uses the scoped list projection', t => {
+    const fixture = installViewFixture(t);
+    const selection = makeSelection();
+    const dom = fixture.render(selection);
+    bindDeepCleanEvents();
+    const handler = fixture.handlers.get('input:[data-deep-clean-search]');
+    assert.equal(typeof handler, 'function');
+    const input = dom.search;
+    input.value = 'Beta';
+    handler.call(input);
+    assert.equal($('#blai-deep-clean-character-search')[0], input);
+    assert.match(dom.list.html, /Beta/u);
+    assert.doesNotMatch(dom.list.html, /Alpha/u);
 });

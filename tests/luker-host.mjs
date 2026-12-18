@@ -8,6 +8,7 @@ import { bindAiSettingsEvents } from '../src/aiRewrite/settingsEvents.js';
 import { snapshotAiCommunicationRequest } from '../src/aiRewrite/communicationMonitor.js';
 import { applySavedChatIntegrity } from '../src/deepClean/apply/chat.js';
 import { getAppContext, initAppContext } from '../src/host/appContext.js';
+import { installGlobals } from './helpers/globals.mjs';
 import { installDocumentStub, installFakeHost, resetHostGlobals, trackTavernHelperReads } from './helpers/host.mjs';
 
 test('Luker detection uses the host global without changing other hosts', () => {
@@ -33,17 +34,9 @@ test('Luker and rule-routed hosts use the native proxy; plain SillyTavern keeps 
 });
 
 async function refreshModelsFromSettings(t) {
-    const previous = { document: globalThis.document, window: globalThis.window, $: globalThis.$ };
-    t.after(() => {
-        for (const [key, value] of Object.entries(previous)) {
-            if (value === undefined) delete globalThis[key];
-            else globalThis[key] = value;
-        }
-    });
-    installDocumentStub();
-    globalThis.window = { matchMedia: () => ({ matches: true, addEventListener() {} }) };
+    t.after(installDocumentStub());
     let click, state;
-    globalThis.$ = target => ({
+    const $ = target => ({
         length: 0,
         off() { return this; },
         on(type, selector, handler) {
@@ -58,6 +51,7 @@ async function refreshModelsFromSettings(t) {
         text() { return this; }, prop() { return this; }, val() { return this; },
         toggleClass() { return this; }, insertAfter() { return this; }, appendTo() { return this; },
     });
+    t.after(installGlobals({ $, window: { matchMedia: () => ({ matches: true, addEventListener() {} }) } }));
     bindAiSettingsEvents();
     assert.equal(typeof click, 'function');
     click({ preventDefault() {} });

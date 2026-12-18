@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { withGlobals } from './helpers/globals.mjs';
 import { readFileSync } from 'node:fs';
 import {
     bindComposerButtonAiRewriteEvent,
@@ -80,21 +81,6 @@ function makeDocument() {
         },
     };
     return { document, form, root };
-}
-
-function withGlobals(values, run) {
-    const previous = new Map();
-    for (const [key, value] of Object.entries(values)) {
-        previous.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
-        if (value === undefined) delete globalThis[key];
-        else globalThis[key] = value;
-    }
-    return Promise.resolve().then(run).finally(() => {
-        for (const [key, descriptor] of previous) {
-            if (descriptor === undefined) delete globalThis[key];
-            else Object.defineProperty(globalThis, key, descriptor);
-        }
-    });
 }
 
 function makeHelper(trees) {
@@ -203,12 +189,11 @@ test('Luker button sync and legacy cleanup never read the local or parent helper
     const readHelper = () => { reads++; return undefined; };
     await withGlobals({
         Luker: { getContext() {} },
-        TavernHelper: undefined,
+        get TavernHelper() { return readHelper(); },
         parent: { get TavernHelper() { return readHelper(); } },
         document: fixture.document,
         MutationObserver: undefined,
     }, async () => {
-        Object.defineProperty(globalThis, 'TavernHelper', { configurable: true, get: readHelper });
         assert.equal(syncComposerButton(true), true);
         assert.ok(fixture.document.getElementById(nativeComposerButtonId));
         assert.equal(await cleanupLegacyComposerButtonScript(), null);
@@ -354,20 +339,19 @@ test('failed SillyTavern button toggles restore saved intent and do not report s
     const fixture = makeDocument();
     const settings = structuredClone(defaultSettings);
     let saves = 0;
-    const previous = { $: globalThis.$, window: globalThis.window };
     const timers = new Set();
-    globalThis.$ = () => ({
+    const $ = () => ({
         attr: () => 'auto', remove() {}, find() { return this; }, detach() { return this; },
         addClass() { return this; }, append() {}, text() { return this; }, on() {}, removeClass() {},
     });
-    globalThis.window = {
+    const window = {
         setTimeout(callback) { const timer = setTimeout(callback, 3600000); timer.unref(); timers.add(timer); return timer; },
         clearTimeout(timer) { clearTimeout(timer); timers.delete(timer); },
     };
     try {
         initAppContext({ extension_settings: { [extensionName]: settings }, saveSettingsDebounced() { saves++; } });
         await withGlobals({
-            Luker: undefined,
+            $, window, Luker: undefined,
             TavernHelper: { updateScriptTreesWith() { throw new Error('fixture script write failed'); } },
             document: fixture.document,
         }, async () => {
@@ -378,8 +362,6 @@ test('failed SillyTavern button toggles restore saved intent and do not report s
         });
     } finally {
         for (const timer of timers) clearTimeout(timer);
-        if (previous.$ === undefined) delete globalThis.$; else globalThis.$ = previous.$;
-        if (previous.window === undefined) delete globalThis.window; else globalThis.window = previous.window;
     }
 });
 

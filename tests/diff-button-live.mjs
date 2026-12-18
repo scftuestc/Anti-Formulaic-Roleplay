@@ -3,14 +3,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
-import { initAppContext } from '../src/host/appContext.js';
+import { installGlobals } from './helpers/globals.mjs';
 import { bindHostLifecycleEvents } from '../src/host/lifecycleEvents.js';
 import { initDomObserver } from '../src/dom/observer.js';
 import { isAllowedChatInputElement, isProtectedNode } from '../src/dom/protection.js';
-import { installFakeHost } from './helpers/host.mjs';
+import { installFakeHost, installHostEvents, makeAssistantMessage } from './helpers/host.mjs';
 import { ensureMessageDiffButton } from '../src/diff/view.js';
 import { streamingRuntimeState } from '../src/host/streamingState.js';
-import { extensionName, defaultSettings } from '../src/settings/defaults.js';
 
 function makeElement(className = '', attributes = {}) {
     const node = {
@@ -97,47 +96,30 @@ function makeChatFixture() {
     return { messageNode, buttonArea, swipeParent, chatEl, document: documentStub };
 }
 
-function withDom(fixture, run) {
-    const previousDocument = globalThis.document;
-    const previousWindow = globalThis.window;
-    const previousRaf = globalThis.requestAnimationFrame;
-    globalThis.document = fixture.document;
-    globalThis.window = { addEventListener() {} };
-    delete globalThis.requestAnimationFrame;
-    return Promise.resolve()
-        .then(run)
-        .finally(() => {
-            if (previousDocument === undefined) delete globalThis.document;
-            else globalThis.document = previousDocument;
-            if (previousWindow === undefined) delete globalThis.window;
-            else globalThis.window = previousWindow;
-            if (previousRaf === undefined) delete globalThis.requestAnimationFrame;
-            else globalThis.requestAnimationFrame = previousRaf;
-            streamingRuntimeState.isStreamingGeneration = false;
-        });
+function installLiveChat(t, message = makeAssistantMessage('answer'), eventTypes = []) {
+    const fixture = makeChatFixture();
+    const { host } = installFakeHost({ chat: [message] });
+    const events = installHostEvents(t, eventTypes);
+    t.after(installGlobals({ document: fixture.document, requestAnimationFrame: undefined }));
+    t.after(() => { streamingRuntimeState.isStreamingGeneration = false; });
+    return { fixture, host, events };
 }
 
-function installChat(message, eventTypes = {}) {
-    const settings = structuredClone(defaultSettings);
-    settings.logLevel = 0;
-    settings.diffTrackedMessageLimit = 20;
-    const listeners = new Map();
-    const host = { chat: [message], chatId: 'fixture-chat', updateMessageBlock() {} };
-    initAppContext({
-        chat: host.chat,
-        extension_settings: { [extensionName]: settings },
-        saveSettingsDebounced() {},
-        saveChat: async () => {},
-        getSillyTavernContext: () => host,
-        eventSource: {
-            on(name, handler) { listeners.set(name, handler); },
-            makeFirst(name, handler) { listeners.set(name, handler); },
-            makeLast(name, handler) { listeners.set(name, handler); },
-            emit(name, payload) { listeners.get(name)?.(payload); },
+function observeButtons(t) {
+    const { fixture } = installLiveChat(t);
+    const injected = [];
+    const callbacks = [];
+    t.after(installGlobals({
+        MutationObserver: class {
+            constructor(callback) { callbacks.push(callback); }
+            observe() {}
+            takeRecords() { return []; }
         },
-        event_types: eventTypes,
-    });
-    return { host, listeners };
+        setInterval: () => 0,
+        clearInterval() {},
+    }));
+    initDomObserver({ injectDiffButtons: indices => injected.push(indices) });
+    return { fixture, injected, notify: callbacks[0] };
 }
 
 test('input rewriting only accepts the composer and respects user and plugin protections', () => {
@@ -159,100 +141,41 @@ test('input rewriting only accepts the composer and respects user and plugin pro
     assert.equal(isProtectedNode(composer), true);
 });
 
-test('observer projects the button after a toolbar-only replacement', async () => {
-    const fixture = makeChatFixture();
-    const message = { is_user: false, mes: 'answer', extra: {} };
-    await withDom(fixture, async () => {
-        const callbacks = [];
-        const previousMutationObserver = globalThis.MutationObserver;
-        const previousSetInterval = globalThis.setInterval;
-        const previousClearInterval = globalThis.clearInterval;
-        globalThis.MutationObserver = class {
-            constructor(callback) { callbacks.push(callback); }
-            observe() {}
-            takeRecords() { return []; }
-        };
-        globalThis.setInterval = () => 0;
-        globalThis.clearInterval = () => {};
-        installChat(message);
-        const injected = [];
-        try {
-            initDomObserver({ injectDiffButtons: (indices) => injected.push(indices) });
-            const toolbarReplacement = { nodeType: 1, parentElement: null };
-            callbacks[0]([{
-                target: fixture.buttonArea,
-                addedNodes: [toolbarReplacement],
-            }]);
-            assert.deepEqual(injected, [[0]]);
-        } finally {
-            if (previousMutationObserver === undefined) delete globalThis.MutationObserver;
-            else globalThis.MutationObserver = previousMutationObserver;
-            globalThis.setInterval = previousSetInterval;
-            globalThis.clearInterval = previousClearInterval;
-        }
-    });
+test('observer projects the button after a toolbar-only replacement', t => {
+    const { fixture, injected, notify } = observeButtons(t);
+    const toolbarReplacement = { nodeType: 1, parentElement: null };
+    notify([{ target: fixture.buttonArea, addedNodes: [toolbarReplacement] }]);
+    assert.deepEqual(injected, [[0]]);
 });
 
-test('observer ignores mutations outside messages', async () => {
-    const fixture = makeChatFixture();
-    const message = { is_user: false, mes: 'answer', extra: {} };
-    await withDom(fixture, async () => {
-        const callbacks = [];
-        const previousMutationObserver = globalThis.MutationObserver;
-        const previousSetInterval = globalThis.setInterval;
-        const previousClearInterval = globalThis.clearInterval;
-        globalThis.MutationObserver = class {
-            constructor(callback) { callbacks.push(callback); }
-            observe() {}
-            takeRecords() { return []; }
-        };
-        globalThis.setInterval = () => 0;
-        globalThis.clearInterval = () => {};
-        installChat(message);
-        const injected = [];
-        try {
-            initDomObserver({ injectDiffButtons: (indices) => injected.push(indices) });
-            const outside = { nodeType: 1, parentElement: null };
-            callbacks[0]([{ target: outside, addedNodes: [outside] }]);
-            assert.deepEqual(injected, []);
-        } finally {
-            if (previousMutationObserver === undefined) delete globalThis.MutationObserver;
-            else globalThis.MutationObserver = previousMutationObserver;
-            globalThis.setInterval = previousSetInterval;
-            globalThis.clearInterval = previousClearInterval;
-        }
-    });
+test('observer ignores mutations outside messages', t => {
+    const { injected, notify } = observeButtons(t);
+    const outside = { nodeType: 1, parentElement: null };
+    notify([{ target: outside, addedNodes: [outside] }]);
+    assert.deepEqual(injected, []);
 });
 
-test('CHARACTER_MESSAGE_RENDERED projects the button without rewriting text', async () => {
-    const fixture = makeChatFixture();
-    const message = { is_user: false, mes: 'answer', extra: {} };
-    await withDom(fixture, async () => {
-        const { listeners } = installChat(message, { CHARACTER_MESSAGE_RENDERED: 'rendered' });
-        bindHostLifecycleEvents();
-        assert.equal(typeof listeners.get('rendered'), 'function');
-        listeners.get('rendered')(0);
-        const button = fixture.buttonArea.querySelector('.blai-diff-btn-top');
-        assert.ok(button);
-        assert.equal(button.getAttribute('data-index'), '0');
-        assert.equal(message.mes, 'answer');
-    });
+test('CHARACTER_MESSAGE_RENDERED projects the button without rewriting text', t => {
+    const message = makeAssistantMessage('answer');
+    const { fixture, events } = installLiveChat(t, message, ['CHARACTER_MESSAGE_RENDERED']);
+    bindHostLifecycleEvents();
+    assert.equal(events.emit('CHARACTER_MESSAGE_RENDERED', 0), true);
+    const button = fixture.buttonArea.querySelector('.blai-diff-btn-top');
+    assert.ok(button);
+    assert.equal(button.getAttribute('data-index'), '0');
+    assert.equal(message.mes, 'answer');
 });
 
-test('Difference buttons are native keyboard-operable controls with accessible names', async () => {
-    const fixture = makeChatFixture();
-    const message = { is_user: false, mes: 'answer', extra: {} };
-    await withDom(fixture, async () => {
-        installChat(message);
-        ensureMessageDiffButton(0, fixture.messageNode);
-        const top = fixture.buttonArea.querySelector('.blai-diff-btn-top');
-        const bottom = fixture.swipeParent.querySelector('.blai-diff-btn-bottom');
-        for (const button of [top, bottom]) {
-            assert.equal(button.tagName, 'BUTTON');
-            assert.equal(button.getAttribute('aria-label'), '净化前文透视');
-            assert.match(button.title, /^净化前文透视/u);
-        }
-    });
+test('Difference buttons are native keyboard-operable controls with accessible names', t => {
+    const { fixture } = installLiveChat(t);
+    ensureMessageDiffButton(0, fixture.messageNode);
+    const top = fixture.buttonArea.querySelector('.blai-diff-btn-top');
+    const bottom = fixture.swipeParent.querySelector('.blai-diff-btn-bottom');
+    for (const button of [top, bottom]) {
+        assert.equal(button.tagName, 'BUTTON');
+        assert.equal(button.getAttribute('aria-label'), '净化前文透视');
+        assert.match(button.title, /^净化前文透视/u);
+    }
 });
 
 test('Difference message buttons reset native button chrome to match host icon buttons', () => {
@@ -265,8 +188,7 @@ test('Difference message buttons reset native button chrome to match host icon b
     assert.match(rule, /color:\s*inherit/u);
 });
 
-test('MESSAGE_EDITED drops display_text and re-renders from mes', async () => {
-    const fixture = makeChatFixture();
+test('MESSAGE_EDITED drops display_text and re-renders from mes', t => {
     const message = {
         is_user: false,
         mes: 'answer',
@@ -275,17 +197,15 @@ test('MESSAGE_EDITED drops display_text and re-renders from mes', async () => {
         extra: { display_text: 'translated answer' },
         swipe_info: [{ extra: { display_text: 'translated answer', keep: 1 } }],
     };
-    await withDom(fixture, async () => {
-        const { host, listeners } = installChat(message, { MESSAGE_EDITED: 'edited' });
-        const rendered = [];
-        host.updateMessageBlock = (index, msg) => {
-            rendered.push({ index, text: msg.extra?.display_text ?? msg.mes });
-        };
-        bindHostLifecycleEvents();
-        listeners.get('edited')(0, {});
-        assert.equal(Object.hasOwn(message.extra, 'display_text'), false);
-        assert.equal(Object.hasOwn(message.swipe_info[0].extra, 'display_text'), false);
-        assert.equal(message.swipe_info[0].extra.keep, 1);
-        assert.deepEqual(rendered, [{ index: 0, text: 'answer' }]);
-    });
+    const { host, events } = installLiveChat(t, message, ['MESSAGE_EDITED']);
+    const rendered = [];
+    host.updateMessageBlock = (index, msg) => {
+        rendered.push({ index, text: msg.extra?.display_text ?? msg.mes });
+    };
+    bindHostLifecycleEvents();
+    assert.equal(events.emit('MESSAGE_EDITED', 0, {}), true);
+    assert.equal(Object.hasOwn(message.extra, 'display_text'), false);
+    assert.equal(Object.hasOwn(message.swipe_info[0].extra, 'display_text'), false);
+    assert.equal(message.swipe_info[0].extra.keep, 1);
+    assert.deepEqual(rendered, [{ index: 0, text: 'answer' }]);
 });
