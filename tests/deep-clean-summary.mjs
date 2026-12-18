@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readFileSync } from 'node:fs';
 import { deepCleanRuntimeState } from '../src/deepClean/state.js';
 import { loadDeepCleanResourceInventory } from '../src/deepClean/inventory.js';
 import { executeDeepCleanAiRequests } from '../src/deepClean/aiProcessing.js';
@@ -353,10 +352,4 @@ test('any complete EJS tag is treated as template content', async () => {
     assert.equal(module.isSuspectedEjsTemplate('single <%= value %> tag'), true);
     assert.equal(module.isSuspectedEjsTemplate('before <% if (x) { } %> after'), true);
     assert.equal(module.isSuspectedEjsTemplate('unclosed <% tag'), false);
-});
-
-test('completion view no longer claims every item succeeded', () => {
-    const source = readFileSync(new URL('../src/deepClean/view.js', import.meta.url), 'utf8');
-    assert.doesNotMatch(source, /所有批次均已处理，冻结范围内的受影响 Content Items 均已得到最终结果/u);
-    assert.match(source, /failedItemCount/u);
 });

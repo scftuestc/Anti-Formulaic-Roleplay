@@ -5,6 +5,7 @@ import { extensionName, defaultSettings } from '../src/settings/defaults.js';
 import { builtinPresetName } from '../src/presets/builtin.js';
 import { freezeDeepCleanInput } from '../src/deepClean/selection.js';
 import { deepCleanRuntimeState } from '../src/deepClean/state.js';
+import { deriveDeepCleanCompletionSummary } from '../src/deepClean/summary.js';
 import {
     renderDeepCleanApplyProgress,
     renderDeepCleanBatchProgress,
@@ -292,6 +293,36 @@ test('stopping a review save shows the pending state, previous receipts and esca
     assert.match(content.html, /写入失败或需复核 1 项/);
     assert.match(content.html, /&lt;book&gt;.*409/);
     assert.doesNotMatch(content.html, /<book>|所有批次均已处理|保留原文|NaN/);
+});
+
+test('completion reports failed items separately from applied and retained items across batches', t => {
+    const { fixture, content } = installProgressFixture();
+    t.after(() => fixture.restore());
+    const lifecycle = {
+        run: {
+            input: { characterKeys: ['fixture.png'], chats: [], processingMode: 'program' },
+            scanResult: { scannedItemCount: 6, affectedItemCount: 6, affectedItemIndexes: [0, 1, 2, 3, 4, 5] },
+        },
+        aiBatchSummaries: [],
+        applyResults: [
+            { unitResults: [{ status: 'applied', itemIndexes: [0, 1, 2] }] },
+            { unitResults: [{ status: 'failed', itemIndexes: [3, 4], resourceType: 'character', resourceKey: 'fixture.png', error: 'conflict' }] },
+        ],
+    };
+    renderDeepCleanComplete(deriveDeepCleanCompletionSummary(lifecycle));
+    assert.match(content.html, /<h3>深度净化 · 已完成，存在失败项<\/h3>/u);
+    assert.match(content.html, /有 2 项写入失败或需复核/u);
+    assert.match(content.html, /成功应用<\/dt>\s*<dd>3<\/dd>/u);
+    assert.match(content.html, /保留原文<\/dt>\s*<dd>1<\/dd>/u);
+    assert.match(content.html, /写入失败或需复核<\/dt>\s*<dd>2<\/dd>/u);
+    assert.match(content.html, /fixture\.png：conflict/u);
+    assert.doesNotMatch(content.html, /均已得到最终结果/u);
+
+    lifecycle.applyResults[1].unitResults[0].status = 'applied';
+    renderDeepCleanComplete(deriveDeepCleanCompletionSummary(lifecycle));
+    assert.match(content.html, /<h3>深度净化 · 已完成<\/h3>/u);
+    assert.match(content.html, /写入失败或需复核<\/dt>\s*<dd>0<\/dd>/u);
+    assert.doesNotMatch(content.html, /存在失败项|fixture\.png|conflict/u);
 });
 
 test('completion separates failed AI items from successful fallback writes', () => {
