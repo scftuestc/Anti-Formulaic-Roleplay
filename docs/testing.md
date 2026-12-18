@@ -79,7 +79,8 @@ node --test tests/persistence.mjs
 | 文件 | 覆盖重点 |
 |---|---|
 | [deep-clean-inventory.mjs](../tests/deep-clean-inventory.mjs) | 按头像请求完整聊天元数据、角色与同名聊天去重、关联顺序、人设连接单次读取、批量选择与冻结的目录读取次数、缺失键拒绝冻结、实时聊天补录、目录并发上限、乱序返回、失败与取消时中止同批请求 |
-| [deep-clean-planning.mjs](../tests/deep-clean-planning.mjs) | 审核与直接应用分批、V1 同归属不跨批、两种 AI 合批上限、输出 JSON 与提示词预算、参数覆盖与排除、模板和示例 ID、超长回退。请求进度、失败分类与隔离、超时、停止、助手 429 退避（逐次验证截止前 1 毫秒和到期时的请求数、8 秒上限及重置）、候选索引复用和稀疏审核 |
+| [deep-clean-planning.mjs](../tests/deep-clean-planning.mjs) | 审核与直接应用分批、V1 同归属不跨批、两种 AI 合批上限、输出 JSON 与提示词预算、模板和示例 ID、超长回退 |
+| [deep-clean-execution.mjs](../tests/deep-clean-execution.mjs) | 合批执行与失败隔离、参数覆盖与排除、请求进度与诊断、超时与停止、助手 429 退避（截止前 1 毫秒和到期时的请求数、8 秒上限及重置）、候选索引复用和稀疏审核 |
 | [deep-clean-summary.mjs](../tests/deep-clean-summary.mjs) | 目录错误与空列表、选择取消、审核等待时停止或替换运行、EJS、跳过与跨批汇总、预处理失败、AI 回退与写入结果分计、失败原因去重、旧诊断白名单 |
 | [deep-clean-view.mjs](../tests/deep-clean-view.mjs) | 共用视图夹具，按需创建进度节点，测试后恢复 DOM、上下文和运行状态。选择与搜索局部更新、切换规则集重置合批选项、冻结选择、进度字段、限流等待与预处理跳过、停止回执、跨批回执汇总到完成页的成功、保留与失败项数、失败资源提示及成功后清除旧提示、转义与零值、旧诊断兼容 |
 | [deep-clean-write-safety.mjs](../tests/deep-clean-write-safety.mjs) | 世界书、角色卡和人设的写前重读、指纹冲突、条件写入、合并、缓存与回执，四类资源重读期间停止 |
@@ -146,6 +147,7 @@ node --test tests/persistence.mjs
   - `installTavernHelper` 注入 `generateRaw` 和空实现的 `stopGenerationById`，验证取消次数时需自行记录调用；
   - `trackTavernHelperReads(t, api)` 返回读取次数查询函数。验证宿主隔离时断言读取次数为零，避免发现逻辑捕获 getter 异常后测试仍通过。
   - `resetHostGlobals` 清理 Luker/CultivationRuleRouter/TavernHelper。
+- Deep Clean 请求规划和执行共用 [deep-clean-planning.mjs](../tests/helpers/deep-clean-planning.mjs)，分别按原文和内置预设的目标数量构造批次。
 - Deep Clean 写入测试复用 [deep-clean.mjs](../tests/helpers/deep-clean.mjs) 的聊天分支、世界书和写入候选。`fakeFetch` 按 `avatar_url` 和 `file_name` 区分聊天，分别模拟读取、写前重读和保存回执。目录请求须带 `metadata: true`。
 - 用 [globals.mjs](../tests/helpers/globals.mjs) 的 `t.after(installGlobals(values))` 安装临时全局变量，或用 `await withGlobals(values, run)` 限定到单个操作。`undefined` 表示临时删除，恢复时使用原属性描述符，不触发 getter。
 - 需要控制首个保存或请求的完成时机时，用 [async.mjs](../tests/helpers/async.mjs) 的 `deferred()`。等待外部状态变化用 `waitFor(predicate, timeoutMs)`，默认 500 毫秒超时，失败时附最近的改写阶段。
