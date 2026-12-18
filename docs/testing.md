@@ -67,7 +67,7 @@ node --test tests/persistence.mjs
 
 | 文件 | 覆盖重点 |
 |---|---|
-| [persistence.mjs](../tests/persistence.mjs) | 优先调用当前上下文的保存方法、同一聊天更换上下文、方法缺失时回退、合并、同名聊天与重开隔离、延迟 Swipe、切换后丢弃记录、同步/异步失败重试、integrity 缺失与跨聊天回执 |
+| [persistence.mjs](../tests/persistence.mjs) | 优先调用当前上下文的保存方法、同一聊天更换上下文、方法缺失时回退、合并、同名聊天与 `CHAT_CHANGED` 重开后的重试隔离、延迟 Swipe、切换后丢弃记录、同步/异步失败重试、integrity 缺失与跨聊天回执 |
 | [incremental-save-count.mjs](../tests/incremental-save-count.mjs) | 分别在普通净化和 AI 回退到 Program 时触发裁剪，断言宿主各保存一次并核对快照。未直接统计入队次数 |
 | [host-order.mjs](../tests/host-order.mjs) | 流式/非流式 Swipe 顺序，Program、AI 和回退自动入队，异步填槽后只保存一次，重复请求合并、切换、`pagehide` 与 `beforeunload` 触发保存、超时和重试次数 |
 | [message-branch.mjs](../tests/message-branch.mjs) | 非 record 消息拒绝、string/object Swipe 语义、Swipe extra 只镜像 `display_text` 并保留其他分支字段 |
@@ -83,7 +83,7 @@ node --test tests/persistence.mjs
 | [deep-clean-write-safety.mjs](../tests/deep-clean-write-safety.mjs) | 四类资源写前重读、指纹冲突、条件写入、缓存与回执、角色合并、并发编辑和切聊天、Swipe 形态与无效槽、Luker integrity。两个宿主跨角色同名聊天的读取与写回隔离，两种应用路径的停止与运行隔离、部分写入、失败原因与存储受限 |
 | [deep-clean-v1-retry.mjs](../tests/deep-clean-v1-retry.mjs) | V2 约束、V1 迁移与重试的聊天身份及整档复核、混合版本、并发修改、宿主拒写不重试、临时失败仅在同一迁移版本重试一次、分阶段停止与部分写入、仅允许加载仓库内的 SQLite WASM |
 | [shujuku-replay.mjs](../tests/shujuku-replay.mjs) | Late-V1 种子行、V2 分区回放与损坏快照拒写、版本与时间线、表身份与别名、结构事件与行更新、SQL 与检查点、Schema 迁移和列映射、批量定位与克隆次数、冲突分类、唯一与 CHECK 约束、追加 revision 与重读 |
-| [shujuku-realtime.mjs](../tests/shujuku-realtime.mjs) | arm 后新增日志、处理中回调排空、`updateRow` 失败保留 pending、partial 报告、切聊天清理 |
+| [shujuku-realtime.mjs](../tests/shujuku-realtime.mjs) | 登记后新增日志、处理中回调排空、`updateRow` 失败保留待处理任务。切走再切回时旧回调失效，重新登记后可写。在途写入遇到聊天重开或外部修改时停止后续行并报告 partial |
 
 ### UI、启动与产品边界
 
@@ -136,6 +136,7 @@ node --test tests/persistence.mjs
   - `installFakeHost` 注入 settings/chat/saveChat/context。模拟 Luker 和 SillyTavern 的首选保存入口时传入 `context.saveChat`，顶层 `saveChat` 对应备用入口；
   - `installDocumentStub` 提供最小 document；
   - `installHostEvents(t, names)` 提供临时 window 和指定的宿主事件，配合 `bindHostLifecycleEvents()` 触发实际监听器，测试结束后恢复环境；
+  - `installChatChangeEvents(t)` 为 `CHAT_CHANGED` 额外模拟预设和 Diff 刷新需要的界面，适合验证同一聊天重开后的旧任务隔离；
   - `installTavernHelper` 注入 `generateRaw` 和空实现的 `stopGenerationById`，验证取消次数时需自行记录调用；
   - `resetHostGlobals` 清理 Luker/CultivationRuleRouter/TavernHelper。
 - Deep Clean 写入测试复用 [fakeFetch](../tests/helpers/deep-clean.mjs)。每个聊天按 `avatar_url` 和 `file_name` 区分，分别模拟读取、写前重读和保存回执。目录请求须带 `metadata: true`。

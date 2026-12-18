@@ -4,7 +4,8 @@ import { queueIncrementalChatSave } from '../src/chat/persistence.js';
 import { clearAiRewriteDebugLog, getAiRewriteRuntimeLog } from '../src/aiRewrite/debug.js';
 import { initAppContext } from '../src/host/appContext.js';
 import { getCurrentChatIdentity } from '../src/host/context.js';
-import { installDocumentStub, installFakeHost } from './helpers/host.mjs';
+import { bindHostLifecycleEvents } from '../src/host/lifecycleEvents.js';
+import { installChatChangeEvents, installDocumentStub, installFakeHost } from './helpers/host.mjs';
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -70,7 +71,7 @@ test('same-named chats are scoped to the character avatar or group, including re
     assert.equal(new Set([first, second, group, getCurrentChatIdentity()]).size, 4);
 });
 
-test('a rejected save cannot retry against another owner or a reopened chat', async () => {
+test('a rejected save cannot retry against another owner or a chat reopened via CHAT_CHANGED', async t => {
     const module = await persistence();
     for (const reopen of [false, true]) {
         await reset();
@@ -83,11 +84,15 @@ test('a rejected save cannot retry against another owner or a reopened chat', as
                 if (calls.length === 1) throw new Error('fixture failure');
             },
         });
+        const events = reopen ? installChatChangeEvents(t) : null;
+        if (events) bindHostLifecycleEvents();
         queueIncrementalChatSave();
         host.characterId = 1;
         if (reopen) {
-            module.resetIncrementalChatSaveState();
+            events.emit('CHAT_CHANGED', host.chatId);
             host.characterId = 0;
+            events.emit('CHAT_CHANGED', host.chatId);
+            await new Promise(resolve => setImmediate(resolve));
         }
         await module.flushIncrementalChatSave();
         assert.deepEqual(calls, [0]);

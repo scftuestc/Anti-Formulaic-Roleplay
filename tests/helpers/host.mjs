@@ -69,6 +69,22 @@ export function installHostEvents(t, names = []) {
     return events;
 }
 
+// CHAT_CHANGED also refreshes preset controls and Diff buttons after the synchronous reset.
+export function installChatChangeEvents(t) {
+    const previousDollar = globalThis.$;
+    const previousDocument = globalThis.document;
+    globalThis.$ = () => [];
+    t.after(() => {
+        if (previousDollar === undefined) delete globalThis.$;
+        else globalThis.$ = previousDollar;
+        if (previousDocument === undefined) delete globalThis.document;
+        else globalThis.document = previousDocument;
+    });
+    installDocumentStub();
+    document.querySelectorAll = () => [];
+    return installHostEvents(t, ['CHAT_CHANGED']);
+}
+
 export function installTavernHelper(generateRaw) {
     globalThis.TavernHelper = { generateRaw, stopGenerationById() {} };
     return () => {

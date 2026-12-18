@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { clearAiRewriteDebugLog, getAiRewriteRuntimeLog } from '../src/aiRewrite/debug.js';
+import { bindHostLifecycleEvents } from '../src/host/lifecycleEvents.js';
 import { clearPendingShujukuRewrite, markLatestMessageShujukuRewritePending } from '../src/shujuku/realtime.js';
-import { installDocumentStub, installFakeHost, makeSettings } from './helpers/host.mjs';
+import { installChatChangeEvents, installDocumentStub, installFakeHost, makeSettings } from './helpers/host.mjs';
 
 const programRule = {
     name: 'Fixture',
@@ -17,6 +18,7 @@ const programRule = {
 };
 
 const tick = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
+const settle = () => new Promise(resolve => setImmediate(resolve));
 
 function makeFrame(headRevision, entries = []) {
     return { version: 2, headRevision, logEntries: entries };
@@ -190,17 +192,37 @@ test('a failed row update keeps the rewrite armed for the next callback', async 
     }
 });
 
-test('partial row updates are reported as partial instead of no-changes', async () => {
-    const message = makeMessage('iso-a', initialFrame(0, 'row1', '极其认真'));
-    const ctx = setup({
-        rows: [['row1', '极其认真'], ['row2', '极其认真2']],
-        message,
-        updateRow: async (payload, count, table) => {
-            if (count === 1) table.sheet1.content[2][1] = '外部修改';
-            return true;
-        },
-    });
-    try {
+function bindChatChanges(t) {
+    const { AutoCardUpdaterAPI } = window;
+    const events = installChatChangeEvents(t);
+    window.AutoCardUpdaterAPI = AutoCardUpdaterAPI;
+    bindHostLifecycleEvents();
+    return events;
+}
+
+for (const [cause, reason] of [['external edit', 'row-validation-failed'], ['chat reopened', 'stale']]) {
+    test(`partial row updates stop after the first write (${cause})`, async t => {
+        const message = makeMessage('iso-a', initialFrame(0, 'row1', '极其认真'));
+        const ctx = setup({
+            rows: [['row1', '极其认真'], ['row2', '极其认真2']],
+            message,
+            updateRow: (payload, count, table) => {
+                if (count !== 1) return true;
+                if (events) {
+                    // Reopen the same chat and reuse the message before the first write resolves.
+                    for (const chatId of ['other-chat', 'fixture-chat']) {
+                        ctx.host.chatId = chatId;
+                        events.emit('CHAT_CHANGED', chatId);
+                    }
+                } else {
+                    table.sheet1.content[2][1] = '外部修改';
+                }
+                return true;
+            },
+        });
+        const events = cause === 'chat reopened' ? bindChatChanges(t) : null;
+        t.after(ctx.restore);
+
         assert.equal(markLatestMessageShujukuRewritePending(0), true);
         const frame = message.TavernDB_ACU_IsolatedData['iso-a'].storageFrame;
         frame.logEntries.push(makeEntry(0, 'r1', 'r2', [
@@ -210,16 +232,17 @@ test('partial row updates are reported as partial instead of no-changes', async 
         frame.headRevision = 'r2';
 
         ctx.callbacks[0]();
-        await waitFor(() => Boolean(findCheckEvent('partial')));
+        await settle();
+        assert.equal(ctx.calls.length, 1);
         const event = findCheckEvent('partial');
+        assert.ok(event);
+        assert.equal(event.details.reason, reason);
         assert.equal(event.details.changedCount, 1);
         assert.equal(event.details.attemptedCount, 1);
         assert.equal(event.details.batchCount, 2);
         assert.equal(event.details.stopped, true);
-    } finally {
-        ctx.restore();
-    }
-});
+    });
+}
 
 test('a stale pending rewrite is cleared without writing after a chat change', async () => {
     const message = makeMessage('iso-a', initialFrame(0, 'row1', '极其认真'));
@@ -233,12 +256,20 @@ test('a stale pending rewrite is cleared without writing after a chat change', a
         ctx.host.chatId = 'other-chat';
 
         ctx.callbacks[0]();
-        await tick(10);
+        await settle();
         assert.equal(ctx.calls.length, 0);
 
+        ctx.host.chatId = 'fixture-chat';
         ctx.callbacks[0]();
-        await tick(10);
+        await settle();
         assert.equal(ctx.calls.length, 0);
+
+        assert.equal(markLatestMessageShujukuRewritePending(0), true);
+        appendFrameEntry(message.TavernDB_ACU_IsolatedData['iso-a'].storageFrame, 0, 'row1', '极其认真', 'r3');
+        ctx.callbacks[0]();
+        await settle();
+        assert.equal(ctx.calls.length, 1);
+        assert.deepEqual(ctx.calls[0].data, { content: '严肃认真' });
     } finally {
         ctx.restore();
     }
