@@ -27,7 +27,7 @@ import { resolveExtensionIdentity } from './src/host/extensionIdentity.js';
 import { createBootGuard } from './src/host/bootGuard.js';
 
 const { extension_settings, getContext: getSillyTavernContext } = extensionsModule;
-const { templateDirectory } = resolveExtensionIdentity(import.meta.url);
+const { externalId, templateDirectory } = resolveExtensionIdentity(import.meta.url);
 const bootGuard = createBootGuard();
 let settingsInitialized = false;
 
@@ -42,6 +42,8 @@ initAppContext({
     getSillyTavernContext,
     applyStreamFadeIn,
     copyText: hostUtils.copyText,
+    download: hostUtils.download,
+    getExtensionVersion: () => extensionsModule.getExtensionManifest?.(externalId)?.version,
     createEventSourceStream: async () => {
         const { default: EventSourceStream } = await import('../../../sse-stream.js');
         return new EventSourceStream();

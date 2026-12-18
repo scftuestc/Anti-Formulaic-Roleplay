@@ -9,8 +9,11 @@ function runtimeLogPanel() {
     return `
         <section class="blai-diagnostics-panel" aria-labelledby="blai-diagnostics-log-title">
             <header class="blai-diagnostics-heading">
-                <div><h2 id="blai-diagnostics-log-title">运行日志</h2><p>查看本插件最近记录的本地运行诊断事件。</p></div>
-                <button id="blai-diagnostics-copy-log" type="button">复制日志</button>
+                <div><h2 id="blai-diagnostics-log-title">运行日志</h2><p>按任务查看近期事件。复制和导出仅包含脱敏后的记录，不含 AI 上下文。</p></div>
+                <div class="blai-diagnostics-actions">
+                    <button id="blai-diagnostics-copy-log" type="button">复制日志</button>
+                    <button id="blai-diagnostics-export-log" type="button">导出日志</button>
+                </div>
             </header>
             <pre id="blai-ai-debug-log" class="blai-diagnostics-log-output" tabindex="0" aria-live="polite"></pre>
         </section>
@@ -46,6 +49,8 @@ function diagnosticSummaryRows(record) {
         ['已应用项', summary.appliedItemCount ?? '—'],
         [separateAiFailures ? '写入失败或需复核' : '失败项', summary.failedItemCount ?? '—'],
     );
+    if (Object.hasOwn(summary, 'totalAiRequestCount')) rows.push(['AI 计划请求', summary.totalAiRequestCount]);
+    if (Object.hasOwn(summary, 'successfulAiRequestCount')) rows.push(['AI 请求成功', summary.successfulAiRequestCount]);
     if (Object.hasOwn(summary, 'failedAiRequestCount')) {
         rows.push(['AI 请求失败', summary.failedAiRequestCount]);
     }
@@ -87,8 +92,11 @@ function deepCleanPanel(slots = {}) {
     return `
         <section class="blai-diagnostics-panel" aria-labelledby="blai-diagnostics-deep-clean-title">
             <header class="blai-diagnostics-heading">
-                <div><h2 id="blai-diagnostics-deep-clean-title">Deep Clean 诊断</h2><p>仅显示本地保存的安全执行信息。</p></div>
-                <button id="blai-diagnostics-clear-deep-clean" type="button">清除本地 Deep Clean 诊断</button>
+                <div><h2 id="blai-diagnostics-deep-clean-title">Deep Clean 诊断</h2><p>导出最近两次本地失败记录，不含成功记录、模型名和资源名称。</p></div>
+                <div class="blai-diagnostics-actions">
+                    <button id="blai-diagnostics-export-failures" type="button">导出失败记录</button>
+                    <button id="blai-diagnostics-clear-deep-clean" type="button">清除本地诊断</button>
+                </div>
             </header>
             ${diagnosticSlot('latestFailure', '最近一次失败', slots.latestFailure)}
             ${diagnosticSlot('previousFailure', '上一次失败', slots.previousFailure)}

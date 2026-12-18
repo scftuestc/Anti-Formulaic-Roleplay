@@ -10,6 +10,8 @@ const appContext = {
     getSillyTavernContext: null,
     applyStreamFadeIn: null,
     copyText: null,
+    download: null,
+    getExtensionVersion: null,
     getWorldInfoState: null,
     setWorldInfoCache: null,
     getCurrentPersonaIdentity: null,

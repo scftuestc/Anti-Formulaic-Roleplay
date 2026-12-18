@@ -61,9 +61,9 @@ test('invalid historical timestamps stay visible rather than crashing log displa
 });
 
 test('runtime UI converts the same instant while copied JSON retains UTC', () => {
-    const event = recordAiRewriteDebug('fixture-time-check', { count: 1 });
+    const event = recordAiRewriteDebug('prompt-built', { promptLength: 1 });
     assert.ok(getAiRewriteDebugDisplayText().includes(formatLocalLogTime(event.time)));
-    const exported = JSON.parse(getAiRewriteDebugLogText()).find(item => item.stage === 'fixture-time-check');
+    const exported = JSON.parse(getAiRewriteDebugLogText()).find(item => item.stage === 'prompt-built');
     assert.equal(exported.time, event.time);
     assert.ok(exported.time.endsWith('Z'));
 });

@@ -16,6 +16,8 @@ test('extension entry injects the optional clipboard export from the host utilit
     const utils = entry.match(/import \* as (\w+) from ['"]\.\.\/\.\.\/\.\.\/utils\.js['"]/u);
     assert.ok(utils, 'host utilities must be imported at the extension entry');
     assert.ok(entry.includes('copyText: ' + utils[1] + '.copyText'));
+    assert.ok(entry.includes('download: ' + utils[1] + '.download'));
+    assert.match(entry, /getExtensionManifest\?\.\(externalId\)\?\.version/);
 });
 
 test('diagnostic copying uses host clipboard without inspecting TavernHelper', async () => {

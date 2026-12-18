@@ -25,7 +25,7 @@
 | Shujuku | `shujuku/storageEvidence.js`、`realtime.js`、`shujuku/deepClean/replay.js`、`logReplay.js`、`sheetIdentity.js`、`v1.js`，SQL 与迁移见[模块所有权](#deep-clean-与-shujuku) | C-16、C-24，P-10、P-17 | `deep-clean-v1-retry`、`shujuku-realtime`、`shujuku-replay`、`shujuku-replay-timeline` |
 | 启动/设置迁移 | 根目录 `index.js`、`host/bootGuard.js`、`settings/defaults.js`、`migration.js` | C-23、C-26、C-27，[兼容规则](development.md#设置与持久数据兼容) | `boot-guard`、`settings-cleanup`、`request-options`、`ai-prompt`、`builtin-preset`、`theme` |
 | 预设 | `presets/application.js`、`model.js`、`bindings.js`、`builtin.js`、`view.js`、`events.js` | C-19、C-27，P-20 | `presets`、`builtin-preset`、`preset-save-state` |
-| 诊断/隐私 | `aiRewrite/debug.js`、`communicationMonitor.js`、`chat/cleanse.js`、`deepClean/diagnostics.js`、`diagnostics/clipboard.js` | [硬边界](#硬边界) 6、10 | `privacy`、`log-time`、`luker-host`、`diagnostics-clipboard`、`diagnostics-throttle` |
+| 诊断/隐私 | `aiRewrite/debug.js`、`communicationMonitor.js`、`chat/cleanse.js`、`deepClean/diagnostics.js`、`diagnostics/clipboard.js`、`diagnostics/export.js` | [硬边界](#硬边界) 6、10 | `privacy`、`log-time`、`luker-host`、`diagnostics-clipboard`、`diagnostics-export`、`diagnostics-throttle` |
 | 已删除功能防回归 | [产品边界](development.md#产品边界与隐私) | C-20，P-16 | `removed-features`、`luker-host` |
 | 共享工具 | `util/primitives.js`、`regex.js`、`ui/html.js` | [共享入口](#共享工具与-canonical-入口) | `util-primitives` |
 | UI 弹窗/字号/主题 | `ui/modal.js`、`notifications.js`、`theme.js`、`fontScale.js`、`styles/*`；弹层根节点层级集中在 `styles/foundation.css` | C-23；P-19（仅相关事件时） | `ui-markup`、`ui-layers`、`ui-flows`、`event-bindings`、`ui-contrast`、`ui-motion`、`font-scale`、`theme-surfaces`、`theme`、`rules-focus` |
@@ -173,7 +173,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/ui/tour.js` | 主界面与 Deep Clean 导览的步骤、动态目标、教学预览和独立图层；消费自身 Esc、恢复入口焦点，不启动真实处理 | `offerMainTourFirstUse`、`offerDeepCleanTourFirstUse`、`bindTourEvents`、`closeGuidedTour` |
 | `src/ui/theme.js` | 统一应用 `auto`/`light`/`dark` 到主界面、modal shell、非 shell 弹层和 toast；启动确认前与主题切换共用同一入口 | `applyThemeMode`、`bindThemeEvents` |
 | `src/ui/html.js`、`motion.js`、`fontScale.js` | HTML 转义、减少动效、双字号 | `safeHtml`、`prefersReducedMotion`、`normalizeUiFontScale` |
-| `src/diagnostics/*` | 本地诊断工作区、复制和时间与模型字段校验。由 `index.js` 从宿主 `scripts/utils.js` 注入可选的 `copyText`，仅非 Luker 缺少该函数时回退到助手 | `bindDiagnosticsEvents`、`renderDiagnostics`、`copyDiagnosticText` |
+| `src/diagnostics/*` | 本地诊断工作区、字段校验与 JSON 导出。`index.js` 注入宿主 `copyText` 和 `download`，仅非 Luker 缺少复制函数时回退到助手。版本取自宿主已加载的本地清单，取不到时省略 | `bindDiagnosticsEvents`、`renderDiagnostics`、`copyDiagnosticText`、`downloadDiagnosticReport` |
 | `src/util/primitives.js`、`regex.js` | 纯共享工具 | `isRecord`、`cloneJson`、`createId`、`escapeRegExp` |
 
 ## 硬边界
@@ -189,7 +189,7 @@ index.js（唯一直接导入宿主模块的组合根）
 7. **Deep Clean 资源写入只允许 `deepClean/apply/*` 的 unit。** 不得在扫描、Review 或 UI 中直接写世界书/人设/角色/聊天。
 8. **Shujuku 持久结构只允许 `src/shujuku/**` 解释。** 上层只消费单元格读取/写入结果。
 9. **UI 只投影状态和转发动作，不决定净化、AI 或保存策略。** Luker 输入框按钮只管理自己的 `#blai-composer-button-bar`。普通 SillyTavern 在启动和切换开关时同步助手脚本。另有工具页旧脚本维护，须经用户确认。同步与维护都只删除完全匹配的自有脚本，保留同 ID 的用户修改。
-10. **运行日志、错误诊断和 Deep Clean 持久诊断不得保存或展示原始提示词、响应正文片段、API Key、Authorization 或含凭据的 URL。** JSON 解析错误仅记录类别和长度，请求异常经 `aiRewrite/debug.js` 的 `safeAiRequestError` 提取取消状态或 HTTP 状态码，禁止透传外部异常文本。新旧请求失败记录共用 `sanitizeDebugDetails`，仅保留限定的标识、计数、状态码和已知原因。普通增量净化的调试日志只记录索引和预览开关。用户主动查看的“AI 上下文”是独立的最近内存记录，可展示实际请求/响应正文。快照遮蔽连接地址、API Key 和自定义请求头，不自动上传、不持久化。
+10. **运行日志、错误诊断和 Deep Clean 持久诊断不得保存或展示原始提示词、响应正文片段、API Key、Authorization 或含凭据的 URL。** JSON 解析错误仅记录类别和长度，请求异常经 `aiRewrite/debug.js` 的 `safeAiRequestError` 提取取消状态或 HTTP 状态码，禁止透传外部异常文本。新旧请求失败记录共用 `sanitizeDebugDetails`，仅保留限定的标识、计数、状态码和已知原因。普通增量净化的调试日志只记录索引和预览开关。运行日志复制与导出共用 `getShareableRuntimeEvents`，仅保留已知阶段、受限标识、计数和枚举。Deep Clean 导出仅读取最近两条失败记录，排除成功记录和模型名。两种导出均不得读取界面正文或 AI 上下文。用户主动查看的“AI 上下文”是独立的最近内存记录，可展示实际请求/响应正文。快照遮蔽连接地址、API Key 和自定义请求头，不自动上传、不持久化。
 
 ## 关键数据流
 

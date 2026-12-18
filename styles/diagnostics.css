@@ -106,6 +106,13 @@
     line-height: 1.55;
 }
 
+#blai-diagnostics-workspace .blai-diagnostics-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    max-width: 100%;
+}
+
 #blai-diagnostics-workspace .blai-diagnostics-heading button,
 #blai-diagnostics-workspace .blai-diagnostics-record-heading button {
     min-height: 32px;

@@ -12,8 +12,8 @@ import {
 import { getAiRewriteDebugLogText } from './runtimeLog.js';
 import { clearAiCommunicationRecords } from '../aiRewrite/communicationMonitor.js';
 import { confirmAction, showToast } from '../ui/notifications.js';
-import { logger } from '../log.js';
 import { copyDiagnosticText } from './clipboard.js';
+import { downloadDiagnosticReport } from './export.js';
 
 export function bindDiagnosticsEvents() {
     $(document).off('click', '#blai-tools-diagnostics-open').on('click', '#blai-tools-diagnostics-open', () => {
@@ -24,15 +24,28 @@ export function bindDiagnosticsEvents() {
         closeDiagnosticsWorkspace();
     });
 
+    for (const [selector, kind, empty] of [
+        ['#blai-diagnostics-export-log', 'runtime-log', '暂无可导出的运行日志'],
+        ['#blai-diagnostics-export-failures', 'deep-clean-failures', '未读到本地 Deep Clean 失败记录'],
+    ]) {
+        $(document).off('click', selector).on('click', selector, async () => {
+            try {
+                if (!await downloadDiagnosticReport(kind)) showToast(empty);
+            } catch {
+                showToast('无法启动下载，请检查宿主的下载支持和权限。');
+            }
+        });
+    }
+
     $(document).off('click', '#blai-diagnostics-copy-log').on('click', '#blai-diagnostics-copy-log', async () => {
         const logText = getAiRewriteDebugLogText();
         if (!logText || logText === '[]') {
-            return;
+            return showToast('暂无可复制的运行日志');
         }
         try {
             await copyDiagnosticText(logText);
-        } catch (error) {
-            logger.warn('复制运行日志失败', error);
+        } catch {
+            showToast('复制失败，请检查剪贴板权限或使用导出日志。');
         }
     });
 

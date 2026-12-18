@@ -3,6 +3,7 @@ export {
     recordAiRewriteDebug,
     recordAiRewriteRuntimeDebug,
     getAiRewriteRuntimeLog,
+    getShareableRuntimeEvents,
     clearAiRewriteDebugLog,
     getAiRewriteDebugLogText,
     getAiRewriteDebugDisplayText,

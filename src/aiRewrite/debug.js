@@ -194,7 +194,10 @@ const safeFailureReasons = new Set([
 ]);
 
 function sanitizeDebugDetails(stage, details) {
-    if (!failureStages.has(stage)) return sanitizeDebugValue(details);
+    return failureStages.has(stage) ? safeRequestDetails(details) : sanitizeDebugValue(details);
+}
+
+function safeRequestDetails(details) {
     const safe = {};
     for (const key of ['index', 'messageId', 'attempt', 'nextAttempt', 'maxAttempts', 'groupItemCount',
         'rawLength', 'expectedCount', 'returnedCount', 'status', 'elapsedMs', 'timeoutMs']) {
@@ -207,6 +210,70 @@ function sanitizeDebugDetails(stage, details) {
         safe.reason = reason;
     }
     return safe;
+}
+
+// Sharing is stricter than local viewing. Do not serialize arbitrary historical keys or strings.
+const shareableStages = new Set([
+    ...criticalDebugStages, ...failureStages, ...Object.keys(debugStageDisplayLabels),
+    'added-narration-copy-trimmed', 'apply-flush', 'apply-flush-skip', 'boundary-dialogue-rejected',
+    'boundary-dialogue-trimmed', 'boundary-repair-result', 'boundary-repair-start', 'event-received',
+    'fallback-skip', 'fetch-success', 'final-cleanse-deferred-to-ai', 'final-cleanse-no-ai-task',
+    'final-cleanse-skip-request', 'finalization-deduped', 'generation-ended-observed', 'generation-start-ignored',
+    'generation-start-observed', 'generation-started-cancelled-active', 'generation-stopped-observed',
+    'internal-message-mutation-acknowledged', 'internal-message-mutation-rejected', 'manual-request',
+    'message-bound', 'message-deleted-observed', 'message-deletion-ignored', 'message-deletion-target-invalidated',
+    'message-id-rejected', 'message-received-observed', 'message-swipe-ignored', 'message-target-confirmed',
+    'message-target-rejected', 'not-sent', 'parse-result', 'payload-rejected',
+    'plugin-background-generation-stopped', 'popup-dismissed', 'prompt-built', 'request-group-skip',
+    'request-stale-after-fetch', 'request-stale-before-fetch', 'response-content', 'run-apply-failed',
+    'run-no-change', 'run-skip', 'run-stale', 'run-stale-before-apply', 'run-success', 'run-unchanged-targets',
+    'stale-streaming-ui-end-skipped', 'target-edited', 'task-deduped', 'task-ready', 'task-scheduled',
+    'task-source-empty', 'terminate-requested', 'v1-migration-applied-mutation-failed', 'xml-ready-request',
+]);
+const shareableMetrics = new Set([
+    'count', 'messageLength', 'sourceLength', 'scopedLength', 'beforeLength', 'afterLength', 'changedTargets',
+    'changedSwipeCount', 'itemCount', 'ruleCount', 'segmentCount', 'matchedAiRuleCount', 'rawAiMatchCount',
+    'sentenceTargetCount', 'selectedCount', 'acceptedCount', 'appliedCount', 'rejectedCount', 'unchangedCount',
+    'skippedCount', 'targetCount', 'changedCount', 'attemptedCount', 'batchCount', 'persistenceTargetCount',
+    'newEntryCount', 'rowUpsertCount', 'candidateCellCount', 'promptLength', 'responseLength', 'templateLength',
+    'annotatedSourceLength', 'rewriteRulesLength', 'contentLength', 'maxRetries', 'repairedCount', 'requestedCount',
+    'removedCount', 'chatLength', 'tailSwipeId', 'tailSwipeCount', 'currentTextLength', 'retainedOriginalLength',
+    'retainedProgramLength', 'manual', 'dryRun', 'hasPending', 'active', 'isStreaming', 'stopped', 'integrityChanged',
+    'waitForFinalCleanse', 'automaticTrigger', 'currentHasText', 'rebaseFromCurrentText', 'ok',
+]);
+const shareableCodes = {
+    source: [...Object.keys(debugSourceDisplayLabels), 'streaming', 'final', 'message-received', 'generation-ended',
+        'edited-current', 'retained-original', 'host-original'],
+    mode: ['ai', 'program', 'normal', 'swipe', 'regenerate', 'continue', 'accepted', 'fallback'],
+    phase: ['active', 'finalizing', 'cancelled'],
+    requestState: ['idle', 'scheduled', 'running', 'succeeded', 'failed', 'cancelled', 'superseded', 'stale'],
+    scopeMode: ['xml', 'whole-message'],
+    transport: ['sillytavern-chat-completions-proxy', 'tavern-helper-custom-api'],
+    result: ['no-targets', 'no-changes', 'partial'],
+    outcome: ['success', 'unconfirmed', 'unavailable', 'failed', 'swipe-target-changed', 'swipe-slot-timeout', 'discarded-chat-switch'],
+    trigger: ['ai-failed', 'request-cancelled', 'user-terminated', 'apply-failed', 'disabled',
+        'incomplete-config', 'invalid-request-options', 'tavern-helper-unavailable'],
+    reason: ['no-text-change', 'dry-run', 'background-generation', 'already-completed', 'item-locate-failed',
+        'invalid-message-id', 'message-not-bound', 'generation-inactive', 'generation-message-mismatch',
+        'message-reverted', 'message-ref-changed', 'message-text-missing', 'message-stage-changed',
+        'generation-message-changed', 'stale', 'row-validation-failed', 'table-shape-changed'],
+};
+
+export function getShareableRuntimeEvents() {
+    return getMergedAiRewriteDebugEvents().map(({ time, sequence, level, stage, details }) => {
+        const safe = safeRequestDetails(details);
+        for (const [key, value] of Object.entries(details || {})) {
+            if (shareableMetrics.has(key) && (typeof value === 'boolean' || Number.isSafeInteger(value))) safe[key] = value;
+            if (Object.hasOwn(shareableCodes, key) && shareableCodes[key].includes(value)) safe[key] = value;
+        }
+        return {
+            time: safeDiagnosticTime(time),
+            sequence: Number.isSafeInteger(sequence) ? sequence : undefined,
+            level: typeof level === 'string' && Object.hasOwn(debugLevels, level) ? level : undefined,
+            stage: shareableStages.has(stage) ? stage : 'unknown',
+            details: safe,
+        };
+    });
 }
 
 let storedDebugEventsCache = null;
@@ -355,17 +422,14 @@ function formatStageLabel(stage, details) {
         if (details.rejectedCount || details.unchangedCount) return '写入结果含保留原文的目标';
         if (details.mode === 'ai') return 'AI 改写完成';
     }
-    return debugStageDisplayLabels[stage];
+    return Object.hasOwn(debugStageDisplayLabels, stage) ? debugStageDisplayLabels[stage] : '';
 }
 
 function formatDebugDisplayValue(value, field = '') {
     if (value === '') return '—';
     if (typeof value === 'string') {
-        const displayValue = field === 'source'
-            ? debugSourceDisplayLabels[value] || value
-            : field === 'result'
-                ? debugResultDisplayLabels[value] || value
-                : value;
+        const labels = field === 'source' ? debugSourceDisplayLabels : field === 'result' ? debugResultDisplayLabels : null;
+        const displayValue = labels && Object.hasOwn(labels, value) ? labels[value] : value;
         return displayValue.replace(/\r/g, '\\r').replace(/\n/g, '\\n');
     }
     if (typeof value === 'object' && value !== null) return JSON.stringify(value);
@@ -386,7 +450,7 @@ function formatDebugDisplayEvent(event) {
     const level = event.level ? ` [${debugLevels[event.level]}]` : '';
     const lines = [`[${formatLocalLogTime(event?.time)}]${level} ${label ? `${label} (${stage})` : stage}`];
     const compactFields = compactDebugStageFields[stage];
-    if (compactFields) {
+    if (Array.isArray(compactFields)) {
         const compactLine = formatDebugDisplayFields(details, compactFields);
         if (compactLine) lines.push(`  ${compactLine}`);
         return lines.join('\n');
@@ -508,7 +572,7 @@ export function getAiRewriteDebugDisplayText() {
 }
 
 export function getAiRewriteDebugLogText() {
-    return JSON.stringify(getMergedAiRewriteDebugEvents(), null, 2);
+    return JSON.stringify(getShareableRuntimeEvents(), null, 2);
 }
 
 export function getAiRewriteRuntimeLog() {
