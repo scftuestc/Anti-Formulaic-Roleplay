@@ -1,0 +1,284 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { initAppContext } from '../src/host/appContext.js';
+import { persistDeepCleanProposedBatch } from '../src/deepClean/apply/index.js';
+import { requestDeepCleanStop, runDeepCleanApply, runDeepCleanProgramProcessing } from '../src/deepClean/lifecycle.js';
+import { clearDeepCleanDiagnostics, getDeepCleanDiagnosticSlots } from '../src/deepClean/diagnostics.js';
+import { deepCleanRuntimeState } from '../src/deepClean/state.js';
+import { scanDeepCleanContentItems } from '../src/deepClean/scan.js';
+import { installGlobals } from './helpers/globals.mjs';
+import {
+    bookItem, chatChange, fakeFetch, installLiveChat, useLuker, worldBook, writeContext as context,
+} from './helpers/deep-clean.mjs';
+
+async function setupDirectApply(t, items = [chatChange]) {
+    const host = installLiveChat(t);
+    const sub = { enabled: true, mode: 'text', rewriteMode: 'program', targets: ['old'], replacements: ['new'] };
+    const input = {
+        processingMode: 'program', programApplyPolicy: 'direct', characterKeys: [], chats: [],
+        preset: { rules: [{ enabled: true, subRules: [sub] }] },
+    };
+    const contentItems = items.map(item => ({ ...item, programEligible: true }));
+    const scanResult = await scanDeepCleanContentItems(input, contentItems);
+    deepCleanRuntimeState.deepCleanSelection = {
+        run: { input, contentItems, scanResult }, nextAffectedItemCursor: 0, aiBatchSummaries: [], applyResults: [],
+        diagnosticStartedAt: Date.now(),
+    };
+    deepCleanRuntimeState.deepCleanPhase = 'scan-result';
+    t.after(() => {
+        deepCleanRuntimeState.deepCleanSelection = null;
+        deepCleanRuntimeState.deepCleanPhase = null;
+    });
+    return host;
+}
+
+test('replacing the run after preparation blocks direct apply and further progress', async (t) => {
+    const host = await setupDirectApply(t);
+    const fetch = t.mock.method(globalThis, 'fetch', async () => ({ ok: true }));
+    const next = {};
+    const stages = [];
+    const result = await runDeepCleanProgramProcessing({
+        onProgress({ stage }) {
+            stages.push(stage);
+            if (stage === 'proposed-ready') {
+                deepCleanRuntimeState.deepCleanSelection = next;
+                deepCleanRuntimeState.deepCleanPhase = 'initial-selection';
+            }
+        },
+    });
+    assert.equal(result, null);
+    assert.deepEqual(stages, ['program-processing', 'proposed-ready']);
+    assert.equal(fetch.mock.callCount(), 0);
+    assert.equal(host.chat[0].mes, 'old text');
+    assert.equal(deepCleanRuntimeState.deepCleanSelection, next);
+    assert.equal(deepCleanRuntimeState.deepCleanPhase, 'initial-selection');
+});
+
+function captureDiagnostics(t) {
+    let stored;
+    const getItem = () => stored;
+    t.after(installGlobals({ localStorage: { getItem, setItem: (_, value) => { stored = value; } } }));
+    return getItem;
+}
+
+function prepareReview(lifecycle) {
+    lifecycle.run.input.programApplyPolicy = 'review';
+    deepCleanRuntimeState.deepCleanPhase = 'review';
+    const { contentItems } = lifecycle.run;
+    lifecycle.currentReviewSession = {
+        processedRun: lifecycle.run,
+        reviewItemIndexes: contentItems.map((_, index) => index),
+        reviewItems: contentItems.map((item, itemIndex) => ({
+            itemIndex, blocks: [{ type: 'equal', runs: [{ text: item.reviewedText }] }],
+        })),
+    };
+}
+
+for (const mode of ['direct', 'review']) {
+    for (const receipt of ['saved', 'rejected', 'conflict']) {
+        test(`${mode} stop waits for the ${receipt} receipt and skips the next resource`, async t => {
+            const host = await setupDirectApply(t, [chatChange, bookItem]);
+            const lifecycle = deepCleanRuntimeState.deepCleanSelection;
+            if (mode === 'review') prepareReview(lifecycle);
+            const readStored = captureDiagnostics(t);
+            let stopPhase;
+            let lateProgress = 0;
+            const fetch = fakeFetch([() => {
+                stopPhase = requestDeepCleanStop();
+                if (receipt === 'conflict') host.chat[0].mes = 'later edit';
+                return { ok: receipt !== 'rejected', integrity: 'saved' };
+            }]);
+            t.mock.method(globalThis, 'fetch', fetch);
+            const apply = mode === 'review' ? runDeepCleanApply : runDeepCleanProgramProcessing;
+            const result = await apply({ onProgress() { if (stopPhase) lateProgress++; } });
+            assert.equal(stopPhase, 'stopping');
+            assert.equal(deepCleanRuntimeState.deepCleanPhase, 'stopped');
+            assert.equal(deepCleanRuntimeState.deepCleanSelection, null);
+            assert.deepEqual(fetch.calls.map(call => call.path), ['/api/chats/save']);
+            assert.equal(lateProgress, 0);
+            assert.equal(result.stopped, true);
+            assert.equal(result.summary.appliedItemCount, receipt === 'saved' ? 1 : 0);
+            assert.equal(result.summary.failedItemCount, receipt === 'saved' ? 0 : 1);
+            assert.equal(result.summary.retainedOriginalItemCount, undefined);
+            assert.equal(lifecycle.applyResults.length, 1);
+            assert.equal(lifecycle.applyResults[0].reviewSession, undefined);
+            assert.deepEqual(lifecycle.aiBatchSummaries, []);
+            const [unit] = result.unitResults;
+            assert.equal(unit.status, receipt === 'saved' ? 'applied' : 'failed');
+            assert.equal(!!unit.partialWrite, receipt === 'conflict');
+            assert.equal(host.chat[0].mes, receipt === 'saved' ? 'new text' : receipt === 'conflict' ? 'later edit' : 'old text');
+            assert.equal(host.chatMetadata.integrity, receipt === 'saved' ? 'saved' : 'fixture-integrity');
+            if (receipt === 'saved') assert.equal(readStored(), undefined);
+            else {
+                const { latestFailure, previousFailure } = getDeepCleanDiagnosticSlots();
+                assert.equal(previousFailure, null);
+                assert.equal(latestFailure.failureCode, 'stopped_with_failures');
+                assert.equal(latestFailure.summary.failedItemCount, 1);
+                assert.equal(latestFailure.summary.partialWriteUnitCount, receipt === 'conflict' ? 1 : 0);
+                assert.deepEqual(latestFailure.summary.writeFailureCounts, receipt === 'conflict'
+                    ? { verification_failed: 1 } : { unconfirmed: 1 });
+                assert.doesNotMatch(readStored(), /fixture-chat|later edit|未同步/);
+            }
+        });
+    }
+
+    test(`${mode} replaced during a pending stop cannot publish after the next run also stops`, async t => {
+        const host = await setupDirectApply(t);
+        const lifecycle = deepCleanRuntimeState.deepCleanSelection;
+        if (mode === 'review') prepareReview(lifecycle);
+        const next = { applyResults: [] };
+        let writes = 0;
+        const screens = [];
+        t.after(installGlobals({ localStorage: { getItem: () => null, setItem: () => { writes++; } } }));
+        t.mock.method(globalThis, 'fetch', fakeFetch([() => {
+            requestDeepCleanStop(() => screens.push('old'));
+            deepCleanRuntimeState.deepCleanSelection = next;
+            deepCleanRuntimeState.deepCleanPhase = 'initial-selection';
+            requestDeepCleanStop(() => screens.push('new'));
+            host.chat[0].mes = 'later edit';
+            return { ok: true, integrity: 'saved' };
+        }]));
+        const result = mode === 'review' ? await runDeepCleanApply() : await runDeepCleanProgramProcessing();
+        assert.equal(result, null);
+        assert.equal(deepCleanRuntimeState.deepCleanSelection, null);
+        assert.equal(deepCleanRuntimeState.deepCleanPhase, 'stopped');
+        assert.deepEqual(screens, ['new']);
+        assert.deepEqual(next.applyResults, []);
+        assert.equal(writes, 0);
+        assert.equal(host.chat[0].mes, 'later edit');
+        assert.equal(lifecycle.applyResults[0].unitResults[0].partialWrite, true);
+    });
+}
+
+test('review stop settles the issued save without waiting for the next AI batch', async t => {
+    await setupDirectApply(t);
+    const lifecycle = deepCleanRuntimeState.deepCleanSelection;
+    prepareReview(lifecycle);
+    lifecycle.run.input.processingMode = 'program-ai';
+    lifecycle.aiBatchSummaries.push({
+        requestCount: 1, partialRequestCount: 0, failedRequestCount: 1, failedItemIndexes: [0], oversizedItemIndexes: [],
+    });
+    lifecycle.lookahead = { promise: new Promise(() => {}) };
+    const controller = new AbortController();
+    deepCleanRuntimeState.deepCleanAiController = controller;
+    t.after(() => { deepCleanRuntimeState.deepCleanAiController = null; });
+    captureDiagnostics(t);
+    t.mock.method(globalThis, 'fetch', fakeFetch([() => {
+        requestDeepCleanStop();
+        return { ok: true, integrity: 'saved' };
+    }]));
+    const { summary } = await runDeepCleanApply();
+    assert.equal(controller.signal.aborted, true);
+    assert.equal(summary.appliedItemCount, 1);
+    assert.equal(summary.aiFailedItemCount, 1);
+    assert.equal(summary.aiFailedOriginalItemCount, undefined);
+    const { latestFailure } = getDeepCleanDiagnosticSlots();
+    assert.equal(latestFailure.terminalStage, 'stopped');
+    assert.equal(latestFailure.summary.failedAiRequestCount, 1);
+});
+
+test('stopping during the second world book read retains the earlier chat receipt only', async t => {
+    const host = await setupDirectApply(t, [chatChange, bookItem]);
+    const cache = [];
+    initAppContext({ getSillyTavernContext: () => host, setWorldInfoCache: (...args) => cache.push(args) });
+    const fetch = fakeFetch([{ ok: true, integrity: 'saved' }, worldBook, () => {
+        requestDeepCleanStop();
+        return worldBook;
+    }]);
+    t.mock.method(globalThis, 'fetch', fetch);
+    const result = await runDeepCleanProgramProcessing();
+    assert.deepEqual(fetch.calls.map(call => call.path), ['/api/chats/save', '/api/worldinfo/get', '/api/worldinfo/get']);
+    assert.deepEqual(cache, []);
+    assert.equal(result.stopped, true);
+    assert.equal(result.summary.appliedItemCount, 1);
+    assert.equal(result.summary.failedItemCount, 0);
+    assert.equal(result.unitResults.length, 1);
+});
+
+test('a denied diagnostic clear reports failure', () => {
+    const storage = { removeItem() { throw new Error('access denied'); } };
+    assert.equal(clearDeepCleanDiagnostics(storage), false);
+});
+
+for (const failure of ['access denied', 'quota exceeded']) {
+    test(`diagnostic storage ${failure} preserves the direct apply receipt and original error`, async t => {
+        const host = await setupDirectApply(t);
+        const unavailable = () => { throw new Error(failure); };
+        t.after(installGlobals(failure === 'access denied'
+            ? { get localStorage() { return unavailable(); } }
+            : { localStorage: { getItem: () => null, setItem: unavailable } }));
+        const fetch = fakeFetch([{ ok: true, integrity: 'saved' }, { ok: false }]);
+        t.mock.method(globalThis, 'fetch', fetch);
+
+        const result = await runDeepCleanProgramProcessing();
+        assert.equal(result.summary.appliedItemCount, 1);
+        assert.equal(host.chatMetadata.integrity, 'saved');
+        assert.equal(deepCleanRuntimeState.deepCleanPhase, 'complete');
+        assert.equal(getDeepCleanDiagnosticSlots().lastSuccess, null);
+        if (failure === 'access denied') assert.equal(clearDeepCleanDiagnostics(), false);
+
+        await setupDirectApply(t);
+        await assert.rejects(runDeepCleanProgramProcessing(), /direct apply failed for every unit/);
+        assert.equal(deepCleanRuntimeState.deepCleanPhase, 'error');
+        assert.equal(deepCleanRuntimeState.deepCleanSelection, null);
+        assert.equal(fetch.calls.length, 2);
+    });
+}
+
+test('direct apply reports a confirmed write with a live conflict even if every unit needs review', async (t) => {
+    const host = await setupDirectApply(t);
+    const readStored = captureDiagnostics(t);
+    t.mock.method(globalThis, 'fetch', fakeFetch([() => {
+        host.chat[0].mes = 'later edit';
+        return { ok: true, integrity: 'saved' };
+    }]));
+    await assert.rejects(runDeepCleanProgramProcessing(), /已写入.*未同步/);
+    assert.equal(deepCleanRuntimeState.deepCleanPhase, 'error');
+    assert.equal(deepCleanRuntimeState.deepCleanSelection, null);
+    assert.equal(host.chat[0].mes, 'later edit');
+    const { latestFailure } = getDeepCleanDiagnosticSlots();
+    assert.equal(latestFailure.failureCode, 'direct_apply_all_failed');
+    assert.equal(latestFailure.summary.failedItemCount, 1);
+    assert.equal(latestFailure.summary.partialWriteUnitCount, 1);
+    assert.deepEqual(latestFailure.summary.writeFailureCounts, { verification_failed: 1 });
+    assert.doesNotMatch(readStored(), /fixture-chat|later edit|未同步/);
+});
+
+test('safe diagnostics count one failure per chat unit and distinguish conflicts, missing targets and HTTP failures', async t => {
+    const second = { ...chatChange, locator: { ...chatChange.locator, messageIndex: 2 } };
+    const host = await setupDirectApply(t, [chatChange, second]);
+    const readStored = captureDiagnostics(t);
+    const fetch = fakeFetch([]);
+    t.mock.method(globalThis, 'fetch', fetch);
+    await assert.rejects(runDeepCleanProgramProcessing(), /direct apply failed/);
+    const { summary } = getDeepCleanDiagnosticSlots().latestFailure;
+    assert.equal(summary.failedItemCount, 2);
+    assert.equal(summary.failedUnitCount, 1);
+    assert.deepEqual(summary.writeFailureCounts, { target_missing: 1 });
+    assert.equal(fetch.calls.length, 0);
+    assert.equal(host.chat[0].mes, 'old text');
+
+    for (const [reason, setup] of [
+        ['missing_integrity', live => { delete live.chatMetadata.integrity; }],
+        ['conflict', live => { live.chat[0].mes = 'private edit'; }],
+        ['http_409', () => t.mock.method(globalThis, 'fetch', fakeFetch([new Response('private', { status: 409 })]))],
+        ['write_error', () => t.mock.method(globalThis, 'fetch', async () => { throw new Error('private'); })],
+    ]) {
+        setup(await setupDirectApply(t));
+        await assert.rejects(runDeepCleanProgramProcessing(), /direct apply failed/);
+        assert.deepEqual(getDeepCleanDiagnosticSlots().latestFailure.summary.writeFailureCounts, { [reason]: 1 });
+        assert.doesNotMatch(readStored(), /fixture-chat|private|fixture.png|old text/);
+    }
+});
+
+test('a rejected Luker patch retains HTTP status in the failed unit', async t => {
+    useLuker(t);
+    initAppContext({ setWorldInfoCache() {} });
+    const fetchImpl = fakeFetch([worldBook, worldBook, new Response('private', { status: 409 })]);
+    const { unitResults: [unit] } = await persistDeepCleanProposedBatch({
+        contentItems: [bookItem],
+        programProposedResults: [{ itemIndex: 0, programCandidate: bookItem.reviewedText }],
+    }, [0], { context, fetchImpl });
+    assert.equal(unit.failureReason, 'http_409');
+    assert.match(unit.error, /条件冲突/);
+});

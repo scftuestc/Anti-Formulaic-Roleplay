@@ -16,9 +16,9 @@
 | P-06 | Luker 新 Swipe 槽未物化时只写 `mes` 并延迟保存 | `host-order` |
 | P-07 | retention 与 cleanse/apply 不得重复入队 | `incremental-save-count` |
 | P-08 | 无异常不等于保存已确认 | `persistence` |
-| P-09 | Deep Clean 不得用局部校验覆盖整份资源 | `deep-clean-write-safety` |
+| P-09 | Deep Clean 不得用局部校验覆盖整份资源 | `deep-clean-write-safety`、`deep-clean-write-chat` |
 | P-10 | Shujuku V1 迁移失败不得重复迁移 | `deep-clean-v1-retry` |
-| P-11 | Deep Clean 部分失败不得报告全部成功 | `deep-clean-summary` |
+| P-11 | Deep Clean 部分失败不得报告全部成功 | `deep-clean-summary`、`deep-clean-write-lifecycle` |
 | P-12 | 任意完整 EJS 模板必须跳过 | `deep-clean-summary` |
 | P-13 | 简易规则、空候选和 sticky flag 必须统一语义 | `rules-input` |
 | P-14 | 边界回抄只做有证据的裁剪，不能越修越激进 | `boundary-*`、`narration-copies` 等 |
@@ -115,7 +115,7 @@
   - Deep Clean 仅将缺少 `swipes` 或 `swipes: null` 的助手消息视为主分支。数组中的空槽不能作为目标，其他畸形容器跳过。对象型 Swipe 原地修改 `mes`，保留其他扩展字段。清理目标槽与对应 `swipe_info` 的显示缓存，仅当前槽还需核对并同步消息正文和显示缓存。普通聊天的待分配槽仍按 P-06 处理。
   - 角色 `character.js` 按目标字段重读比对。备用开场白和内嵌世界书条目按整数组校验，忽略无关统计字段。Luker 写入时再次检查标量和受影响的整数组，只改目标位置。内嵌条目按唯一 ID 重新定位，不沿用扫描时的下标。精简角色镜像可能缺少正文，单独与自身快照比较。服务器接受请求后重新读取目标值，校验通过且本地未变才同步。
   - Luker 的 `/patch` 在一次请求内执行 `test` 和 `replace`。路径段转义 `~` 和 `/`。409 拒绝写入，成功响应缺少预期回执则报告需复核。接口不可用时也禁止转用无条件保存。
-- **回归**：`tests/deep-clean-write-safety.mjs`。
+- **回归**：`tests/deep-clean-write-safety.mjs`、`tests/deep-clean-write-chat.mjs`。
 - **禁止**：为减少请求删除第二次读取；用只校验目标项的指纹替代完整文档校验。
 - **剩余风险**：普通 SillyTavern 仍走世界书编辑、设置保存和角色属性合并接口，最后一次重读与实际写入之间仍有并发窗口。Luker 角色补丁返回 404 也可能是角色已删除，不能据此切回合并接口。
 
@@ -140,7 +140,7 @@
   - `writeFailureCounts` 每个失败写入单元只计一次。一个单元可能涉及多项修改，`failedUnitCount` 与 `failedItemCount` 分开统计。`partialWriteUnitCount` 是其中服务端已接受写入、仍需核对的单元数，迁移后的错误可同时保留后续请求的 HTTP 状态。诊断页与安全 JSON 不持久化资源名称、定位信息或失败明细。
   - `shouldAbortDeepCleanDirectApply` 在写入全部失败时中止。直接写入与预处理错误由外层统一上报。诊断保留 `direct_apply_all_failed`，本地存储不可用或配额耗尽时仍返回汇总或原始错误。
   - 直接应用和审核应用停止时等待当前单元返回，按回执区分已应用、失败或需复核。因停止而取消的写入不计失败。停止时有失败才记 `stopped_with_failures`，主动停止不覆盖最近成功记录。
-- **回归**：`tests/deep-clean-summary.mjs`、`tests/deep-clean-view.mjs`、`tests/deep-clean-write-safety.mjs`。
+- **回归**：`tests/deep-clean-summary.mjs`、`tests/deep-clean-view.mjs`、`tests/deep-clean-write-lifecycle.mjs`。
 - **禁止**：把写入失败归入保留原文，或把所有 AI 失败项都算成保留原文。
 - **剩余风险**：停止无法撤销已发请求。宿主长时间无响应时仍需等待，连接中断后应核对实际存档再决定是否重新扫描。见 [D-015](decisions.md#d-015-deep-clean-停止后保留写入回执)。
 

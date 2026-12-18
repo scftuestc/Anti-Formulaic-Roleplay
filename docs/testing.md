@@ -82,7 +82,9 @@ node --test tests/persistence.mjs
 | [deep-clean-planning.mjs](../tests/deep-clean-planning.mjs) | 审核与直接应用分批、V1 同归属不跨批、两种 AI 合批上限、输出 JSON 与提示词预算、参数覆盖与排除、模板和示例 ID、超长回退。请求进度、失败分类与隔离、超时、停止、助手 429 退避（逐次验证截止前 1 毫秒和到期时的请求数、8 秒上限及重置）、候选索引复用和稀疏审核 |
 | [deep-clean-summary.mjs](../tests/deep-clean-summary.mjs) | 目录错误与空列表、选择取消、审核等待时停止或替换运行、EJS、跳过与跨批汇总、预处理失败、AI 回退与写入结果分计、失败原因去重、旧诊断白名单 |
 | [deep-clean-view.mjs](../tests/deep-clean-view.mjs) | 共用视图夹具，按需创建进度节点，测试后恢复 DOM、上下文和运行状态。选择与搜索局部更新、切换规则集重置合批选项、冻结选择、进度字段、限流等待与预处理跳过、停止回执、跨批回执汇总到完成页的成功、保留与失败项数、失败资源提示及成功后清除旧提示、转义与零值、旧诊断兼容 |
-| [deep-clean-write-safety.mjs](../tests/deep-clean-write-safety.mjs) | 四类资源写前重读、指纹冲突、条件写入、缓存与回执、角色合并、并发编辑和切聊天、Swipe 形态与无效槽、Luker integrity。两个宿主跨角色同名聊天的读取与写回隔离，两种应用路径的停止与运行隔离、部分写入、失败原因与存储受限 |
+| [deep-clean-write-safety.mjs](../tests/deep-clean-write-safety.mjs) | 世界书、角色卡和人设的写前重读、指纹冲突、条件写入、合并、缓存与回执，四类资源重读期间停止 |
+| [deep-clean-write-chat.mjs](../tests/deep-clean-write-chat.mjs) | 聊天整档重读与写回，跨角色同名聊天隔离、并发编辑与切换、Swipe 形态与无效槽、Luker integrity 和回执 |
+| [deep-clean-write-lifecycle.mjs](../tests/deep-clean-write-lifecycle.mjs) | 直接应用与审核路径的停止、运行隔离、部分写入与回执、诊断失败分类和存储受限 |
 | [deep-clean-v1-retry.mjs](../tests/deep-clean-v1-retry.mjs) | V2 约束、V1 迁移与重试的聊天身份及整档复核、混合版本、并发修改、宿主拒写不重试、临时失败仅在同一迁移版本重试一次、分阶段停止与部分写入、仅允许加载仓库内的 SQLite WASM |
 | [shujuku-replay.mjs](../tests/shujuku-replay.mjs) | Late-V1 种子行、V2 分区回放与行更新、SQL、Schema 迁移和列映射、批量定位与克隆次数、冲突分类、唯一与 CHECK 约束、追加 revision 与重读 |
 | [shujuku-replay-timeline.mjs](../tests/shujuku-replay-timeline.mjs) | 表身份与别名、时间线结构事件、损坏检查点与私有切换拒写、revision 继承 |
@@ -143,7 +145,7 @@ node --test tests/persistence.mjs
   - `installTavernHelper` 注入 `generateRaw` 和空实现的 `stopGenerationById`，验证取消次数时需自行记录调用；
   - `trackTavernHelperReads(t, api)` 返回读取次数查询函数。验证宿主隔离时断言读取次数为零，避免发现逻辑捕获 getter 异常后测试仍通过。
   - `resetHostGlobals` 清理 Luker/CultivationRuleRouter/TavernHelper。
-- Deep Clean 写入测试复用 [fakeFetch](../tests/helpers/deep-clean.mjs)。每个聊天按 `avatar_url` 和 `file_name` 区分，分别模拟读取、写前重读和保存回执。目录请求须带 `metadata: true`。
+- Deep Clean 写入测试复用 [deep-clean.mjs](../tests/helpers/deep-clean.mjs) 的聊天分支、世界书和写入候选。`fakeFetch` 按 `avatar_url` 和 `file_name` 区分聊天，分别模拟读取、写前重读和保存回执。目录请求须带 `metadata: true`。
 - 用 [globals.mjs](../tests/helpers/globals.mjs) 的 `t.after(installGlobals(values))` 安装临时全局变量，或用 `await withGlobals(values, run)` 限定到单个操作。`undefined` 表示临时删除，恢复时使用原属性描述符，不触发 getter。
 - 需要控制首个保存或请求的完成时机时，用 [async.mjs](../tests/helpers/async.mjs) 的 `deferred()`。等待外部状态变化用 `waitFor(predicate, timeoutMs)`，默认 500 毫秒超时，失败时附最近的改写阶段。
 - 终稿测试复用 [finalization.mjs](../tests/helpers/finalization.mjs) 的生成会话、助手回复和进度提示。各用例自行安排消息事件与响应顺序。
