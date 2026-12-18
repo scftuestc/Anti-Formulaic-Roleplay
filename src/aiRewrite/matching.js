@@ -9,9 +9,8 @@ import { splitTextRangeIntoSentences as splitEditableRangeIntoSentences } from '
 import { logger } from '../log.js';
 import { compileSimpleTargetPattern, buildTargetLiteralPattern, pickReplacement, resolveProcessorReplacement } from '../rules/engine.js';
 import { compileRegexTarget, iterateRuleMatches } from '../rules/regex.js';
-import { collectMvuStatusPlaceholderRanges, normalizeOptionalXmlTagNameInput } from '../scope/model.js';
+import { collectMvuStatusPlaceholderRanges, normalizeOptionalXmlTagNameInput, resolveScopeRanges } from '../scope/model.js';
 import { collectXmlCommentRanges, maskXmlCommentRanges } from './commentProtection.js';
-import { collectScopeRanges } from './planning.js';
 import { collectVariableUpdateRanges, omitVariableUpdates } from '../text/variableUpdates.js';
 import { escapeRegExp } from '../util/regex.js';
 
@@ -206,14 +205,8 @@ export function collectAiMatches(text, settings, aiSettings, options = {}) {
         ...(aiSettings.protectXmlComments === true ? collectXmlCommentRanges(source) : []),
     ].sort((a, b) => a.start - b.start);
     const scopeScanText = commentRanges.length > 0 ? maskXmlCommentRanges(source, commentRanges) : source;
-    const scopeRanges = collectScopeRanges(scopeScanText, settings);
-    const scopeTagMode = settings.scopeTagMode === 'cleanse-inside' ? 'cleanse-inside' : 'protect';
-    const isAllowedByScope = (start, end) => {
-        if (scopeTagMode === 'cleanse-inside') {
-            return scopeRanges.some((range) => start >= range.bodyStart && end <= range.bodyEnd);
-        }
-        return !rangeOverlapsAny(start, end, scopeRanges);
-    };
+    const { editable } = resolveScopeRanges(scopeScanText, settings);
+    const isAllowedByScope = (start, end) => editable.some(range => start >= range.start && end <= range.end);
     const matches = [];
 
     const matchers = Array.isArray(options.compiledMatchers)
@@ -304,19 +297,13 @@ function collectEditableRanges(text, settings, aiSettings) {
         ...(aiSettings?.protectXmlComments === true ? collectXmlCommentRanges(source) : []),
     ].sort((a, b) => a.start - b.start);
     const scopeScanText = commentRanges.length > 0 ? maskXmlCommentRanges(source, commentRanges) : source;
-    const scopeRanges = collectScopeRanges(scopeScanText, settings);
-    const scopeTagMode = settings?.scopeTagMode === 'cleanse-inside' ? 'cleanse-inside' : 'protect';
+    const { editable } = resolveScopeRanges(scopeScanText, settings);
     const xmlBodies = xmlSegments.map((segment) => ({ start: segment.start, end: segment.end }));
-    const scopeEditable = scopeTagMode === 'cleanse-inside'
-        ? intersectRanges(xmlBodies, scopeRanges.map((range) => ({ start: range.bodyStart, end: range.bodyEnd })))
-        : subtractRanges(xmlBodies, scopeRanges.map((range) => ({ start: range.start, end: range.end })));
-    const editable = subtractRanges(scopeEditable, [
+    return subtractRanges(intersectRanges(xmlBodies, editable), [
         ...collectMvuStatusPlaceholderRanges(source),
         ...collectCodeRanges(source),
         ...commentRanges,
     ]);
-
-    return editable;
 }
 
 function addDelimitedSentenceWrappers(text, range, open, close, wrappers) {

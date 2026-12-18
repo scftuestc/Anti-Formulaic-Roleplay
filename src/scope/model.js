@@ -4,18 +4,6 @@ import { createId } from '../util/primitives.js';
 
 // Scope Tag parsing, normalization, and protection semantics.
 
-export function findNextScopeTagMatch(text, fromIndex, scopeTags) {
-    let nextMatch = null;
-    for (const scopeTag of scopeTags) {
-        const startIndex = text.indexOf(scopeTag.startTag, fromIndex);
-        if (startIndex < 0) continue;
-        if (!nextMatch || startIndex < nextMatch.index || (startIndex === nextMatch.index && scopeTag.startTag.length > nextMatch.scopeTag.startTag.length)) {
-            nextMatch = { index: startIndex, scopeTag };
-        }
-    }
-    return nextMatch;
-}
-
 export function collectMvuStatusPlaceholderRanges(text) {
     const source = String(text ?? '');
     const literal = '<StatusPlaceHolderImpl/>';
@@ -285,6 +273,57 @@ export function mergeScopeTagsWithBuiltins(entries, dismissedBuiltinKeys = []) {
     });
 
     return merged;
+}
+
+export function getEnabledScopeTags(settings) {
+    return mergeScopeTagsWithBuiltins(settings?.scopeTags, settings?.scopeTagBuiltinDismissed)
+        .filter(tag => tag.enabled !== false);
+}
+
+// Pair literal tags by name before deciding which text is editable. Unmatched
+// delimiters stay intact but cannot hide a later, complete pair.
+export function resolveScopeRanges(text, settings) {
+    if (!text) return { editable: [], scopes: [] };
+    const insideOnly = settings?.scopeTagMode === 'cleanse-inside';
+    const stacks = new Map(getEnabledScopeTags(settings).map(tag => [tag.startTag.slice(1, -1), []]));
+    const markers = [];
+    if (stacks.size) {
+        for (const match of text.matchAll(/<(\/?)([^<>\s/]+)>/gu)) {
+            const stack = stacks.get(match[2]);
+            if (!stack) continue;
+            const marker = { start: match.index, end: match.index + match[0].length, delta: 0 };
+            markers.push(marker);
+            if (!match[1]) {
+                stack.push(marker);
+            } else if (stack.length) {
+                stack.pop().delta = 1;
+                marker.delta = -1;
+            }
+        }
+    }
+
+    const editable = [];
+    const scopes = [];
+    let cursor = 0;
+    let depth = 0;
+    let outer;
+    function addText(end) {
+        if (cursor < end && (depth > 0) === insideOnly) editable.push({ start: cursor, end });
+    }
+    for (const marker of markers) {
+        addText(marker.start);
+        if (depth === 0 && marker.delta === 1) outer = marker;
+        depth += marker.delta;
+        if (depth === 0 && marker.delta === -1) {
+            scopes.push({
+                start: outer.start, bodyStart: outer.end, bodyEnd: marker.start, end: marker.end,
+                startTag: text.slice(outer.start, outer.end),
+            });
+        }
+        cursor = marker.end;
+    }
+    addText(text.length);
+    return { editable, scopes };
 }
 
 export function isCotScopeSkippingEnabled(settings = null) {

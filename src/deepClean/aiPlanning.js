@@ -1,4 +1,4 @@
-import { renderMultiItemPromptPure } from '../aiRewrite/planning.js';
+import { collectPromptProtectedRanges, renderMultiItemPromptPure } from '../aiRewrite/planning.js';
 import { collectAiXmlScopeSegments } from '../aiRewrite/matching.js';
 import { parseAiRequestOptions } from '../aiRewrite/requestOptions.js';
 import { usesBuiltinAiBatchSize } from '../presets/builtin.js';
@@ -53,17 +53,32 @@ function getItemAiSettings(input, item, promptSettings) {
     };
 }
 
-function projectBodyRequestSource(source, rewriteItems, aiSettings) {
+function projectBodyRequestSource(source, rewriteItems, aiSettings, scopeSettings) {
     const segments = collectAiXmlScopeSegments(source, aiSettings);
     if (segments.length === 0) return null;
 
     let requestSource = '';
     const projectedItems = [];
+    // A scope can start or end outside the XML bodies retained in the prompt.
+    const protectedRanges = collectPromptProtectedRanges(source, scopeSettings, aiSettings);
+    const projectedProtectedRanges = [];
+    let firstRange = 0;
     segments.forEach((segment, segmentIndex) => {
         if (segmentIndex > 0) requestSource += '\n';
         const projectedOuterStart = requestSource.length;
         requestSource += source.slice(segment.outerStart, segment.outerEnd);
         const offset = projectedOuterStart - segment.outerStart;
+        while (firstRange < protectedRanges.length && protectedRanges[firstRange].bodyEnd <= segment.outerStart) firstRange++;
+        for (let i = firstRange; i < protectedRanges.length; i++) {
+            const range = protectedRanges[i];
+            if (range.bodyStart >= segment.outerEnd) break;
+            if (range.bodyEnd <= segment.outerStart) continue;
+            projectedProtectedRanges.push({
+                bodyStart: Math.max(range.bodyStart, segment.outerStart) + offset,
+                bodyEnd: Math.min(range.bodyEnd, segment.outerEnd) + offset,
+                omit: range.omit,
+            });
+        }
         rewriteItems.forEach((item) => {
             if (item.start < segment.start || item.end > segment.end) return;
             projectedItems.push({
@@ -77,7 +92,7 @@ function projectBodyRequestSource(source, rewriteItems, aiSettings) {
     });
 
     if (projectedItems.length !== rewriteItems.length) return null;
-    return { requestSource, rewriteItems: projectedItems, sourceSegments: segments };
+    return { requestSource, rewriteItems: projectedItems, sourceSegments: segments, projectedProtectedRanges };
 }
 
 function createPlanningContext(run) {
@@ -100,7 +115,7 @@ function buildRequestItem(context, itemIndex, programResult) {
     const itemAiSettings = getItemAiSettings(context.input, item, context.promptSettings);
     const bodyScoped = isMessageItem(item) && context.input.messageAiScope !== 'whole-message';
     const projection = bodyScoped
-        ? projectBodyRequestSource(effectiveSource, programRewriteItems, itemAiSettings)
+        ? projectBodyRequestSource(effectiveSource, programRewriteItems, itemAiSettings, context.promptScopeSettings)
         : {
             requestSource: effectiveSource,
             rewriteItems: programRewriteItems.map((rewriteItem) => ({
@@ -112,12 +127,7 @@ function buildRequestItem(context, itemIndex, programResult) {
         };
     if (!projection || projection.rewriteItems.length === 0) return null;
 
-    return {
-        itemIndex,
-        requestSource: projection.requestSource,
-        rewriteItems: projection.rewriteItems,
-        sourceSegments: projection.sourceSegments,
-    };
+    return { itemIndex, ...projection };
 }
 
 function renderRequestItems(context, requestItems) {

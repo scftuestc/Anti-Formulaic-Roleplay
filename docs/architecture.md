@@ -1,6 +1,6 @@
 # 当前架构与领域契约
 
-> 类型：手册 | 状态：current | 最后核对：2026-12-17 | 适用：dev / manifest 3.10.x
+> 类型：手册 | 状态：current | 最后核对：2026-12-18 | 适用：dev / manifest 3.10.x
 
 这是按任务查询的代码地图，不是必读全文。先用下面的导航找到 owner、P-xx 陷阱、C-xx 契约和测试，再读相关源码；代码、测试及模块顶部的 `Owns ...` 注释是最终事实。
 
@@ -9,7 +9,7 @@
 | 要改什么 | owner / 就近说明 | 相关契约与陷阱 | 必跑测试（均在 `tests/`） |
 |---|---|---|---|
 | 规则语法/替换 | `rules/engine.js`、`regex.js`、`model.js`、`events.js` | C-12～C-13，P-13、P-18 | `rules-input`、`diff-related-rules` |
-| 范围标签/正文保护 | `scope/model.js`、`scope/view.js`、`rules/engine.js`、`dom/protection.js` | [缺测区](testing.md#已知缺测区) | `diff-button-live`，按改动补范围组合或宿主节点测试 |
+| 范围标签/正文保护 | `scope/model.js`、`rules/engine.js`、`aiRewrite/matching.js`、`aiRewrite/planning.js`、`deepClean/aiPlanning.js`、`scope/view.js`、`dom/protection.js` | [缺测区](testing.md#已知缺测区) | `scope-tags`、`rules-input`、`rewrite-targets`、`deep-clean-planning`、`diff-button-live` |
 | 句子切分/AI 目标 | `text/sentences.js`、`aiRewrite/matching.js` | C-05；P-14 | `text-sentences`、`manual-rebase`、`rewrite-targets`、`boundary-*` |
 | AI Prompt/响应协议 | `aiRewrite/planning.js`、`response.js`、`requestOptions.js`，默认全局提示词在 `settings/defaults.js`，默认规则集附加约束在 `presets/builtinPrompt.js` | C-14、C-26 | `request-options`、`boundary-writeback`、`privacy`、`ai-prompt`、`builtin-preset`、`deep-clean-planning` |
 | 宿主识别/AI 传输/模型列表 | `integrations/luker.js`、`tavernHelper.js`、`aiRewrite/generation.js`、`isolatedRequest.js`、`settingsEvents.js` | [硬边界](#硬边界) 6，C-25、C-28，P-21、P-23 | `luker-host`、`tavern-helper-boundary`、`streaming`、`sillytavern-lifecycle` |
@@ -87,7 +87,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/rules/model.js` | 规则输入文案解析、旧字段迁移、启用风险、启用 AI 子规则计数 | `parseInputToWords`、`normalizeRuleActivationSafety`、`countEnabledAiSubRules` |
 | `src/text/sentences.js` | 唯一句子边界实现，AI 目标选择和 Diff 共用 | `splitTextRangeIntoSentences` |
 | `src/text/variableUpdates.js` | `<UpdateVariable>` 范围收集与剔除 | `collectVariableUpdateRanges`、`omitVariableUpdates` |
-| `src/scope/model.js` | 范围标签解析、内置标签合并、COT/MVU 判定 | `parseScopeTagInput`、`mergeScopeTagsWithBuiltins`、`findNextScopeTagMatch` |
+| `src/scope/model.js` | 范围标签解析、内置标签合并、COT/MVU 判定。Program 计数、替换与 AI 共用标签边界。启用的标签按名称从内向外配对，标签本身保留。未配对的标记不改变后文的处理范围 | `parseScopeTagInput`、`mergeScopeTagsWithBuiltins`、`resolveScopeRanges` |
 
 ### AI 改写
 
@@ -98,7 +98,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/aiRewrite/targets.js` | 自动与手动改写候选、冻结消息与分支身份、确认及查询活动目标 | `buildAiRewriteTaskCheck`、`validateAiRewriteMessageTarget`、`hasInvalidAiRewriteTarget` |
 | `src/aiRewrite/task.js` | 设置快照、配置与生成能力同步检查、分支编辑标记、任务身份、内容新鲜度、手动尾部保留 | `snapshotAiRewriteTaskSettings`、`getAiConfigIssue`、`getTaskFreshnessIssue`、`resolveManualProgramTail` |
 | `src/aiRewrite/matching.js` | AI 规则编译、XML 范围、变量/注释/代码保护、命中与句子目标 | `collectAiMatches`、`buildRewriteItems`、`resolveRewriteTrackedRanges` |
-| `src/aiRewrite/planning.js` | Prompt 渲染、上下文窗口、`locked_context`、保护范围。只展开模板自身的占位符，规则 JSON 与标注原文按字面插入。输出示例取本次首个目标的真实 ID，另列全部必需 ID | `groupRewriteItemsByPrompt`、`renderPrompt`、`renderMultiItemPromptPure` |
+| `src/aiRewrite/planning.js` | Prompt 渲染、上下文窗口、`locked_context`、保护范围。只展开模板自身的占位符，规则 JSON 与标注原文按字面插入。输出示例取本次首个目标的真实 ID，另列全部必需 ID | `collectPromptProtectedRanges`、`groupRewriteItemsByPrompt`、`renderPrompt`、`renderMultiItemPromptPure` |
 | `src/aiRewrite/status.js` | 状态弹窗与操作绑定。关闭只隐藏本次进度，仅当前弹窗能向调度层发出终止请求 | `showAiRewriteProgress`、`notifyAiRewriteStatus`、`clearAiRewriteStatusToast` |
 | `src/aiRewrite/execution.js` | 普通消息分组执行、超时与取消、边界纠正、重试。每次运行独立保留已成功分组，协议错误不重试 | `executeAiRewriteRequests`、`cancelActiveAiRewriteRequest` |
 | `src/aiRewrite/generation.js` | 改写请求编排、传输选择和按 ID 取消，Deep Clean 复用底层调用 | `getAiRewriteTransport`、`requestAiRewrite`、`callAiRewriteGenerateRaw` |
@@ -234,6 +234,8 @@ index.js（唯一直接导入宿主模块的组合根）
 `startDeepCleanRun` → 选择资源 → 冻结输入 → 读取与扫描 → Program 处理（可选 AI）→ 审核或直接应用 → 分单元写入 → 汇总。仅助手传输需预检生成与取消能力，失败时保留初始选择，不冻结或读取资源（C-25、C-28）。
 
 两种应用方式共用 `persistApplyBatch`，无全局回滚。各资源写前复核见 [P-09](pitfalls.md#p-09-deep-clean-只校验目标条目就整文件写回)。服务端已接受写入但校验或实时同步失败时提示复核。写入中停止会进入 `stopping`，取消 AI 预处理、阻止后续保存，等当前回执返回后汇总并释放运行。被替换的运行只能收集自己的回执，不能更新新工作区或写终态诊断。
+
+仅发送 XML 正文时，`aiPlanning.js` 先在完整 Program 候选上计算提示词保护范围，再将保护范围和改写目标一起映射到各正文段。即使外层标签位于截取范围之外，`locked_context` 也会遮蔽受保护的内容。
 
 `aiPlanning.js` 按顺序扩展候选组，提示词超限时二分查找能放下的最长前缀，请求串行执行。界面和规划共用 `resolveDeepCleanAiBatchMode`。切换规则集重置 `aiBatchMode`，选择仅限本次运行，不改预设或普通聊天。
 

@@ -4,7 +4,7 @@ import { programRuntimeState } from './state.js';
 import { logger } from '../log.js';
 import { buildSimpleWildcardPattern, compileRegexTarget, iterateRuleMatches } from './regex.js';
 import { escapeRegExp } from '../util/regex.js';
-import { collectMvuStatusPlaceholderRanges, findNextScopeTagMatch, mergeScopeTagsWithBuiltins } from '../scope/model.js';
+import { collectMvuStatusPlaceholderRanges, getEnabledScopeTags, resolveScopeRanges } from '../scope/model.js';
 
 // Final Program and temporary streaming replacement owner; callers own mutation and persistence.
 
@@ -380,54 +380,13 @@ export function countProcessorMatches(originalText, processors = []) {
     return hitCount;
 }
 
-function getEnabledScopeTagsForSettings(settings = {}) {
-    const scopeTags = mergeScopeTagsWithBuiltins(
-        settings?.scopeTags,
-        settings?.scopeTagBuiltinDismissed
-    );
-    return scopeTags.filter((tag) => tag.enabled !== false);
-}
-
-function getScopeTagModeForSettings(settings = {}) {
-    return settings?.scopeTagMode === 'cleanse-inside' ? 'cleanse-inside' : 'protect';
-}
-
 export function countScopedProcessorMatches(originalText, processors = [], settings = {}) {
     if (typeof originalText !== 'string' || !originalText) return 0;
 
-    const scopeTags = getEnabledScopeTagsForSettings(settings);
-    const shouldCleanseInside = getScopeTagModeForSettings(settings) === 'cleanse-inside';
-    if (scopeTags.length === 0) {
-        return shouldCleanseInside ? 0 : countProcessorMatches(originalText, processors);
-    }
-
     let hitCount = 0;
-    let cursor = 0;
-    const countRange = (start, end) => {
-        if (end > start) hitCount += countProcessorMatches(originalText.slice(start, end), processors);
-    };
-
-    while (cursor < originalText.length) {
-        const nextMatch = findNextScopeTagMatch(originalText, cursor, scopeTags);
-        if (!nextMatch) {
-            if (!shouldCleanseInside) countRange(cursor, originalText.length);
-            break;
-        }
-
-        const { index, scopeTag } = nextMatch;
-        if (!shouldCleanseInside) countRange(cursor, index);
-
-        const tagBodyStart = index + scopeTag.startTag.length;
-        const endIndex = originalText.indexOf(scopeTag.endTag, tagBodyStart);
-        if (endIndex < 0) {
-            if (!shouldCleanseInside) countRange(tagBodyStart, originalText.length);
-            break;
-        }
-
-        if (shouldCleanseInside) countRange(tagBodyStart, endIndex);
-        cursor = endIndex + scopeTag.endTag.length;
+    for (const { start, end } of resolveScopeRanges(originalText, settings).editable) {
+        hitCount += countProcessorMatches(originalText.slice(start, end), processors);
     }
-
     return hitCount;
 }
 
@@ -449,8 +408,7 @@ export function applyScopedReplacementsWithTrackedRanges(originalText, ranges = 
 
     const { extension_settings } = getAppContext();
     const scopeSettings = options.scopeSettings ?? (extension_settings?.[extensionName] || {});
-    const scopeTags = getEnabledScopeTagsForSettings(scopeSettings);
-    if (getScopeTagModeForSettings(scopeSettings) === 'cleanse-inside' && scopeTags.length === 0) {
+    if (scopeSettings.scopeTagMode === 'cleanse-inside' && !getEnabledScopeTags(scopeSettings).length) {
         return { text: originalText, ranges: [...ranges], valid: true };
     }
     const processors = buildProcessors();
@@ -482,8 +440,6 @@ export function applyScopedCompiledReplacementsWithTrackedRanges(originalText, p
         && range.end <= source.length);
     if (!source || !valid) return { text: source, ranges: [...ranges], valid };
 
-    const scopeTags = getEnabledScopeTagsForSettings(scopeSettings);
-    const shouldCleanseInside = getScopeTagModeForSettings(scopeSettings) === 'cleanse-inside';
     const transformRange = (start, end, shouldTransform) => {
         const localRanges = [];
         for (const range of ranges) {
@@ -530,40 +486,12 @@ export function applyScopedCompiledReplacementsWithTrackedRanges(originalText, p
         })));
     };
 
-    if (scopeTags.length === 0) {
-        appendRange(0, source.length, !shouldCleanseInside);
-        return { text: output, ranges: trackedRanges, valid };
+    for (const { start, end } of resolveScopeRanges(source, scopeSettings).editable) {
+        if (cursor < start) appendRange(cursor, start, false);
+        appendRange(start, end, true);
+        cursor = end;
     }
-
-    while (cursor < source.length) {
-        const nextMatch = findNextScopeTagMatch(source, cursor, scopeTags);
-        if (!nextMatch) {
-            appendRange(cursor, source.length, !shouldCleanseInside);
-            break;
-        }
-
-        const { index, scopeTag } = nextMatch;
-        if (index > cursor) {
-            appendRange(cursor, index, !shouldCleanseInside);
-        }
-
-        const tagBodyStart = index + scopeTag.startTag.length;
-        const endIndex = source.indexOf(scopeTag.endTag, tagBodyStart);
-        if (endIndex < 0) {
-            if (shouldCleanseInside) {
-                appendRange(index, source.length, false);
-                break;
-            }
-            appendRange(index, tagBodyStart, false);
-            cursor = tagBodyStart;
-            continue;
-        }
-
-        appendRange(index, tagBodyStart, false);
-        appendRange(tagBodyStart, endIndex, shouldCleanseInside);
-        appendRange(endIndex, endIndex + scopeTag.endTag.length, false);
-        cursor = endIndex + scopeTag.endTag.length;
-    }
+    if (cursor < source.length) appendRange(cursor, source.length, false);
 
     if (trackedRanges.length !== ranges.length) valid = false;
     return { text: output, ranges: trackedRanges, valid };

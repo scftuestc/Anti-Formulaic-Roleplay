@@ -1,6 +1,6 @@
 # 复发陷阱与防护手册
 
-> 类型：手册/经验库 | 状态：current | 最后核对：2026-12-17 | 适用：dev / manifest 3.10.x
+> 类型：手册/经验库 | 状态：current | 最后核对：2026-12-18 | 适用：dev / manifest 3.10.x
 
 按 architecture 的修改导航或下方索引定位 P-xx，只展开相关条目。每条依次记录现象、根因、防护、回归、禁止捷径和剩余风险；代码和测试是最终事实。
 
@@ -165,7 +165,7 @@
 - **当前防护**：保存前由 `rules/events.js` 分别调用 `rules/engine.js` 的 `validateSimpleTargetInputs` 和 `rules/regex.js` 的 `validateRegexTargetInput`。简易模式复用 `compileSimpleTargetPattern`，正则模式去掉 `y`、补齐 `g`。零宽匹配的检查范围见 P-18。
 - **回归**：`tests/rules-input.mjs`。
 - **禁止**：在 `diff/relatedRules.js` 或 UI 预览中另写简易编译器；只修复一条路径。
-- **剩余风险**：范围标签与变量块的组合语义仍缺直接测试。
+- **范围标签**由 `scope/model.js` 的 `resolveScopeRanges` 统一配对。取第一个结束标记会漏掉同名嵌套的外层尾部。AI 匹配与提示词在配对前屏蔽变量块和启用保护的注释，回归见 `tests/scope-tags.mjs`。
 
 ## P-14 边界回抄启发式越修越激进
 

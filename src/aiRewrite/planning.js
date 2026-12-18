@@ -1,5 +1,5 @@
 import { defaultAiRewriteSettings } from '../settings/defaults.js';
-import { findNextScopeTagMatch, mergeScopeTagsWithBuiltins } from '../scope/model.js';
+import { resolveScopeRanges } from '../scope/model.js';
 import { collectXmlCommentRanges, maskXmlCommentRanges } from './commentProtection.js';
 import { recordAiRewriteDebug } from './debug.js';
 import { collectVariableUpdateRanges } from '../text/variableUpdates.js';
@@ -17,37 +17,8 @@ function normalizePositiveInteger(value, fallback) {
     return Number.isFinite(parsed) ? Math.max(Math.round(parsed), 1) : fallback;
 }
 
-function getEnabledScopeTags(settings) {
-    const scopeTags = mergeScopeTagsWithBuiltins(settings.scopeTags, settings.scopeTagBuiltinDismissed);
-    return scopeTags.filter((tag) => tag?.enabled !== false);
-}
-
 export function collectScopeRanges(text, settings) {
-    const scopeTags = getEnabledScopeTags(settings);
-    const ranges = [];
-    if (!text || scopeTags.length === 0) return ranges;
-
-    let cursor = 0;
-    while (cursor < text.length) {
-        const nextMatch = findNextScopeTagMatch(text, cursor, scopeTags);
-        if (!nextMatch) break;
-        const { index, scopeTag } = nextMatch;
-        const bodyStart = index + scopeTag.startTag.length;
-        const endIndex = text.indexOf(scopeTag.endTag, bodyStart);
-        if (endIndex < 0) {
-            cursor = bodyStart;
-            continue;
-        }
-        ranges.push({
-            start: index,
-            bodyStart,
-            bodyEnd: endIndex,
-            end: endIndex + scopeTag.endTag.length,
-            startTag: scopeTag.startTag,
-        });
-        cursor = endIndex + scopeTag.endTag.length;
-    }
-    return ranges;
+    return resolveScopeRanges(text, settings).scopes;
 }
 
 function getContextWindow(text, items, maxContextChars) {
@@ -119,18 +90,13 @@ function buildCompactPromptPayload(items) {
     };
 }
 
-function buildAnnotatedSource(originalText, items, settings, maxContextChars, ruleIdsByItem, aiSettings, completeSource = false) {
-    const source = String(originalText || '');
-    const sortedItems = [...items].sort((a, b) => a.start - b.start || a.end - b.end);
-    const window = completeSource
-        ? { start: 0, end: source.length }
-        : getContextWindow(source, sortedItems, maxContextChars);
+export function collectPromptProtectedRanges(source, settings, aiSettings) {
     const variableRanges = collectVariableUpdateRanges(source);
     const commentRanges = aiSettings?.protectXmlComments === true ? collectXmlCommentRanges(source) : [];
     const excludedRanges = [...variableRanges, ...commentRanges].sort((a, b) => a.start - b.start);
     const scopeScanText = maskXmlCommentRanges(source, excludedRanges);
     const scopeRanges = settings.scopeTagMode === 'cleanse-inside' ? [] : collectScopeRanges(scopeScanText, settings);
-    const protectedRanges = [
+    return [
         ...variableRanges.map(range => ({ bodyStart: range.start, bodyEnd: range.end, omit: true })),
         ...scopeRanges,
         ...commentRanges.map((range) => ({
@@ -138,6 +104,14 @@ function buildAnnotatedSource(originalText, items, settings, maxContextChars, ru
             bodyEnd: Math.max(range.start + 4, range.end - 3),
         })),
     ].sort((a, b) => (a.bodyStart || 0) - (b.bodyStart || 0));
+}
+
+function buildAnnotatedSource(originalText, items, ruleIdsByItem, protectedRanges, { maxContextChars, completeSource = false }) {
+    const source = String(originalText || '');
+    const sortedItems = [...items].sort((a, b) => a.start - b.start || a.end - b.end);
+    const window = completeSource
+        ? { start: 0, end: source.length }
+        : getContextWindow(source, sortedItems, maxContextChars);
     let rendered = window.start > 0 ? '[前文已省略]\n' : '';
     let cursor = window.start;
 
@@ -200,10 +174,9 @@ function buildSingleSourcePromptRender(originalText, items, settings, aiSettings
     const annotatedSource = buildAnnotatedSource(
         originalText,
         items,
-        settings,
-        aiSettings.maxContextChars,
         payload.ruleIdsByItem,
-        aiSettings
+        collectPromptProtectedRanges(originalText, settings, aiSettings),
+        { maxContextChars: aiSettings.maxContextChars },
     );
     return finishPromptRender(items, annotatedSource, promptTemplate, payload);
 }
@@ -222,11 +195,9 @@ export function renderMultiItemPromptPure(requestItems, settings, aiSettings, pr
         const annotatedItemSource = buildAnnotatedSource(
             item.requestSource,
             item.rewriteItems,
-            settings,
-            0,
             payload.ruleIdsByItem,
-            aiSettings,
-            true,
+            item.projectedProtectedRanges ?? collectPromptProtectedRanges(item.requestSource, settings, aiSettings),
+            { completeSource: true },
         );
         return `<content_item id="${itemIdentity}">\n${annotatedItemSource}\n</content_item>`;
     }).join('\n');
