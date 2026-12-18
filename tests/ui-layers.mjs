@@ -12,29 +12,24 @@ const sources = {
 const markup = readFileSync(new URL('../templates/purifier.html', import.meta.url), 'utf8');
 const tourCss = readFileSync(new URL('../styles/tour.css', import.meta.url), 'utf8');
 
-function findRuleBlock(source, selector) {
-    const markerIndex = source.indexOf(selector);
-    if (markerIndex === -1) return null;
-    const blockStart = source.indexOf('{', markerIndex);
-    const blockEnd = source.indexOf('}', blockStart);
-    if (blockStart === -1 || blockEnd === -1) return null;
-    return source.slice(blockStart + 1, blockEnd);
+// Index the innermost rule blocks, including those inside responsive media queries.
+function collectLayers(css) {
+    const layers = new Map();
+    const rules = css.replace(/\/\*[\s\S]*?\*\//gu, '').matchAll(/([^{}]+)\{([^{}]*)\}/gu);
+    for (const [, selectors, declarations] of rules) {
+        const value = declarations.match(/(?:^|;)\s*z-index\s*:\s*([^;!]+)/iu);
+        if (!value) continue;
+        for (const selector of selectors.split(',')) layers.set(selector.trim(), value[1].trim());
+    }
+    return layers;
 }
+
+const foundationLayers = collectLayers(sources.foundation);
 
 function readZIndex(selector) {
-    for (const source of Object.values(sources)) {
-        for (const rule of source.matchAll(/([^{}]+)\{([^{}]*)\}/gu)) {
-            const selectors = rule[1].split(',').map((value) => value.trim());
-            if (!selectors.includes(selector)) continue;
-            const value = rule[2].match(/\bz-index:\s*(\d+)/u);
-            if (value) return Number(value[1]);
-        }
-    }
-    assert.fail(`missing z-index for ${selector}`);
-}
-
-function escapeRegExp(value) {
-    return value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+    const value = Number(foundationLayers.get(selector));
+    assert.ok(Number.isInteger(value), `missing numeric z-index for ${selector}`);
+    return value;
 }
 
 test('overlay stacking keeps child dialogs and shared risk confirmations above their sources', () => {
@@ -68,12 +63,13 @@ test('feature styles defer overlay-root stacking to the shared foundation', () =
         '#blai-ai-prompt-modal',
         '.blai-scope-tag-editor-modal',
     ];
+    for (const root of roots) readZIndex(root);
     for (const [name, source] of Object.entries(sources)) {
         if (name === 'foundation') continue;
-        for (const root of roots) {
-            const declaration = new RegExp(`[^{}]*${escapeRegExp(root)}[^{}]*\\{[^{}]*\\bz-index:`, 'u');
-            assert.doesNotMatch(source, declaration, `${name} still overrides ${root}`);
-            assert.ok(findRuleBlock(sources.foundation, root), `foundation is missing ${root}`);
+        for (const selector of collectLayers(source).keys()) {
+            for (const root of roots) {
+                assert.ok(!selector.includes(root), `${name} still overrides ${root} in ${selector}`);
+            }
         }
     }
 });
@@ -82,6 +78,7 @@ test('obsolete inline, tour and workspace layer overrides stay removed', () => {
     const subrule = markup.match(/<div id="blai-subrule-edit-modal"[^>]*>/u);
     assert.ok(subrule, 'missing subrule editor root');
     assert.doesNotMatch(subrule[0], /z-index|style=/u);
-    assert.doesNotMatch(findRuleBlock(tourCss, '#blai-tour-layer'), /z-index/u);
+    assert.match(tourCss, /#blai-tour-layer\s*\{/u);
+    assert.equal(collectLayers(tourCss).has('#blai-tour-layer'), false);
     assert.doesNotMatch(sources.clean, /#blai-deep-clean-workspace\.blai-is-open/u);
 });
