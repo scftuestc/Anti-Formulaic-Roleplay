@@ -7,7 +7,8 @@ import { markAiRewriteFinalCleanseReady, resetAiRewriteRuntimeState } from '../s
 import { clearAiRewriteDebugLog, getAiRewriteRuntimeLog } from '../src/aiRewrite/debug.js';
 import { getCurrentChatIdentity } from '../src/host/context.js';
 import { generationLifecycle } from '../src/host/generationLifecycle.js';
-import { installDocumentStub, installFakeHost, installTavernHelper, makeAssistantMessage, makeSettings } from './helpers/host.mjs';
+import { bindHostLifecycleEvents } from '../src/host/lifecycleEvents.js';
+import { installDocumentStub, installFakeHost, installHostEvents, installTavernHelper, makeAssistantMessage, makeSettings } from './helpers/host.mjs';
 
 const original = '他极其认真地检查桌面。';
 const cleaned = '他严肃认真地检查桌面。';
@@ -37,6 +38,7 @@ function setup(message, options = {}) {
 }
 
 const nextTurn = () => new Promise(resolve => setTimeout(resolve, 0));
+const settle = () => new Promise(resolve => setImmediate(resolve));
 
 function delayedSwipe(t, saveChat) {
     resetIncrementalChatSaveState();
@@ -76,7 +78,7 @@ for (const mode of ['Program', 'fallback', 'AI']) {
         }
         // Allow the scheduled AI request and its promise chain to finish while the slot is empty.
         t.mock.timers.tick(1);
-        await new Promise(resolve => setImmediate(resolve));
+        await settle();
         t.mock.timers.tick(100);
         const expected = mode === 'AI' ? '改写完成。' : cleaned;
         assert.equal(msg.mes, expected);
@@ -84,7 +86,7 @@ for (const mode of ['Program', 'fallback', 'AI']) {
         assert.deepEqual(snapshots, []);
         msg.swipes[1] = mode === 'AI' ? { mes: msg.mes } : msg.mes;
         t.mock.timers.tick(100);
-        await new Promise(resolve => setImmediate(resolve));
+        await settle();
         assert.deepEqual(snapshots, [['prior', mode === 'AI' ? { mes: expected } : expected]]);
         assert.equal(await flushIncrementalChatSave(), false);
     });
@@ -100,15 +102,39 @@ test('repeated save requests coalesce while the same Swipe slot is pending', asy
     assert.deepEqual(snapshots, [['prior', original]]);
 });
 
-test('unload flush retains the pending slot after generation cancellation', async (t) => {
+function pendingUnload(t) {
+    t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
     const { msg, snapshots } = delayedSwipe(t);
+    installHostEvents(t);
+    bindHostLifecycleEvents();
     performIncrementalCleanse(0);
-    generationLifecycle.cancelActive('page-unload');
-    const flushed = flushIncrementalChatSave();
-    await nextTurn();
+    assert.deepEqual(snapshots, []);
+    return { msg, snapshots };
+}
+
+for (const type of ['pagehide', 'beforeunload']) {
+    test(`${type} flushes a filled Swipe before the queue timer runs`, async t => {
+        const { msg, snapshots } = pendingUnload(t);
+        msg.swipes[1] = msg.mes;
+        window.dispatchEvent(new Event(type));
+        await settle();
+        assert.deepEqual(snapshots, [['prior', cleaned]]);
+        window.dispatchEvent(new Event(type === 'pagehide' ? 'beforeunload' : 'pagehide'));
+        t.mock.timers.tick(100);
+        await settle();
+        assert.deepEqual(snapshots, [['prior', cleaned]]);
+    });
+}
+
+test('beforeunload cancels generation without losing a still-empty Swipe slot', async t => {
+    const { msg, snapshots } = pendingUnload(t);
+    window.dispatchEvent(new Event('beforeunload'));
+    assert.equal(generationLifecycle.getActive(), null);
+    t.mock.timers.tick(100);
     assert.deepEqual(snapshots, []);
     msg.swipes[1] = msg.mes;
-    assert.equal(await flushed, true);
+    t.mock.timers.tick(100);
+    await settle();
     assert.deepEqual(snapshots, [['prior', cleaned]]);
 });
 

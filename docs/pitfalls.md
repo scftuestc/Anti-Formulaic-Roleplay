@@ -12,7 +12,7 @@
 | P-02 | deferred apply 失败必须交还 Program | `finalization` |
 | P-03 | 用户编辑后自动 AI 不得按旧快照覆盖 | `finalization` |
 | P-04 | 定时任务必须可取消、异常不得悬挂 | `finalization` |
-| P-05 | 切聊天不能串写，卸载不能丢保存 | `persistence` |
+| P-05 | 切聊天不能串写，卸载不能丢保存 | `persistence`、`host-order` |
 | P-06 | Luker 新 Swipe 槽未物化时只写 `mes` 并延迟保存 | `host-order` |
 | P-07 | retention 与 cleanse/apply 不得重复入队 | `incremental-save-count` |
 | P-08 | 无异常不等于保存已确认 | `persistence` |
@@ -75,7 +75,7 @@
 - **现象**：净化后快速切聊天，旧内容被写入新聊天；关闭页面丢失最后一次修改。
 - **根因**：异步保存没有聊天身份校验；`CHAT_CHANGED` 触发时宿主已经切换，不能在事件里补存旧聊天。
 - **当前防护**：`host/context.js` 用群组 ID 或角色头像标识（缺少时用角色 ID）区分同名聊天。保存队列在 `CHAT_CHANGED` 时递增会话序号，防止重开同一聊天后误用旧任务。延迟 Swipe、待保存和重试均核对入队身份，切换后跳过并记录 `discarded-chat-switch`。`pagehide`/`beforeunload` 的 flush 也处理延迟任务并等待在途保存。
-- **回归**：`tests/persistence.mjs`、`tests/host-order.mjs`。
+- **回归**：`tests/persistence.mjs` 覆盖保存队列。另由 `tests/host-order.mjs` 冻结队列定时器，分别派发两个卸载事件，验证已填槽立即保存、连续事件不重复保存，以及取消生成后仍等待空槽填充。
 - **禁止**：在切换事件中保存旧聊天；每个调用点直接 `saveChat`；移除身份守卫；把不同聊天的待保存合并成一条。
 - **剩余风险**：同一聊天在保存途中再次入队、且在保存返回前切换聊天时，仍只能放弃并记录，无法补存；宿主是否在调用时冻结保存上下文需真实 Luker 验证。
 

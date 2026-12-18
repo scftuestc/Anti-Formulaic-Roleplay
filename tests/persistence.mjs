@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readFileSync } from 'node:fs';
 import { queueIncrementalChatSave } from '../src/chat/persistence.js';
 import { clearAiRewriteDebugLog, getAiRewriteRuntimeLog } from '../src/aiRewrite/debug.js';
 import { initAppContext } from '../src/host/appContext.js';
@@ -381,10 +380,4 @@ test('incremental saves report failed when both save attempts reject', async () 
     const event = getAiRewriteRuntimeLog().find((item) => item.stage === 'incremental-save');
     assert.equal(event.details.outcome, 'failed');
     assert.equal(event.details.integrityChanged, false);
-});
-
-test('unload lifecycle flushes pending incremental saves', () => {
-    const source = readFileSync(new URL('../src/host/lifecycleEvents.js', import.meta.url), 'utf8');
-    assert.match(source, /pagehide/u);
-    assert.match(source, /flushIncrementalChatSave/u);
 });

@@ -1,5 +1,6 @@
 // Shared fake-host helpers for Node-only regression tests. No DOM or network is required.
-import { initAppContext } from '../../src/host/appContext.js';
+import { EventEmitter } from 'node:events';
+import { getAppContext, initAppContext } from '../../src/host/appContext.js';
 import { extensionName, defaultSettings } from '../../src/settings/defaults.js';
 
 export function installDocumentStub() {
@@ -48,6 +49,24 @@ export function installFakeHost({
         getSillyTavernContext: () => host,
     });
     return { chat, settings, host };
+}
+
+export function installHostEvents(t, names = []) {
+    const previousWindow = globalThis.window;
+    const { eventSource, event_types } = getAppContext();
+    const events = new EventEmitter();
+    events.makeFirst = events.prependListener;
+    globalThis.window = new EventTarget();
+    initAppContext({
+        event_types: Object.fromEntries(names.map(name => [name, name])),
+        eventSource: events,
+    });
+    t.after(() => {
+        initAppContext({ eventSource, event_types });
+        if (previousWindow === undefined) delete globalThis.window;
+        else globalThis.window = previousWindow;
+    });
+    return events;
 }
 
 export function installTavernHelper(generateRaw) {
