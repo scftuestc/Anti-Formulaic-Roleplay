@@ -77,7 +77,7 @@ node --test tests/persistence.mjs
 | 文件 | 覆盖重点 |
 |---|---|
 | [deep-clean-inventory.mjs](../tests/deep-clean-inventory.mjs) | 角色与同名聊天去重、关联顺序、人设连接单次读取、批量选择与冻结的目录读取次数、缺失键拒绝冻结、实时聊天补录、目录并发上限、乱序返回、失败与取消时中止同批请求 |
-| [deep-clean-planning.mjs](../tests/deep-clean-planning.mjs) | 审核与直接应用分批、V1 同归属不跨批、两种 AI 合批上限、输出 JSON 与提示词预算、参数覆盖与排除、模板和示例 ID、超长回退。请求进度、失败分类与隔离、超时、停止、429 退避与重置、候选索引复用和稀疏审核 |
+| [deep-clean-planning.mjs](../tests/deep-clean-planning.mjs) | 审核与直接应用分批、V1 同归属不跨批、两种 AI 合批上限、输出 JSON 与提示词预算、参数覆盖与排除、模板和示例 ID、超长回退。请求进度、失败分类与隔离、超时、停止、助手 429 退避（逐次验证截止前 1 毫秒和到期时的请求数、8 秒上限及重置）、候选索引复用和稀疏审核 |
 | [deep-clean-summary.mjs](../tests/deep-clean-summary.mjs) | 目录错误与空列表、选择取消、审核等待时停止或替换运行、EJS、跳过与跨批汇总、预处理失败、AI 回退与写入结果分计、失败原因去重、旧诊断白名单 |
 | [deep-clean-view.mjs](../tests/deep-clean-view.mjs) | 选择与搜索局部更新、切换规则集重置合批选项、冻结选择、进度字段、限流等待与预处理跳过、停止回执、跨批失败明细、完成页转义与零值、旧诊断兼容 |
 | [deep-clean-write-safety.mjs](../tests/deep-clean-write-safety.mjs) | 四类资源写前重读、指纹冲突、条件写入、缓存与回执、角色合并、并发编辑和切聊天、Swipe 形态与无效槽、Luker integrity。两种应用路径的停止与运行隔离、部分写入、失败原因与存储受限 |

@@ -351,7 +351,7 @@ for (const failure of ['missing connection', 'rejection', 'timeout', 'stop']) {
     });
 }
 
-test('explicit helper 429s slow subsequent requests only until a different response arrives', async t => {
+test('helper 429 backoff doubles up to 8 seconds and resets after a different response', async t => {
     installFakeHost();
     t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 0 });
     const run = planningRun(Array(9).fill('A'));
@@ -366,13 +366,22 @@ test('explicit helper 429s slow subsequent requests only until a different respo
         if (times.length === 9) return '{"item-8-hit-1":"C"}';
         throw Object.assign(new Error('fixture'), { response: { status: 429 } });
     }));
+    const settle = () => new Promise(resolve => setImmediate(resolve));
     const pending = executeDeepCleanAiRequests(run);
+    await settle();
+    assert.deepEqual(times, [0]);
+    // A single full tick would also release an early timer at the expected timestamp.
     for (const delay of [1000, 2000, 4000, 8000, 8000, 1000]) {
-        await new Promise(resolve => setImmediate(resolve));
-        t.mock.timers.tick(delay);
+        const sent = times.length;
+        t.mock.timers.tick(delay - 1);
+        await settle();
+        assert.equal(times.length, sent, `request after #${sent} started before ${delay} ms`);
+        t.mock.timers.tick(1);
+        await settle();
+        assert.ok(times.length > sent, `request after #${sent} did not start at ${delay} ms`);
     }
-    const result = await pending;
     assert.deepEqual(times, [0, 1000, 3000, 7000, 15000, 23000, 23000, 24000, 24000]);
+    const result = await pending;
     assert.deepEqual(result.aiFailureCounts, { http_429: 6, invalid_json: 1 });
     assert.deepEqual(result.aiFailedItemIndexes, [0, 1, 2, 3, 4, 5, 6]);
     assert.deepEqual(result.aiProposedResults.map(item => item.itemIndex), [7, 8]);
