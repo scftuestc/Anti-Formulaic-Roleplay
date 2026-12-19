@@ -9,6 +9,7 @@ import { closeDeepCleanWorkspace, openDeepCleanInitialSelection } from '../src/d
 import { cancelDeepCleanInitialSelection } from '../src/deepClean/lifecycle.js';
 import { closeDiagnosticsWorkspace, openDiagnosticsWorkspace } from '../src/diagnostics/view.js';
 import { closeAllModals, closeModal, isModalOpen, openModal, resetModalState } from '../src/ui/modal.js';
+import { confirmAction, showRiskConfirmModal } from '../src/ui/notifications.js';
 import {
     clearRuleSearchEditFlow,
     closeEditModal,
@@ -54,8 +55,10 @@ class FakeElement {
         const focus = elements[focusIds[this.id]];
         return focus ? [focus] : [];
     }
-    addEventListener() {}
-    removeEventListener() {}
+    clicks = new Set();
+    addEventListener(type, handler) { if (type === 'click') this.clicks.add(handler); }
+    removeEventListener(type, handler) { if (type === 'click') this.clicks.delete(handler); }
+    click() { for (const handler of [...this.clicks]) handler({ target: this }); }
     contains(element) {
         return element === this || element === elements[focusIds[this.id]]
             || (this.id === 'blai-diagnostics-workspace' && element === elements['blai-diagnostics-clear-deep-clean']);
@@ -110,8 +113,18 @@ function jquery(selector) {
         trigger(event) { if (event === 'focus') element?.focus(); return api; },
         html(value) { if (value === undefined) return element?.html || ''; element.html = value; return api; },
         text(value) { if (value === undefined) return element?.text || ''; element.text = value; return api; },
+        on(type, handler) {
+            if (type === 'click.blaiRiskConfirm') element.clicks.add(handler);
+            return api;
+        },
+        off(namespace) {
+            if (namespace === '.blaiRiskConfirm') {
+                for (const id of selector.split(', ')) getElement(id.slice(1)).clicks.clear();
+            }
+            return api;
+        },
     };
-    for (const method of ['empty', 'prop', 'attr', 'removeAttr', 'removeClass', 'addClass', 'toggleClass', 'css', 'remove', 'append', 'on']) {
+    for (const method of ['empty', 'prop', 'attr', 'removeAttr', 'removeClass', 'addClass', 'toggleClass', 'css', 'remove', 'append']) {
         api[method] = () => api;
     }
     api.focus = () => { element?.focus(); return api; };
@@ -312,6 +325,46 @@ test('user cancellation is single-shot while programmatic close preserves onClos
         closeModal('#blai-diff-modal');
         assert.equal(legacyCloseCallbacks, 0);
     } finally { fixture.restore(); }
+});
+
+test('each shared confirmation needs a separate answer in request order', async t => {
+    const fixture = installFixture();
+    t.after(fixture.restore);
+    const answers = [];
+    const pending = ['first', 'second', 'third', 'fourth'].map(message =>
+        confirmAction(message).then(answer => answers.push([message, answer])));
+    assert.equal($('#blai-risk-confirm-text').text(), 'first');
+    getElement('blai-risk-confirm-ok').click();
+    await Promise.resolve();
+    assert.deepEqual(answers, [['first', true]]);
+    assert.equal($('#blai-risk-confirm-text').text(), 'second');
+    assert.equal(document.activeElement, getElement('blai-risk-confirm-cancel'));
+    fixture.escape();
+    assert.equal($('#blai-risk-confirm-text').text(), 'third');
+    getElement('blai-risk-confirm-modal').click();
+    assert.equal($('#blai-risk-confirm-text').text(), 'fourth');
+    getElement('blai-risk-confirm-cancel').click();
+    await Promise.all(pending);
+    assert.deepEqual(answers, [['first', true], ['second', false], ['third', false], ['fourth', false]]);
+    assert.equal(isModalOpen('#blai-risk-confirm-modal'), false);
+});
+
+test('closing or resetting the shared dialog cancels the active and queued confirmations', async t => {
+    const fixture = installFixture();
+    t.after(fixture.restore);
+    for (const close of [() => closeModal('#blai-risk-confirm-modal'), closeAllModals, resetModalState]) {
+        const answers = [];
+        showRiskConfirmModal('current').then(answer => answers.push(answer));
+        confirmAction('waiting').then(answer => answers.push(answer));
+        close();
+        await Promise.resolve();
+        assert.deepEqual(answers, [false, false]);
+        assert.equal(isModalOpen('#blai-risk-confirm-modal'), false);
+        assert.equal(getElement('blai-risk-confirm-ok').clicks.size, 0);
+    }
+    const next = confirmAction('new');
+    getElement('blai-risk-confirm-ok').click();
+    assert.equal(await next, true);
 });
 
 test('diagnostics traps Tab and restores the opener after Escape', () => {

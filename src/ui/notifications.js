@@ -56,24 +56,39 @@ export function confirmAction(message) {
     return showRiskConfirmModal(message);
 }
 
+const confirmations = [];
+
+function presentConfirmation() {
+    const current = confirmations[0];
+    const unbind = () => $('#blai-risk-confirm-cancel, #blai-risk-confirm-ok').off('.blaiRiskConfirm');
+    const finish = (confirmed) => {
+        if (confirmations[0] !== current) return;
+        confirmations.shift();
+        unbind();
+        closeModal('#blai-risk-confirm-modal');
+        current.resolve(confirmed);
+        if (confirmations.length) presentConfirmation();
+    };
+
+    $('#blai-risk-confirm-text').text(String(current.message || ''));
+    $('#blai-risk-confirm-cancel').on('click.blaiRiskConfirm', () => finish(false));
+    $('#blai-risk-confirm-ok').on('click.blaiRiskConfirm', () => finish(true));
+    openModal('#blai-risk-confirm-modal', {
+        focusSelector: '#blai-risk-confirm-cancel',
+        onRequestClose: () => finish(false),
+        onDispose() {
+            // Programmatic dismissal leaves the current request at the head.
+            if (confirmations[0] !== current) return;
+            unbind();
+            for (const request of confirmations.splice(0)) request.resolve(false);
+        },
+    });
+}
+
 export function showRiskConfirmModal(message) {
     return new Promise((resolve) => {
-        let settled = false;
-        const finish = (confirmed) => {
-            if (settled) return;
-            settled = true;
-            $('#blai-risk-confirm-cancel, #blai-risk-confirm-ok').off('.blaiRiskConfirm');
-            closeModal('#blai-risk-confirm-modal');
-            resolve(confirmed);
-        };
-
-        $('#blai-risk-confirm-text').text(String(message || ''));
-        $('#blai-risk-confirm-cancel').on('click.blaiRiskConfirm', () => finish(false));
-        $('#blai-risk-confirm-ok').on('click.blaiRiskConfirm', () => finish(true));
-        openModal('#blai-risk-confirm-modal', {
-            focusSelector: '#blai-risk-confirm-cancel',
-            onClose: () => finish(false),
-        });
+        confirmations.push({ message, resolve });
+        if (confirmations.length === 1) presentConfirmation();
     });
 }
 

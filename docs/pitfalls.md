@@ -222,8 +222,8 @@
 ## P-19 顶层事件绑定与原生对话框的遗留问题
 
 - **风险**　多个模块在 `document` 上绑定事件，`.off(event, selector)` 可能解除其他扩展的绑定。规则、预设和 AI 设置仍有原生对话框，在移动端或无头环境下难以控制。
-- **当前防护**　新弹窗使用 `ui/modal.js`，破坏性确认走 `ui/notifications.js`。自动预设绑定使用 `showRiskConfirmModal`。
-- **回归**　`tests/event-bindings.mjs` 静态核对绑定、键盘和重置路径。`tests/guided-tour.mjs` 模拟导览与弹窗的 Escape 监听。真实传播顺序和命名空间冲突仍缺测。
+- **当前防护**　新弹窗使用 `ui/modal.js`，破坏性确认和自动预设绑定共用 `ui/notifications.js` 的 `showRiskConfirmModal` 队列。确定、取消、Esc 或背景点击只回答当前问题。程序关闭或重建界面时通过 `onDispose` 取消所有等待中的确认，避免一次点击批准多项操作。
+- **回归**　`tests/event-bindings.mjs` 静态核对绑定、键盘和重置路径。`tests/guided-tour.mjs` 模拟导览与弹窗的 Escape 监听。`tests/ui-flows.mjs` 验证确认顺序及关闭时清空队列。真实传播顺序和命名空间冲突仍缺测。
 - **禁止**　未核实选择器冲突范围就批量改绑，或新增裸 `confirm`/`prompt`。
 - **剩余风险**：已知技术债，暂缓处理。
 

@@ -53,6 +53,7 @@ function closeEntry(entry, { restoreFocus = true } = {}) {
     hideElement(entry.element);
     entry.element.setAttribute('aria-hidden', 'true');
     entry.element.removeEventListener('click', entry.handleBackdropClick);
+    entry.onDispose?.();
     const previousFocus = entry.previousFocus;
     if (restoreFocus && previousFocus && previousFocus.isConnected) {
         focusElement(previousFocus);
@@ -151,6 +152,7 @@ export function openModal(root, options = {}) {
         previousFocus: document.activeElement instanceof Element ? document.activeElement : null,
         onClose: typeof options.onClose === 'function' ? options.onClose : null,
         onRequestClose: typeof options.onRequestClose === 'function' ? options.onRequestClose : null,
+        onDispose: options.onDispose,
         closeOnBackdrop: options.closeOnBackdrop !== false,
         focusSelector: options.focusSelector,
         display: options.display || 'flex',
@@ -209,11 +211,6 @@ export function isModalOpen(root) {
 }
 
 export function resetModalState() {
-    while (modalStack.length > 0) {
-        const entry = modalStack.pop();
-        entry.element.removeEventListener('click', entry.handleBackdropClick);
-        hideElement(entry.element);
-        entry.element.setAttribute('aria-hidden', 'true');
-    }
+    while (modalStack.length) closeEntry(modalStack.pop(), { restoreFocus: false });
     syncGlobalState();
 }
