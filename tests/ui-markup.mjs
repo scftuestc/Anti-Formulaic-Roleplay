@@ -30,7 +30,7 @@ function readCardTag(card) {
 }
 
 test('every modal card declares an accessible labelled dialog', () => {
-    assert.equal((markup.match(/role="dialog"/gu) || []).length, modals.length + 2);
+    assert.equal((markup.match(/role="dialog"/gu) || []).length, modals.length + 3);
     for (const { id, card, title } of modals) {
         assert.match(markup, new RegExp(`id="${id}"`), `missing ${id}`);
         const tag = readCardTag(card);
@@ -42,8 +42,8 @@ test('every modal card declares an accessible labelled dialog', () => {
 });
 
 test('full workspaces are labelled modal dialogs with a programmatic focus target', () => {
-    for (const id of ['blai-deep-clean-workspace', 'blai-diagnostics-workspace']) {
-        const tag = markup.match(new RegExp(`<section id="${id}"[^>]*>`));
+    for (const id of ['blai-purifier-popup', 'blai-deep-clean-workspace', 'blai-diagnostics-workspace']) {
+        const tag = markup.match(new RegExp(`<(?:div|section) id="${id}"[^>]*>`));
         assert.ok(tag, `missing ${id}`);
         assert.match(tag[0], /role="dialog"/u);
         assert.match(tag[0], /aria-modal="true"/u);

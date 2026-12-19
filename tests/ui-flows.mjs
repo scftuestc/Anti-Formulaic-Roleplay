@@ -10,6 +10,7 @@ import { cancelDeepCleanInitialSelection } from '../src/deepClean/lifecycle.js';
 import { closeDiagnosticsWorkspace, openDiagnosticsWorkspace } from '../src/diagnostics/view.js';
 import { closeAllModals, closeModal, isModalOpen, openModal, resetModalState } from '../src/ui/modal.js';
 import { confirmAction, showRiskConfirmModal } from '../src/ui/notifications.js';
+import { openPurifierWindow } from '../src/ui/shell.js';
 import {
     clearRuleSearchEditFlow,
     closeEditModal,
@@ -72,6 +73,7 @@ function getElement(id) {
     return elements[id];
 }
 const modalIds = [
+    'blai-purifier-popup',
     'blai-rule-edit-modal', 'blai-subrule-edit-modal', 'blai-rule-search-modal', 'blai-diff-modal',
     'blai-deep-clean-workspace', 'blai-diagnostics-workspace', 'blai-risk-confirm-modal',
     'blai-deep-clean-content', 'blai-deep-clean-header-actions', 'blai-deep-clean-eyebrow',
@@ -79,6 +81,7 @@ const modalIds = [
     'blai-diagnostics-clear-deep-clean',
 ];
 const focusIds = {
+    'blai-purifier-popup': 'blai-close-btn',
     'blai-rule-edit-modal': 'blai-edit-name',
     'blai-subrule-edit-modal': 'blai-modal-sub-target',
     'blai-rule-search-modal': 'blai-rule-search-input',
@@ -124,7 +127,7 @@ function jquery(selector) {
             return api;
         },
     };
-    for (const method of ['empty', 'prop', 'attr', 'removeAttr', 'removeClass', 'addClass', 'toggleClass', 'css', 'remove', 'append']) {
+    for (const method of ['empty', 'prop', 'attr', 'removeAttr', 'removeClass', 'addClass', 'toggleClass', 'css', 'remove', 'append', 'stop', 'hide', 'fadeIn', 'fadeOut']) {
         api[method] = () => api;
     }
     api.focus = () => { element?.focus(); return api; };
@@ -146,6 +149,20 @@ function installFixture() {
         }
     }
     const keydownListeners = new Set();
+    elements['blai-purifier-popup'].classes.delete('blai-modal-shell');
+    function keydown(key, fields = {}) {
+        const event = {
+            key, target: document.activeElement, stopped: false, prevented: false, ...fields,
+            preventDefault() { this.prevented = true; },
+            stopPropagation() { this.stopped = true; },
+            stopImmediatePropagation() { this.stopped = this.immediate = true; },
+        };
+        for (const listener of [...keydownListeners]) {
+            listener(event);
+            if (event.immediate) break;
+        }
+        return event;
+    }
     const clicks = new Map();
     const delegated = {
         off(type, selector) {
@@ -185,12 +202,9 @@ function installFixture() {
             assert.equal(typeof handler, 'function', `missing click handler for ${selector}`);
             handler.call($(selector)[0]);
         },
-        escape() {
-            for (const listener of [...keydownListeners]) listener({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
-        },
-        tab(shiftKey = false) {
-            for (const listener of [...keydownListeners]) listener({ key: 'Tab', shiftKey, preventDefault() {}, stopPropagation() {} });
-        },
+        keydown,
+        escape: () => keydown('Escape'),
+        tab: (shiftKey = false) => keydown('Tab', { shiftKey }),
         restore() {
             resetModalState();
             initAppContext(previousContext);
@@ -365,6 +379,77 @@ test('closing or resetting the shared dialog cancels the active and queued confi
     const next = confirmAction('new');
     getElement('blai-risk-confirm-ok').click();
     assert.equal(await next, true);
+});
+
+test('the main window keeps grid layout, traps focus and uses the close action only after child dialogs', t => {
+    const fixture = installFixture();
+    t.after(fixture.restore);
+    const opener = getElement('blai-wand-btn-panel');
+    opener.focus();
+    let closes = 0;
+    openPurifierWindow(() => { closes++; closeAllModals(); });
+    assert.equal(getElement('blai-purifier-popup').style.display, 'grid');
+    assert.equal(document.activeElement.id, 'blai-close-btn');
+    assert.equal(fixture.tab().prevented, true);
+    assert.equal(fixture.keydown('Escape', { repeat: true }).stopped, true);
+    const slider = { hasAttribute: name => name === 'data-blai-local-escape' };
+    assert.equal(fixture.keydown('Escape', { target: slider }).stopped, false);
+    assert.equal(closes, 0);
+    openDiagnosticsWorkspace();
+    assert.equal(fixture.escape().stopped, true);
+    assert.equal(closes, 0);
+    assert.equal(document.activeElement.id, 'blai-close-btn');
+    assert.equal(fixture.escape().stopped, true);
+    assert.equal(closes, 1);
+    assert.equal(document.activeElement, opener);
+    assert.equal(fixture.escape().stopped, false);
+});
+
+test('modal blocks chat shortcuts without cancelling native editing or swallowing local actions', t => {
+    const fixture = installFixture();
+    t.after(fixture.restore);
+    openModal('#blai-rule-edit-modal');
+    for (const [key, fields] of [
+        ['Enter', { ctrlKey: true }], ['Enter', { altKey: true }], ['ArrowLeft'], ['ArrowRight'],
+        ['ArrowUp', { ctrlKey: true, shiftKey: true }], ['ArrowDown', { ctrlKey: true, shiftKey: true }],
+        ['Escape', { isComposing: true }], ['Enter', { isComposing: true }], ['Escape', { keyCode: 229 }],
+    ]) {
+        const event = fixture.keydown(key, fields);
+        assert.equal(event.stopped, true, key);
+        assert.equal(event.prevented, false, key);
+    }
+    assert.equal(isModalOpen('#blai-rule-edit-modal'), true);
+    for (const [key, fields] of [['Enter'], ['s', { ctrlKey: true }], ['s', { metaKey: true }], ['v', { ctrlKey: true }]]) {
+        assert.equal(fixture.keydown(key, fields).stopped, false, key);
+    }
+    getElement('send_textarea').focus();
+    assert.equal(fixture.keydown('Enter').stopped, true);
+    elements['dialog[open]'] = new FakeElement('host-dialog');
+    try {
+        assert.equal(fixture.escape().stopped, false);
+        assert.equal(isModalOpen('#blai-rule-edit-modal'), true);
+    } finally { delete elements['dialog[open]']; }
+    closeAllModals();
+    assert.equal(fixture.keydown('Enter', { ctrlKey: true }).stopped, false);
+});
+
+test('a delayed focus task cannot pull focus away from the tour or a newer modal', t => {
+    const fixture = installFixture();
+    t.after(fixture.restore);
+    const deferred = [];
+    window.setTimeout = callback => deferred.push(callback);
+    openModal('#blai-rule-edit-modal');
+    openModal('#blai-subrule-edit-modal');
+    getElement('blai-modal-sub-target').focus();
+    deferred.shift()();
+    assert.equal(document.activeElement.id, 'blai-modal-sub-target');
+    const tour = getElement('blai-tour-layer');
+    try {
+        tour.focus();
+        deferred.shift()();
+        assert.equal(document.activeElement, tour);
+        assert.equal(fixture.tab().prevented, false);
+    } finally { delete elements['blai-tour-layer']; }
 });
 
 test('diagnostics traps Tab and restores the opener after Escape', () => {

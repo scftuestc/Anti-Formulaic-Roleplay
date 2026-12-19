@@ -451,12 +451,13 @@ export function bindDiffEvents() {
 
     $(document).off('change', '#blai-diff-limit-input').on('change', '#blai-diff-limit-input', applyDiffLimitDraft);
 
-    $(document).off('keydown', '#blai-diff-limit-input').on('keydown', '#blai-diff-limit-input', function(e) {
+    $('#blai-diff-limit-input').off('keydown.blaiDiffLimit').on('keydown.blaiDiffLimit', function(e) {
         if (e.key === 'Enter') {
             e.preventDefault();
             applyDiffLimitDraft();
         } else if (e.key === 'Escape') {
             e.preventDefault();
+            e.stopPropagation();
             syncDiffLimitControlState();
         }
     });

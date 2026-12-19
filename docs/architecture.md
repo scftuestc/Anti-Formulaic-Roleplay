@@ -28,7 +28,7 @@
 | 诊断/隐私 | `aiRewrite/debug.js`、`communicationMonitor.js`、`chat/cleanse.js`、`deepClean/diagnostics.js`、`diagnostics/clipboard.js`、`diagnostics/export.js` | [硬边界](#硬边界) 6、10 | `privacy`、`log-time`、`luker-host`、`diagnostics-clipboard`、`diagnostics-export`、`diagnostics-throttle` |
 | 已删除功能防回归 | [产品边界](development.md#产品边界与隐私) | C-20，P-16 | `removed-features`、`luker-host` |
 | 共享工具 | `util/primitives.js`、`regex.js`、`ui/html.js` | [共享入口](#共享工具与-canonical-入口) | `util-primitives` |
-| UI 弹窗/字号/主题 | `ui/modal.js`、`notifications.js`、`theme.js`、`fontScale.js`、`styles/*`；弹层根节点层级集中在 `styles/foundation.css` | C-23；P-19（仅相关事件时） | `ui-markup`、`ui-layers`、`ui-flows`、`event-bindings`、`ui-contrast`、`ui-motion`、`font-scale`、`theme-surfaces`、`theme`、`rules-focus` |
+| UI 弹窗/字号/主题 | `ui/modal.js`、`shell.js`、`notifications.js`、`theme.js`、`fontScale.js`、`styles/*`；弹层根节点层级集中在 `styles/foundation.css` | C-23；P-19（仅相关事件时） | `ui-markup`、`ui-layers`、`ui-flows`、`event-bindings`、`ui-contrast`、`ui-motion`、`font-scale`、`theme-surfaces`、`theme`、`rules-focus` |
 | 界面导览 | `ui/tour.js`、`ui/shell.js`、Deep Clean 动态视图 | C-23；P-19（仅相关事件时） | `guided-tour`、`ui-flows`、`ui-layers`、`theme` |
 
 模块路径省略 `src/`，同一格内的单独文件名沿用前一个目录。测试名对应 `tests/<名称>.mjs`。按编号查[陷阱索引](pitfalls.md#陷阱索引)和[领域契约](#不可破坏的领域契约)。缺直接测试时先补测试，跨模块时再查相关数据流和模块所有权。
@@ -168,7 +168,8 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/presets/builtin.js` | 内置默认预设身份、构造、补建与删除/重命名保护 | `builtinPresetName`、`buildBuiltinPresetEntry`、`ensureBuiltinPreset`、`isBuiltinPreset`、`getPresetMutationBlockReason` |
 | `src/presets/builtinPrompt.js` | 默认规则集附加约束，供预设构造和旧版提示词识别共用 | `withBuiltinPresetConstraints` |
 | `src/presets/builtinRules.js` | 由 `rule set/Default rule set.json` 生成的内置规则与 AI 采样数据，不手改 | `builtinDefaultRules`、`builtinDefaultAiRewrite` |
-| `src/ui/modal.js` | 统一 modal/全屏工作区焦点、Esc/背景的用户取消、程序关闭和滚动锁。`onRequestClose` 处理来源返回，`onClose` 保持既有关闭回调语义，`onDispose` 在实际关闭或重置时清理等待中的操作。工作区不启用背景点击关闭，导览显示时将 Esc 让给导览 | `openModal`、`closeModal`、`closeAllModals` |
+| `src/ui/shell.js` | 创建面板和投影当前页面。主窗口以网格布局进入弹窗栈，Esc 与关闭按钮共用 `src/events.js` 的未保存检查 | `setupUI`、`openPurifierWindow`、`showResponsivePage` |
+| `src/ui/modal.js` | 统一主窗口、弹窗和全屏工作区的焦点、宿主快捷键隔离、用户取消、程序关闭和滚动锁。`onRequestClose` 处理来源返回，`onClose` 保持既有关闭回调语义，`onDispose` 在实际关闭或重置时清理等待中的操作。工作区不启用背景点击关闭，导览显示时将 Esc 和 Tab 让给导览 | `openModal`、`closeModal`、`closeAllModals` |
 | `src/ui/notifications.js` | 普通 toast 与共享确认队列，每次只显示并结算一个请求，程序关闭时取消全部等待 | `showToast`、`confirmAction`、`showRiskConfirmModal` |
 | `src/ui/tour.js` | 主界面与 Deep Clean 导览的步骤、动态目标、教学预览和独立图层；消费自身 Esc、恢复入口焦点，不启动真实处理 | `offerMainTourFirstUse`、`offerDeepCleanTourFirstUse`、`bindTourEvents`、`closeGuidedTour` |
 | `src/ui/theme.js` | 统一应用 `auto`/`light`/`dark` 到主界面、modal shell、非 shell 弹层和 toast；启动确认前与主题切换共用同一入口 | `applyThemeMode`、`bindThemeEvents` |

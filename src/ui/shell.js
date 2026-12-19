@@ -5,7 +5,20 @@
 import { markPresetsUiDirty } from '../presets/state.js';
 import { markRulesUiDirty } from '../rules/state.js';
 import { logger } from '../log.js';
-import { resetModalState } from './modal.js';
+import { openModal, resetModalState } from './modal.js';
+import { motionMs } from './motion.js';
+
+export function openPurifierWindow(onRequestClose) {
+    const $popup = $('#blai-purifier-popup').stop(true, true);
+    openModal('#blai-purifier-popup', {
+        display: 'grid',
+        closeOnBackdrop: false,
+        focusSelector: '#blai-close-btn',
+        onRequestClose,
+        hide: () => $popup.stop(true, true).fadeOut(motionMs(200)),
+    });
+    $popup.hide().fadeIn(motionMs(200));
+}
 
 export function isLegacyPurifierDetected() {
     const hasLegacyDom = Boolean(

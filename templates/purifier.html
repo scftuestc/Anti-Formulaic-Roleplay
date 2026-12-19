@@ -1,5 +1,5 @@
 
-        <div id="blai-purifier-popup" class="blai-app-shell scheme-a" data-theme="auto" style="display:none;">
+        <div id="blai-purifier-popup" class="blai-app-shell scheme-a" data-theme="auto" role="dialog" aria-modal="true" aria-labelledby="blai-responsive-title" tabindex="-1" style="display:none;">
             <header class="blai-global-header">
                 <div class="blai-global-left-actions">
                     <button id="blai-theme-toggle" type="button" class="blai-global-icon-button blai-theme-button" title="切换主题" aria-label="切换主题">
@@ -462,7 +462,7 @@
                                                     </span>
                                                     <output id="blai-diff-limit-value" for="blai-diff-limit-input">5 条</output>
                                                 </span>
-                                                <input type="range" id="blai-diff-limit-input" min="1" max="20" step="1" aria-label="净化结果楼层数">
+                                                <input type="range" id="blai-diff-limit-input" data-blai-local-escape min="1" max="20" step="1" aria-label="净化结果楼层数">
                                             </label>
                                         </div>
                                     </section>

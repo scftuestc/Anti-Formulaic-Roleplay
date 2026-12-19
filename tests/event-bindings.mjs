@@ -60,11 +60,13 @@ test('Scope bindings omit removed modal triggers but retain current mode and res
 test('Difference limit input keeps its main-page Enter and Escape behavior', () => {
     const handler = readHandler(
         diffEvents,
-        "$(document).off('keydown', '#blai-diff-limit-input')",
+        "$('#blai-diff-limit-input').off('keydown.blaiDiffLimit')",
         "$(document).off('click', '#blai-diff-revert-toggle')",
     );
     assert.match(handler, /e\.key === 'Enter'/u);
     assert.match(handler, /applyDiffLimitDraft\(\)/u);
     assert.match(handler, /e\.key === 'Escape'/u);
+    assert.match(handler, /e\.stopPropagation\(\)/u);
     assert.match(handler, /syncDiffLimitControlState\(\)/u);
+    assert.match(markup, /id="blai-diff-limit-input"[^>]*data-blai-local-escape/u);
 });

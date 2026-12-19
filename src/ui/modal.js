@@ -50,7 +50,7 @@ function hideElement(element) {
 }
 
 function closeEntry(entry, { restoreFocus = true } = {}) {
-    hideElement(entry.element);
+    entry.hide(entry.element);
     entry.element.setAttribute('aria-hidden', 'true');
     entry.element.removeEventListener('click', entry.handleBackdropClick);
     entry.onDispose?.();
@@ -90,15 +90,28 @@ function requestClose(entry) {
 function handleGlobalKeydown(event) {
     const entry = modalStack[modalStack.length - 1];
     if (!entry) return;
-    if (event.key === 'Escape') {
-        if (document.getElementById('blai-tour-layer')) return;
-        event.preventDefault();
-        event.stopPropagation();
-        requestClose(entry);
+    const { key, ctrlKey, altKey, shiftKey } = event;
+    const composing = event.isComposing || event.keyCode === 229;
+    // Both hosts listen on document in the bubble phase. Leave native text
+    // editing, selection and IME defaults intact while isolating chat actions.
+    const isolate = (key === 'Enter' && (composing || ctrlKey || altKey || document.activeElement?.id === 'send_textarea'))
+        || (composing && key === 'Escape')
+        || ((key === 'ArrowLeft' || key === 'ArrowRight') && !ctrlKey && !altKey && !shiftKey && !event.metaKey)
+        || key === 'ArrowUp' || (key === 'ArrowDown' && ctrlKey && shiftKey);
+    if (!isolate && key !== 'Escape' && key !== 'Tab') return;
+    if (document.querySelector('dialog[open]')) return;
+    if (isolate) {
+        event.stopImmediatePropagation();
         return;
     }
-    if (event.key !== 'Tab') return;
-
+    if (document.getElementById('blai-tour-layer')) return;
+    if (key === 'Escape') {
+        if (event.target?.hasAttribute?.('data-blai-local-escape')) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        if (!event.repeat) requestClose(entry);
+        return;
+    }
     const focusables = getFocusableElements(entry.element);
     if (focusables.length === 0) {
         event.preventDefault();
@@ -153,6 +166,7 @@ export function openModal(root, options = {}) {
         onClose: typeof options.onClose === 'function' ? options.onClose : null,
         onRequestClose: typeof options.onRequestClose === 'function' ? options.onRequestClose : null,
         onDispose: options.onDispose,
+        hide: options.hide || hideElement,
         closeOnBackdrop: options.closeOnBackdrop !== false,
         focusSelector: options.focusSelector,
         display: options.display || 'flex',
@@ -180,7 +194,8 @@ export function openModal(root, options = {}) {
     const target = resolveInitialFocus(element, entry.focusSelector);
     if (target) {
         window.setTimeout(() => {
-            if (isOpen(element)) focusElement(target);
+            if (modalStack.at(-1) === entry && !document.getElementById('blai-tour-layer')
+                && !document.querySelector('dialog[open]')) focusElement(target);
         }, 0);
     }
 }

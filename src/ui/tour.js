@@ -380,13 +380,15 @@ function finishOrSkip() {
 }
 
 function onTourKeydown(event) {
+    if (event.key !== 'Escape' && event.key !== 'Tab') return;
+    if (document.querySelector('dialog[open]')) return;
     if (event.key === 'Escape') {
-        event.preventDefault();
         event.stopImmediatePropagation();
-        finishOrSkip();
+        if (event.isComposing || event.keyCode === 229) return;
+        event.preventDefault();
+        if (!event.repeat) finishOrSkip();
         return;
     }
-    if (event.key !== 'Tab') return;
     const layer = document.getElementById('blai-tour-layer');
     const focusable = Array.from(layer?.querySelectorAll('button:not(:disabled), [contenteditable="true"]') || []);
     if (!focusable.length) return;

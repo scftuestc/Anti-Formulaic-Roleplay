@@ -2,9 +2,8 @@
 import { extensionName } from './settings/defaults.js';
 import { getAppContext } from './host/appContext.js';
 import { clearPendingShujukuRewrite } from './shujuku/realtime.js';
-import { showResponsivePage, updateLegacyPurifierWarning } from './ui/shell.js';
-import { closeAllModals } from './ui/modal.js';
-import { motionMs } from './ui/motion.js';
+import { openPurifierWindow, showResponsivePage, updateLegacyPurifierWarning } from './ui/shell.js';
+import { closeAllModals, closeModal } from './ui/modal.js';
 import { applyPresetByName, hasActivePresetUnsavedChanges } from './presets/application.js';
 import { refreshCharacterBindingUI, updateToolbarUI } from './presets/view.js';
 import { bindPresetEvents } from './presets/events.js';
@@ -34,7 +33,7 @@ export function bindEvents() {
         showResponsivePage('overview');
         renderTags();
         renderScopeTagsModal();
-        $('#blai-purifier-popup').css('display', 'grid').hide().fadeIn(motionMs(200));
+        openPurifierWindow(closePurifier);
         offerMainTourFirstUse();
     };
     bindComposerButtonAiRewriteEvent(eventSource);
@@ -82,7 +81,7 @@ export function bindEvents() {
         updateLegacyPurifierWarning();
         const legacyEntry = document.getElementById('bl-extension-settings-entry') || document.getElementById('bl-wand-btn');
         if (legacyEntry) {
-            $('#blai-purifier-popup').fadeOut(motionMs(120));
+            closeModal('#blai-purifier-popup');
             legacyEntry.scrollIntoView({ behavior: 'smooth', block: 'center' });
             legacyEntry.classList.remove('blai-legacy-target-flash');
             void legacyEntry.offsetWidth;
@@ -91,7 +90,7 @@ export function bindEvents() {
         }
     });
 
-    $(document).off('click', '#blai-close-btn').on('click', '#blai-close-btn', () => {
+    function closePurifier() {
         if (hasActivePresetUnsavedChanges()) {
             if (confirm(`规则集 "${extension_settings[extensionName].activePreset}" 有未保存的规则或 AI 生成设置改动，是否保存？\n点击【确定】保存，点击【取消】直接关闭放弃改动。`)) {
                 $('#blai-preset-save').click();
@@ -100,11 +99,11 @@ export function bindEvents() {
                 applyPresetByName(extension_settings[extensionName].activePreset, { skipRender: true });
             }
         }
-        closeAllModals({ restoreFocus: false });
+        closeAllModals();
         closeRuleSearchModal({ reset: true });
         closeScopeTagsModal({ reset: true });
-        $('#blai-purifier-popup').fadeOut(motionMs(200));
-    });
+    }
+    $(document).off('click', '#blai-close-btn').on('click', '#blai-close-btn', closePurifier);
     const settings = extension_settings[extensionName];
     const syncSkipUserToggle = () => {
         const enabled = settings.skipUserMessages === true;
