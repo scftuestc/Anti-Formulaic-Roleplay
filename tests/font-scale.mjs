@@ -63,6 +63,7 @@ test('inline template and rule-view font sizes use the UI scale variable', () =>
     for (const path of ['../templates/purifier.html', '../src/rules/view.js', '../src/rules/editorView.js', '../src/rules/search.js', '../src/rules/batch.js']) {
         const source = readFileSync(new URL(path, import.meta.url), 'utf8');
         assert.doesNotMatch(source, /font-size:\s*\d+(?:\.\d+)?px/u, path);
+        assert.doesNotMatch(source, /font(?:-size)?:[^;}"]*\b1[01]px\b/u, path);
     }
 });
 
@@ -70,9 +71,9 @@ test('UI text styles reject 10px and 11px bases before user scaling', () => {
     const stylesUrl = new URL('../styles/', import.meta.url);
     const css = readdirSync(stylesUrl).filter(name => name.endsWith('.css'))
         .map(file => readFileSync(new URL(file, stylesUrl), 'utf8')).join('\n');
-    const fontProperties = new Set(['font-size']);
-    for (const [, name] of css.matchAll(/font-size:\s*var\((--[\w-]+)/gu)) fontProperties.add(name);
-    for (const [declaration, name] of css.matchAll(/(font-size|--[\w-]+):\s*(?:calc\(\s*)?1[01]px\b/gu)) {
+    const fontProperties = new Set(['font-size', 'font']);
+    for (const [, name] of css.matchAll(/font(?:-size)?:\s*(?:\d+\s+)?var\((--[\w-]+)/gu)) fontProperties.add(name);
+    for (const [declaration, name] of css.matchAll(/(font(?:-size)?|--[\w-]+):[^;}]*\b1[01]px\b/gu)) {
         assert.ok(!fontProperties.has(name), declaration);
     }
 });

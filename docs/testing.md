@@ -98,7 +98,7 @@ node --test tests/persistence.mjs
 
 | 文件 | 覆盖重点 |
 |---|---|
-| [font-scale.mjs](../tests/font-scale.mjs) | 字号归一、UI/Diff 独立单次缩放、片段基准字号、模板与规则视图无固定 px、检查直接声明和字号变量中的 10/11px 文字基准 |
+| [font-scale.mjs](../tests/font-scale.mjs) | 字号归一、UI/Diff 独立单次缩放、片段基准字号、模板与规则视图无固定 px、检测内联样式、`font-size`、`font` 简写及直接引用的字号变量中的 10/11px 文字基准 |
 | [ui-contrast.mjs](../tests/ui-contrast.mjs) | 明暗主题状态色和实心危险按钮对比度。读取 `auto` 实际 CSS 色值及混合比例，在模拟浅色与深色宿主上核对强调色、辅助文字和状态色的对比度 |
 | [theme-surfaces.mjs](../tests/theme-surfaces.mjs) | `auto` 主题不透明宿主 tint、模态卡不继承玻璃透明度、插件内 `[hidden]` 优先于组件布局、宿主人设按钮颜色回退 |
 | [theme.mjs](../tests/theme.mjs) | 主题非法值归一、现有 surface 投影、切换循环与保存次数、迁移确认前的启动主题应用 |
