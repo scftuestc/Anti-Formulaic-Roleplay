@@ -136,7 +136,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/diff/background.js`、`worker.js` | Difference 文档渲染和 Deep Clean 审核共用的 Worker 调度与取消 | `renderDiffDocumentInBackground`、`compareTextPairsInBackground` |
 | `src/diff/relatedRules.js` | 根据选区和上下文查找相关规则 | `findRelatedRulesForDiffChange` |
 | `src/diff/tracking.js`、`retention.js` | 选出窗口内最近的非用户消息，裁剪窗口外的阶段记录 | `getLatestAssistantMessageIndices`、`maintainDiffRetention` |
-| `src/dom/observer.js`、`src/dom/protection.js` | 按宿主挂载点重绑聊天区、人设抽屉和 Theater。只在已有 Theater 容器等待 Shadow Root 时每 800 毫秒检查该节点，连接后停止，卸载时解除观察。聊天输入框组合输入期间暂停替换，结束后优先处理末次 `input`，没有该事件时只补处理仍连接且内容未变的输入框。通过 `applyScopedReplacementsWithTrackedRanges` 校正光标和选区 | `initDomObserver`、`isProtectedNode`、`isAllowedChatInputElement` |
+| `src/dom/observer.js`、`src/dom/protection.js` | 按宿主挂载点重绑聊天区、人设抽屉和 Theater。只在已有 Theater 容器等待 Shadow Root 时每 800 毫秒检查该节点，连接后停止，卸载时解除观察。仅处理宿主 `#send_form` 当前的 `textarea#send_textarea`，跳过用户消息时不改写。组合输入期间暂停替换，结束后优先处理末次 `input`，没有该事件时只补处理仍连接且内容未变的输入框。通过 `applyScopedReplacementsWithTrackedRanges` 校正光标和选区 | `initDomObserver`、`isAllowedChatInputElement` |
 | `src/diff/view.js` | 消息、工具栏或 Swipe 控件重建后更新透视按钮，同轮共用追踪集合。正文变化及自身按钮插入不触发刷新 | `ensureMessageDiffButton`、`injectDiffButtons` |
 | `src/dom/message.js` | 按 `mesid`、`data-mesid`、`messageid`、`data-message-id` 依次识别消息，忽略空值，缺少有效标识时才按聊天区顺序定位 | `getMessageDomNode`、`resolveMessageIndexFromDomNode` |
 

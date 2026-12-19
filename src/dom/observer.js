@@ -1,7 +1,7 @@
 /** Owns host DOM observation, Diff-button projection, and chat-input rewriting. Finalized message text is not mutated here. */
 import { streamingRuntimeState } from '../host/streamingState.js';
 import { applyScopedReplacementsWithTrackedRanges, buildProcessors } from '../rules/engine.js';
-import { isAllowedChatInputElement, isProtectedNode } from './protection.js';
+import { isAllowedChatInputElement } from './protection.js';
 import { syncPersonaDescriptionProtectionControl } from '../ui/personaProtection.js';
 import { resolveMessageIndexFromDomNode } from './message.js';
 
@@ -41,7 +41,7 @@ function collectDiffButtonIndices(mutations) {
 }
 
 function rewriteChatInput(field) {
-    if (!isAllowedChatInputElement(field) || isProtectedNode(field) || !buildProcessors().length) return;
+    if (!isAllowedChatInputElement(field) || !buildProcessors().length) return;
     const { value, selectionStart: start, selectionEnd: end, selectionDirection } = field;
     // Track the characters just inside the selection. Empty ranges at scope
     // boundaries are excluded by the engine, and a selection can span scopes.

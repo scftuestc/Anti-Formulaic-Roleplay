@@ -1,5 +1,3 @@
-import { extensionName } from '../settings/defaults.js';
-import { getAppContext } from '../host/appContext.js';
 import { createId } from '../util/primitives.js';
 
 // Scope Tag parsing, normalization, and protection semantics.
@@ -324,13 +322,4 @@ export function resolveScopeRanges(text, settings) {
     }
     addText(text.length);
     return { editable, scopes };
-}
-
-export function isCotScopeSkippingEnabled(settings = null) {
-    const resolvedSettings = settings || getAppContext().extension_settings?.[extensionName] || {};
-    const scopeTags = mergeScopeTagsWithBuiltins(
-        resolvedSettings.scopeTags,
-        resolvedSettings.scopeTagBuiltinDismissed
-    );
-    return scopeTags.some((tag) => tag.enabled !== false && isCotScopeTagEntry(tag));
 }

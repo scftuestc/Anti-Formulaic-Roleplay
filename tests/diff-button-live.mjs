@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { installGlobals } from './helpers/globals.mjs';
 import { bindHostLifecycleEvents } from '../src/host/lifecycleEvents.js';
 import { initDomObserver } from '../src/dom/observer.js';
-import { isAllowedChatInputElement, isProtectedNode } from '../src/dom/protection.js';
+import { isAllowedChatInputElement } from '../src/dom/protection.js';
 import { installFakeHost, installHostEvents, makeAssistantMessage } from './helpers/host.mjs';
 import { ensureMessageDiffButton, injectDiffButtons } from '../src/diff/view.js';
 import { streamingRuntimeState } from '../src/host/streamingState.js';
@@ -125,15 +125,16 @@ function observeComposer(t) {
     ] }];
     markRegexDirty();
     t.after(() => markRegexDirty());
-    const field = Object.assign(makeElement(), {
+    const form = document.body.appendChild(Object.assign(makeElement(), { id: 'send_form' }));
+    const field = form.appendChild(Object.assign(makeElement(), {
+        id: 'send_textarea', tagName: 'TEXTAREA',
         isConnected: true, value: '', selectionStart: 0, selectionEnd: 0, selectionDirection: 'none',
-        matches: selector => selector === '#send_textarea',
         setSelectionRange(start, end, direction) {
             this.selectionStart = start;
             this.selectionEnd = end;
             this.selectionDirection = direction;
         },
-    });
+    }));
     const emit = (type, fields) => document.emit(type, field, fields);
     return { field, emit, settings };
 }
@@ -207,23 +208,31 @@ test('composer tracks both selection edges across protected text and respects is
     assert.equal(field.selectionDirection, 'backward');
 });
 
-test('input rewriting only accepts the composer and respects user and plugin protections', () => {
-    const { settings } = installFakeHost();
-    const composer = makeElement();
-    composer.matches = selector => selector === '#send_textarea';
-    const user = makeElement('mes', { is_user: 'true' }).appendChild(makeElement('mes_text'));
-    const assistant = makeElement('mes', { is_user: 'false' });
-    assert.equal(isAllowedChatInputElement(composer), true);
-    assert.equal(isAllowedChatInputElement(user), false);
+test('only the current send form accepts input, even with duplicate editor IDs and rebuilt controls', t => {
+    const { field, settings } = observeComposer(t);
+    const plugin = document.body.appendChild(Object.assign(makeElement(), { id: 'regex_editor_template' }));
+    const duplicate = plugin.appendChild(Object.assign(makeElement(), {
+        id: 'send_textarea', tagName: 'TEXTAREA', value: '甲',
+    }));
+    assert.equal(isAllowedChatInputElement(field), true);
+    for (const node of [duplicate, makeElement('mes', { is_user: 'true' }), makeElement('mes_text')]) {
+        assert.equal(isAllowedChatInputElement(node), false);
+    }
+    document.emit('input', duplicate);
+    assert.equal(duplicate.value, '甲');
     settings.skipUserMessages = true;
-    assert.equal(isProtectedNode(composer), true);
-    assert.equal(isProtectedNode(user), true);
-    assert.equal(isProtectedNode(assistant), false);
+    field.value = '甲';
+    document.emit('input', field);
+    assert.equal(field.value, '甲');
     settings.skipUserMessages = false;
-    assert.equal(isProtectedNode(composer), false);
-    assert.equal(isProtectedNode(user), false);
-    composer.closest = selector => selector.split(', ').includes('#regex_editor_template') ? composer : null;
-    assert.equal(isProtectedNode(composer), true);
+    const form = field.parentElement;
+    field.remove();
+    const replacement = form.appendChild(Object.assign(makeElement(), {
+        id: 'send_textarea', tagName: 'TEXTAREA', value: '甲', setSelectionRange() {},
+    }));
+    assert.equal(isAllowedChatInputElement(field), false);
+    document.emit('input', replacement);
+    assert.equal(replacement.value, '甲乙');
 });
 
 test('message identity falls back to alternate IDs and chat order without mistaking blanks for zero', t => {
