@@ -498,11 +498,12 @@ test('stop cancels both a queued edit and a running comparison without a late up
     assert.equal(deepCleanRuntimeState.deepCleanPhase, 'stopped');
 });
 
-for (const trigger of ['navigation', 'idle']) {
+for (const trigger of ['navigation', 'idle', 'apply']) {
     test(`a failed review edit on ${trigger} shows previous receipts once`, async t => {
         const { content, click, edit } = installReviewFixture(t, class { constructor() { throw new Error('comparison failed'); } });
         edit('edited');
         if (trigger === 'navigation') await click('[data-deep-clean-review-nav]');
+        else if (trigger === 'apply') await click('#blai-deep-clean-apply');
         else t.mock.timers.tick(120);
         await settle();
         assert.match(content.html, /comparison failed/);
