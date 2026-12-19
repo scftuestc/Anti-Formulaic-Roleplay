@@ -16,7 +16,9 @@ import {
     renderDeepCleanComplete,
     renderDeepCleanInitialSelection,
     renderDeepCleanLookaheadProgress,
+    renderDeepCleanReview,
     renderDeepCleanScanProgress,
+    renderDeepCleanScanResult,
     showDeepCleanInitialSelectionError,
     updateDeepCleanSelectionProjection,
 } from '../src/deepClean/view.js';
@@ -656,6 +658,40 @@ test('scan progress patches fixed fields and rebuilds for a new stage', t => {
     renderDeepCleanScanProgress({ stage: 'summarize' });
     assert.notEqual(content.html, initialHtml);
     assert.match(content.html, /汇总结果/u);
+});
+
+test('the scan checkpoint clears progress and reflects the frozen apply policy', t => {
+    const { content } = installProgressFixture(t);
+    for (const direct of [false, true]) {
+        const run = progressRun();
+        if (direct) run.input = { processingMode: 'program', programApplyPolicy: 'direct' };
+        deepCleanRuntimeState.deepCleanSelection = { run };
+        renderDeepCleanScanProgress({ stage: 'summarize' });
+        assert.ok(content.getAttribute('data-deep-clean-progress-key'));
+        renderDeepCleanScanResult({ scannedItemCount: 2, affectedByType: { Character: 1 } });
+        assert.equal(content.getAttribute('data-deep-clean-progress-key'), null);
+        assert.equal($('#blai-deep-clean-title').text(), '扫描结果');
+        assert.match(content.html, /角色卡内容<\/span><strong>1<\/strong>/u);
+        assert.match(content.html, direct ? /开始处理并直接应用/u : /开始处理审核批次/u);
+    }
+});
+
+test('the review and next batch share escaped resource labels and the workspace actions', t => {
+    const { content, nodes } = installProgressFixture(t);
+    const run = progressRun();
+    deepCleanRuntimeState.deepCleanSelection = { run };
+    const next = { stage: 'prepared', itemIndexes: [1] };
+    renderDeepCleanReview({ reviewItemIndexes: [] }, next);
+    renderDeepCleanLookaheadProgress(next);
+    assert.ok(content.html.includes(nodes.lookahead.html));
+    assert.match(nodes.lookahead.html, /角色 · char&amp;b · 描述/u);
+    renderDeepCleanReview({
+        processedRun: run, reviewItemIndexes: [1], currentItemIndex: 1,
+        reviewItems: [{ itemIndex: 1, blocks: [] }],
+    });
+    assert.match(content.html, /<h3>角色 · char&amp;b · 描述<\/h3>/u);
+    assert.match(content.html, /id="blai-deep-clean-apply"/u);
+    assert.match($('#blai-deep-clean-header-actions').html(), /id="blai-deep-clean-stop"/u);
 });
 
 test('batch progress reuses AI stage nodes and rejects a different batch', t => {
