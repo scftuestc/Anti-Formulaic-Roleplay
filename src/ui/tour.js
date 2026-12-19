@@ -121,7 +121,7 @@ function requiredTarget(step) {
 const mainSteps = [
     { title: 'AI八股智能替换 的四个区域', badge: '基础', body: '首页用于管理规则集和规则；AI 页面配置模型改写；净化页面包含标签作用范围和深度净化；工具页面包含按需使用的附加功能。', target: activeNavigationTarget },
     { page: 'overview', title: '当前规则集', badge: '基础', body: '这里显示当前查看和使用的净化规则集。\n\n新安装默认启用内置「默认规则集」；它不能删除或重命名，部分风格子规则默认关闭，可按需启用。', target: currentRulesetTourTarget },
-    { page: 'overview', title: '导入规则集', badge: '基础', body: '可导入包含规则和 AI 生成设置的规则集。下载规则集文件后，在这里导入即可。', target: '[data-blai-click-proxy="#blai-preset-import"]' },
+    { page: 'overview', title: '导入规则集', badge: '基础', body: '可导入包含规则和 AI 生成设置的规则集。下载规则集文件后，在这里导入即可。', target: '#blai-preset-import' },
     { page: 'overview', title: '编辑规则', badge: '基础', body: '「添加」用于建立新的规则组，现有规则显示在下方。\n\n「未保存」表示当前规则集的规则或其 AI 生成设置有改动；顶部保存按钮保存这两类内容。搜索、批量编辑和反序排序用于规则管理。', target: ruleToolsTourTarget },
     { page: 'ai', title: 'AI 改写', badge: '按需', body: 'AI 页面包含 API、API Key、模型和「启用改写」设置。\n\n启用 AI 改写的规则会使用这里配置的连接和模型。\n\n内置规则集默认处理 <content> 范围；正文没有该标签时，将「XML 处理触发范围」留空可在消息结束后处理整条回复。', target: '#blai-ai-connection-title' },
     { page: 'ai', title: '其他生成参数', badge: '高级', body: '这里包含 Top P、Top K、Max Tokens、惩罚参数、重试、超时、单次条目和 Context 等生成与请求参数。\n\n它们分别控制采样范围、输出长度、请求行为和单次处理规模。', target: aiAdvancedGenerationTourTarget },

@@ -5,8 +5,7 @@ import { clearPendingShujukuRewrite } from './shujuku/realtime.js';
 import { openPurifierWindow, showResponsivePage, updateLegacyPurifierWarning } from './ui/shell.js';
 import { closeAllModals, closeModal } from './ui/modal.js';
 import { applyPresetByName, hasActivePresetUnsavedChanges, refreshPresetUI } from './presets/application.js';
-import { refreshCharacterBindingUI } from './presets/view.js';
-import { bindPresetEvents } from './presets/events.js';
+import { bindPresetEvents, saveCurrentPreset } from './presets/events.js';
 import { bindRuleEvents } from './rules/events.js';
 import { closeRuleSearchModal } from './rules/view.js';
 import { syncPersonaDescriptionProtectionControl } from './ui/personaProtection.js';
@@ -48,18 +47,6 @@ export function bindEvents() {
         if (pageId === 'clean') renderScopeTagsModal();
     });
 
-    $(document).off('click', '#blai-purifier-popup [data-blai-click-proxy]').on('click', '#blai-purifier-popup [data-blai-click-proxy]', function(e) {
-        e.preventDefault();
-        const selector = String($(this).attr('data-blai-click-proxy') || '');
-        const target = selector ? document.querySelector(selector) : null;
-        $('#blai-character-bind-toggle').attr('aria-expanded', 'false');
-        if (target && target.disabled) {
-            refreshCharacterBindingUI();
-            return;
-        }
-        if (target) target.click();
-    });
-
     $(document).off('click', '#blai-purifier-popup [data-blai-binding-disclosure]').on('click', '#blai-purifier-popup [data-blai-binding-disclosure]', function(e) {
         e.preventDefault();
         e.stopPropagation();
@@ -92,7 +79,7 @@ export function bindEvents() {
     function closePurifier() {
         if (hasActivePresetUnsavedChanges()) {
             if (confirm(`规则集 "${extension_settings[extensionName].activePreset}" 有未保存的规则或 AI 生成设置改动，是否保存？\n点击【确定】保存，点击【取消】直接关闭放弃改动。`)) {
-                $('#blai-preset-save').click();
+                saveCurrentPreset();
             } else {
                 // 放弃保存时回滚到已保存状态，避免脏数据残留。
                 applyPresetByName(extension_settings[extensionName].activePreset, { skipRender: true });

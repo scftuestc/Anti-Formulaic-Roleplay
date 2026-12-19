@@ -77,7 +77,6 @@ export function showResponsivePage(pageId = 'overview') {
     });
     $popup.find('[data-title], #blai-responsive-title').text(title);
     $popup.find('#blai-responsive-description').text(description);
-    $popup.find('#blai-character-bind-toggle').attr('aria-expanded', 'false');
 }
 
 export async function setupUI(renderTemplate, templateDirectory) {

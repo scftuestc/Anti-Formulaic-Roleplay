@@ -51,118 +51,77 @@ function formatBindingList(names = []) {
     return names.length > 2 ? `${shown} 等 ${names.length} 个` : shown;
 }
 
+function syncBindingButton($button, active, disabled, title) {
+    $button.prop('disabled', disabled)
+        .attr('aria-pressed', String(active))
+        .attr('title', title);
+}
+
 export function refreshCharacterBindingUI() {
+    const $defaultBtn = $('#blai-default-toggle');
+    if (!$defaultBtn.length) return;
     const { extension_settings } = getAppContext();
     const settings = extension_settings[extensionName];
     const context = getCurrentCharacterContext();
     const activePreset = String(settings.activePreset || '');
     const chatCompletionPresetName = getCurrentChatCompletionPresetName();
     const bindingResolution = getPresetBindingResolution(context.key, { chatCompletionPresetName });
-    const $defaultBtn = $('#blai-default-toggle');
-    const $bindBtn = $('#blai-character-bind-toggle');
-    const $bindCurrentItem = $('#blai-bind-current-character');
-    const $bindChatPresetItem = $('#blai-bind-current-chat-preset');
     const currentBound = bindingResolution.characterPreset;
     const currentChatBound = bindingResolution.chatCompletionPreset;
     const bindingInspection = getPresetBindingInspection();
     const activeUsage = getPresetBindingUsage(activePreset);
 
-    if ($defaultBtn.length && $bindBtn.length) {
-        const isDefaultActive = !!(activePreset && settings.defaultPreset === activePreset);
-        $defaultBtn.toggleClass('blai-bind-active', isDefaultActive);
-        $defaultBtn.prop('disabled', !activePreset);
-        $defaultBtn.attr('aria-pressed', String(isDefaultActive));
-        $defaultBtn.attr('title', activePreset ? (isDefaultActive ? `已设为全局默认：${activePreset}（点击取消）` : `将当前规则集设为全局默认：${activePreset}`) : '请先选择一个规则集');
+    const isDefaultActive = !!(activePreset && settings.defaultPreset === activePreset);
+    syncBindingButton($defaultBtn, isDefaultActive, !activePreset,
+        activePreset ? (isDefaultActive ? `已设为全局默认：${activePreset}（点击取消）` : `将当前规则集设为全局默认：${activePreset}`) : '请先选择一个规则集');
 
-        const isCharacterBound = !!(context.key && activePreset && currentBound === activePreset);
-        const isChatPresetBound = !!(chatCompletionPresetName && activePreset && currentChatBound === activePreset);
-        const hasCurrentBinding = !!((context.key && currentBound) || (chatCompletionPresetName && currentChatBound));
-        const roleBindingWillSwitchFromChatPreset = !!(activePreset && activeUsage.hasChatCompletionPresetBindings && !isCharacterBound);
-        const chatPresetBindingWillSwitchFromRole = !!(activePreset && activeUsage.hasCharacterBindings && !isChatPresetBound);
-        $('#blai-tools-global-preset').text(settings.defaultPreset || '无');
-        $('#blai-tools-character-context').text(context.key ? context.name : '无');
-        $('#blai-tools-character-binding').text(currentBound || '未绑定');
-        $('#blai-tools-chat-context').text(chatCompletionPresetName || '无');
-        $('#blai-tools-chat-binding').text(currentChatBound || '未绑定');
-        $('#blai-tools-global-preset').closest('.blai-tools-binding-item').toggleClass('is-bound', !!settings.defaultPreset);
-        $('#blai-tools-character-binding').closest('.blai-tools-binding-item').toggleClass('is-bound', !!currentBound);
-        $('#blai-tools-chat-binding').closest('.blai-tools-binding-item').toggleClass('is-bound', !!currentChatBound);
-        const renderInspectionRows = (selector, entries, emptyText) => {
-            const $list = $(selector).empty();
-            if (!entries.length) {
-                $('<span>', { class: 'blai-tools-binding-detail-empty', text: emptyText }).appendTo($list);
-                return;
-            }
-            entries.forEach(({ name, presetName }) => {
-                const $row = $('<div>', { class: 'blai-tools-binding-detail-row' });
-                $('<span>', { text: name }).appendTo($row);
-                $('<strong>', { text: presetName }).appendTo($row);
-                $row.appendTo($list);
-            });
-        };
-        renderInspectionRows('#blai-tools-character-detail-list', bindingInspection.characterBindings, '暂无角色绑定');
-        renderInspectionRows('#blai-tools-chat-detail-list', bindingInspection.chatCompletionPresetBindings, '暂无补全预设绑定');
-        $bindBtn.toggleClass('blai-bind-active', hasCurrentBinding);
-        $bindBtn.prop('disabled', false);
-        $bindBtn.attr('aria-pressed', String(hasCurrentBinding));
-        $bindBtn.find('i').removeClass('fa-link-slash').addClass('fa-link');
-        $bindBtn.attr('title', !context.key
-            ? (currentChatBound ? `绑定管理：当前对话预设已绑定 ${currentChatBound}` : '绑定管理：未检测到当前角色')
-            : currentBound
-                ? `绑定管理：${context.name} 已绑定 ${currentBound}`
-                : currentChatBound
-                    ? `绑定管理：对话预设 ${chatCompletionPresetName} 已绑定 ${currentChatBound}`
-                    : `绑定管理：当前跟随${bindingResolution.source === 'default' ? '全局默认' : '未绑定状态'}`);
+    const isCharacterBound = !!(context.key && activePreset && currentBound === activePreset);
+    const isChatPresetBound = !!(chatCompletionPresetName && activePreset && currentChatBound === activePreset);
+    const roleBindingWillSwitchFromChatPreset = !!(activePreset && activeUsage.hasChatCompletionPresetBindings && !isCharacterBound);
+    const chatPresetBindingWillSwitchFromRole = !!(activePreset && activeUsage.hasCharacterBindings && !isChatPresetBound);
+    $('#blai-tools-global-preset').text(settings.defaultPreset || '无');
+    $('#blai-tools-character-context').text(context.key ? context.name : '无');
+    $('#blai-tools-character-binding').text(currentBound || '未绑定');
+    $('#blai-tools-chat-context').text(chatCompletionPresetName || '无');
+    $('#blai-tools-chat-binding').text(currentChatBound || '未绑定');
+    $('#blai-tools-global-preset').closest('.blai-tools-binding-item').toggleClass('is-bound', !!settings.defaultPreset);
+    $('#blai-tools-character-binding').closest('.blai-tools-binding-item').toggleClass('is-bound', !!currentBound);
+    $('#blai-tools-chat-binding').closest('.blai-tools-binding-item').toggleClass('is-bound', !!currentChatBound);
+    const renderInspectionRows = (selector, entries, emptyText) => {
+        const $list = $(selector).empty();
+        if (!entries.length) {
+            $('<span>', { class: 'blai-tools-binding-detail-empty', text: emptyText }).appendTo($list);
+            return;
+        }
+        entries.forEach(({ name, presetName }) => {
+            const $row = $('<div>', { class: 'blai-tools-binding-detail-row' });
+            $('<span>', { text: name }).appendTo($row);
+            $('<strong>', { text: presetName }).appendTo($row);
+            $row.appendTo($list);
+        });
+    };
+    renderInspectionRows('#blai-tools-character-detail-list', bindingInspection.characterBindings, '暂无角色绑定');
+    renderInspectionRows('#blai-tools-chat-detail-list', bindingInspection.chatCompletionPresetBindings, '暂无补全预设绑定');
 
-        $bindCurrentItem
-            .prop('disabled', !activePreset || !context.key)
-            .toggleClass('is-active', isCharacterBound);
-        $bindCurrentItem.find('.blai-bind-menu-label').text(isCharacterBound ? '取消角色绑定' : '绑定当前角色');
-        $bindCurrentItem.find('.blai-bind-menu-note').text(!activePreset
-            ? '请先选择规则集'
-            : !context.key
-                ? '未检测到角色'
-                : roleBindingWillSwitchFromChatPreset
-                    ? `切换为角色绑定，会移除：${formatBindingList(activeUsage.chatCompletionPresetNames)}`
-                    : currentBound && currentBound !== activePreset
-                        ? `当前角色已绑定 ${currentBound}，点击改绑`
-                        : isCharacterBound ? `取消当前角色绑定：${activePreset}` : `使用规则集：${activePreset}`);
+    syncBindingButton($('#blai-bind-current-character'), isCharacterBound, !activePreset || !context.key, !activePreset
+        ? '请先选择规则集'
+        : !context.key
+            ? '未检测到角色'
+            : roleBindingWillSwitchFromChatPreset
+                ? `切换为角色绑定，会移除：${formatBindingList(activeUsage.chatCompletionPresetNames)}`
+                : currentBound && currentBound !== activePreset
+                    ? `当前角色已绑定 ${currentBound}，点击改绑`
+                    : isCharacterBound ? `取消当前角色绑定：${activePreset}` : `使用规则集：${activePreset}`);
 
-        $bindChatPresetItem
-            .prop('disabled', !activePreset || !chatCompletionPresetName)
-            .toggleClass('is-active', isChatPresetBound);
-        $bindChatPresetItem.find('.blai-bind-menu-label').text(isChatPresetBound ? '取消对话补全预设绑定' : '绑定当前对话补全预设');
-        $bindChatPresetItem.find('.blai-bind-menu-note').text(!activePreset
-            ? '请先选择规则集'
-            : !chatCompletionPresetName
-                ? '未检测到 ST 对话补全预设'
-                : chatPresetBindingWillSwitchFromRole
-                    ? `切换为对话补全预设绑定，会移除角色绑定：${activeUsage.characterKeys.length} 个`
-                    : currentChatBound && currentChatBound !== activePreset
-                        ? `当前对话预设已绑定 ${currentChatBound}，点击改绑`
-                        : isChatPresetBound ? `取消对话补全预设绑定：${activePreset}` : `跟随对话预设：${chatCompletionPresetName}`);
-
-        const syncProxyFieldState = (selector, $target) => {
-            const $proxy = $(`#blai-purifier-popup [data-blai-click-proxy="${selector}"]`);
-            if (!$proxy.length || !$target.length) return;
-            const active = $target.hasClass('is-active')
-                || $target.hasClass('blai-bind-active')
-                || $target.attr('aria-pressed') === 'true';
-            const disabled = $target.prop('disabled') === true;
-            const note = String($target.find('.blai-bind-menu-note').text() || $target.attr('title') || '').trim();
-            $proxy
-                .attr('aria-disabled', String(disabled))
-                .attr('aria-pressed', String(active))
-                .toggleClass('is-disabled', disabled)
-                .toggleClass('is-active', active)
-                .attr('title', note || (disabled ? '当前操作不可用' : '点击执行'));
-        };
-
-        syncProxyFieldState('#blai-default-toggle', $defaultBtn);
-        syncProxyFieldState('#blai-bind-current-character', $bindCurrentItem);
-        syncProxyFieldState('#blai-bind-current-chat-preset', $bindChatPresetItem);
-
-    }
+    syncBindingButton($('#blai-bind-current-chat-preset'), isChatPresetBound, !activePreset || !chatCompletionPresetName, !activePreset
+        ? '请先选择规则集'
+        : !chatCompletionPresetName
+            ? '未检测到 ST 对话补全预设'
+            : chatPresetBindingWillSwitchFromRole
+                ? `切换为对话补全预设绑定，会移除角色绑定：${activeUsage.characterKeys.length} 个`
+                : currentChatBound && currentChatBound !== activePreset
+                    ? `当前对话预设已绑定 ${currentChatBound}，点击改绑`
+                    : isChatPresetBound ? `取消对话补全预设绑定：${activePreset}` : `跟随对话预设：${chatCompletionPresetName}`);
 }
 
 export function syncPresetSaveStateUI({ aiOnly = false } = {}) {
@@ -192,27 +151,24 @@ export function syncPresetSaveStateUI({ aiOnly = false } = {}) {
 export function updateToolbarUI() {
     const { extension_settings } = getAppContext();
     const settings = extension_settings[extensionName];
-    const selects = $('#blai-preset-select, #blai-tools-preset-select');
-    if (!selects.length) return;
+    const $select = $('#blai-preset-select');
+    if (!$select.length) return;
 
-    if (presetsRuntimeState.presetsUiDirty || selects.filter((_, element) => element.children.length === 0).length > 0) {
+    if (presetsRuntimeState.presetsUiDirty || !$select.children().length) {
         const presetNames = settings.presets ? Object.keys(settings.presets) : [];
         const optionsHtml = ['<option value="">-- 临时规则（未保存为规则集） --</option>']
             .concat(presetNames.map((name) => `<option value="${safeHtml(name)}">${safeHtml(name)}</option>`))
             .join('');
-        selects.html(optionsHtml);
+        $select.html(optionsHtml);
         markPresetsUiDirty(false);
     }
-    selects.val(settings.activePreset || '');
+    $select.val(settings.activePreset || '');
 
     const builtinActive = isBuiltinPreset(settings.activePreset);
     const builtinActionTitle = builtinActive ? '内置规则集不能删除或重命名' : '';
     $('#blai-preset-delete, #blai-preset-rename')
         .prop('disabled', builtinActive)
-        .attr('title', builtinActionTitle);
-    $('#blai-purifier-popup [data-blai-click-proxy="#blai-preset-delete"], #blai-purifier-popup [data-blai-click-proxy="#blai-preset-rename"]')
         .attr('aria-disabled', String(builtinActive))
-        .toggleClass('is-disabled', builtinActive)
         .attr('title', builtinActionTitle);
 
     refreshCharacterBindingUI();

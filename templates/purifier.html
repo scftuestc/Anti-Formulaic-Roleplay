@@ -54,11 +54,11 @@
                                     </div>
                                 </div>
                                 <div class="blai-home-dataset-actions" aria-label="规则集操作">
-                                    <button type="button" data-blai-click-proxy="#blai-preset-new"><i class="fas fa-plus" aria-hidden="true"></i><span>新建</span></button>
-                                    <button type="button" data-blai-click-proxy="#blai-preset-rename"><i class="fas fa-pen-to-square" aria-hidden="true"></i><span>重命名</span></button>
-                                    <button type="button" data-blai-click-proxy="#blai-preset-import"><i class="fas fa-file-import" aria-hidden="true"></i><span>导入</span></button>
-                                    <button type="button" data-blai-click-proxy="#blai-preset-export"><i class="fas fa-file-export" aria-hidden="true"></i><span>导出</span></button>
-                                    <button type="button" class="blai-home-danger-action" data-blai-click-proxy="#blai-preset-delete"><i class="fas fa-trash" aria-hidden="true"></i><span>删除</span></button>
+                                    <button type="button" id="blai-preset-new"><i class="fas fa-plus" aria-hidden="true"></i><span>新建</span></button>
+                                    <button type="button" id="blai-preset-rename"><i class="fas fa-pen-to-square" aria-hidden="true"></i><span>重命名</span></button>
+                                    <button type="button" id="blai-preset-import"><i class="fas fa-file-import" aria-hidden="true"></i><span>导入</span></button>
+                                    <button type="button" id="blai-preset-export"><i class="fas fa-file-export" aria-hidden="true"></i><span>导出</span></button>
+                                    <button type="button" class="blai-home-danger-action" id="blai-preset-delete"><i class="fas fa-trash" aria-hidden="true"></i><span>删除</span></button>
                                 </div>
                             </div>
                         </section>
@@ -366,7 +366,7 @@
                                         <div class="blai-tools-binding-list" aria-label="规则集绑定层级">
                                             <div class="blai-tools-binding-item">
                                                 <div class="blai-tools-binding-row">
-                                                    <button type="button" class="blai-tools-binding-main-action blai-proxy-field" data-blai-click-proxy="#blai-default-toggle">
+                                                    <button type="button" class="blai-tools-binding-main-action" id="blai-default-toggle">
                                                         <span class="blai-tools-binding-copy">
                                                             <span class="blai-tools-binding-title"><span class="blai-tools-binding-icon" aria-hidden="true"><i class="fas fa-globe"></i></span><strong>全局默认规则集</strong></span>
                                                             <span class="blai-tools-binding-value"><span class="blai-tools-binding-description">作为未命中角色或补全绑定时的默认规则集。</span><span class="blai-tools-binding-current-value">当前设置：<strong id="blai-tools-global-preset">无</strong></span></span>
@@ -376,7 +376,7 @@
                                             </div>
                                             <div class="blai-tools-binding-item">
                                                 <div class="blai-tools-binding-row">
-                                                    <button type="button" class="blai-tools-binding-main-action blai-proxy-field" data-blai-click-proxy="#blai-bind-current-character">
+                                                    <button type="button" class="blai-tools-binding-main-action" id="blai-bind-current-character">
                                                         <span class="blai-tools-binding-copy">
                                                             <span class="blai-tools-binding-title"><span class="blai-tools-binding-icon" aria-hidden="true"><i class="fas fa-user"></i></span><strong>当前角色</strong></span>
                                                             <span class="blai-tools-binding-value"><span class="blai-tools-binding-context-value">当前角色：<strong id="blai-tools-character-context">无</strong></span><span class="blai-tools-binding-current-value">当前绑定：<strong id="blai-tools-character-binding">未绑定</strong></span></span>
@@ -390,7 +390,7 @@
                                             </div>
                                             <div class="blai-tools-binding-item">
                                                 <div class="blai-tools-binding-row">
-                                                    <button type="button" class="blai-tools-binding-main-action blai-proxy-field" data-blai-click-proxy="#blai-bind-current-chat-preset">
+                                                    <button type="button" class="blai-tools-binding-main-action" id="blai-bind-current-chat-preset">
                                                         <span class="blai-tools-binding-copy">
                                                             <span class="blai-tools-binding-title"><span class="blai-tools-binding-icon" aria-hidden="true"><i class="fas fa-comments"></i></span><strong>对话补全预设</strong></span>
                                                             <span class="blai-tools-binding-value"><span class="blai-tools-binding-context-value">当前补全预设：<strong id="blai-tools-chat-context">无</strong></span><span class="blai-tools-binding-current-value">当前绑定：<strong id="blai-tools-chat-binding">未绑定</strong></span></span>
@@ -525,34 +525,6 @@
             <nav class="bottom-nav">
                 <button type="button" class="nav-item active" data-page-target="overview"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="6" rx="2"/><rect x="4" y="14" width="16" height="6" rx="2"/></svg><span>首页</span></button><button type="button" class="nav-item" data-page-target="ai"><svg viewBox="0 0 24 24"><path d="M12 2v20"/><path d="M5 8h14"/></svg><span>AI</span></button><button type="button" class="nav-item" data-page-target="clean"><svg viewBox="0 0 24 24"><path d="M4 14c4-9 12-9 16 0"/><path d="M8 14c2 4 6 4 8 0"/><path d="M12 4v3M5 7l2 2M19 7l-2 2"/></svg><span>净化</span></button><button type="button" class="nav-item" data-page-target="tools"><svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L4 17l3 3 5.3-5.3a4 4 0 0 0 5.4-5.4z"/></svg><span>工具</span></button>
             </nav>
-            <div class="blai-hidden-real-controls">
-                <button id="blai-preset-rename" type="button">重命名</button>
-                <button id="blai-preset-new" type="button">新建</button>
-                <button id="blai-preset-delete" type="button">删除</button>
-                <button id="blai-preset-import" type="button">导入</button>
-                <button id="blai-preset-export" type="button">导出</button>
-                <button id="blai-default-toggle" type="button" title="设为全局默认规则集" aria-hidden="true" tabindex="-1"></button>
-                <button id="blai-character-bind-toggle" type="button" class="blai-hidden-real-button" title="绑定管理" aria-hidden="true" tabindex="-1"></button>
-
-        <div id="blai-bind-menu" class="blai-bind-menu" role="menu" hidden>
-            <button type="button" id="blai-bind-current-character" class="blai-bind-menu-item" data-bind-action="character" role="menuitem">
-                <i class="fas fa-user-tag"></i>
-                <span class="blai-bind-menu-copy">
-                    <span class="blai-bind-menu-label">绑定当前角色</span>
-                    <span class="blai-bind-menu-note">使用当前规则集</span>
-                </span>
-            </button>
-            <button type="button" id="blai-bind-current-chat-preset" class="blai-bind-menu-item" data-bind-action="chat-preset" role="menuitem">
-                <i class="fas fa-comments"></i>
-                <span class="blai-bind-menu-copy">
-                    <span class="blai-bind-menu-label">绑定当前对话补全预设</span>
-                    <span class="blai-bind-menu-note">跟随 ST 当前对话补全预设</span>
-                </span>
-            </button>
-        </div>
-
-            </div>
-
             <div id="blai-ai-generation-modal" class="blai-modal-shell" aria-hidden="true">
                 <div class="blai-modal-card blai-ai-generation-modal-card" role="dialog" aria-modal="true" aria-labelledby="blai-ai-generation-modal-title">
                     <div class="blai-ai-generation-modal-head">

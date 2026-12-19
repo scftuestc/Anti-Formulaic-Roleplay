@@ -76,16 +76,6 @@
     display: grid;
 }
 
-#blai-purifier-popup .blai-hidden-real-button {
-    position: absolute !important;
-    width: 1px !important;
-    height: 1px !important;
-    overflow: hidden !important;
-    clip: rect(0 0 0 0) !important;
-    opacity: 0 !important;
-    pointer-events: none !important;
-}
-
 #blai-purifier-popup .bottom-nav {
     margin: 0 12px 12px;
     min-height: 58px;
@@ -376,11 +366,7 @@
     display: grid !important;
 }
 
-#blai-purifier-popup.blai-app-shell .blai-hidden-real-button, #blai-purifier-popup.blai-app-shell .blai-hidden-real-controls {
-    display: none !important;
-}
-
-#blai-purifier-popup.blai-app-shell .text-btn, #blai-purifier-popup.blai-app-shell .mini-btn, #blai-purifier-popup.blai-app-shell .round-btn, #blai-purifier-popup.blai-app-shell .rail-btn, #blai-purifier-popup.blai-app-shell .nav-item, #blai-purifier-popup.blai-app-shell .field.blai-proxy-field, #blai-purifier-popup.blai-app-shell .blai-icon-btn {
+#blai-purifier-popup.blai-app-shell .text-btn, #blai-purifier-popup.blai-app-shell .mini-btn, #blai-purifier-popup.blai-app-shell .round-btn, #blai-purifier-popup.blai-app-shell .rail-btn, #blai-purifier-popup.blai-app-shell .nav-item, #blai-purifier-popup.blai-app-shell .blai-icon-btn {
     transition:
         background-color .16s ease,
         border-color .16s ease,
@@ -389,18 +375,8 @@
         transform .12s ease !important;
 }
 
-#blai-purifier-popup.blai-app-shell .text-btn:not(:disabled):active, #blai-purifier-popup.blai-app-shell .mini-btn:not(:disabled):active, #blai-purifier-popup.blai-app-shell .round-btn:not(:disabled):active, #blai-purifier-popup.blai-app-shell .rail-btn:not(:disabled):active, #blai-purifier-popup.blai-app-shell .nav-item:not(:disabled):active, #blai-purifier-popup.blai-app-shell .field.blai-proxy-field:not(.is-disabled):active, #blai-purifier-popup.blai-app-shell .blai-icon-btn:not(:disabled):active {
+#blai-purifier-popup.blai-app-shell .text-btn:not(:disabled):active, #blai-purifier-popup.blai-app-shell .mini-btn:not(:disabled):active, #blai-purifier-popup.blai-app-shell .round-btn:not(:disabled):active, #blai-purifier-popup.blai-app-shell .rail-btn:not(:disabled):active, #blai-purifier-popup.blai-app-shell .nav-item:not(:disabled):active, #blai-purifier-popup.blai-app-shell .blai-icon-btn:not(:disabled):active {
     transform: translateY(1px) scale(.985) !important;
-}
-
-#blai-purifier-popup.blai-app-shell .field.blai-proxy-field.is-active {
-    border-color: color-mix(in srgb, var(--accent-color) 42%, var(--border-color) 58%) !important;
-    background: color-mix(in srgb, var(--accent-color) 14%, var(--bg-surface) 86%) !important;
-}
-
-#blai-purifier-popup.blai-app-shell .field.blai-proxy-field.is-disabled {
-    opacity: .48 !important;
-    cursor: not-allowed !important;
 }
 
 @media (min-width: 601px) and (max-width: 1024px) {#blai-purifier-popup.blai-app-shell .app-main {

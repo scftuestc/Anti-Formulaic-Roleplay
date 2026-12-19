@@ -125,7 +125,7 @@
     background: color-mix(in srgb, var(--bg-surface) 38%, transparent);
 }
 
-#blai-purifier-popup .blai-tools-binding-main-action.is-disabled {
+#blai-purifier-popup .blai-tools-binding-main-action:disabled {
     opacity: .48;
     cursor: not-allowed;
 }

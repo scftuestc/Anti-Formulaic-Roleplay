@@ -202,16 +202,16 @@
     border-color: transparent;
 }
 
-#blai-purifier-popup button:not(:disabled), #blai-purifier-popup .blai-proxy-field:not(:disabled), .blai-modal-shell button:not(:disabled) {
+#blai-purifier-popup button:not(:disabled), .blai-modal-shell button:not(:disabled) {
     cursor: pointer !important;
 }
 
-#blai-purifier-popup .text-btn:not(.accent):hover, #blai-purifier-popup .mini-btn:not(.accent):hover, #blai-purifier-popup .round-btn:hover, #blai-purifier-popup .field.blai-proxy-field:not(.is-disabled):hover {
+#blai-purifier-popup .text-btn:not(.accent):hover, #blai-purifier-popup .mini-btn:not(.accent):hover, #blai-purifier-popup .round-btn:hover {
     background: var(--bg-surface) !important;
     border-color: color-mix(in srgb, var(--accent-color) 32%, var(--border-color) 68%) !important;
 }
 
-#blai-purifier-popup button:not(:disabled):active, #blai-purifier-popup .field.blai-proxy-field:not(.is-disabled):active, .blai-modal-shell button:not(:disabled):active {
+#blai-purifier-popup button:not(:disabled):active, .blai-modal-shell button:not(:disabled):active {
     transform: translateY(1px) scale(0.985) !important;
 }
 
@@ -220,15 +220,10 @@
     outline-offset: 2px !important;
 }
 
-#blai-purifier-popup button:disabled, #blai-purifier-popup .field.blai-proxy-field.is-disabled, .blai-modal-shell button:disabled {
+#blai-purifier-popup button:disabled, .blai-modal-shell button:disabled {
     opacity: .48 !important;
     cursor: not-allowed !important;
     filter: saturate(.72) !important;
-}
-
-#blai-purifier-popup .field.blai-proxy-field.is-active {
-    border-color: color-mix(in srgb, var(--accent-color) 42%, var(--border-color) 58%) !important;
-    background: color-mix(in srgb, var(--accent-color) 14%, var(--bg-surface) 86%) !important;
 }
 
 #blai-purifier-popup[data-theme="dark"] .text-btn.accent, #blai-purifier-popup[data-theme="dark"] .mini-btn.accent, #blai-purifier-popup[data-theme="dark"] .rail-btn.active {
@@ -472,54 +467,6 @@
     background: transparent !important;
     transform: scale(1.15);
     color: var(--accent-color) !important;
-}
-
-.blai-bind-menu-wrap {
-    position: relative !important;
-    display: inline-flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-}
-
-.blai-bind-menu {
-    position: absolute !important;
-    top: calc(100% + 8px) !important;
-    right: 0 !important;
-    width: min(224px, calc(100vw - 36px)) !important;
-    padding: 6px !important;
-    border: 1px solid var(--border-color) !important;
-    border-radius: 10px !important;
-    background: var(--bg-surface) !important;
-    box-shadow: 0 14px 32px color-mix(in srgb, var(--bg-base) 22%, transparent) !important;
-    z-index: 10000007 !important;
-}
-
-.blai-bind-menu[hidden] {
-    display: none !important;
-}
-
-.blai-bind-menu-copy {
-    min-width: 0 !important;
-    display: flex !important;
-    flex-direction: column !important;
-    gap: 2px !important;
-}
-
-.blai-bind-menu-label, .blai-bind-menu-note {
-    min-width: 0 !important;
-    overflow: hidden !important;
-    text-overflow: ellipsis !important;
-    white-space: nowrap !important;
-}
-
-.blai-bind-menu-label {
-    color: inherit !important;
-}
-
-.blai-bind-menu-note {
-    color: var(--text-secondary) !important;
-    font-size: calc(12px * var(--blai-ui-font-scale, 1)) !important;
-    font-weight: 620 !important;
 }
 
 .blai-select-box {

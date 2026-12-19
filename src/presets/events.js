@@ -261,16 +261,20 @@ function importPresetAsTemporaryPreview() {
     closeImportChoiceModal();
 }
 
+export function saveCurrentPreset() {
+    const { extension_settings, saveSettingsDebounced } = getAppContext();
+    const settings = extension_settings[extensionName];
+    if (!settings.activePreset) return;
+    settings.presets[settings.activePreset] = buildCurrentPresetEntry(settings.rules);
+    saveSettingsDebounced();
+    syncPresetSaveStateUI();
+    showToast('保存成功');
+}
+
 export function bindPresetEvents() {
     const { extension_settings, saveSettingsDebounced } = getAppContext();
 
-    $(document).off('click.blaiBindMenu').on('click.blaiBindMenu', function(e) {
-        if ($(e.target).closest('.blai-bind-menu-wrap').length > 0) return;
-        $('#blai-bind-menu').prop('hidden', true);
-        $('#blai-character-bind-toggle').attr('aria-expanded', 'false');
-    });
-
-    $(document).off('change', '#blai-preset-select, #blai-tools-preset-select').on('change', '#blai-preset-select, #blai-tools-preset-select', function() {
+    $(document).off('change', '#blai-preset-select').on('change', '#blai-preset-select', function() {
         const settings = extension_settings[extensionName];
         const oldPreset = settings.activePreset;
         const newPreset = $(this).val();
@@ -295,24 +299,8 @@ export function bindPresetEvents() {
         refreshCharacterBindingUI();
     });
 
-    $(document).off('click', '#blai-character-bind-toggle').on('click', '#blai-character-bind-toggle', function(e) {
-        e.preventDefault();
-        e.stopPropagation();
-        const $menu = $('#blai-bind-menu');
-        const shouldOpen = $menu.prop('hidden');
-        $menu.prop('hidden', !shouldOpen);
-        $(this).attr('aria-expanded', String(shouldOpen));
-        refreshCharacterBindingUI();
-    });
-
-    $(document).off('click', '.blai-bind-menu-item').on('click', '.blai-bind-menu-item', async function(e) {
-        e.preventDefault();
-        e.stopPropagation();
-        if ($(this).prop('disabled')) return;
+    async function toggleBinding(isCharacter) {
         const settings = extension_settings[extensionName];
-        const action = String($(this).attr('data-bind-action') || '');
-        if (action !== 'character' && action !== 'chat-preset') return;
-        const isCharacter = action === 'character';
         const bindingField = isCharacter ? 'characterBindings' : 'chatCompletionPresetBindings';
         const getKey = isCharacter ? () => getCurrentCharacterContext().key : getCurrentChatCompletionPresetName;
         const key = getKey();
@@ -345,9 +333,10 @@ export function bindPresetEvents() {
             refreshCharacterBindingUI();
         }
         saveSettingsDebounced();
-        $('#blai-bind-menu').prop('hidden', true);
-        $('#blai-character-bind-toggle').attr('aria-expanded', 'false');
-    });
+    }
+
+    $(document).off('click', '#blai-bind-current-character').on('click', '#blai-bind-current-character', () => toggleBinding(true));
+    $(document).off('click', '#blai-bind-current-chat-preset').on('click', '#blai-bind-current-chat-preset', () => toggleBinding(false));
 
     $(document).off('click', '#blai-preset-rename').on('click', '#blai-preset-rename', function() {
         const settings = extension_settings[extensionName];
@@ -429,11 +418,7 @@ export function bindPresetEvents() {
 
     $(document).off('click', '#blai-preset-save').on('click', '#blai-preset-save', function() {
         const settings = extension_settings[extensionName];
-        if (!settings.activePreset) return createPreset();
-        settings.presets[settings.activePreset] = buildCurrentPresetEntry(settings.rules);
-        saveSettingsDebounced();
-        syncPresetSaveStateUI();
-        showToast('保存成功');
+        return settings.activePreset ? saveCurrentPreset() : createPreset();
     });
 
     $(document).off('click', '#blai-preset-export').on('click', '#blai-preset-export', function() {

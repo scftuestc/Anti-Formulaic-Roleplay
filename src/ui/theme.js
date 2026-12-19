@@ -23,10 +23,10 @@ export function applyThemeMode(mode) {
     };
     settings.themeMode = normalized;
     $(themeSurfaceSelector).attr('data-theme', normalized);
-    $('#blai-theme-toggle, #blai-purifier-popup [data-blai-click-proxy="#blai-theme-toggle"]')
+    $('#blai-theme-toggle')
         .attr('title', `当前主题：${labels[normalized]}，点击切换`)
         .attr('aria-label', `当前主题：${labels[normalized]}，点击切换`);
-    $('#blai-theme-toggle i, #blai-purifier-popup [data-blai-click-proxy="#blai-theme-toggle"] i').attr('class', `fas ${icons[normalized]}`);
+    $('#blai-theme-toggle i').attr('class', `fas ${icons[normalized]}`);
 }
 
 export function bindThemeEvents() {

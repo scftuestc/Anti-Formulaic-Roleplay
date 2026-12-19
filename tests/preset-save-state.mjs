@@ -218,9 +218,8 @@ function installPresetActions(t, name) {
     };
 }
 
-const presetSelect = '#blai-preset-select, #blai-tools-preset-select';
+const presetSelect = '#blai-preset-select';
 const mutationButtons = '#blai-preset-delete, #blai-preset-rename';
-const mutationProxies = '#blai-purifier-popup [data-blai-click-proxy="#blai-preset-delete"], #blai-purifier-popup [data-blai-click-proxy="#blai-preset-rename"]';
 
 function installBindingActions(t, active) {
     const { settings, nodes } = makeProjectionFixture();
@@ -237,15 +236,10 @@ function installBindingActions(t, active) {
     const completion = Object.assign(new HTMLSelectElement(), { selectedIndex: 0, options: [{ textContent: 'Completion' }] });
     document.querySelector = selector => selector === '#settings_preset_openai' ? completion : null;
     const register = (selector, attrs = {}) => nodes.set(selector, { attrs, classes: new Set(), props: {} });
-    for (const selector of [presetSelect, mutationButtons, mutationProxies, '#blai-home-rule-grid', '#blai-ai-temperature',
-        '#blai-character-bind-toggle', '#blai-default-toggle']) register(selector);
-    for (const action of ['character', 'chat-preset']) {
-        register('#blai-bind-current-' + action, { 'data-bind-action': action });
-        register(`#blai-bind-current-${action} .blai-bind-menu-note`);
-        register(`#blai-purifier-popup [data-blai-click-proxy="#blai-bind-current-${action}"]`);
-    }
+    for (const selector of [presetSelect, mutationButtons, '#blai-home-rule-grid', '#blai-ai-temperature',
+        '#blai-default-toggle', '#blai-bind-current-character', '#blai-bind-current-chat-preset']) register(selector);
     presetView.updateToolbarUI();
-    const toggle = action => trigger('.blai-bind-menu-item', '#blai-bind-current-' + action);
+    const toggle = action => trigger('#blai-bind-current-' + action);
     return { settings, nodes, toggle, trigger };
 }
 
@@ -261,11 +255,40 @@ test('switching presets projects rule counts and save state once', t => {
     assert.equal(saves, 1);
 });
 
+test('home and tools expose a single native button per ruleset action', () => {
+    const markup = readFileSync(new URL('../templates/purifier.html', import.meta.url), 'utf8');
+    assert.doesNotMatch(markup, /data-blai-click-proxy|blai-hidden-real-controls|blai-bind-menu|blai-tools-preset-select/u);
+    for (const id of ['preset-new', 'preset-rename', 'preset-import', 'preset-export', 'preset-delete',
+        'default-toggle', 'bind-current-character', 'bind-current-chat-preset']) {
+        const buttons = markup.match(new RegExp('<button\\b[^>]*id="blai-' + id + '"[^>]*>', 'gu'));
+        assert.equal(buttons?.length, 1, id);
+        assert.doesNotMatch(buttons[0], /\bhidden\b|tabindex="-1"/u);
+    }
+});
+
+test('native binding controls reflect default changes and disable unavailable actions', t => {
+    const { nodes, settings, trigger } = installBindingActions(t, 'Active');
+    const button = nodes.get('#blai-default-toggle');
+    trigger('#blai-default-toggle');
+    assert.equal(settings.defaultPreset, 'Active');
+    assert.equal(button.attrs['aria-pressed'], 'true');
+    trigger('#blai-default-toggle');
+    assert.equal(settings.defaultPreset, '');
+    assert.equal(button.attrs['aria-pressed'], 'false');
+    settings.activePreset = '';
+    presetView.refreshCharacterBindingUI();
+    for (const id of ['#blai-default-toggle', '#blai-bind-current-character', '#blai-bind-current-chat-preset']) {
+        assert.equal(nodes.get(id).props.disabled, true);
+        assert.equal(nodes.get(id).attrs['aria-pressed'], 'false');
+        assert.match(nodes.get(id).attrs.title, /选择.*规则集/u);
+    }
+});
+
 test('removing the completion binding leaves a simultaneous character binding intact', async t => {
     const { settings, nodes, toggle } = installBindingActions(t, 'Other');
-    const button = nodes.get('#blai-purifier-popup [data-blai-click-proxy="#blai-bind-current-chat-preset"]');
+    const button = nodes.get('#blai-bind-current-chat-preset');
     assert.equal(button.attrs['aria-pressed'], 'true');
-    assert.equal(button.attrs['aria-disabled'], 'false');
+    assert.equal(button.props.disabled, false);
     assert.match(button.attrs.title, /取消对话补全预设绑定/);
     await toggle('chat-preset');
     assert.equal(button.attrs['aria-pressed'], 'false');
@@ -304,7 +327,7 @@ test('removing the character binding shows the completion rules and controls imm
     assert.equal(nodes.get(presetSelect).value, 'Other');
     assert.match(nodes.get('#blai-home-rule-grid').html, /Other group/);
     assert.equal(nodes.get('#blai-ai-temperature').value, 0.8);
-    assert.equal(nodes.get('#blai-purifier-popup [data-blai-click-proxy="#blai-bind-current-chat-preset"]').attrs['aria-pressed'], 'true');
+    assert.equal(nodes.get('#blai-bind-current-chat-preset').attrs['aria-pressed'], 'true');
     await toggle('chat-preset');
     assert.equal(settings.activePreset, builtinPresetName);
     assert.equal(nodes.get(presetSelect).value, builtinPresetName);
@@ -314,11 +337,11 @@ test('removing the character binding shows the completion rules and controls imm
 test('switching from the built-in ruleset unlocks rename and delete on both controls', t => {
     const { nodes, trigger } = installBindingActions(t, builtinPresetName);
     assert.equal(nodes.get(mutationButtons).props.disabled, true);
-    assert.equal(nodes.get(mutationProxies).attrs['aria-disabled'], 'true');
+    assert.equal(nodes.get(mutationButtons).attrs['aria-disabled'], 'true');
     nodes.get(presetSelect).value = 'Active';
     trigger(presetSelect, presetSelect);
     assert.equal(nodes.get(mutationButtons).props.disabled, false);
-    assert.equal(nodes.get(mutationProxies).attrs['aria-disabled'], 'false');
+    assert.equal(nodes.get(mutationButtons).attrs['aria-disabled'], 'false');
 });
 
 test('manual save stores the current snapshot and clears the visible dirty state', (t) => {
