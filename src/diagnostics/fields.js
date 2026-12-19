@@ -34,6 +34,7 @@ export function projectAiRequestDiagnostics(value) {
     const result = projectAiResponseDiagnostics(value);
     if (formatAiFailureReason(value?.reason)) result.reason = value.reason;
     if (typeof value?.partial === 'boolean') result.partial = value.partial;
+    if (value?.recovery === true) result.recovery = true;
     for (const key of ['itemCount', 'targetCount', 'promptLength']) {
         if (Number.isSafeInteger(value?.[key]) && value[key] >= 0) result[key] = value[key];
     }

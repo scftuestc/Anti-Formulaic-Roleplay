@@ -192,7 +192,7 @@ test('AI item validation distinguishes partial, failed and successful requests w
     });
     const run = {
         input: {
-            preset: { aiRewrite: {} }, processingMode: 'program-ai', characterKeys: [], chats: [],
+            preset: { aiRewrite: { maxRetries: 0 } }, processingMode: 'program-ai', characterKeys: [], chats: [],
             aiConnection: { baseUrl: 'https://fixture.invalid', apiKey: 'fixture', model: 'fixture' },
         },
         contentItems: [0, 1, 2, 3].map(() => ({ originalText: 'x' })),

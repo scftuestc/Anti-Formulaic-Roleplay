@@ -18,6 +18,92 @@ function aiConnection(overrides = {}) {
     return { baseUrl: 'https://fixture.invalid', apiKey: 'fixture', model: 'fixture', ...overrides };
 }
 
+function recoveryRun(sources, maxRetries = 2) {
+    const run = planningRun(sources);
+    run.input.aiConnection = aiConnection();
+    run.input.preset.aiRewrite.maxRetries = maxRetries;
+    run.aiRequestPlan = planDeepCleanAiRequests(run);
+    return run;
+}
+
+test('one recovery per failed group, two extra calls across all batches of the same frozen input', async t => {
+    installFakeHost();
+    const run = recoveryRun(['A'], 5);
+    const replies = ['   ', '{', '', '{"item-0-hit-1":"X"}', ' ', ' ', '{"item-0-hit-1":"A"}'];
+    const ids = [];
+    t.after(installTavernHelper(async config => {
+        ids.push(config.generation_id);
+        return replies.shift();
+    }));
+    const first = await executeDeepCleanAiRequests(run);
+    assert.equal(first.aiAttemptCount, 2);
+    assert.equal(first.aiRecoveryCount, 1);
+    assert.deepEqual(first.aiFailedRequestIndexes, [0]);
+    assert.deepEqual(first.aiFailureCounts, { whitespace_response: 1, invalid_json: 1 });
+    const second = await executeDeepCleanAiRequests({ ...run });
+    assert.equal(second.aiAttemptCount, 2);
+    assert.equal(second.aiRecoveredRequestCount, 1);
+    assert.deepEqual(second.aiFailedItemIndexes, []);
+    assert.equal(second.aiProposedResults[0].aiCandidate, 'X');
+    const third = await executeDeepCleanAiRequests({ ...run });
+    assert.equal(third.aiAttemptCount, 1);
+    assert.equal(third.aiRecoveryCount, 0);
+    const fresh = await executeDeepCleanAiRequests({ ...run, input: { ...run.input } });
+    assert.equal(fresh.aiUnchangedItemCount, 1);
+    assert.equal(fresh.aiRecoveredRequestCount, 1);
+    assert.equal(new Set(ids).size, 7);
+});
+
+test('partial recovery resends only rejected items and leaves both changed and unchanged successes alone', async t => {
+    installFakeHost();
+    const run = recoveryRun(['A', 'B', 'C']);
+    run.programProposedResults[1].rewriteItems[0].matches.push({ projectedStart: 0, projectedEnd: 1, programFallbackText: 'F' });
+    const prompts = [], progress = [];
+    t.after(installTavernHelper(async config => {
+        prompts.push(config.ordered_prompts[0].content);
+        return prompts.length === 1 ? '{"item-0-hit-1":"X","item-2-hit-1":"C"}' : '{"item-1-hit-1":"Y"}';
+    }));
+    const result = await executeDeepCleanAiRequests(run, { onProgress: event => progress.push(event.completed) });
+    assert.deepEqual(progress, [0, 1]);
+    assert.equal(prompts.length, 2);
+    assert.equal(prompts[1], renderDeepCleanAiRequest(run, { requestItems: [run.aiRequestPlan.requests[0].requestItems[1]] }).prompt);
+    assert.deepEqual(result.aiFailedRequestIndexes, []);
+    assert.deepEqual(result.aiPartialRequestIndexes, []);
+    assert.deepEqual(result.aiFailedItemIndexes, []);
+    assert.equal(result.aiUnchangedItemCount, 1);
+    assert.deepEqual(result.aiProposedResults.map(item => item.aiCandidate), ['X', 'Y']);
+    assert.equal(result.programProposedResults, run.programProposedResults);
+    assert.equal(result.aiRecoveredRequestCount, 1);
+    assert.deepEqual(result.aiFailureCounts, { id_mismatch: 1 });
+});
+
+test('failed recovery preserves the first valid item and only falls back the rejected item', async t => {
+    installFakeHost();
+    const run = recoveryRun(['A', 'B']);
+    const replies = ['{"item-1-hit-1":"Y"}', '{'];
+    t.after(installTavernHelper(async () => replies.shift()));
+    const result = await executeDeepCleanAiRequests(run);
+    assert.deepEqual(result.aiPartialRequestIndexes, [0]);
+    assert.deepEqual(result.aiFailedRequestIndexes, []);
+    assert.deepEqual(result.aiFailedItemIndexes, [0]);
+    assert.deepEqual(result.aiProposedResults, [{ itemIndex: 1, aiCandidate: 'Y' }]);
+    assert.equal(result.aiRecoveredRequestCount, 0);
+    assert.equal(result.recentAiFailures[0].recovery, true);
+    assert.equal(getAiCommunicationExportRecords('deep-clean')[0].diagnostics.recovery, true);
+});
+
+test('zero retries and explicit cancellation prevent recovery', async t => {
+    installFakeHost();
+    let calls = 0;
+    t.after(installTavernHelper(async () => { calls++; return '   '; }));
+    const disabled = await executeDeepCleanAiRequests(recoveryRun(['A'], 0));
+    assert.equal(disabled.aiAttemptCount, 1);
+    assert.equal(disabled.aiRecoveryCount, 0);
+    const stopped = await executeDeepCleanAiRequests(recoveryRun(['A']), { shouldStop: () => calls === 2 });
+    assert.equal(stopped.stopped, true);
+    assert.equal(calls, 2);
+});
+
 test('Deep Clean records actual proxy calls independently and keeps only safe failed request metrics', async t => {
     installFakeHost();
     t.after(installGlobals({ Luker: { getContext() {} } }));
@@ -25,6 +111,7 @@ test('Deep Clean records actual proxy calls independently and keeps only safe fa
     t.after(() => clearAiCommunicationRecords('deep-clean'));
     const run = planningRun(['A', 'B']);
     run.input.aiConnection = aiConnection({ apiKey: 'privateKey' });
+    run.input.preset.aiRewrite.maxRetries = 0;
     run.input.preset.aiRewrite.maxItemsPerRequest = 1;
     run.aiRequestPlan = planDeepCleanAiRequests(run);
     const prompts = run.aiRequestPlan.requests.map(request => renderDeepCleanAiRequest(run, request).prompt);
@@ -72,6 +159,7 @@ test('clearing Deep Clean during a helper request hides the late response and sk
 test('built-in Deep Clean packs 1232 targets in order and bounds the impact of one failed request', async t => {
     installFakeHost();
     const run = builtinPlanningRun([...Array(202).fill(3), ...Array(313).fill(2)]);
+    run.input.preset.aiRewrite.maxRetries = 0;
     run.input.aiConnection = aiConnection();
     run.aiRequestPlan = planDeepCleanAiRequests(run);
     const { requests } = run.aiRequestPlan;
@@ -125,6 +213,7 @@ test('output grouping honors frozen provider overrides and exclusions without ch
 test('an indivisible item above the target limit runs alone and its failure stays in that request', async t => {
     installFakeHost();
     const run = planningRun(['A', 'BC', 'D']);
+    run.input.preset.aiRewrite.maxRetries = 0;
     run.input.preset.aiRewrite.maxItemsPerRequest = 1;
     run.input.aiConnection = aiConnection();
     const { rewriteItems } = run.programProposedResults[1];
@@ -227,6 +316,7 @@ test('helper 429 backoff doubles up to 8 seconds and resets after a different re
     installFakeHost();
     t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 0 });
     const run = planningRun(Array(9).fill('A'));
+    run.input.preset.aiRewrite.maxRetries = 0;
     run.input.preset.aiRewrite.maxItemsPerRequest = 1;
     run.input.aiConnection = aiConnection();
     run.aiRequestPlan = planDeepCleanAiRequests(run);
@@ -262,6 +352,7 @@ test('AI failure diagnostics distinguish transport, provider, response and targe
     installFakeHost();
     const run = planningRun(['A', 'B']);
     run.input.aiConnection = aiConnection({ apiKey: 'fixture-secret' });
+    run.input.preset.aiRewrite.maxRetries = 0;
     run.aiRequestPlan = planDeepCleanAiRequests(run);
     const prompt = renderDeepCleanAiRequest(run, run.aiRequestPlan.requests[0]).prompt;
     let reply;

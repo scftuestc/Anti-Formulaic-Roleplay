@@ -15,6 +15,7 @@ let deepCleanGenerationSequence = 0;
 
 // Review and lookahead batches share one frozen input and one request state.
 const requestStates = new WeakMap();
+const recoverableFailures = new Set(['empty_response', 'whitespace_response', 'invalid_json', 'id_mismatch', 'invalid_value']);
 
 function waitForRateLimit(ms, signal) {
     return new Promise(resolve => {
@@ -134,7 +135,7 @@ function buildProgramFallback(programCandidate, requestItem) {
 export async function executeDeepCleanAiRequests(run, { onProgress, shouldStop } = {}) {
     const requests = Array.isArray(run.aiRequestPlan?.requests) ? run.aiRequestPlan.requests : [];
     const aiSettings = getFrozenAiSettings(run);
-    if (!requestStates.has(run.input)) requestStates.set(run.input, {});
+    if (!requestStates.has(run.input)) requestStates.set(run.input, { remainingRecoveries: aiSettings.maxRetries > 0 ? 2 : 0 });
     const state = requestStates.get(run.input);
     const connected = hasCompleteConnection(aiSettings);
     const aiProposedResults = [];
@@ -149,6 +150,8 @@ export async function executeDeepCleanAiRequests(run, { onProgress, shouldStop }
     const aiFailureCounts = {};
     const recentAiFailures = [];
     let aiAttemptCount = 0;
+    let aiRecoveryCount = 0;
+    let aiRecoveredRequestCount = 0;
     const aiRequestMax = { itemCount: 0, targetCount: 0, promptLength: 0, responseLength: 0 };
     const countFailure = reason => { aiFailureCounts[reason] = (aiFailureCounts[reason] || 0) + 1; };
     const result = () => ({
@@ -156,6 +159,8 @@ export async function executeDeepCleanAiRequests(run, { onProgress, shouldStop }
         aiUnchangedItemCount,
         aiFailureCounts,
         aiAttemptCount,
+        aiRecoveryCount,
+        aiRecoveredRequestCount,
         recentAiFailures,
         aiRequestMax,
         programProposedResults: fallbackResults ? [...fallbackResults.values()] : programResults,
@@ -182,14 +187,11 @@ export async function executeDeepCleanAiRequests(run, { onProgress, shouldStop }
     }
     onProgress?.({ completed: 0, planned: requests.length });
 
-    for (const [requestIndex, request] of requests.entries()) {
-        if (shouldStop?.()) return { ...result(), stopped: true };
+    async function attempt(request, requestIndex, recovery = false) {
+        if (shouldStop?.()) return null;
         if (state.authBlocked) {
             countFailure('auth_blocked');
-            failedRequestIndexes.push(requestIndex);
-            request.requestItems.forEach(failItem);
-            onProgress?.({ completed: requestIndex + 1, planned: requests.length });
-            continue;
+            return { reason: 'auth_blocked', failedItems: request.requestItems };
         }
         const { prompt, requestItems } = renderDeepCleanAiRequest(run, request);
         aiRequestMax.itemCount = Math.max(aiRequestMax.itemCount, requestItems.length);
@@ -211,7 +213,7 @@ export async function executeDeepCleanAiRequests(run, { onProgress, shouldStop }
                 if (waitMs > 0) {
                     onProgress?.({ completed: requestIndex, planned: requests.length, rateLimitWaitMs: waitMs });
                     await waitForRateLimit(waitMs, signal);
-                    if (signal.aborted || shouldStop?.()) return { ...result(), stopped: true };
+                    if (signal.aborted || shouldStop?.()) return null;
                     onProgress?.({ completed: requestIndex, planned: requests.length });
                 }
                 state.limit = null;
@@ -224,6 +226,11 @@ export async function executeDeepCleanAiRequests(run, { onProgress, shouldStop }
                 const snapshot = snapshotAiCommunicationRequest({ ordered_prompts: requestConfig.ordered_prompts });
                 finishCommunication = beginAiCommunication(snapshot, 'Deep Clean', 'deep-clean');
                 aiAttemptCount++;
+                if (recovery) {
+                    state.remainingRecoveries--;
+                    aiRecoveryCount++;
+                    diagnostics.recovery = true;
+                }
                 response = await callAiRewriteGenerateRaw(requestConfig, signal, getAiRewriteTransport(), null, diagnostics);
                 signal.throwIfAborted();
                 const text = typeof response === 'string' ? response : '';
@@ -235,7 +242,7 @@ export async function executeDeepCleanAiRequests(run, { onProgress, shouldStop }
                 failure = 'id_mismatch';
                 entriesByItemIndex = partitionResponseEntries(parsed, requestItems);
             } catch (error) {
-                if (signal.aborted && signal.reason !== 'timeout') return { ...result(), stopped: true };
+                if (signal.aborted && signal.reason !== 'timeout') return null;
                 // Progress and stop callbacks during a wait are outside the AI request.
                 if (timeoutId === undefined) throw error;
                 failure = signal.aborted ? 'timeout' : classifyRequestFailure(error, failure);
@@ -252,14 +259,12 @@ export async function executeDeepCleanAiRequests(run, { onProgress, shouldStop }
                 if (deepCleanRuntimeState.deepCleanAiController === controller) deepCleanRuntimeState.deepCleanAiController = null;
             }
         }
-        if (shouldStop?.()) return { ...result(), stopped: true };
+        if (shouldStop?.()) return null;
+        const failedItems = [];
         if (!entriesByItemIndex) {
             diagnostics.reason = failure;
             countFailure(failure);
-            failedRequestIndexes.push(requestIndex);
-            requestItems.forEach(failItem);
         } else {
-            let invalidItems = 0;
             const reasons = new Set();
             for (const requestItem of requestItems) {
                 try {
@@ -272,17 +277,14 @@ export async function executeDeepCleanAiRequests(run, { onProgress, shouldStop }
                 } catch (error) {
                     if (!(error instanceof AiRewriteResponseFormatError)) reasons.add('target_mismatch');
                     else reasons.add(error.diagnostic?.reason === 'invalid-rewrite-value' ? 'invalid_value' : 'id_mismatch');
-                    invalidItems++;
-                    failItem(requestItem);
+                    failedItems.push(requestItem);
                 }
             }
-            if (invalidItems > 0) {
+            if (failedItems.length > 0) {
                 // One request may fail for several reasons. Count each reason only once.
                 diagnostics.reason = reasons.values().next().value;
-                diagnostics.partial = invalidItems < requestItems.length;
+                diagnostics.partial = failedItems.length < requestItems.length;
                 reasons.forEach(countFailure);
-                if (invalidItems === requestItems.length) failedRequestIndexes.push(requestIndex);
-                else partialRequestIndexes.push(requestIndex);
             }
         }
         if (finishCommunication) {
@@ -293,6 +295,23 @@ export async function executeDeepCleanAiRequests(run, { onProgress, shouldStop }
             } else {
                 finishCommunication({ response, diagnostics });
             }
+        }
+        return { reason: diagnostics.reason, failedItems: entriesByItemIndex ? failedItems : requestItems };
+    }
+
+    // Only the final outcome of the original group can trigger fallback or advance progress.
+    for (const [requestIndex, request] of requests.entries()) {
+        let outcome = await attempt(request, requestIndex);
+        if (!outcome) return { ...result(), stopped: true };
+        if (state.remainingRecoveries && outcome.failedItems.length && recoverableFailures.has(outcome.reason)) {
+            outcome = await attempt({ requestItems: outcome.failedItems }, requestIndex, true);
+            if (!outcome) return { ...result(), stopped: true };
+            if (!outcome.reason) aiRecoveredRequestCount++;
+        }
+        if (outcome.reason) {
+            outcome.failedItems.forEach(failItem);
+            if (outcome.failedItems.length === request.requestItems.length) failedRequestIndexes.push(requestIndex);
+            else partialRequestIndexes.push(requestIndex);
         }
         onProgress?.({ completed: requestIndex + 1, planned: requests.length });
     }
