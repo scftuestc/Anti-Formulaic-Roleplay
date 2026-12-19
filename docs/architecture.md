@@ -13,7 +13,7 @@
 | 句子切分/AI 目标 | `text/sentences.js`、`aiRewrite/matching.js` | C-05；P-14 | `text-sentences`、`manual-rebase`、`rewrite-targets`、`boundary-*` |
 | AI Prompt/响应协议 | `aiRewrite/planning.js`、`response.js`、`requestOptions.js`，默认全局提示词在 `settings/defaults.js`，默认规则集附加约束在 `presets/builtinPrompt.js` | C-14、C-26 | `request-options`、`boundary-writeback`、`privacy`、`ai-prompt`、`builtin-preset`、`deep-clean-planning`、`deep-clean-execution` |
 | 宿主识别/AI 传输/模型列表 | `integrations/luker.js`、`tavernHelper.js`、`aiRewrite/generation.js`、`isolatedRequest.js`、`settingsEvents.js` | [硬边界](#硬边界) 6，C-25、C-28，P-21、P-23 | `luker-host`、`tavern-helper-boundary`、`streaming`、`ai-transport`、`sillytavern-lifecycle` |
-| 输入框按钮/旧脚本维护 | `aiRewrite/composerButton.js`、`integrations/legacyMaintenance.js`、`src/events.js` | [硬边界](#硬边界) 9，P-23 | `composer-button`、`legacy-maintenance`、`tavern-helper-boundary`、`boot-guard` |
+| 输入框按钮/旧脚本维护 | `aiRewrite/composerButton.js`、`chat/cleanse.js`、`integrations/legacyMaintenance.js`、`src/events.js` | [硬边界](#硬边界) 9，P-23 | `composer-button`、`legacy-maintenance`、`tavern-helper-boundary`、`boot-guard` |
 | AI 回抄/边界 | `aiRewrite/boundary*.js`、`narrationCopies.js`、`adjacentContinuation.js` | C-05、C-14；P-14 | `boundary-dialogue`、`boundary-writeback`、`narration-copies`、`adjacent-continuation` |
 | 流式视觉预览 | `host/streaming.js`、`host/generationLifecycle.js`、`rules/engine.js`、`dom/streaming.js` | C-03、C-28，P-01 | `streaming-final-text`、`sillytavern-lifecycle`、`finalization` |
 | AI 终稿/取消/写回保存 | `aiRewrite/runtime.js`、`targets.js`、`execution.js`、`finalization.js`、`task.js`、`apply.js`、`host/lifecycleEvents.js`、`chat/cleanse.js` | C-03～C-06、C-10、C-28，P-01～P-04、P-07、P-23 | `finalization`、`finalization-requests`、`finalization-progress`、`streaming-final-text`、`incremental-save-count`、`streaming`、`ai-transport`、`sillytavern-lifecycle` |
@@ -110,7 +110,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/aiRewrite/finalization.js` | 终稿归属、延迟提交、失败与取消时的 Program 回退。需要新请求时交回调度层 | `resolveAiRewriteFinalCleanse`、`finishAiRewriteRequest`、`failAiRewriteRequest` |
 | `src/aiRewrite/apply.js` | 合成 AI/fallback 文本、重跑 Program、保留手写尾部、边界修剪、元数据与消息原子提交 | `applyAcceptedRewrites`、`applyProgramFallbackRewrites` |
 | `src/aiRewrite/boundaryDialogue.js`、`boundaryCompletion.js`、`narrationCopies.js`、`adjacentContinuation.js`、`boundaryRepair.js` | 回抄边界防护、锚定补全、二次纠正请求 | 各模块 `trim*` / `repair*` 入口 |
-| `src/aiRewrite/composerButton.js` | Luker 观察 `send_form` 子树和父节点的直接子节点，表单被替换后重新绑定观察并恢复按钮。负责开关失败回滚、手动改写事件和旧脚本匹配。同步与旧版维护逐层核对自有字段、容器类型和值，忽略字段顺序，保留任何不完全匹配的同 ID 脚本 | `syncComposerButton`、`updateComposerButtonSetting`、`cleanupLegacyComposerButtonScript`、`bindComposerButtonAiRewriteEvent` |
+| `src/aiRewrite/composerButton.js` | Luker 观察 `send_form` 子树和父节点的直接子节点，表单被替换后重新绑定观察并恢复按钮。负责开关失败回滚、手动改写事件和旧脚本匹配。两宿主的输入框按钮经 `chat/cleanse.js` 选择最近的助手回复，跳过用户和系统消息，无目标则不请求。同步与旧版维护逐层核对自有字段、容器类型和值，忽略字段顺序，保留任何不完全匹配的同 ID 脚本 | `syncComposerButton`、`updateComposerButtonSetting`、`cleanupLegacyComposerButtonScript`、`bindComposerButtonAiRewriteEvent` |
 | `src/aiRewrite/debug.js`、`communicationMonitor.js` | 运行日志保留最近 60 条及另存的 160 条关键事件。新事件带级别和同毫秒序号，合并时只去除两份日志中的同一事件。展示按任务分组，区分 AI 写入、原样保留和程序回退。清除时使旧写入任务失效，分别删除两份本地日志。删除受阻时返回失败，当前页面仍清空缓存，后续事件从空日志开始记录。AI 上下文仅在内存保留最近 10 条普通改写通信。`beginAiCommunication` 在发出请求时记录当前清除次数，清除前已发出的请求即使晚到也不再写入面板，不中断实际改写 | `recordAiRewriteDebug`、`clearAiRewriteDebugLog`、`formatAiCommunicationRecords`、`getAiCommunicationExportRecords` |
 
 ### 聊天、差异与保存

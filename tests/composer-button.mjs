@@ -166,6 +166,21 @@ test('native button rewrites the latest assistant once, ignoring later user mess
     });
 });
 
+test('manual rewrite skips system notices and sends nothing without an assistant reply', () => {
+    const notices = [
+        { is_user: false, is_system: true, mes: 'notice' },
+        { role: 'system', mes: 'notice' },
+    ];
+    const requested = [];
+    const request = index => requested.push(index);
+    installFakeHost({ chat: [makeAssistantMessage('answer'), ...notices] });
+    requestLatestMessageRewrite(request);
+    assert.deepEqual(requested, [0]);
+    installFakeHost({ chat: notices });
+    assert.equal(requestLatestMessageRewrite(request), false);
+    assert.deepEqual(requested, [0]);
+});
+
 test('composer toggle saves once and controls native visibility', async () => {
     const fixture = makeDocument();
     const settings = structuredClone(defaultSettings);

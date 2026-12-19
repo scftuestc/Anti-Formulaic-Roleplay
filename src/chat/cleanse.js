@@ -37,8 +37,13 @@ export function getMessageIndexFromEvent(payload) {
     return -1;
 }
 
+function isComposerRewriteTarget(message) {
+    return isAssistantMessage(message) && message.is_system !== true
+        && message.role !== 'system' && message.role !== 'user';
+}
+
 /**
- * 解析“可追踪非 user 消息”的最新索引。
+ * 输入框手动改写只选择助手回复，系统提示不参与目标选择。
  * @param {number|object} payload 事件载荷或消息索引。
  * @returns {number} 可追踪消息索引，失败返回 -1。
  */
@@ -49,15 +54,15 @@ export function resolveLatestTrackableMessageIndex(payload) {
     const explicit = getMessageIndexFromEvent(payload);
 
     if (explicit >= 0 && explicit < chat.length) {
-        if (isAssistantMessage(chat[explicit])) return explicit;
+        if (isComposerRewriteTarget(chat[explicit])) return explicit;
 
         for (let i = explicit + 1; i < chat.length; i++) {
-            if (isAssistantMessage(chat[i])) return i;
+            if (isComposerRewriteTarget(chat[i])) return i;
         }
     }
 
     for (let i = chat.length - 1; i >= 0; i--) {
-        if (isAssistantMessage(chat[i])) return i;
+        if (isComposerRewriteTarget(chat[i])) return i;
     }
 
     return -1;
