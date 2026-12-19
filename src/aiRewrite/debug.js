@@ -583,8 +583,17 @@ export function clearAiRewriteDebugLog() {
     debugStorageRevision += 1;
     debugStorageFlushScheduled = false;
     debugStorageFlushing = false;
-    storedDebugEventsCache = null;
-    storedCriticalDebugEventsCache = null;
+    let cleared = true;
+    for (const key of [debugLogStorageKey, criticalDebugLogStorageKey]) {
+        try {
+            localStorage.removeItem(key);
+        } catch {
+            cleared = false;
+        }
+    }
+    // Keep stale storage out of the current page if either removal was denied.
+    storedDebugEventsCache = cleared ? null : [];
+    storedCriticalDebugEventsCache = cleared ? null : [];
     try {
         globalThis.__veridisAiRewriteLog = [];
     } catch {
@@ -592,14 +601,9 @@ export function clearAiRewriteDebugLog() {
     }
     refreshMountedDebugDisplay([]);
     try {
-        localStorage.removeItem(debugLogStorageKey);
-        localStorage.removeItem(criticalDebugLogStorageKey);
-    } catch {
-        // Ignore storage failures.
-    }
-    try {
         document?.documentElement?.removeAttribute?.(debugLogDomAttribute);
     } catch {
         // Ignore DOM exposure failures.
     }
+    return cleared;
 }

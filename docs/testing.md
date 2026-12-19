@@ -65,7 +65,7 @@ node --test tests/persistence.mjs
 | [diagnostics-clipboard.mjs](../tests/diagnostics-clipboard.mjs) | 核对复制、下载与本地版本查询的宿主来源，模拟原生复制、旧宿主回退与不可用错误 |
 | [diagnostics-export.mjs](../tests/diagnostics-export.mjs) | 模拟点击导出，检查文件名、宿主、版本缺失、异常旧标签、复制与导出一致、最近两次失败的顺序和隐私过滤、无记录与下载失败提示 |
 | [log-time.mjs](../tests/log-time.mjs) | 每个时区按需启动一个隔离子进程，同区样本共用进程并独立断言。本地时间显示、UTC 保留、连续手动改写的准备和终态分组 |
-| [diagnostics-throttle.mjs](../tests/diagnostics-throttle.mjs) | 微任务完成后检查连续事件的 localStorage 写入次数和最近 60 条记录。清空后旧任务不重建日志，同一轮新增事件只写入一次，核对同毫秒的重复事件、级别、重载顺序及实时显示中的关键失败 |
+| [diagnostics-throttle.mjs](../tests/diagnostics-throttle.mjs) | 微任务完成后检查连续事件的 localStorage 写入次数和最近 60 条记录。清空后旧任务不重建日志，同一轮新增事件只写入一次。任一日志删除受阻时仍尝试删除另一份，当前页不回读旧事件。核对同毫秒的重复事件、级别、重载顺序及实时显示中的关键失败 |
 
 ### 聊天保存与分支
 

@@ -46,11 +46,31 @@ test('diagnostic storage writes are coalesced and keep only the latest events', 
 test('clearing diagnostics cancels pending writes without recreating either log', async t => {
     const { store, writes } = installStorage(t);
     recordAiRewriteDebug('run-start');
-    clearAiRewriteDebugLog();
+    assert.equal(clearAiRewriteDebugLog(), true);
     await Promise.resolve();
     assert.deepEqual(writes, []);
     assert.equal(store.size, 0);
 });
+
+for (const denied of [storageKey, criticalKey]) {
+    test(`clearing logs reports a blocked removal of ${denied} without reloading stale events`, async t => {
+        const { store } = installStorage(t);
+        recordAiRewriteDebug('run-start');
+        await Promise.resolve();
+        t.mock.method(localStorage, 'removeItem', key => {
+            if (key === denied) throw new Error('access denied');
+            store.delete(key);
+        });
+
+        assert.equal(clearAiRewriteDebugLog(), false);
+        assert.deepEqual([...store.keys()], [denied]);
+        assert.deepEqual(getAiRewriteRuntimeLog(), []);
+        const next = recordAiRewriteDebug('apply-success');
+        await Promise.resolve();
+        assert.deepEqual(getAiRewriteRuntimeLog(), [next]);
+        assert.deepEqual(JSON.parse(store.get(denied)), [next]);
+    });
+}
 
 test('diagnostics recorded immediately after clearing persist once without earlier events', async t => {
     const { store, writes } = installStorage(t);
