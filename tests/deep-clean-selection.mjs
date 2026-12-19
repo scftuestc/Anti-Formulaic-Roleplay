@@ -10,11 +10,11 @@ import {
     setDeepCleanSpecifiedCharacters, startDeepCleanRun,
 } from '../src/deepClean/lifecycle.js';
 
-function selectionHost(t) {
+function selectionHost(t, settings = makeSettings({ presets: { fixture: { rules: [] } } }), context = {}) {
     t.after(installGlobals({ Luker: undefined, CultivationRuleRouter: undefined, TavernHelper: undefined, fetch: undefined }));
     installFakeHost({
-        context: { characters: [{ avatar: 'fixture.png' }], getWorldInfoNames: () => [], loadWorldInfo() {} },
-        settings: makeSettings({ presets: { fixture: { rules: [] } } }),
+        context: { characters: [{ avatar: 'fixture.png' }], getWorldInfoNames: () => [], loadWorldInfo() {}, ...context },
+        settings,
     });
     const paths = [];
     globalThis.fetch = async path => {
@@ -49,6 +49,62 @@ test('Deep Clean freezes the validated selection before reading the first resour
     assert.ok(Object.isFrozen(input.preset.rules));
     assert.equal(paths.filter(path => path === '/api/characters/get').length, 1);
 });
+
+test('protected personas cannot be selected through all, linked or manual selection', async t => {
+    const settings = makeSettings({ protectPersonaDescription: true, presets: { fixture: { rules: [] } } });
+    const paths = selectionHost(t, settings, {
+        characterId: 0,
+        powerUserSettings: { persona_descriptions: { p1: { connections: [{ type: 'character', id: 'fixture.png' }] } } },
+    });
+    const fetchNext = globalThis.fetch;
+    globalThis.fetch = async path => {
+        if (path !== '/api/avatars/get') return fetchNext(path);
+        paths.push(path);
+        return { ok: true, json: async () => ['p1'] };
+    };
+    const selection = await startDeepCleanRun();
+    assert.equal(selection.protectPersonaDescription, true);
+    assert.deepEqual(selection.inventory.personas, []);
+    assert.deepEqual(chooseDeepCleanQuickSelection('all-tavern').personaKeys, []);
+    assert.deepEqual(chooseDeepCleanQuickSelection('current-character').personaKeys, []);
+    assert.deepEqual(selection.characterKeys, ['fixture.png']);
+    assert.deepEqual(setDeepCleanFinalSelection('persona', ['p1']).personaKeys, []);
+    assert.deepEqual(paths, ['/api/characters/chats']);
+});
+
+for (const [protect, skip] of [[true, true], [false, true], [true, false], [false, false]]) {
+    test(`scan freezes protection independently (protect personas=${protect}, skip user messages=${skip})`, async t => {
+        const settings = makeSettings({ presets: { fixture: { rules: [] } } });
+        selectionHost(t, settings, {
+            powerUserSettings: { persona_descriptions: { p1: { description: 'example' } } },
+        });
+        const replies = {
+            '/api/avatars/get': ['p1'],
+            '/api/characters/chats': [{ file_id: 'branch', chat_metadata: { persona: 'p1' } }],
+            '/api/chats/get': [
+                { chat_metadata: {} }, { is_user: true, mes: 'one' }, { is_user: false, mes: 'two' },
+            ],
+        };
+        globalThis.fetch = async path => ({ ok: true, json: async () => replies[path] });
+        await startDeepCleanRun();
+        const selection = chooseDeepCleanQuickSelection('all-tavern');
+        setDeepCleanFinalSelection('character', []);
+        assert.deepEqual(selection.personaKeys, ['p1']);
+        settings.protectPersonaDescription = protect;
+        settings.skipUserMessages = skip;
+        const pending = runDeepCleanScan();
+        settings.protectPersonaDescription = !protect;
+        settings.skipUserMessages = !skip;
+        const { input, contentItems, scanResult } = await pending;
+        assert.deepEqual(input.personaKeys, protect ? [] : ['p1']);
+        const expected = ['assistant-swipe'];
+        if (!skip) expected.unshift('user-message');
+        if (!protect) expected.push('persona-description');
+        assert.deepEqual(contentItems.map(item => item.kind), expected);
+        assert.equal(contentItems.find(item => item.kind === 'assistant-swipe').locator.messageIndex, 2);
+        assert.equal(scanResult.scannedItemCount, expected.length);
+    });
+}
 
 test('Deep Clean capability failure keeps the same selection without reading content', async (t) => {
     t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });

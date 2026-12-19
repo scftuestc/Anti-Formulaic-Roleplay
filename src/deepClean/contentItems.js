@@ -106,11 +106,12 @@ async function readCharacterItems(items, characterKey, fetchImpl, context, shoul
     return true;
 }
 
-function readChatMessageItems(items, characterKey, chatId, chat) {
+function readChatMessageItems(items, characterKey, chatId, chat, skipUserMessages) {
     chat.forEach((message, messageIndex) => {
         if (!isRecord(message) || message.is_system === true) return;
         if (message.is_user !== true && message.is_user !== false) return;
         if (message.is_user === true) {
+            if (skipUserMessages) return;
             addItem(items, 'user-message', stringValue(message.mes), {
                 characterKey,
                 chatId,
@@ -141,7 +142,7 @@ function readChatMessageItems(items, characterKey, chatId, chat) {
     });
 }
 
-async function readChatItems(items, chatSelection, fetchImpl, context, shouldStop) {
+async function readChatItems(items, chatSelection, { fetchImpl, context, shouldStop }, skipUserMessages) {
     const chat = await fetchJson(
         fetchImpl,
         context,
@@ -151,7 +152,7 @@ async function readChatItems(items, chatSelection, fetchImpl, context, shouldSto
     );
     if (shouldStop?.()) return false;
     if (!Array.isArray(chat)) throw new Error(`Deep Clean Chat response is invalid for ${chatSelection.chatId}`);
-    readChatMessageItems(items, chatSelection.characterKey, chatSelection.chatId, chat);
+    readChatMessageItems(items, chatSelection.characterKey, chatSelection.chatId, chat, skipUserMessages);
     if (shouldStop?.()) return false;
     const v2Cells = await readCurrentShujukuV2Cells(chat);
     const v1Cells = await readLateShujukuV1Cells(chat, { chatId: chatSelection.chatId, context });
@@ -225,7 +226,7 @@ export async function readDeepCleanContentItems(frozenInput, options = {}) {
     }
     for (const chatSelection of frozenInput.chats) {
         if (options.shouldStop?.()) return items;
-        if (!await readChatItems(items, chatSelection, fetchImpl, context, options.shouldStop)) return items;
+        if (!await readChatItems(items, chatSelection, options, frozenInput.processingSemantics?.skipUserMessages)) return items;
         current++;
         reportProgress();
     }

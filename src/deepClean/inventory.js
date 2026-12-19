@@ -148,7 +148,7 @@ export async function loadDeepCleanResourceInventory(options = {}) {
     }
     const powerUser = context.powerUserSettings ?? {};
     options.signal?.throwIfAborted();
-    const personaKeys = await loadPersonaKeys(context, fetchImpl, options.signal);
+    const personaKeys = options.skipPersonas ? [] : await loadPersonaKeys(context, fetchImpl, options.signal);
     options.signal?.throwIfAborted();
     const personas = indexResources(personaKeys, 'personaKey', powerUser.personas);
     const connections = indexPersonaConnections(personas, powerUser.persona_descriptions ?? {});

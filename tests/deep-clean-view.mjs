@@ -250,6 +250,14 @@ test('specified character changes keep the active chat list and all counts in sy
     assert.equal(content.htmlWrites, writes);
 });
 
+test('the protected persona tab explains the exclusion and offers no bulk selection', t => {
+    const fixture = installViewFixture(t);
+    const selection = { ...makeSelection(), protectPersonaDescription: true };
+    const { content } = fixture.render(selection, 'persona');
+    assert.match(content.html, /已开启「保护人设描述」/u);
+    assert.doesNotMatch(content.html, /data-deep-clean-search-selection="persona"|data-deep-clean-resource="persona"/u);
+});
+
 test('refreshing the resource count preserves both search selection actions', t => {
     const fixture = installViewFixture(t);
     const selection = makeSelection();

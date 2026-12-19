@@ -93,6 +93,7 @@ function deepCleanResourcePanelOptions(selection, kind) {
         persona: {
             title: 'User 设定', items: selection.inventory.personas, selectionKeys: selection.personaKeys,
             keyName: 'personaKey', searchName: 'personas', hasCurrentSearchSelectionActions: true,
+            protectedPersona: selection.protectPersonaDescription,
             detailFor: (persona) => persona.personaKey,
         },
         'world-book': {
@@ -103,7 +104,13 @@ function deepCleanResourcePanelOptions(selection, kind) {
     }[kind];
 }
 
-function renderDeepCleanResourcePanel({ kind, title, items, selectionKeys, keyName, searchName, detailFor, hasCurrentSearchSelectionActions = false }) {
+function renderDeepCleanResourcePanel(options) {
+    const { kind, title, items, selectionKeys, keyName, searchName, detailFor, hasCurrentSearchSelectionActions } = options;
+    if (options.protectedPersona) {
+        return `<section id="blai-deep-clean-persona-panel" class="blai-deep-clean-resource-panel" data-deep-clean-resource-panel="persona" role="tabpanel" aria-labelledby="blai-deep-clean-persona-tab">
+            <p class="blai-deep-clean-empty">已开启「保护人设描述」，本次深度净化将跳过所有人设。</p>
+        </section>`;
+    }
     const query = deepCleanSearchValue(searchName);
     const visibleItems = items.filter((item) => deepCleanMatchesSearch(item, query));
     return `

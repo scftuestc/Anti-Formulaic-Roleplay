@@ -134,13 +134,13 @@ index.js（唯一直接导入宿主模块的组合根）
 | 路径 | 职责 | 关键入口 |
 |---|---|---|
 | `src/deepClean/lifecycle.js` | Deep Clean 状态机、传输预检、批次推进、Review/Direct 与终态诊断。冻结后的运行必须明确停止 | `runDeepCleanScan`、`runDeepCleanProgramProcessing`、`runDeepCleanApply`、`requestDeepCleanStop` |
-| `src/deepClean/selection.js` | 按用户顺序去重选择，按角色分组展开关联。冻结时从当前目录按键取首条聊天，缺失则中止。取消初始选择只清理未冻结的状态 | `startDeepCleanRun`、`cancelDeepCleanInitialSelection`、`freezeDeepCleanInput` |
+| `src/deepClean/selection.js` | 按用户顺序去重选择，按角色分组展开关联。冻结时从当前目录按键取首条聊天，缺失则中止。开启人设保护时不加载人设目录，冻结时复核保护开关并记录跳过用户消息选项。取消初始选择只清理未冻结的状态 | `startDeepCleanRun`、`cancelDeepCleanInitialSelection`、`freezeDeepCleanInput` |
 | `src/deepClean/state.js` | 冻结快照、当前运行归属、阶段切换与释放。已停止或被替换的任务不能推进阶段 | `isCurrentDeepCleanRun`、`setDeepCleanPhase`、`releaseDeepCleanRun` |
 | `src/deepClean/batches.js` | 分批范围、Shujuku V1 跨批检查与单批候选处理。审核每批源文本上限 90,000，仅程序直接应用为 100,000。单条超限独占一批 | `planDeepCleanBatch`、`assertLateV1FitsOneApplyBatch`、`processDeepCleanBatch` |
 | `src/deepClean/summary.js` | 批次写入状态、Direct Apply 全失败判定和跨批次统计。独立统计 AI 请求结果和最终写入。跨批只累计 AI 计数、失败与超限条目编号和写入回执，不保留旧批次的候选或审核会话 | `getDeepCleanUnitBatchStage`、`shouldAbortDeepCleanDirectApply`、`deriveDeepCleanCompletionSummary` |
 | `src/deepClean/view.js` | Deep Clean DOM 投影；指定角色勾选同步当前资源列表、四个页签计数和总数，搜索只刷新对应列表，进度按 run/阶段/批次复用固定字段，冻结统计与身份仅作弱引用展示缓存；阶段、批次或字段失配必须完整重建 | `renderDeepCleanInitialSelection`、`updateDeepCleanSelectionProjection`、`renderDeepCleanScanProgress`、`renderDeepCleanBatchProgress`、`renderDeepCleanApplyProgress` |
 | `src/deepClean/inventory.js` | 每批至多并发读取 3 个角色聊天目录，按宿主顺序建索引，失败或取消时中止同批请求。重复键保留首项，当前聊天补充实时关联。Luker 无聊天返回空数组，收到 `{ error: true }` 时报告角色索引失败。仅普通 SillyTavern 将该响应兼容为聊天目录不存在 | `loadDeepCleanResourceInventory` |
-| `src/deepClean/contentItems.js` | 角色、聊天、人设、世界书、Shujuku 展开为内容项；EJS 标记 | `readDeepCleanContentItems`、`isSuspectedEjsTemplate` |
+| `src/deepClean/contentItems.js` | 展开资源为内容项并标记 EJS。按冻结设置跳过用户消息，沿用原分支索引和完整 Shujuku 回放输入 | `readDeepCleanContentItems`、`isSuspectedEjsTemplate` |
 | `src/deepClean/scan.js`、`programProcessing.js`、`aiPlanning.js`、`aiProcessing.js` | 扫描、Program 候选、AI 请求规划与执行。仅冻结的候选数组按条目编号缓存索引，规划、执行和审核复用。首次回退才复制索引，保留原有结果顺序 | `scanDeepCleanContentItems`、`processDeepCleanProgramCandidates`、`indexDeepCleanCandidates`、`planDeepCleanAiRequests`、`executeDeepCleanAiRequests` |
 | `src/deepClean/review.js` | Review 会话、可编辑比较、等待编辑完成。导航、显示和应用按冻结顺序共用位置索引，编辑块实时读取 | `createDeepCleanReviewSession`、`waitForDeepCleanReviewEdits` |
 | `src/deepClean/apply/index.js` | 按资源分组写入单元并聚合结果，失败时保留单元分类与部分写入标记 | `persistDeepCleanReview`、`persistDeepCleanProposedBatch` |

@@ -67,9 +67,10 @@ export async function startDeepCleanRun() {
     deepCleanRuntimeState.deepCleanInitialController = controller;
     deepCleanRuntimeState.deepCleanPhase = 'initial-selection';
     deepCleanRuntimeState.deepCleanSelection = null;
+    const protectPersonaDescription = getAppContext().extension_settings?.[extensionName]?.protectPersonaDescription === true;
     let inventory;
     try {
-        inventory = await loadDeepCleanResourceInventory({ signal: controller.signal });
+        inventory = await loadDeepCleanResourceInventory({ signal: controller.signal, skipPersonas: protectPersonaDescription });
     } catch (error) {
         if (controller.signal.aborted) return null;
         cancelDeepCleanInitialSelection();
@@ -81,6 +82,7 @@ export async function startDeepCleanRun() {
     const activePreset = String(settings.activePreset || '');
     deepCleanRuntimeState.deepCleanSelection = {
         inventory,
+        protectPersonaDescription,
         quickSelection: '',
         specifiedCharacterKeys: [],
         presetName: presetNames.includes(activePreset) ? activePreset : (presetNames[0] || ''),
@@ -217,9 +219,10 @@ export function freezeDeepCleanInput(selection) {
         characterKeys: [...selection.characterKeys],
         chatKeys: [...selection.chatKeys],
         chats,
-        personaKeys: [...selection.personaKeys],
+        personaKeys: settings.protectPersonaDescription === true ? [] : [...selection.personaKeys],
         worldBookKeys: [...selection.worldBookKeys],
         processingSemantics: {
+            skipUserMessages: settings.skipUserMessages === true,
             scopeTags: structuredClone(settings.scopeTags || []),
             scopeTagBuiltinDismissed: structuredClone(settings.scopeTagBuiltinDismissed || []),
             scopeTagMode: settings.scopeTagMode === 'cleanse-inside' ? 'cleanse-inside' : 'protect',
