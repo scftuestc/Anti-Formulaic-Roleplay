@@ -8,6 +8,8 @@ import { clearAiCommunicationRecords, getAiCommunicationRecords, recordAiCommuni
 import { deepCleanDiagnosticsStorageKey, recordDeepCleanFailure, recordDeepCleanSuccess } from '../src/deepClean/diagnostics.js';
 import { installGlobals } from './helpers/globals.mjs';
 import { installFakeHost } from './helpers/host.mjs';
+import { deferred } from './helpers/async.mjs';
+import { requestAiRewrite } from '../src/aiRewrite/generation.js';
 
 function setup(t) {
     installFakeHost();
@@ -43,7 +45,7 @@ function setup(t) {
     });
     clearAiRewriteDebugLog();
     bindDiagnosticsEvents();
-    const click = id => handlers.get('#blai-diagnostics-' + id)();
+    const click = id => handlers.get(id.startsWith('#') ? id : '#blai-diagnostics-' + id)();
     return { files, copies, messages, store, click };
 }
 
@@ -129,6 +131,43 @@ test('clearing logs warns when local deletion is denied and keeps old events out
     await click('export-log');
     assert.equal(files.length, 0);
 });
+
+test('clearing AI context updates only its panel without touching either diagnostic log', async t => {
+    const { store, messages, click } = setup(t);
+    const output = {};
+    const workspace = { getAttribute: () => 'false' };
+    document.getElementById = id => id === 'blai-ai-monitor-output' ? output : id === 'blai-diagnostics-workspace' ? workspace : null;
+    recordAiRewriteDebug('run-start');
+    recordDeepCleanFailure({ schemaVersion: 1, outcome: 'failure', terminalStage: 'scan', failureCode: 'scan_failed' });
+    await Promise.resolve();
+    const before = [...store];
+    recordAiCommunicationSuccess({ startedAt: 1, endedAt: 2, requestJson: '{}', response: 'fixture reply' });
+    assert.match(output.textContent, /fixture reply/);
+    await click('#blai-ai-monitor-clear');
+    assert.deepEqual(getAiCommunicationRecords(), []);
+    assert.equal(output.textContent, '暂无通信记录。');
+    assert.deepEqual(messages, ['AI 上下文已清空']);
+    assert.match(getAiRewriteDebugDisplayText(), /run-start/);
+    assert.deepEqual([...store], before);
+});
+
+for (const status of [200, 429]) {
+    test(`clearing AI context ignores late HTTP ${status} without cancelling the rewrite or hiding new requests`, async t => {
+        const { click } = setup(t);
+        const pending = deferred();
+        const reply = text => Response.json({ choices: [{ message: { content: text } }] });
+        const fetch = t.mock.method(globalThis, 'fetch', async () => reply('new'));
+        fetch.mock.mockImplementationOnce(() => pending.promise);
+        const first = requestAiRewrite('first', {});
+        assert.equal(fetch.mock.callCount(), 1);
+        await click('#blai-ai-monitor-clear');
+        assert.equal(await requestAiRewrite('second', {}), 'new');
+        pending.resolve(status === 200 ? reply('old') : new Response(null, { status }));
+        if (status === 200) assert.equal(await first, 'old');
+        else await assert.rejects(first, { status });
+        assert.deepEqual(getAiCommunicationRecords().map(record => record.response), ['new']);
+    });
+}
 
 test('unexpected legacy labels do not prevent opening diagnostics or expose unknown fields', async t => {
     const { files, store, click } = setup(t);

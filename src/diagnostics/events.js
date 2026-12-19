@@ -56,6 +56,7 @@ export function bindDiagnosticsEvents() {
 
     $(document).off('click', '#blai-ai-monitor-clear').on('click', '#blai-ai-monitor-clear', () => {
         clearAiCommunicationRecords();
+        showToast('AI 上下文已清空');
     });
 
     $(document).off('click', '[data-diagnostics-expand]').on('click', '[data-diagnostics-expand]', function() {

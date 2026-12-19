@@ -7,7 +7,7 @@ import { AiProxyResponseError, aiRewriteProxyEndpoint, buildAiRewriteProxyBody, 
 import { isLukerHost } from '../integrations/luker.js';
 import { getTavernHelperGenerationApi, getTavernHelperRawGenerationApi, waitForTavernHelperGenerationApi, waitForTavernHelperRawGenerationApi } from '../integrations/tavernHelper.js';
 export { getTavernHelperGenerationApi } from '../integrations/tavernHelper.js';
-import { recordAiCommunicationFailure, recordAiCommunicationSuccess, snapshotAiCommunicationRequest } from './communicationMonitor.js';
+import { beginAiCommunication, snapshotAiCommunicationRequest } from './communicationMonitor.js';
 
 export function getAiRewriteTransport() {
     return isLukerHost() || hasRuleRouter() ? 'sillytavern-chat-completions-proxy' : 'tavern-helper-custom-api';
@@ -128,29 +128,17 @@ export async function requestAiRewrite(prompt, aiSettings, signal, task = null) 
         source: task?.scheduleSource || '',
     });
     const requestJson = snapshotAiCommunicationRequest(isolated ? buildAiRewriteProxyBody(requestConfig) : requestConfig);
-    const communicationStartedAt = Date.now();
+    const finishCommunication = beginAiCommunication(requestJson, endpoint);
     let response;
     try {
         response = await callAiRewriteGenerateRaw(requestConfig, signal, transport, tavernHelper);
     } catch (cause) {
         const error = safeAiRequestError(isBadRequestError(cause) ? { status: 400 } : cause);
         if (cause instanceof AiProxyResponseError) error.diagnostic = { reason: cause.reason };
-        recordAiCommunicationFailure({
-            startedAt: communicationStartedAt,
-            endedAt: Date.now(),
-            requestJson,
-            endpoint,
-            error,
-        });
+        finishCommunication({ error });
         throw error;
     }
-    recordAiCommunicationSuccess({
-        startedAt: communicationStartedAt,
-        endedAt: Date.now(),
-        requestJson,
-        endpoint,
-        response,
-    });
+    finishCommunication({ response });
     if (signal?.aborted) {
         const abortError = new Error('请求已取消');
         abortError.name = 'AbortError';

@@ -63,7 +63,7 @@ node --test tests/persistence.mjs
 | [luker-host.mjs](../tests/luker-host.mjs) | 从设置页刷新按钮验证模型列表路由和结果。Luker 有无助手均走宿主，SillyTavern 有无规则路由均走助手。另测宿主检测、生成路由、模型列表规范化与鉴权、请求头脱敏、integrity 和 Tauri 已移除 |
 | [tavern-helper-boundary.mjs](../tests/tavern-helper-boundary.mjs) | 按读取次数验证 Luker 的配置检查、能力等待和剪贴板回退不读取助手，普通 SillyTavern 支持本窗口/父窗口发现。模拟延迟就绪、自定义超时和中止等待，静态检查生成、设置、按钮及剪贴板入口 |
 | [diagnostics-clipboard.mjs](../tests/diagnostics-clipboard.mjs) | 核对复制、下载与本地版本查询的宿主来源，模拟原生复制、旧宿主回退与不可用错误 |
-| [diagnostics-export.mjs](../tests/diagnostics-export.mjs) | 模拟点击导出，检查文件名、宿主、版本缺失、异常旧标签、复制与导出一致、最近两次失败的顺序和隐私过滤、无记录与下载失败提示。点击清除后核对页面、存储、复制和导出，确认保留 AI 上下文与 Deep Clean 诊断，删除受阻时提示用户 |
+| [diagnostics-export.mjs](../tests/diagnostics-export.mjs) | 模拟点击导出，检查文件名、宿主、版本缺失、异常旧标签、复制与导出一致、最近两次失败的顺序和隐私过滤、无记录与下载失败提示。点击清除后核对页面、存储、复制和导出，确认保留 AI 上下文与 Deep Clean 诊断，删除受阻时提示用户。单独清除 AI 上下文后，旧请求成功或失败均不回填，新请求正常记录 |
 | [log-time.mjs](../tests/log-time.mjs) | 每个时区按需启动一个隔离子进程，同区样本共用进程并独立断言。本地时间显示、UTC 保留、连续手动改写的准备和终态分组 |
 | [diagnostics-throttle.mjs](../tests/diagnostics-throttle.mjs) | 微任务完成后检查连续事件的 localStorage 写入次数和最近 60 条记录。清空后旧任务不重建日志，同一轮新增事件只写入一次。任一日志删除受阻时仍尝试删除另一份，当前页不回读旧事件。核对同毫秒的重复事件、级别、重载顺序及实时显示中的关键失败 |
 

@@ -3,6 +3,7 @@ import { formatLocalLogTime } from './logTime.js';
 const maxAiCommunicationRecords = 10;
 const redactedCredentialValue = '[REDACTED]';
 const aiCommunicationRecords = [];
+let communicationRevision = 0;
 const recordSeparator = '━━━━━━━━━━━━━━━━━━━━━━━━';
 
 export function snapshotAiCommunicationRequest(requestConfig) {
@@ -20,6 +21,18 @@ function appendAiCommunicationRecord(record) {
         aiCommunicationRecords.length = maxAiCommunicationRecords;
     }
     if (isAiCommunicationMonitorMounted()) renderAiCommunicationMonitor();
+}
+
+export function beginAiCommunication(requestJson, endpoint) {
+    const revision = communicationRevision;
+    const startedAt = Date.now();
+    return ({ response, error }) => {
+        // Clearing the monitor must not cancel the underlying request or restore its old prompt.
+        if (revision !== communicationRevision) return;
+        const record = { startedAt, endedAt: Date.now(), requestJson, endpoint };
+        if (error) recordAiCommunicationFailure({ ...record, error });
+        else recordAiCommunicationSuccess({ ...record, response });
+    };
 }
 
 export function recordAiCommunicationSuccess({ startedAt, endedAt, requestJson, response, endpoint, context }) {
@@ -111,6 +124,7 @@ export function renderAiCommunicationMonitor(documentRef = globalThis.document) 
 }
 
 export function clearAiCommunicationRecords() {
+    communicationRevision++;
     aiCommunicationRecords.length = 0;
     if (isAiCommunicationMonitorMounted()) renderAiCommunicationMonitor();
 }
