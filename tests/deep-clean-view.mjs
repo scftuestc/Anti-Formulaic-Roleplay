@@ -361,6 +361,8 @@ test('diagnostics distinguish write failures from AI failures without reclassify
     assert.match(panel.innerHTML, /写入失败或需复核<\/dt><dd>16/);
     assert.match(panel.innerHTML, /id="blai-diagnostics-export-log"[^>]*>导出日志/);
     assert.match(panel.innerHTML, /id="blai-diagnostics-clear-log" type="button">清除日志/);
+    assert.match(panel.innerHTML, /id="blai-ai-monitor-export" type="button">导出上下文/);
+    assert.match(panel.innerHTML, /导出文件.*聊天正文.*分享/);
     assert.match(panel.innerHTML, /id="blai-ai-monitor-clear" type="button">清除上下文/);
     assert.match(panel.innerHTML, /id="blai-diagnostics-export-failures"[^>]*>导出失败记录/);
     assert.match(panel.innerHTML, /AI 计划请求<\/dt><dd>3/);

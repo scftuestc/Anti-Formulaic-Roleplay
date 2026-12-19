@@ -110,7 +110,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/aiRewrite/apply.js` | 合成 AI/fallback 文本、重跑 Program、保留手写尾部、边界修剪、元数据与消息原子提交 | `applyAcceptedRewrites`、`applyProgramFallbackRewrites` |
 | `src/aiRewrite/boundaryDialogue.js`、`boundaryCompletion.js`、`narrationCopies.js`、`adjacentContinuation.js`、`boundaryRepair.js` | 回抄边界防护、锚定补全、二次纠正请求 | 各模块 `trim*` / `repair*` 入口 |
 | `src/aiRewrite/composerButton.js` | Luker 观察 `send_form` 子树和父节点的直接子节点，表单被替换后重新绑定观察并恢复按钮。负责开关失败回滚、手动改写事件和旧脚本匹配。同步与旧版维护逐层核对自有字段、容器类型和值，忽略字段顺序，保留任何不完全匹配的同 ID 脚本 | `syncComposerButton`、`updateComposerButtonSetting`、`cleanupLegacyComposerButtonScript`、`bindComposerButtonAiRewriteEvent` |
-| `src/aiRewrite/debug.js`、`communicationMonitor.js` | 运行日志保留最近 60 条及另存的 160 条关键事件。新事件带级别和同毫秒序号，合并时只去除两份日志中的同一事件。展示按任务分组，区分 AI 写入、原样保留和程序回退。清除时使旧写入任务失效，分别删除两份本地日志。删除受阻时返回失败，当前页面仍清空缓存，后续事件从空日志开始记录。AI 上下文仅在内存保留最近 10 条普通改写通信。`beginAiCommunication` 在发出请求时记录当前清除次数，清除前已发出的请求即使晚到也不再写入面板，不中断实际改写 | `recordAiRewriteDebug`、`clearAiRewriteDebugLog`、`formatAiCommunicationRecords` |
+| `src/aiRewrite/debug.js`、`communicationMonitor.js` | 运行日志保留最近 60 条及另存的 160 条关键事件。新事件带级别和同毫秒序号，合并时只去除两份日志中的同一事件。展示按任务分组，区分 AI 写入、原样保留和程序回退。清除时使旧写入任务失效，分别删除两份本地日志。删除受阻时返回失败，当前页面仍清空缓存，后续事件从空日志开始记录。AI 上下文仅在内存保留最近 10 条普通改写通信。`beginAiCommunication` 在发出请求时记录当前清除次数，清除前已发出的请求即使晚到也不再写入面板，不中断实际改写 | `recordAiRewriteDebug`、`clearAiRewriteDebugLog`、`formatAiCommunicationRecords`、`getAiCommunicationExportRecords` |
 
 ### 聊天、差异与保存
 
@@ -189,7 +189,9 @@ index.js（唯一直接导入宿主模块的组合根）
 7. **Deep Clean 资源写入只允许 `deepClean/apply/*` 的 unit。** 不得在扫描、Review 或 UI 中直接写世界书/人设/角色/聊天。
 8. **Shujuku 持久结构只允许 `src/shujuku/**` 解释。** 上层只消费单元格读取/写入结果。
 9. **UI 只投影状态和转发动作，不决定净化、AI 或保存策略。** Luker 输入框按钮只管理自己的 `#blai-composer-button-bar`。普通 SillyTavern 在启动和切换开关时同步助手脚本。另有工具页旧脚本维护，须经用户确认。同步与维护都只删除完全匹配的自有脚本，保留同 ID 的用户修改。
-10. **运行日志、错误诊断和 Deep Clean 持久诊断不得保存或展示原始提示词、响应正文片段、API Key、Authorization 或含凭据的 URL。** JSON 解析错误仅记录类别和长度，请求异常经 `aiRewrite/debug.js` 的 `safeAiRequestError` 提取取消状态或 HTTP 状态码，禁止透传外部异常文本。新旧请求失败记录共用 `sanitizeDebugDetails`，仅保留限定的标识、计数、状态码和已知原因。普通增量净化的调试日志只记录索引和预览开关。运行日志复制与导出共用 `getShareableRuntimeEvents`，仅保留已知阶段、受限标识、计数和枚举。Deep Clean 导出仅读取最近两条失败记录，排除成功记录和模型名。两种导出均不得读取界面正文或 AI 上下文。用户主动查看的“AI 上下文”是独立的最近内存记录，可展示实际请求/响应正文。快照遮蔽连接地址、API Key 和自定义请求头，不自动上传、不持久化。
+10. **运行日志、错误诊断和 Deep Clean 持久诊断不得保存或展示原始提示词、响应正文片段、API Key、Authorization 或含凭据的 URL。** JSON 解析错误仅记录类别和长度，请求异常经 `aiRewrite/debug.js` 的 `safeAiRequestError` 提取取消状态或 HTTP 状态码，禁止透传外部异常文本。新旧请求失败记录共用 `sanitizeDebugDetails`，仅保留限定的标识、计数、状态码和已知原因。普通增量净化的调试日志只记录索引和预览开关。运行日志复制与导出共用 `getShareableRuntimeEvents`，仅保留已知阶段、受限标识、计数和枚举。Deep Clean 导出仅读取最近两条失败记录，排除成功记录和模型名。这两种导出均不得读取界面正文或 AI 上下文。
+
+    “AI 上下文”单独保存在内存中，不自动落盘或上传。面板快照遮蔽连接地址、API Key、自定义请求头和可嵌入凭据的附加请求体。仅用户点击「导出上下文」时，`getAiCommunicationExportRecords` 从两种传输的快照中提取提示词，按最新记录在前导出时间、耗时、状态及回复或安全错误信息。提示词与回复保留原文，操作区须提示隐私风险。禁止整份导出请求配置、任务标识、原始异常或宿主 `[API 错误]` 文本。
 
 ## 关键数据流
 

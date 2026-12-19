@@ -25,8 +25,11 @@ function aiContextPanel() {
     return `
         <section class="blai-diagnostics-panel" aria-labelledby="blai-diagnostics-ai-title">
             <header class="blai-diagnostics-heading">
-                <div><h2 id="blai-diagnostics-ai-title">AI 上下文</h2><p>查看本插件实际发送给 AI 的请求上下文及返回结果。其中可能包含提示词、上下文和 AI 回复，仅在本地显示。</p></div>
-                <button id="blai-ai-monitor-clear" type="button">清除上下文</button>
+                <div><h2 id="blai-diagnostics-ai-title">AI 上下文</h2><p>最近 10 条普通 AI 改写记录。导出文件可能包含提示词、聊天正文和 AI 回复，分享前请检查隐私。</p></div>
+                <div class="blai-diagnostics-actions">
+                    <button id="blai-ai-monitor-export" type="button">导出上下文</button>
+                    <button id="blai-ai-monitor-clear" type="button">清除上下文</button>
+                </div>
             </header>
             <pre id="blai-ai-monitor-output" class="blai-diagnostics-log-output" tabindex="0" aria-label="AI 上下文"></pre>
         </section>

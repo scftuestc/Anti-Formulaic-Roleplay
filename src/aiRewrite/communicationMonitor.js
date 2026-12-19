@@ -1,4 +1,6 @@
 import { formatLocalLogTime } from './logTime.js';
+import { safeAiRequestError } from './debug.js';
+import { isHostApiErrorResponse } from './response.js';
 
 const maxAiCommunicationRecords = 10;
 const redactedCredentialValue = '[REDACTED]';
@@ -10,7 +12,9 @@ export function snapshotAiCommunicationRequest(requestConfig) {
     const credentialOwner = requestConfig.custom_api;
     return JSON.stringify(requestConfig, function(property, value) {
         if (this === credentialOwner && property === 'key') return redactedCredentialValue;
-        if (property === 'custom_include_headers' || property === 'custom_url' || property === 'apiurl') return redactedCredentialValue;
+        // Additional provider parameters may embed credentials, including inside stringified JSON.
+        if (property === 'custom_include_body' || property === 'custom_include_headers'
+            || property === 'custom_url' || property === 'apiurl') return redactedCredentialValue;
         return value;
     }, 2);
 }
@@ -36,6 +40,11 @@ export function beginAiCommunication(requestJson, endpoint) {
 }
 
 export function recordAiCommunicationSuccess({ startedAt, endedAt, requestJson, response, endpoint, context }) {
+    if (typeof response !== 'string' || !response.trim() || isHostApiErrorResponse(response)) {
+        return recordAiCommunicationFailure({
+            startedAt, endedAt, requestJson, endpoint, context, error: new Error('接口报错或未返回有效文本'),
+        });
+    }
     appendAiCommunicationRecord({
         ...(context ? { context } : {}),
         timestamp: new Date(startedAt).toISOString(),
@@ -69,6 +78,26 @@ export function recordAiCommunicationFailure({ startedAt, endedAt, requestJson, 
 
 export function getAiCommunicationRecords() {
     return aiCommunicationRecords.slice();
+}
+
+function readCommunicationPrompt(requestJson) {
+    try {
+        // Both transports send a single user prompt. Never fall back to the entire request.
+        const { messages, ordered_prompts } = JSON.parse(requestJson);
+        const prompt = (messages ?? ordered_prompts)?.[0]?.content;
+        if (typeof prompt === 'string') return prompt;
+    } catch {
+        // Omit the prompt if the snapshot cannot be read.
+    }
+}
+
+export function getAiCommunicationExportRecords() {
+    return aiCommunicationRecords.map(({ timestamp, durationMs, status, requestJson, response, error }) => {
+        const record = { timestamp, durationMs, status, prompt: readCommunicationPrompt(requestJson) };
+        if (status === 'succeeded') return { ...record, response };
+        const safe = safeAiRequestError(error);
+        return { ...record, error: { name: safe.name, message: safe.message, status: safe.status } };
+    });
 }
 
 export function formatAiCommunicationRecords(records = aiCommunicationRecords) {

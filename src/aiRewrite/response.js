@@ -14,9 +14,13 @@ export function isAiRewriteResponseFormatError(error) {
         || error?.name === 'AiRewriteResponseFormatError';
 }
 
+export function isHostApiErrorResponse(text) {
+    return text.trimStart().startsWith('[API 错误]');
+}
+
 export function parseAiRewriteResponseObject(rawText) {
     const candidate = String(rawText || '').trim();
-    if (candidate.startsWith('[API 错误]')) {
+    if (isHostApiErrorResponse(candidate)) {
         throw new AiRewriteResponseFormatError('API 服务返回错误，请检查接口配置', null, {
             reason: 'host-api-error',
             rawLength: String(rawText || '').length,

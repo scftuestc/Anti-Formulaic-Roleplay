@@ -4,10 +4,10 @@ import { getAppContext, initAppContext } from '../src/host/appContext.js';
 import { bindDiagnosticsEvents } from '../src/diagnostics/events.js';
 import { clearAiRewriteDebugLog, getAiRewriteDebugDisplayText, recordAiRewriteDebug } from '../src/diagnostics/runtimeLog.js';
 import { extensionName } from '../src/settings/defaults.js';
-import { clearAiCommunicationRecords, getAiCommunicationRecords, recordAiCommunicationSuccess } from '../src/aiRewrite/communicationMonitor.js';
+import { clearAiCommunicationRecords, getAiCommunicationRecords, recordAiCommunicationFailure, recordAiCommunicationSuccess } from '../src/aiRewrite/communicationMonitor.js';
 import { deepCleanDiagnosticsStorageKey, recordDeepCleanFailure, recordDeepCleanSuccess } from '../src/deepClean/diagnostics.js';
 import { installGlobals } from './helpers/globals.mjs';
-import { installFakeHost } from './helpers/host.mjs';
+import { installFakeHost, installTavernHelper } from './helpers/host.mjs';
 import { deferred } from './helpers/async.mjs';
 import { requestAiRewrite } from '../src/aiRewrite/generation.js';
 
@@ -169,6 +169,79 @@ for (const status of [200, 429]) {
     });
 }
 
+for (const host of ['Luker', 'SillyTavern Web']) {
+    test(host + ' AI context export keeps prompt and reply separate from settings, logs and storage', async t => {
+        const { files, copies, store, click } = setup(t);
+        const prompt = 'fixture prompt\n第二行';
+        const response = '{"id":"fixture reply"}';
+        if (host === 'Luker') {
+            t.mock.method(globalThis, 'fetch', async () => Response.json({ choices: [{ message: { content: response } }] }));
+        } else {
+            t.after(installGlobals({ Luker: undefined }));
+            t.after(installTavernHelper(async () => response));
+        }
+        await requestAiRewrite(prompt, {
+            model: 'privateModel', baseUrl: 'https://private.invalid', apiKey: 'privateKey',
+            additionalParameters: '{"options":{"authorization":"privateToken"}}',
+        });
+        assert.doesNotMatch(getAiCommunicationRecords()[0].requestJson, /privateToken/);
+        recordAiCommunicationFailure({
+            startedAt: 1, endedAt: 3, requestJson: 'privateMalformed', endpoint: 'privateEndpoint',
+            context: { chatId: 'privateChat' }, error: { name: 'privateName', message: 'privateError', status: 429 },
+        });
+        recordDeepCleanFailure({ schemaVersion: 1, outcome: 'failure', terminalStage: 'scan', failureCode: 'scan_failed' });
+        recordAiRewriteDebug('run-start');
+        await Promise.resolve();
+        const before = [...store];
+        await click('#blai-ai-monitor-export');
+        assert.equal(files.length, 1);
+        const { data, name, type } = files[0];
+        assert.match(name, /^blai-ai-context-[\dTZ.-]+\.json$/);
+        assert.equal(type, 'application/json');
+        assert.equal(data.kind, 'ai-context');
+        assert.equal(data.host, host);
+        assert.deepEqual(data.records.map(record => record.status), ['failed', 'succeeded']);
+        assert.equal(data.records[0].error.status, 429);
+        assert.equal(data.records[0].durationMs, 2);
+        assert.equal(data.records[1].prompt, prompt);
+        assert.equal(data.records[1].response, response);
+        assert.equal(data.records[1].timestamp, getAiCommunicationRecords()[1].timestamp);
+        assert.doesNotMatch(JSON.stringify(files), /private|requestJson|generation_id|recentFailures|run-start/);
+        assert.deepEqual([...store], before);
+        assert.deepEqual(copies, []);
+        await click('export-log');
+        await click('export-failures');
+        assert.equal(files.length, 3);
+        assert.doesNotMatch(JSON.stringify([files.slice(1), before]), /fixture prompt|fixture reply/);
+    });
+}
+
+test('AI context export keeps the newest ten records, then reports empty after clearing', async t => {
+    const { files, messages, click } = setup(t);
+    for (let i = 0; i < 11; i++) {
+        recordAiCommunicationSuccess({ startedAt: i, endedAt: i, requestJson: '{}', response: String(i) });
+    }
+    await click('#blai-ai-monitor-export');
+    assert.deepEqual(files[0].data.records.map(record => record.response), ['10', '9', '8', '7', '6', '5', '4', '3', '2', '1']);
+    await click('#blai-ai-monitor-clear');
+    await click('#blai-ai-monitor-export');
+    assert.equal(files.length, 1);
+    assert.match(messages.at(-1), /暂无可导出的 AI 上下文/);
+});
+
+test('provider error text and unexpected helper payloads never become exported replies', async t => {
+    const { files, click } = setup(t);
+    t.after(installGlobals({ Luker: undefined }));
+    let result = '  [API 错误] https://private.invalid/?key=private';
+    t.after(installTavernHelper(async () => result));
+    assert.equal(await requestAiRewrite('first', {}), result);
+    result = { token: 'privateToken' };
+    await requestAiRewrite('second', {});
+    await click('#blai-ai-monitor-export');
+    assert.deepEqual(files[0].data.records.map(record => record.status), ['failed', 'failed']);
+    assert.doesNotMatch(JSON.stringify([files, getAiCommunicationRecords()]), /private/);
+});
+
 test('unexpected legacy labels do not prevent opening diagnostics or expose unknown fields', async t => {
     const { files, store, click } = setup(t);
     store.set(`${extensionName}_ai_rewrite_debug_events`, JSON.stringify([
@@ -218,7 +291,10 @@ test('empty, unavailable and failed exports notify locally without sending or co
     await click('export-log');
     initAppContext({ download: async () => { throw new Error('private'); } });
     await click('export-log');
-    assert.equal(messages.length, 4);
+    recordAiCommunicationSuccess({ startedAt: 1, endedAt: 2, requestJson: '{}', response: 'private' });
+    await click('#blai-ai-monitor-export');
+    assert.equal(messages.length, 5);
+    assert.match(messages.at(-1), /无法启动下载/);
     assert.doesNotMatch(messages.join(), /private/);
     assert.deepEqual([files, copies], [[], []]);
 });

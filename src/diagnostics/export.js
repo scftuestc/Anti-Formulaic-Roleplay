@@ -1,4 +1,5 @@
-// Owns local diagnostic file downloads. Never read the workspace DOM or AI communication records.
+// Only the explicit AI context download may include prompts and replies. Never read the workspace DOM.
+import { getAiCommunicationExportRecords } from '../aiRewrite/communicationMonitor.js';
 import { getAppContext } from '../host/appContext.js';
 import { getHostRuntimeLabel } from '../integrations/luker.js';
 import { readDeepCleanDiagnostics } from '../deepClean/diagnostics.js';
@@ -29,6 +30,9 @@ export async function downloadDiagnosticReport(kind) {
         if (!report.recentFailures.length) return false;
         // These are freshly projected copies. A custom model name can identify a private deployment.
         for (const record of report.recentFailures) delete record.mode?.model;
+    } else if (kind === 'ai-context') {
+        report.records = getAiCommunicationExportRecords();
+        if (!report.records.length) return false;
     } else {
         throw new Error('未知诊断类型');
     }

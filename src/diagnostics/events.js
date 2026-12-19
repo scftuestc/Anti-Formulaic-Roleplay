@@ -26,6 +26,7 @@ export function bindDiagnosticsEvents() {
 
     for (const [selector, kind, empty] of [
         ['#blai-diagnostics-export-log', 'runtime-log', '暂无可导出的运行日志'],
+        ['#blai-ai-monitor-export', 'ai-context', '暂无可导出的 AI 上下文'],
         ['#blai-diagnostics-export-failures', 'deep-clean-failures', '未读到本地 Deep Clean 失败记录'],
     ]) {
         $(document).off('click', selector).on('click', selector, async () => {
