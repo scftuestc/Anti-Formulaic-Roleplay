@@ -68,9 +68,11 @@ test('inline template and rule-view font sizes use the UI scale variable', () =>
 
 test('UI text styles reject 10px and 11px bases before user scaling', () => {
     const stylesUrl = new URL('../styles/', import.meta.url);
-    for (const file of readdirSync(stylesUrl).filter((name) => name.endsWith('.css'))) {
-        const source = readFileSync(new URL(file, stylesUrl), 'utf8');
-        assert.doesNotMatch(source, /font-size:\s*(?:10|11)px/u, file);
-        assert.doesNotMatch(source, /font-size:\s*calc\(\s*(?:10|11)px\s*\*\s*var\(--blai-ui-font-scale/u, file);
+    const css = readdirSync(stylesUrl).filter(name => name.endsWith('.css'))
+        .map(file => readFileSync(new URL(file, stylesUrl), 'utf8')).join('\n');
+    const fontProperties = new Set(['font-size']);
+    for (const [, name] of css.matchAll(/font-size:\s*var\((--[\w-]+)/gu)) fontProperties.add(name);
+    for (const [declaration, name] of css.matchAll(/(font-size|--[\w-]+):\s*(?:calc\(\s*)?1[01]px\b/gu)) {
+        assert.ok(!fontProperties.has(name), declaration);
     }
 });

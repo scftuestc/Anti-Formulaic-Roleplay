@@ -184,7 +184,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/presets/builtin.js` | 内置默认预设身份、构造、补建与删除/重命名保护 | `builtinPresetName`、`buildBuiltinPresetEntry`、`ensureBuiltinPreset`、`isBuiltinPreset`、`getPresetMutationBlockReason` |
 | `src/presets/builtinPrompt.js` | 默认规则集附加约束，供预设构造和旧版提示词识别共用 | `withBuiltinPresetConstraints` |
 | `src/presets/builtinRules.js` | 由 `rule set/Default rule set.json` 生成的内置规则与 AI 采样数据，不手改 | `builtinDefaultRules`、`builtinDefaultAiRewrite` |
-| `src/ui/shell.js` | 创建面板和投影当前页面。主窗口全屏尺寸由 `styles/shell.css` 的 `.blai-app-shell` 统一维护，以网格布局进入弹窗栈，Esc 与关闭按钮共用 `src/events.js` 的未保存检查 | `setupUI`、`openPurifierWindow`、`showResponsivePage` |
+| `src/ui/shell.js` | 创建面板和投影当前页面。`styles/shell.css` 的 `.blai-app-shell` 按宿主 `--doc-height` 和四边安全区布局，缺省高度为 `100dvh`，以网格布局进入弹窗栈，Esc 与关闭按钮共用 `src/events.js` 的未保存检查 | `setupUI`、`openPurifierWindow`、`showResponsivePage` |
 | `src/ui/modal.js` | 统一主窗口、弹窗和全屏工作区的焦点、宿主快捷键隔离、用户取消、程序关闭和滚动锁。`onRequestClose` 处理来源返回，`onClose` 保持既有关闭回调语义，`onDispose` 在实际关闭或重置时清理等待中的操作。工作区不启用背景点击关闭，导览显示时将 Esc 和 Tab 让给导览。Luker 返回先让宿主原生对话框处理，再依次退出导览或栈顶窗口 | `openModal`、`closeModal`、`closeAllModals` |
 | `src/ui/notifications.js` | 普通 toast 与共享确认队列，每次只显示并结算一个请求，程序关闭时取消全部等待 | `showToast`、`confirmAction`、`showRiskConfirmModal` |
 | `src/ui/tour.js` | 主界面与 Deep Clean 导览的步骤、动态目标、教学预览和独立图层；消费自身 Esc、恢复入口焦点，不启动真实处理 | `offerMainTourFirstUse`、`offerDeepCleanTourFirstUse`、`bindTourEvents`、`closeGuidedTour` |

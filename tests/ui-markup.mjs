@@ -100,9 +100,24 @@ test('the full-screen shell owns its bounds without the retired floating window 
     const shell = shellCss.match(/#blai-purifier-popup\.blai-app-shell\s*\{([^}]*)\}/u)?.[1];
     assert.match(shell, /position:\s*fixed/u);
     assert.match(shell, /width:\s*100vw/u);
-    assert.match(shell, /height:\s*100dvh/u);
+    assert.match(shell, /\sheight:\s*var\(--doc-height,\s*100dvh\)/u);
+    assert.match(shell, /max-height:\s*var\(--doc-height,\s*100dvh\)/u);
+    for (const edge of ['top', 'right', 'bottom', 'left']) {
+        assert.ok(shell.includes('env(safe-area-inset-' + edge + ', 0px)'), edge);
+    }
     assert.match(shell, /display:\s*grid/u);
     assert.match(shell, /z-index:\s*\d+/u);
+});
+
+test('mobile navigation shares the scaled 12px text size', () => {
+    assert.match(shellCss, /--blai-mobile-type-small:\s*calc\(12px \* var\(--blai-ui-font-scale, 1\)\)/u);
+    assert.match(shellCss, /\.bottom-nav \.nav-item\s*\{[^}]*font-size:\s*var\(--blai-mobile-type-small\)/u);
+});
+
+test('the rail can scroll and uses a smaller logo on short screens', () => {
+    assert.match(shellCss, /\.rail\s*\{[^}]*overflow-y:\s*auto/u);
+    const shortLogo = shellCss.match(/@media [^{]*\(max-height:\s*\d+px\)\s*\{[^@]*\.brand img\s*\{[^}]*width:\s*(\d+)px/u);
+    assert.ok(Number(shortLogo?.[1]) < 30);
 });
 
 test('retired confirmation and batch checkbox styles do not shadow current controls', () => {
