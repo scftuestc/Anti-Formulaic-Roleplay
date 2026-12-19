@@ -223,8 +223,7 @@ $(document).off('click', '#blai-deep-clean-apply').on('click', '#blai-deep-clean
     const session = getDeepCleanReviewSession();
     if (!session) return;
     $(this).prop('disabled', true);
-    $('#blai-deep-clean-content [contenteditable="true"]').attr('contenteditable', 'false');
-    $('#blai-deep-clean-content [contenteditable="true"]').attr('contenteditable', 'false');
+    $('#blai-deep-clean-content').find('[contenteditable="plaintext-only"]').attr('contenteditable', 'false');
     try {
         const result = await runDeepCleanApply({
             onProgress: renderDeepCleanApplyProgress,

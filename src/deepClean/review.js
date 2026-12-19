@@ -1,18 +1,22 @@
 import { resolveDeepCleanFinalProposedText } from './aiProcessing.js';
 import { compareTextPairsInBackground } from '../diff/background.js';
 
-// Pending user edits are awaited before navigation or Apply; superseded work is terminated.
+// Coalesce typing per block and branch, but never delay navigation or Apply.
+const REVIEW_EDIT_DELAY_MS = 120;
 const pendingEdits = new WeakMap();
 
 export async function waitForDeepCleanReviewEdits(session) {
     const jobs = pendingEdits.get(session);
-    while (jobs?.size) await Promise.all([...jobs.values()].map(job => job.promise));
+    while (jobs?.size) {
+        for (const job of jobs.values()) job.flush();
+        await Promise.all([...jobs.values()].map(job => job.promise));
+    }
 }
 
 export function cancelDeepCleanReviewComparisons(session) {
     const jobs = pendingEdits.get(session);
     if (!jobs) return;
-    for (const job of jobs.values()) job.controller.abort();
+    for (const job of jobs.values()) job.cancel();
     jobs.clear();
 }
 
@@ -21,20 +25,26 @@ function updateReviewBlock(session, itemIndex, blockIndex, block, property, edit
     let jobs = pendingEdits.get(session);
     if (!jobs) { jobs = new Map(); pendingEdits.set(session, jobs); }
     const key = `${itemIndex}:${blockIndex}:${property}`;
-    jobs.get(key)?.controller.abort();
-    const controller = new AbortController();
-    const job = { controller, promise: null };
-    job.promise = updateDeepCleanReviewRuns(block[property], editedText, controller.signal)
-        .then(runs => {
-            if (controller.signal.aborted || jobs.get(key) !== job) return session;
-            block[property] = runs;
-            return session;
-        }).catch(error => {
-            if (!controller.signal.aborted) throw error;
-            return session;
-        }).finally(() => {
+    jobs.get(key)?.cancel();
+    const job = {};
+    const ready = new Promise(resolve => {
+        const timer = setTimeout(resolve, REVIEW_EDIT_DELAY_MS);
+        job.flush = () => { clearTimeout(timer); resolve(); };
+        job.cancel = () => { job.controller?.abort(); job.flush(); };
+    });
+    job.promise = ready.then(async () => {
+        if (jobs.get(key) !== job) return session;
+        job.controller = new AbortController();
+        try {
+            const runs = await updateDeepCleanReviewRuns(block[property], editedText, job.controller.signal);
+            if (jobs.get(key) === job) block[property] = runs;
+        } catch (error) {
+            if (!job.controller.signal.aborted) throw error;
+        } finally {
             if (jobs.get(key) === job) jobs.delete(key);
-        });
+        }
+        return session;
+    });
     jobs.set(key, job);
     return job.promise;
 }
