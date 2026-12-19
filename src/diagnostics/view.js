@@ -1,6 +1,6 @@
 // Owns the single local diagnostics workspace rendering.
 import { getAiRewriteDebugDisplayText } from './runtimeLog.js';
-import { formatAiCommunicationRecords } from '../aiRewrite/communicationMonitor.js';
+import { getAiCommunicationRecords, getAiCommunicationSource, renderAiCommunicationMonitor } from '../aiRewrite/communicationMonitor.js';
 import { formatDeepCleanFailures } from '../deepClean/diagnostics.js';
 import { safeHtml as escapeHtml } from '../ui/html.js';
 import { closeModal, openModal } from '../ui/modal.js';
@@ -22,11 +22,19 @@ function runtimeLogPanel() {
 }
 
 function aiContextPanel() {
+    const deepClean = getAiCommunicationSource() === 'deep-clean'
+        || (!getAiCommunicationRecords().length && getAiCommunicationRecords('deep-clean').length > 0);
     return `
         <section class="blai-diagnostics-panel" aria-labelledby="blai-diagnostics-ai-title">
             <header class="blai-diagnostics-heading">
-                <div><h2 id="blai-diagnostics-ai-title">AI 上下文</h2><p>最近 10 条普通 AI 改写记录。导出文件可能包含提示词、聊天正文和 AI 回复，分享前请检查隐私。</p></div>
+                <div><h2 id="blai-diagnostics-ai-title">AI 上下文</h2><p>每个来源保留最近 10 条记录。仅导出或清除当前来源。导出文件可能包含提示词、聊天正文和 AI 回复，分享前请检查隐私。</p></div>
                 <div class="blai-diagnostics-actions">
+                    <label>
+                        <select id="blai-ai-monitor-source" class="blai-select-box" aria-label="AI 上下文来源">
+                            <option value="rewrite">普通改写</option>
+                            <option value="deep-clean"${deepClean ? ' selected' : ''}>Deep Clean</option>
+                        </select>
+                    </label>
                     <button id="blai-ai-monitor-export" type="button">导出上下文</button>
                     <button id="blai-ai-monitor-clear" type="button">清除上下文</button>
                 </div>
@@ -120,7 +128,7 @@ export function renderDiagnostics(slots = {}) {
         </div>
     `;
     content.querySelector('#blai-ai-debug-log').textContent = getAiRewriteDebugDisplayText();
-    content.querySelector('#blai-ai-monitor-output').textContent = formatAiCommunicationRecords();
+    renderAiCommunicationMonitor();
 }
 
 export function openDiagnosticsWorkspace() {

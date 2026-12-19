@@ -4,7 +4,7 @@ import { getAppContext, initAppContext } from '../src/host/appContext.js';
 import { bindDiagnosticsEvents } from '../src/diagnostics/events.js';
 import { clearAiRewriteDebugLog, getAiRewriteDebugDisplayText, recordAiRewriteDebug } from '../src/diagnostics/runtimeLog.js';
 import { extensionName } from '../src/settings/defaults.js';
-import { clearAiCommunicationRecords, getAiCommunicationRecords, recordAiCommunicationFailure, recordAiCommunicationSuccess } from '../src/aiRewrite/communicationMonitor.js';
+import { beginAiCommunication, clearAiCommunicationRecords, getAiCommunicationRecords, recordAiCommunicationFailure, recordAiCommunicationSuccess } from '../src/aiRewrite/communicationMonitor.js';
 import { deepCleanDiagnosticsStorageKey, recordDeepCleanFailure, recordDeepCleanSuccess } from '../src/deepClean/diagnostics.js';
 import { installGlobals } from './helpers/globals.mjs';
 import { installFakeHost, installTavernHelper } from './helpers/host.mjs';
@@ -20,7 +20,7 @@ function setup(t) {
     const stub = {
         off() { return this; },
         on(type, selector, action) {
-            if (type === 'click') handlers.set(selector, action);
+            handlers.set(type + selector, action);
             return this;
         },
         remove() {}, attr() {}, append() {}, find() { return this; },
@@ -41,12 +41,14 @@ function setup(t) {
     t.after(() => {
         clearAiRewriteDebugLog();
         clearAiCommunicationRecords();
+        clearAiCommunicationRecords('deep-clean');
         initAppContext({ copyText, download, getExtensionVersion });
     });
     clearAiRewriteDebugLog();
     bindDiagnosticsEvents();
-    const click = id => handlers.get(id.startsWith('#') ? id : '#blai-diagnostics-' + id)();
-    return { files, copies, messages, store, click };
+    const click = id => handlers.get('click' + (id.startsWith('#') ? id : '#blai-diagnostics-' + id))();
+    const change = id => handlers.get('change' + id)();
+    return { files, copies, messages, store, click, change };
 }
 
 test('runtime export and clipboard keep the same ordered safe events, excluding AI context and identities', async t => {
@@ -227,6 +229,65 @@ test('AI context export keeps the newest ten records, then reports empty after c
     await click('#blai-ai-monitor-export');
     assert.equal(files.length, 1);
     assert.match(messages.at(-1), /暂无可导出的 AI 上下文/);
+});
+
+test('Deep Clean context has its own log, view, download and clear revision', async t => {
+    const { files, store, click, change, messages } = setup(t);
+    const output = {};
+    const source = { value: 'rewrite' };
+    const nodes = {
+        'blai-diagnostics-workspace': { getAttribute: () => 'false' },
+        'blai-ai-monitor-output': output,
+        'blai-ai-monitor-source': source,
+    };
+    document.getElementById = id => nodes[id];
+    recordAiRewriteDebug('run-start');
+    recordDeepCleanFailure({ schemaVersion: 1, outcome: 'failure', terminalStage: 'scan', failureCode: 'scan_failed' });
+    await Promise.resolve();
+    const before = [...store];
+    const start = () => beginAiCommunication('{"messages":[{"content":"deep prompt"}]}', 'fixture', 'deep-clean');
+    beginAiCommunication('{}', 'fixture')({ response: 'ordinary reply' });
+    for (let i = 0; i < 11; i++) start()({ response: 'deep reply ' + i });
+    const diagnostics = { reason: 'id_mismatch', partial: true, itemCount: 3, targetCount: 6, completionTokens: 27 };
+    start()({ diagnostics, error: new Error('private') });
+    assert.match(output.textContent, /ordinary reply/);
+    assert.doesNotMatch(output.textContent, /deep prompt/);
+    assert.equal(getAiCommunicationRecords().length, 1);
+    source.value = 'deep-clean';
+    change('#blai-ai-monitor-source');
+    assert.match(output.textContent, /部分成功/);
+    assert.match(output.textContent, /ID 不匹配/);
+    assert.match(output.textContent, /deep reply 10/);
+    assert.doesNotMatch(output.textContent, /ordinary reply|private/);
+    await click('#blai-ai-monitor-export');
+    const { name, data } = files[0];
+    assert.match(name, /^blai-deep-clean-ai-context-[\dTZ.-]+\.json$/);
+    assert.equal(data.kind, 'deep-clean-ai-context');
+    assert.equal(data.records.length, 10);
+    assert.equal(data.records[0].status, 'partial');
+    assert.deepEqual(data.records[0].diagnostics, diagnostics);
+    assert.equal(data.records[1].prompt, 'deep prompt');
+    assert.equal(data.records.at(-1).response, 'deep reply 2');
+    assert.doesNotMatch(JSON.stringify(data), /private|ordinary reply/);
+    await click('export-log');
+    await click('export-failures');
+    assert.doesNotMatch(JSON.stringify(files.slice(1)), /deep reply|deep prompt|ordinary reply/);
+    assert.deepEqual([...store], before);
+    const old = start();
+    const ordinary = beginAiCommunication('{}', 'fixture');
+    await click('#blai-ai-monitor-clear');
+    old({ response: 'late' });
+    ordinary({ response: 'new' });
+    assert.deepEqual(getAiCommunicationRecords('deep-clean'), []);
+    assert.equal(output.textContent, '暂无通信记录。');
+    await click('#blai-ai-monitor-export');
+    assert.equal(files.length, 3);
+    assert.match(messages.at(-1), /Deep Clean/);
+    source.value = 'rewrite';
+    change('#blai-ai-monitor-source');
+    assert.match(output.textContent, /ordinary reply/);
+    await click('#blai-ai-monitor-export');
+    assert.deepEqual(files.at(-1).data.records.map(r => r.response), ['new', 'ordinary reply']);
 });
 
 test('provider error text and unexpected helper payloads never become exported replies', async t => {

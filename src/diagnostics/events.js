@@ -10,7 +10,7 @@ import {
     showDeepCleanDiagnosticJson,
 } from './view.js';
 import { clearAiRewriteDebugLog, getAiRewriteDebugLogText } from './runtimeLog.js';
-import { clearAiCommunicationRecords } from '../aiRewrite/communicationMonitor.js';
+import { clearAiCommunicationRecords, getAiCommunicationSource, renderAiCommunicationMonitor } from '../aiRewrite/communicationMonitor.js';
 import { confirmAction, showToast } from '../ui/notifications.js';
 import { copyDiagnosticText } from './clipboard.js';
 import { downloadDiagnosticReport } from './export.js';
@@ -31,7 +31,10 @@ export function bindDiagnosticsEvents() {
     ]) {
         $(document).off('click', selector).on('click', selector, async () => {
             try {
-                if (!await downloadDiagnosticReport(kind)) showToast(empty);
+                const deepContext = kind === 'ai-context' && getAiCommunicationSource() === 'deep-clean';
+                if (!await downloadDiagnosticReport(deepContext ? 'deep-clean-ai-context' : kind)) {
+                    showToast(deepContext ? '暂无可导出的 Deep Clean 上下文' : empty);
+                }
             } catch {
                 showToast('无法启动下载，请检查宿主的下载支持和权限。');
             }
@@ -55,9 +58,14 @@ export function bindDiagnosticsEvents() {
         showToast(cleared ? '运行日志已清空' : '已清空当前页的运行日志。未能清除本地全部记录，请检查存储权限。');
     });
 
+    $(document).off('change', '#blai-ai-monitor-source').on('change', '#blai-ai-monitor-source', () => {
+        renderAiCommunicationMonitor();
+    });
+
     $(document).off('click', '#blai-ai-monitor-clear').on('click', '#blai-ai-monitor-clear', () => {
-        clearAiCommunicationRecords();
-        showToast('AI 上下文已清空');
+        const source = getAiCommunicationSource();
+        clearAiCommunicationRecords(source);
+        showToast(source === 'deep-clean' ? 'Deep Clean 上下文已清空' : 'AI 上下文已清空');
     });
 
     $(document).off('click', '[data-diagnostics-expand]').on('click', '[data-diagnostics-expand]', function() {

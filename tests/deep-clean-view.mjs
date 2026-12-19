@@ -623,6 +623,9 @@ test('diagnostics distinguish write failures from AI failures without reclassify
     assert.match(panel.innerHTML, /id="blai-diagnostics-export-log"[^>]*>导出日志/);
     assert.match(panel.innerHTML, /id="blai-diagnostics-clear-log" type="button">清除日志/);
     assert.match(panel.innerHTML, /id="blai-ai-monitor-export" type="button">导出上下文/);
+    assert.match(panel.innerHTML, /id="blai-ai-monitor-source"[^>]*aria-label="AI 上下文来源"/);
+    assert.match(panel.innerHTML, /value="rewrite"[^>]*>普通改写/);
+    assert.match(panel.innerHTML, /value="deep-clean"[^>]*>Deep Clean/);
     assert.match(panel.innerHTML, /导出文件.*聊天正文.*分享/);
     assert.match(panel.innerHTML, /id="blai-ai-monitor-clear" type="button">清除上下文/);
     assert.match(panel.innerHTML, /id="blai-diagnostics-export-failures"[^>]*>导出失败记录/);

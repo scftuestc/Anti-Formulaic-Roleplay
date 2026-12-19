@@ -86,6 +86,22 @@ test('proxy and helper snapshots hide endpoint credentials without changing requ
     }
 });
 
+test('communication snapshots keep prompt text but omit native and nested credentials', () => {
+    const config = {
+        proxy_password: 'markerPrivate', base_url: 'https://markerPrivate.invalid',
+        reverse_proxy: 'markerPrivate', responses_url: 'markerPrivate', apiKey: 'markerPrivate',
+        headers: { authorization: 'markerPrivate' }, credentials: { token: 'markerPrivate' },
+        custom_include_body: '{"extra":"markerPrivate"}', custom_api: { key: 'markerPrivate', extras: { token: 'markerPrivate' } },
+        messages: [{ role: 'user', content: 'fixture prompt', extra: 'markerPrivate' }],
+        model: 'https://markerPrivate.invalid', temperature: 0.5,
+    };
+    const snapshot = snapshotAiCommunicationRequest(config);
+    assert.doesNotMatch(snapshot, /markerPrivate/);
+    assert.equal(JSON.parse(snapshot).messages[0].content, 'fixture prompt');
+    assert.equal(JSON.parse(snapshot).temperature, 0.5);
+    assert.equal(config.proxy_password, 'markerPrivate');
+});
+
 test('legacy request failures are sanitized before display, copy, storage, DOM and runtime exposure', async t => {
     installFakeHost();
     const previous = { localStorage: globalThis.localStorage, document: globalThis.document };

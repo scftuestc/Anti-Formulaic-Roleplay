@@ -30,8 +30,8 @@ export async function downloadDiagnosticReport(kind) {
         if (!report.recentFailures.length) return false;
         // These are freshly projected copies. A custom model name can identify a private deployment.
         for (const record of report.recentFailures) delete record.mode?.model;
-    } else if (kind === 'ai-context') {
-        report.records = getAiCommunicationExportRecords();
+    } else if (kind === 'ai-context' || kind === 'deep-clean-ai-context') {
+        report.records = getAiCommunicationExportRecords(kind === 'deep-clean-ai-context' ? 'deep-clean' : 'rewrite');
         if (!report.records.length) return false;
     } else {
         throw new Error('未知诊断类型');

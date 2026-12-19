@@ -1,83 +1,88 @@
 import { formatLocalLogTime } from './logTime.js';
 import { safeAiRequestError } from './debug.js';
 import { isHostApiErrorResponse } from './response.js';
+import { formatAiFailureReason, projectAiRequestDiagnostics, safeDiagnosticModel } from '../diagnostics/fields.js';
 
 const maxAiCommunicationRecords = 10;
 const redactedCredentialValue = '[REDACTED]';
-const aiCommunicationRecords = [];
-let communicationRevision = 0;
+const rewriteLog = { records: [], revision: 0 };
+const deepCleanLog = { records: [], revision: 0 };
 const recordSeparator = '━━━━━━━━━━━━━━━━━━━━━━━━';
+const visibleRequestFields = new Set([
+    'type', 'chat_completion_source', 'source', 'custom_api', 'messages', 'ordered_prompts', 'role', 'content',
+    'n', 'stream', 'should_stream', 'should_silence', 'temperature', 'top_p', 'top_k',
+    'frequency_penalty', 'presence_penalty', 'max_tokens', 'max_completion_tokens',
+]);
+
+function communicationLog(source) {
+    return source === 'deep-clean' ? deepCleanLog : rewriteLog;
+}
+
+export function getAiCommunicationSource(documentRef = globalThis.document) {
+    return documentRef?.getElementById?.('blai-ai-monitor-source')?.value === 'deep-clean' ? 'deep-clean' : 'rewrite';
+}
 
 export function snapshotAiCommunicationRequest(requestConfig) {
-    const credentialOwner = requestConfig.custom_api;
+    // Native credentials, URLs, headers and provider-specific parameters are private by default.
     return JSON.stringify(requestConfig, function(property, value) {
-        if (this === credentialOwner && property === 'key') return redactedCredentialValue;
-        // Additional provider parameters may embed credentials, including inside stringified JSON.
-        if (property === 'custom_include_body' || property === 'custom_include_headers'
-            || property === 'custom_url' || property === 'apiurl') return redactedCredentialValue;
-        return value;
+        if (value === requestConfig || Array.isArray(this)) return value;
+        if (property === 'model') return safeDiagnosticModel(value) || redactedCredentialValue;
+        return visibleRequestFields.has(property) ? value : redactedCredentialValue;
     }, 2);
 }
 
-function appendAiCommunicationRecord(record) {
-    aiCommunicationRecords.unshift(record);
-    if (aiCommunicationRecords.length > maxAiCommunicationRecords) {
-        aiCommunicationRecords.length = maxAiCommunicationRecords;
-    }
-    if (isAiCommunicationMonitorMounted()) renderAiCommunicationMonitor();
+function refreshVisibleLog(source) {
+    if (isAiCommunicationMonitorMounted() && source === getAiCommunicationSource()) renderAiCommunicationMonitor();
 }
 
-export function beginAiCommunication(requestJson, endpoint) {
-    const revision = communicationRevision;
+export function beginAiCommunication(requestJson, endpoint, source = 'rewrite') {
+    const log = communicationLog(source);
+    const revision = log.revision;
     const startedAt = Date.now();
-    return ({ response, error }) => {
+    return ({ response, error, diagnostics }) => {
         // Clearing the monitor must not cancel the underlying request or restore its old prompt.
-        if (revision !== communicationRevision) return;
-        const record = { startedAt, endedAt: Date.now(), requestJson, endpoint };
+        if (revision !== log.revision) return;
+        const record = { startedAt, endedAt: Date.now(), requestJson, endpoint, source, diagnostics };
         if (error) recordAiCommunicationFailure({ ...record, error });
         else recordAiCommunicationSuccess({ ...record, response });
     };
 }
 
-export function recordAiCommunicationSuccess({ startedAt, endedAt, requestJson, response, endpoint, context }) {
+function appendAiCommunicationRecord({ startedAt, endedAt, requestJson, endpoint, context, source = 'rewrite', diagnostics }, outcome) {
+    const { records } = communicationLog(source);
+    records.unshift({
+        ...(context ? { context } : {}),
+        timestamp: new Date(startedAt).toISOString(),
+        durationMs: endedAt - startedAt,
+        tokenUsage: 'unavailable',
+        requestJson,
+        ...(endpoint ? { endpoint } : {}),
+        ...(diagnostics ? { diagnostics: projectAiRequestDiagnostics(diagnostics) } : {}),
+        ...outcome,
+    });
+    if (records.length > maxAiCommunicationRecords) records.length = maxAiCommunicationRecords;
+    refreshVisibleLog(source);
+}
+
+export function recordAiCommunicationSuccess(record) {
+    const { response } = record;
     if (typeof response !== 'string' || !response.trim() || isHostApiErrorResponse(response)) {
-        return recordAiCommunicationFailure({
-            startedAt, endedAt, requestJson, endpoint, context, error: new Error('接口报错或未返回有效文本'),
-        });
+        return recordAiCommunicationFailure(record);
     }
-    appendAiCommunicationRecord({
-        ...(context ? { context } : {}),
-        timestamp: new Date(startedAt).toISOString(),
-        status: 'succeeded',
-        durationMs: endedAt - startedAt,
-        tokenUsage: 'unavailable',
-        requestJson,
-        ...(endpoint ? { endpoint } : {}),
-        response,
+    appendAiCommunicationRecord(record, { status: 'succeeded', response });
+}
+
+export function recordAiCommunicationFailure(record) {
+    const safe = safeAiRequestError(record.error);
+    const message = formatAiFailureReason(record.diagnostics?.reason) || safe.message;
+    appendAiCommunicationRecord(record, {
+        status: record.diagnostics?.partial ? 'partial' : 'failed',
+        error: { name: safe.name, message, status: safe.status },
     });
 }
 
-export function recordAiCommunicationFailure({ startedAt, endedAt, requestJson, error, endpoint, context }) {
-    const errorInfo = {
-        name: error?.name,
-        message: error?.message,
-    };
-    if (error?.status !== undefined) errorInfo.status = error.status;
-    if (error?.code !== undefined) errorInfo.code = error.code;
-    appendAiCommunicationRecord({
-        ...(context ? { context } : {}),
-        timestamp: new Date(startedAt).toISOString(),
-        status: 'failed',
-        durationMs: endedAt - startedAt,
-        tokenUsage: 'unavailable',
-        requestJson,
-        ...(endpoint ? { endpoint } : {}),
-        error: errorInfo,
-    });
-}
-
-export function getAiCommunicationRecords() {
-    return aiCommunicationRecords.slice();
+export function getAiCommunicationRecords(source) {
+    return communicationLog(source).records.slice();
 }
 
 function readCommunicationPrompt(requestJson) {
@@ -91,16 +96,15 @@ function readCommunicationPrompt(requestJson) {
     }
 }
 
-export function getAiCommunicationExportRecords() {
-    return aiCommunicationRecords.map(({ timestamp, durationMs, status, requestJson, response, error }) => {
-        const record = { timestamp, durationMs, status, prompt: readCommunicationPrompt(requestJson) };
-        if (status === 'succeeded') return { ...record, response };
-        const safe = safeAiRequestError(error);
-        return { ...record, error: { name: safe.name, message: safe.message, status: safe.status } };
-    });
+export function getAiCommunicationExportRecords(source) {
+    return communicationLog(source).records.map(({ timestamp, durationMs, status, requestJson, response, error, diagnostics }) => ({
+        timestamp, durationMs, status, prompt: readCommunicationPrompt(requestJson),
+        ...(diagnostics ? { diagnostics } : {}),
+        ...(status === 'succeeded' ? { response } : { error }),
+    }));
 }
 
-export function formatAiCommunicationRecords(records = aiCommunicationRecords) {
+export function formatAiCommunicationRecords(records = rewriteLog.records) {
     if (records.length === 0) return '暂无通信记录。';
     return records.map((record) => {
         const endpoint = record.endpoint || 'AI 请求';
@@ -108,9 +112,9 @@ export function formatAiCommunicationRecords(records = aiCommunicationRecords) {
             recordSeparator,
             '【AI 请求记录 · 开始】',
             `[请求开始：${formatLocalLogTime(record.timestamp)}]`,
-            `状态: ${record.status === 'succeeded' ? '成功' : '失败'}`,
+            `状态: ${record.status === 'succeeded' ? '成功' : record.status === 'partial' ? '部分成功' : '失败'}`,
             `耗时: ${record.durationMs} ms`,
-            '令牌用量: 不可用',
+            ...(record.diagnostics ? [JSON.stringify(record.diagnostics, null, 2)] : ['令牌用量: 不可用']),
             '',
             `请求 — Veridis → ${endpoint}`,
             record.requestJson,
@@ -125,7 +129,6 @@ export function formatAiCommunicationRecords(records = aiCommunicationRecords) {
                 `消息: ${record.error.message ?? '不可用'}`,
             );
             if (record.error.status !== undefined) lines.push(`状态码: ${record.error.status}`);
-            if (record.error.code !== undefined) lines.push(`代码: ${record.error.code}`);
         }
         lines.push('', '【本次请求记录 · 结束】', recordSeparator);
         return lines.join('\n');
@@ -134,7 +137,7 @@ export function formatAiCommunicationRecords(records = aiCommunicationRecords) {
 
 export function getAiCommunicationDisplayGroups() {
     const groups = new Map();
-    for (const record of aiCommunicationRecords) {
+    for (const record of rewriteLog.records) {
         const context = record.context;
         // Legacy records have no task identity: keep each request independently copyable.
         const key = context?.startedAtMs ? JSON.stringify(context) : record;
@@ -149,13 +152,14 @@ export function getAiCommunicationDisplayGroups() {
 
 export function renderAiCommunicationMonitor(documentRef = globalThis.document) {
     const output = documentRef?.getElementById?.('blai-ai-monitor-output');
-    if (output) output.textContent = formatAiCommunicationRecords();
+    if (output) output.textContent = formatAiCommunicationRecords(communicationLog(getAiCommunicationSource(documentRef)).records);
 }
 
-export function clearAiCommunicationRecords() {
-    communicationRevision++;
-    aiCommunicationRecords.length = 0;
-    if (isAiCommunicationMonitorMounted()) renderAiCommunicationMonitor();
+export function clearAiCommunicationRecords(source = 'rewrite') {
+    const log = communicationLog(source);
+    log.revision++;
+    log.records.length = 0;
+    refreshVisibleLog(source);
 }
 
 export function isAiCommunicationMonitorMounted(documentRef = globalThis.document) {
