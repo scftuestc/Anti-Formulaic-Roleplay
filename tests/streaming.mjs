@@ -60,7 +60,7 @@ function respond(text, { splitBytes = 7, keepOpen = false, contentType = 'text/e
         }), { headers: { 'Content-Type': contentType } });
     };
 }
-const request = signal => requestAiRewriteViaProxy(buildAiRewriteGenerateRawConfig('Neutral fixture', settings), signal);
+const request = (signal, diagnostics) => requestAiRewriteViaProxy(buildAiRewriteGenerateRawConfig('Neutral fixture', settings), signal, diagnostics);
 
 test('default remains non-streaming and enabled flag reaches proxy config', () => {
     assert.equal(buildAiRewriteGenerateRawConfig('P', {}).should_stream, false);
@@ -84,6 +84,76 @@ test('DONE without finish_reason and JSON fallback are supported', async () => {
     assert.equal(await request(), '{}');
     respond(JSON.stringify({ choices: [{ message: { content: '{}' } }] }), { contentType: 'application/json;charset=utf-8' });
     assert.equal(await request(), '{}');
+});
+
+for (const streaming of [false, true]) {
+    test((streaming ? 'SSE' : 'JSON') + ' reports only safe metadata, including usage after the last token', async () => {
+        const usage = { completion_tokens: 7, completion_tokens_details: { reasoning_tokens: 0 }, private: 'secret' };
+        const message = { content: '{"private":"正文"}', reasoning_content: 'secret' };
+        const diagnostics = {};
+        if (streaming) {
+            respond(chunk('', { delta: { reasoning_content: message.reasoning_content } })
+                + chunk(message.content.slice(0, 3)) + chunk(message.content.slice(3)) + finish
+                + 'data: ' + JSON.stringify({ choices: [], usage }) + '\n\ndata: [DONE]\n\n');
+        } else {
+            respond(JSON.stringify({ choices: [{ message, finish_reason: 'stop' }], usage }), { contentType: 'application/json' });
+        }
+        assert.equal(await request(undefined, diagnostics), message.content);
+        assert.deepEqual(diagnostics, {
+            streaming, finishReason: 'stop', contentType: 'text', contentLength: message.content.length,
+            completionTokens: 7, reasoningTokenCount: 0,
+        });
+    });
+
+    test((streaming ? 'SSE' : 'JSON') + ' distinguishes empty, rejected and malformed output without retaining raw fields', async () => {
+        for (const [message, finishReason, reason, contentType] of [
+            [{ content: '' }, 'stop', 'empty_response', 'empty'],
+            [{ content: '   ', reasoning_content: 'private' }, 'stop', 'whitespace_response', 'whitespace'],
+            [{ reasoning_content: 'private', content: null }, 'stop', 'reasoning_only', 'reasoning_only'],
+            [{ content: '{}' }, 'length', 'output_truncated', 'text'],
+            [{ reasoning_content: 'private' }, 'length', 'output_truncated', 'reasoning_only'],
+            [{ content: '{}' }, 'content_filter', 'content_filtered', 'text'],
+            [{ content: '{}', refusal: 'private' }, 'stop', 'refusal', 'refusal'],
+            [{ content: [{ text: 'private' }] }, 'private', 'unsupported_response', 'non_string'],
+            [{}, 'tool_calls', 'unsupported_response', 'missing'],
+        ]) {
+            const diagnostics = {};
+            const payload = { choices: [{ [streaming ? 'delta' : 'message']: message, finish_reason: finishReason }],
+                usage: { completion_tokens: -1, completion_tokens_details: { reasoning_tokens: 'private' } } };
+            if (streaming) respond('data: ' + JSON.stringify(payload) + '\n\ndata: [DONE]\n\n');
+            else respond(JSON.stringify(payload), { contentType: 'application/json' });
+            await assert.rejects(request(undefined, diagnostics), { reason });
+            assert.deepEqual(diagnostics, {
+                streaming, contentType, finishReason: finishReason === 'private' ? 'unknown' : finishReason,
+                ...(typeof message.content === 'string' && { contentLength: message.content.length }),
+            });
+        }
+    });
+}
+
+test('proxy distinguishes alternate error envelopes from unsupported or missing choices', async () => {
+    for (const [payload, reason] of [
+        [{ quota_error: 'private' }, 'provider_error'],
+        [{ detail: 'private' }, 'provider_error'],
+        [{ choices: [{ text: 'private' }] }, 'unsupported_response'],
+        [{ choices: [] }, 'unsupported_response'],
+    ]) {
+        respond(JSON.stringify(payload), { contentType: 'application/json' });
+        const diagnostics = {};
+        await assert.rejects(request(undefined, diagnostics), { reason });
+        assert.doesNotMatch(JSON.stringify(diagnostics), /private/);
+    }
+});
+
+test('SSE trailing stop frames cannot turn an incomplete or refused reply into a result', async () => {
+    for (const [event, reason] of [
+        [chunk('{}', { finish_reason: 'length' }), 'output_truncated'],
+        [chunk('', { delta: { refusal: 'private' } }), 'refusal'],
+        [chunk([{ text: 'private' }]), 'unsupported_response'],
+    ]) {
+        respond(event + chunk('{}') + finish + 'data: [DONE]\n\n');
+        await assert.rejects(request(), { reason });
+    }
 });
 
 for (const [name, text, pattern] of [
@@ -123,7 +193,7 @@ test('ordinary rewrite and Deep Clean distinguish proxy stream and JSON response
     for (const [text, reason] of [
         [chunk('private'), 'stream_interrupted'],
         ['data: [DONE]\n\n', 'empty_response'],
-        ['data: broken-secret\n\n', 'invalid_json'],
+        ['data: broken-secret\n\n', 'invalid_stream_json'],
         ['data: {"error":{"message":"fixture-secret"}}\n\n', 'provider_error'],
     ]) {
         respond(text);
@@ -135,7 +205,7 @@ test('ordinary rewrite and Deep Clean distinguish proxy stream and JSON response
         });
     }
     respond('broken-secret', { contentType: 'application/json' });
-    assert.deepEqual((await executeDeepCleanAiRequests(run)).aiFailureCounts, { invalid_json: 1 });
+    assert.deepEqual((await executeDeepCleanAiRequests(run)).aiFailureCounts, { invalid_envelope: 1 });
 });
 
 test('Deep Clean waits after proxy 429 across batches without retrying or using up the next timeout', async t => {

@@ -30,6 +30,18 @@ function installStorage(t) {
     return { store, writes };
 }
 
+test('diagnostics keep classified response failures but omit native proxy credentials', async t => {
+    const { store } = installStorage(t);
+    recordAiRewriteDebug('fetch-start', {
+        proxy_password: 'private', base_url: 'https://private.invalid', reverse_proxy: 'private',
+        custom_include_body: '{"headers":"private"}', responses_url: 'private',
+    });
+    recordAiRewriteDebug('request-error', { reason: 'output_truncated' });
+    await Promise.resolve();
+    assert.doesNotMatch(JSON.stringify([...store]), /private/);
+    assert.equal(getAiRewriteRuntimeLog().at(-1).details.reason, 'output_truncated');
+});
+
 test('diagnostic storage writes are coalesced and keep only the latest events', async t => {
     const { store, writes } = installStorage(t);
     for (let index = 0; index < 100; index += 1) {

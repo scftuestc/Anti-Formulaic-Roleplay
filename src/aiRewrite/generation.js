@@ -8,6 +8,7 @@ import { isLukerHost } from '../integrations/luker.js';
 import { getTavernHelperGenerationApi, getTavernHelperRawGenerationApi, waitForTavernHelperGenerationApi, waitForTavernHelperRawGenerationApi } from '../integrations/tavernHelper.js';
 export { getTavernHelperGenerationApi } from '../integrations/tavernHelper.js';
 import { beginAiCommunication, snapshotAiCommunicationRequest } from './communicationMonitor.js';
+import { collectAiResponseDiagnostics } from './responseDiagnostics.js';
 
 export function getAiRewriteTransport() {
     return isLukerHost() || hasRuleRouter() ? 'sillytavern-chat-completions-proxy' : 'tavern-helper-custom-api';
@@ -47,9 +48,9 @@ export function buildAiRewriteGenerateRawConfig(prompt, aiSettings = {}, generat
     };
 }
 
-export async function callAiRewriteGenerateRaw(requestConfig, signal, transport = getAiRewriteTransport(), resolvedHelper = null) {
+export async function callAiRewriteGenerateRaw(requestConfig, signal, transport = getAiRewriteTransport(), resolvedHelper = null, diagnostics) {
     signal?.throwIfAborted();
-    if (transport === 'sillytavern-chat-completions-proxy') return requestAiRewriteViaProxy(requestConfig, signal);
+    if (transport === 'sillytavern-chat-completions-proxy') return requestAiRewriteViaProxy(requestConfig, signal, diagnostics);
     if (transport !== 'tavern-helper-custom-api') throw new Error('未知 AI 改写传输方式');
     const generationId = String(requestConfig?.generation_id || '');
     const tavernHelper = resolvedHelper || (generationId
@@ -66,6 +67,7 @@ export async function callAiRewriteGenerateRaw(requestConfig, signal, transport 
         signal?.throwIfAborted();
         const response = await tavernHelper.generateRaw(requestConfig);
         signal?.throwIfAborted();
+        if (diagnostics) collectAiResponseDiagnostics(diagnostics, null, { content: response });
         return response;
     } finally {
         signal?.removeEventListener?.('abort', stopGeneration);

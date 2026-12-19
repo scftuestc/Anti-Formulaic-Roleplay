@@ -1,6 +1,6 @@
 # 当前架构与领域契约
 
-> 类型：手册 | 状态：current | 最后核对：2026-12-19 | 适用：dev、test / manifest 3.10.x
+> 类型：手册 | 状态：current | 最后核对：2026-12-20 | 适用：dev、test / manifest 3.10.x
 
 这是按任务查询的代码地图，不是必读全文。先用下面的导航找到 owner、P-xx 陷阱、C-xx 契约和测试，再读相关源码；代码、测试及模块顶部的 `Owns ...` 注释是最终事实。
 
@@ -109,6 +109,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/aiRewrite/status.js` | 关闭只隐藏本次进度，仅当前通知能向调度层发出终止请求。Luker 的终止按钮放在完整卡片内，同一任务就地刷新以保留最小化状态和拖动位置。传统 toastr 沿用原布局 | `showAiRewriteProgress`、`notifyAiRewriteStatus`、`clearAiRewriteStatusToast` |
 | `src/aiRewrite/execution.js` | 普通消息分组执行、超时与取消、边界纠正、重试。每次运行独立保留已成功分组，协议错误不重试 | `executeAiRewriteRequests`、`cancelActiveAiRewriteRequest` |
 | `src/aiRewrite/generation.js` | 改写请求编排、传输选择和按 ID 取消，Deep Clean 复用底层调用 | `getAiRewriteTransport`、`requestAiRewrite`、`callAiRewriteGenerateRaw` |
+| `src/aiRewrite/responseDiagnostics.js` | 从 JSON、流式增量和助手结果提取有限的响应类型、结束原因、长度和令牌用量，不保存正文或推理内容 | `collectAiResponseDiagnostics`、`projectAiResponseDiagnostics` |
 | `src/aiRewrite/isolatedRequest.js` | quiet chat-completions 代理、SSE 处理和 Luker 的 custom 模型列表 | `hasRuleRouter`、`requestAiRewriteViaProxy`、`requestAiModelListViaProxy` |
 | `src/aiRewrite/settingsEvents.js` | AI 设置输入仅刷新相关字段和保存提示。切换 API 预设后同步表单和规则集保存提示 | `bindAiSettingsEvents`、`updateAiRewriteSetting`、`syncAiRewriteSettingsUI` |
 | `src/aiRewrite/modelList.js` | 模型拉取、连接状态与手填模型。按请求序号、启用状态、地址和密钥核对响应，切换 API 预设时即使连接相同也废弃旧请求 | `runAiModelsHealthCheck`、`resetAiApiCheckState`、`syncAiModelControl` |

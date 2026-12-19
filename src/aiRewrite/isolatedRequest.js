@@ -1,5 +1,6 @@
 import { getSillyTavernContextSnapshot } from '../host/context.js';
 import { getAppContext } from '../host/appContext.js';
+import { collectAiResponseDiagnostics } from './responseDiagnostics.js';
 
 export const aiRewriteProxyEndpoint = '/api/backends/chat-completions/generate';
 export const aiModelListProxyEndpoint = '/api/backends/chat-completions/status';
@@ -59,7 +60,35 @@ export function buildAiRewriteProxyBody(requestConfig) {
     return body;
 }
 
-async function readStreamedRewrite(response, signal) {
+function readResponsePart(data, diagnostics) {
+    const choices = Array.isArray(data?.choices) ? data.choices : null;
+    if (data?.error || data?.quota_error || (!choices && (data?.detail || data?.moderation || data?.message))) {
+        throw new AiProxyResponseError('provider_error', 'AI 改写接口返回错误，请检查改写接口配置');
+    }
+    const choice = choices?.find(item => item && (item.index ?? 0) === 0);
+    const message = diagnostics.streaming ? choice?.delta : choice?.message;
+    collectAiResponseDiagnostics(diagnostics, choice, message, data?.usage);
+    return typeof message?.content === 'string' ? message.content : '';
+}
+
+function validateProxyContent(content, { streaming, finishReason, contentType }) {
+    if (finishReason === 'length') throw new AiProxyResponseError('output_truncated', 'AI 改写结果被截断');
+    if (finishReason === 'content_filter') throw new AiProxyResponseError('content_filtered', 'AI 改写结果被接口过滤');
+    if (finishReason === 'aborted' || finishReason === 'insufficient_system_resource') {
+        throw new AiProxyResponseError('provider_error', 'AI 改写接口提前终止生成');
+    }
+    if (contentType === 'refusal') throw new AiProxyResponseError('refusal', 'AI 改写接口拒绝回答');
+    if (contentType === 'non_string' || (!streaming && contentType === 'missing')
+        || finishReason === 'tool_calls' || finishReason === 'function_call') {
+        throw new AiProxyResponseError('unsupported_response', 'AI 改写接口返回不支持的响应格式');
+    }
+    if (contentType === 'reasoning_only') throw new AiProxyResponseError('reasoning_only', 'AI 改写接口仅返回推理内容');
+    if (contentType === 'whitespace') throw new AiProxyResponseError('whitespace_response', 'AI 改写接口仅返回空白字符');
+    if (!content) throw new AiProxyResponseError('empty_response', 'AI 改写代理返回空响应');
+    return content;
+}
+
+async function readStreamedRewrite(response, signal, diagnostics) {
     let reader;
     const cancel = () => { reader?.cancel().catch(() => {}); };
     try {
@@ -76,21 +105,17 @@ async function readStreamedRewrite(response, signal) {
             signal?.throwIfAborted();
             if (done) break;
             const text = String(value?.data ?? '').trim();
+            if (value?.type === 'error') throw new AiProxyResponseError('provider_error', 'AI 改写流式接口返回错误，请检查改写接口配置');
             if (text === '[DONE]') { completed = true; break; }
             if (!text) continue;
-            if (value?.type === 'error') throw new AiProxyResponseError('provider_error', 'AI 改写流式接口返回错误，请检查改写接口配置');
             let data;
             try { data = JSON.parse(text); }
-            catch { throw new AiProxyResponseError('invalid_json', 'AI 改写流式返回格式错误，未应用改写'); }
-            if (data?.error) throw new AiProxyResponseError('provider_error', 'AI 改写流式接口返回错误，请检查改写接口配置');
-            const choice = data?.choices?.find(item => (item.index ?? 0) === 0);
-            if (typeof choice?.delta?.content === 'string') content += choice.delta.content;
-            if (choice?.finish_reason != null) completed = true;
+            catch { throw new AiProxyResponseError('invalid_stream_json', 'AI 改写流式返回格式错误，未应用改写'); }
+            content += readResponsePart(data, diagnostics);
         }
         signal?.throwIfAborted();
-        if (!completed) throw new AiProxyResponseError('stream_interrupted', 'AI 改写流式响应中断，未应用改写');
-        if (!content.trim()) throw new AiProxyResponseError('empty_response', 'AI 改写代理返回空响应或不支持的响应格式');
-        return content;
+        if (!completed && !diagnostics.finishReason) throw new AiProxyResponseError('stream_interrupted', 'AI 改写流式响应中断，未应用改写');
+        return validateProxyContent(content, diagnostics);
     } finally {
         signal?.removeEventListener('abort', cancel);
         if (reader) {
@@ -132,7 +157,7 @@ export async function requestAiModelListViaProxy(connection, context = getSillyT
         .sort();
 }
 
-export async function requestAiRewriteViaProxy(requestConfig, signal) {
+export async function requestAiRewriteViaProxy(requestConfig, signal, diagnostics = {}) {
     const context = getSillyTavernContextSnapshot();
     const headers = getHostRequestHeaders(context);
     signal?.throwIfAborted();
@@ -153,18 +178,16 @@ export async function requestAiRewriteViaProxy(requestConfig, signal) {
         }
         throw error;
     }
-    const contentType = response.headers?.get?.('content-type') || '';
-    if (contentType.includes('text/event-stream') || (requestConfig.should_stream === true && !contentType.includes('application/json'))) {
-        return readStreamedRewrite(response, signal);
-    }
+    const contentType = (response.headers?.get?.('content-type') || '').toLowerCase();
+    diagnostics.streaming = contentType.includes('text/event-stream')
+        || (requestConfig.should_stream === true && !contentType.includes('application/json'));
+    if (diagnostics.streaming) return readStreamedRewrite(response, signal, diagnostics);
     let data;
     try { data = await response.json(); }
     catch (error) {
         if (!(error instanceof SyntaxError)) throw error;
-        throw new AiProxyResponseError('invalid_json', 'AI 改写代理返回格式错误');
+        throw new AiProxyResponseError('invalid_envelope', 'AI 改写代理返回格式错误');
     }
-    if (data?.error) throw new AiProxyResponseError('provider_error', 'AI 改写代理返回错误，请检查改写接口配置');
-    const content = data?.choices?.[0]?.message?.content;
-    if (typeof content !== 'string' || !content.trim()) throw new AiProxyResponseError('empty_response', 'AI 改写代理返回空响应或不支持的响应格式');
-    return content;
+    const content = readResponsePart(data, diagnostics);
+    return validateProxyContent(content, diagnostics);
 }

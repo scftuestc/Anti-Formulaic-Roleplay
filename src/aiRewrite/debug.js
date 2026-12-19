@@ -4,7 +4,7 @@
 import { extensionName } from '../settings/defaults.js';
 import { logger } from '../log.js';
 import { formatLocalLogTime } from './logTime.js';
-import { safeDiagnosticModel, safeDiagnosticTime } from '../diagnostics/fields.js';
+import { formatAiFailureReason, safeDiagnosticModel, safeDiagnosticTime } from '../diagnostics/fields.js';
 
 const debugLogStorageKey = `${extensionName}_ai_rewrite_debug_events`;
 const criticalDebugLogStorageKey = `${extensionName}_ai_rewrite_critical_debug_events`;
@@ -166,7 +166,8 @@ function sanitizeDebugValue(value, depth = 0) {
                 return;
             }
             if (/^(prompt|promptTemplate|aiPromptTemplate|rewritten|originalMessage|messageText|text|preview|rawResponse)$/i.test(key)
-                || /^(baseUrl|apiurl|headers|customHeaders|custom_headers|custom_include_headers|custom_url|custom_api)$/i.test(key)
+                || /^(base_?url|apiurl|headers|customHeaders|custom_headers|custom_include_headers|custom_include_body|custom_url|custom_api)$/i.test(key)
+                || /^(key|proxy_password|reverse_proxy|responses_url|reasoning_content|messages|ordered_prompts)$/i.test(key)
                 || /api.?key|authorization/i.test(key)) {
                 output[key] = '[redacted]';
                 return;
@@ -185,7 +186,6 @@ const failureStages = new Set([
     'streaming-processor-install-failed', 'task-ended', 'task-cancelled', 'popup-cleared', 'request-aborted', 'run-cancelled',
 ]);
 const safeFailureReasons = new Set([
-    'invalid_json', 'provider_error', 'stream_interrupted', 'empty_response',
     'host-api-error', 'not-json-object', 'json-parse-error', 'invalid-rewrite-map', 'invalid-rewrite-value', 'rewrite-count-mismatch',
     '请求已取消', '请求超时', '请求未完成', '请求失败，请检查连接和接口配置', 'API 返回未知改写 id',
     'request-cancelled', 'request-failed', 'user-dismissed', 'program-fallback', 'superseded-by-new-generation',
@@ -206,7 +206,8 @@ function safeRequestDetails(details) {
     if (typeof details?.generationId === 'string' && /^generation-\d+$/.test(details.generationId)) safe.generationId = details.generationId;
     if (typeof details?.group === 'string' && /^batch-\d+$/.test(details.group)) safe.group = details.group;
     const reason = details?.reason;
-    if (safeFailureReasons.has(reason) || (typeof reason === 'string' && /^请求失败 \(HTTP [1-5]\d\d\)$/.test(reason))) {
+    if (safeFailureReasons.has(reason) || formatAiFailureReason(reason)
+        || (typeof reason === 'string' && /^请求失败 \(HTTP [1-5]\d\d\)$/.test(reason))) {
         safe.reason = reason;
     }
     return safe;

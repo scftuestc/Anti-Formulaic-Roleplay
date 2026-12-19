@@ -1,4 +1,44 @@
 // Owns validation of shared local diagnostic fields. Model names stay out of shared reports.
+import { projectAiResponseDiagnostics } from '../aiRewrite/responseDiagnostics.js';
+
+const aiFailures = {
+    missing_connection: '连接配置不完整',
+    configuration: '请求参数错误',
+    request_error: '请求异常',
+    timeout: '超时',
+    stream_interrupted: '流式响应中断',
+    provider_error: '接口返回错误',
+    empty_response: '响应为空或缺少正文',
+    whitespace_response: '正文只有空白字符',
+    reasoning_only: '仅返回推理内容',
+    unsupported_response: '响应结构不受支持',
+    output_truncated: '输出达到长度限制',
+    content_filtered: '内容被过滤',
+    refusal: '模型拒答',
+    invalid_envelope: '接口返回的 JSON 无法解析',
+    invalid_stream_json: '流式事件 JSON 无法解析',
+    invalid_json: '改写结果 JSON 格式错误',
+    id_mismatch: '目标数量或 ID 不匹配',
+    invalid_value: '改写结果类型错误',
+    target_mismatch: '改写范围不匹配',
+};
+
+export function formatAiFailureReason(code) {
+    if (typeof code !== 'string') return '';
+    if (Object.hasOwn(aiFailures, code)) return aiFailures[code];
+    return /^http_[1-5]\d{2}$/.test(code) ? 'HTTP ' + code.slice(5) : '';
+}
+
+export function projectAiRequestDiagnostics(value) {
+    const result = projectAiResponseDiagnostics(value);
+    if (formatAiFailureReason(value?.reason)) result.reason = value.reason;
+    if (typeof value?.partial === 'boolean') result.partial = value.partial;
+    for (const key of ['itemCount', 'targetCount', 'promptLength']) {
+        if (Number.isSafeInteger(value?.[key]) && value[key] >= 0) result[key] = value[key];
+    }
+    return result;
+}
+
 export function safeDiagnosticTime(value) {
     if (typeof value !== 'string' || value.length !== 24) return '';
     const date = new Date(value);
