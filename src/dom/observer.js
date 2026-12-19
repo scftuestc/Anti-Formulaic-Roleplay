@@ -1,8 +1,7 @@
 /** Owns host DOM observation, Diff-button projection, and chat-input rewriting. Finalized message text is not mutated here. */
 import { getAppContext } from '../host/appContext.js';
 import { streamingRuntimeState } from '../host/streamingState.js';
-import { programRuntimeState } from '../rules/state.js';
-import { applyScopedReplacements, buildProcessors } from '../rules/engine.js';
+import { applyScopedReplacementsWithTrackedRanges, buildProcessors } from '../rules/engine.js';
 import { isAllowedChatInputElement, isProtectedNode } from './protection.js';
 import { syncPersonaDescriptionProtectionControl } from '../ui/personaProtection.js';
 import { getLatestTrackableDiffIndices, isAssistantMessage } from '../diff/tracking.js';
@@ -29,6 +28,48 @@ function collectDiffButtonIndex(messageNode, retainedDiffIndices, touchedMessage
     if (!retainedDiffIndices.has(index) || touchedMessageIndices.has(index)) return -1;
     touchedMessageIndices.add(index);
     return index;
+}
+
+function rewriteChatInput(field) {
+    if (!isAllowedChatInputElement(field) || isProtectedNode(field) || !buildProcessors().length) return;
+    const { value, selectionStart: start, selectionEnd: end, selectionDirection } = field;
+    // Track the characters just inside the selection. Empty ranges at scope
+    // boundaries are excluded by the engine, and a selection can span scopes.
+    const anchors = [];
+    if (start < end) anchors.push({ start, end: start + 1 });
+    if (end > 0) anchors.push({ start: end - 1, end });
+    const { text, ranges } = applyScopedReplacementsWithTrackedRanges(value, anchors);
+    if (value === text) return;
+    const nextEnd = ranges.at(-1)?.end ?? 0;
+    field.value = text;
+    field.setSelectionRange(start === end ? nextEnd : ranges[0].start, nextEnd, selectionDirection);
+}
+
+function observeChatInput() {
+    const compositions = new WeakMap();
+    document.addEventListener('compositionstart', ({ target }) => {
+        if (isAllowedChatInputElement(target)) compositions.set(target, { active: true, initial: target.value });
+    }, true);
+    document.addEventListener('blur', ({ target }) => {
+        if (compositions.get(target)?.active) compositions.delete(target);
+    }, true);
+    document.addEventListener('input', ({ target, isComposing }) => {
+        if (isComposing || compositions.get(target)?.active) return;
+        compositions.delete(target);
+        rewriteChatInput(target);
+    }, true);
+    document.addEventListener('compositionend', ({ target }) => {
+        const session = compositions.get(target);
+        if (!session) return;
+        session.active = false;
+        const committed = target.value;
+        // Some IMEs send one last input after compositionend. Only fill in if it never arrives.
+        setTimeout(() => {
+            if (compositions.get(target) !== session) return;
+            compositions.delete(target);
+            if (target.isConnected && target.value === committed && committed !== session.initial) rewriteChatInput(target);
+        }, 0);
+    }, true);
 }
 
 export function initDomObserver({ injectDiffButtons }) {
@@ -80,22 +121,5 @@ export function initDomObserver({ injectDiffButtons }) {
     }, 800);
     window.addEventListener('beforeunload', () => clearInterval(theaterIntervalId), { once: true });
 
-    document.addEventListener('input', (e) => {
-        const el = e.target;
-        if (!isAllowedChatInputElement(el) || isProtectedNode(el)) return;
-        buildProcessors();
-        if (programRuntimeState.activeProcessors.length === 0) return;
-        const originalVal = el.value || '';
-        const cleanedVal = applyScopedReplacements(originalVal);
-        if (originalVal !== cleanedVal) {
-            const start = el.selectionStart;
-            isPurifying = true;
-            try {
-                el.value = cleanedVal;
-                try { el.setSelectionRange(start, start); } catch (err) {}
-            } finally {
-                isPurifying = false;
-            }
-        }
-    }, true);
+    observeChatInput();
 }

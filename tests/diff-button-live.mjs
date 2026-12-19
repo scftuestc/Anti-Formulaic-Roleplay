@@ -10,6 +10,7 @@ import { isAllowedChatInputElement, isProtectedNode } from '../src/dom/protectio
 import { installFakeHost, installHostEvents, makeAssistantMessage } from './helpers/host.mjs';
 import { ensureMessageDiffButton } from '../src/diff/view.js';
 import { streamingRuntimeState } from '../src/host/streamingState.js';
+import { markRegexDirty } from '../src/rules/state.js';
 
 function makeElement(className = '', attributes = {}) {
     const node = {
@@ -85,12 +86,14 @@ function makeChatFixture() {
     };
     chatEl.querySelectorAll = (selector) => (selector === '.mes' ? [messageNode] : []);
 
+    const listeners = new Map();
     const documentStub = {
         getElementById: (id) => (id === 'chat' ? chatEl : null),
         querySelector: () => null,
         querySelectorAll: () => [],
         createElement: (tagName) => ({ ...makeElement(), tagName: String(tagName).toUpperCase() }),
-        addEventListener() {},
+        addEventListener(type, handler) { listeners.set(type, handler); },
+        emit(type, target, fields) { listeners.get(type)?.({ target, ...fields }); },
         body: makeElement('body'),
     };
     return { messageNode, buttonArea, swipeParent, chatEl, document: documentStub };
@@ -98,15 +101,15 @@ function makeChatFixture() {
 
 function installLiveChat(t, message = makeAssistantMessage('answer'), eventTypes = []) {
     const fixture = makeChatFixture();
-    const { host } = installFakeHost({ chat: [message] });
+    const { host, settings } = installFakeHost({ chat: [message] });
     const events = installHostEvents(t, eventTypes);
     t.after(installGlobals({ document: fixture.document, requestAnimationFrame: undefined }));
     t.after(() => { streamingRuntimeState.isStreamingGeneration = false; });
-    return { fixture, host, events };
+    return { fixture, host, events, settings };
 }
 
 function observeButtons(t) {
-    const { fixture } = installLiveChat(t);
+    const { fixture, settings } = installLiveChat(t);
     const injected = [];
     const callbacks = [];
     t.after(installGlobals({
@@ -119,8 +122,100 @@ function observeButtons(t) {
         clearInterval() {},
     }));
     initDomObserver({ injectDiffButtons: indices => injected.push(indices) });
-    return { fixture, injected, notify: callbacks[0] };
+    return { fixture, settings, injected, notify: callbacks[0] };
 }
+
+function observeComposer(t) {
+    const { settings } = observeButtons(t);
+    settings.skipUserMessages = false;
+    settings.scopeTags = [{ startTag: '<keep>' }];
+    settings.rules = [{ subRules: [
+        { targets: ['甲'], replacements: ['甲乙'] },
+        { targets: ['缩短'], replacements: ['短'] },
+    ] }];
+    markRegexDirty();
+    t.after(() => markRegexDirty());
+    const field = Object.assign(makeElement(), {
+        isConnected: true, value: '', selectionStart: 0, selectionEnd: 0, selectionDirection: 'none',
+        matches: selector => selector === '#send_textarea',
+        setSelectionRange(start, end, direction) {
+            this.selectionStart = start;
+            this.selectionEnd = end;
+            this.selectionDirection = direction;
+        },
+    });
+    const emit = (type, fields) => document.emit(type, field, fields);
+    return { field, emit, settings };
+}
+
+test('composer waits for IME commit and handles a trailing input only once', t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const { field, emit } = observeComposer(t);
+    emit('compositionstart');
+    Object.assign(field, { value: '甲', selectionStart: 1, selectionEnd: 1 });
+    emit('input', { isComposing: true });
+    assert.equal(field.value, '甲');
+    emit('input');
+    assert.equal(field.value, '甲');
+    emit('compositionend');
+    emit('input', { isComposing: false });
+    t.mock.timers.tick(1);
+    assert.equal(field.value, '甲乙');
+    assert.equal(field.selectionStart, 2);
+    assert.equal(field.selectionEnd, 2);
+});
+
+test('composer handles IME commit without a final input and ignores stale or protected drafts', t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const { field, emit, settings } = observeComposer(t);
+    function commit() {
+        field.value = '';
+        emit('compositionstart');
+        Object.assign(field, { value: '缩短甲', selectionStart: 2, selectionEnd: 2 });
+        emit('compositionend');
+    }
+    commit();
+    t.mock.timers.tick(1);
+    assert.equal(field.value, '短甲乙');
+    assert.equal(field.selectionStart, 1);
+    commit();
+    field.value = '甲新稿';
+    t.mock.timers.tick(1);
+    assert.equal(field.value, '甲新稿');
+    commit();
+    emit('compositionstart');
+    t.mock.timers.tick(1);
+    assert.equal(field.value, '缩短甲');
+    emit('blur');
+    emit('input');
+    assert.equal(field.value, '短甲乙');
+    commit();
+    field.isConnected = false;
+    t.mock.timers.tick(1);
+    assert.equal(field.value, '缩短甲');
+    field.isConnected = true;
+    commit();
+    settings.skipUserMessages = true;
+    t.mock.timers.tick(1);
+    assert.equal(field.value, '缩短甲');
+});
+
+test('composer tracks both selection edges across protected text and respects isComposing alone', t => {
+    const { field, emit } = observeComposer(t);
+    const protectedText = '<keep>甲</keep>';
+    const end = 1 + protectedText.length + 2;
+    Object.assign(field, {
+        value: '甲' + protectedText + '缩短甲',
+        selectionStart: 1, selectionEnd: end, selectionDirection: 'backward',
+    });
+    emit('input', { isComposing: true });
+    assert.equal(field.value, '甲' + protectedText + '缩短甲');
+    emit('input');
+    assert.equal(field.value, '甲乙' + protectedText + '短甲乙');
+    assert.equal(field.selectionStart, 2);
+    assert.equal(field.selectionEnd, end);
+    assert.equal(field.selectionDirection, 'backward');
+});
 
 test('input rewriting only accepts the composer and respects user and plugin protections', () => {
     const { settings } = installFakeHost();

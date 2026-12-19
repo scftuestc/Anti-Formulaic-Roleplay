@@ -126,7 +126,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/diff/background.js`、`worker.js` | Difference 文档渲染和 Deep Clean 审核共用的 Worker 调度与取消 | `renderDiffDocumentInBackground`、`compareTextPairsInBackground` |
 | `src/diff/relatedRules.js` | 根据选区和上下文查找相关规则 | `findRelatedRulesForDiffChange` |
 | `src/diff/tracking.js`、`retention.js` | 选出窗口内最近的非用户消息，裁剪窗口外的阶段记录 | `getLatestAssistantMessageIndices`、`maintainDiffRetention` |
-| `src/dom/observer.js`、`src/dom/protection.js` | 观察消息 DOM 变化，筛选允许处理的节点和输入框 | `initDomObserver`、`isProtectedNode`、`isAllowedChatInputElement` |
+| `src/dom/observer.js`、`src/dom/protection.js` | 观察消息 DOM 变化，筛选允许处理的节点和输入框。聊天输入框组合输入期间暂停替换，结束后优先处理末次 `input`，没有该事件时只补处理仍连接且内容未变的输入框。通过 `applyScopedReplacementsWithTrackedRanges` 校正光标和选区 | `initDomObserver`、`isProtectedNode`、`isAllowedChatInputElement` |
 | `src/diff/view.js` | 在消息栏创建、更新和清理透视按钮 | `ensureMessageDiffButton`、`injectDiffButtons` |
 
 ### Deep Clean 与 Shujuku
