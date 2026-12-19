@@ -110,6 +110,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/aiRewrite/execution.js` | 普通消息分组执行、超时与取消、边界纠正、重试。每次运行独立保留已成功分组，协议错误不重试 | `executeAiRewriteRequests`、`cancelActiveAiRewriteRequest` |
 | `src/aiRewrite/generation.js` | 改写请求编排、传输选择和按 ID 取消，Deep Clean 复用底层调用 | `getAiRewriteTransport`、`requestAiRewrite`、`callAiRewriteGenerateRaw` |
 | `src/aiRewrite/responseDiagnostics.js` | 从 JSON、流式增量和助手结果提取有限的响应类型、结束原因、长度和令牌用量，不保存正文或推理内容 | `collectAiResponseDiagnostics`、`projectAiResponseDiagnostics` |
+| `src/aiRewrite/deepSeek.js` | 仅官方 DeepSeek 模板应用思考、输出格式和采样约束。Luker 原生路径由宿主转换思考参数，兼容路径经附加主体传入 | `applyDeepSeekOptions` |
 | `src/aiRewrite/isolatedRequest.js` | quiet chat-completions 代理、SSE 处理和 Luker 的自定义及供应商模型列表 | `hasRuleRouter`、`requestAiRewriteViaProxy`、`requestAiModelListViaProxy` |
 | `src/aiRewrite/providers.js` | 供应商模板、固定地址与改写能力。DeepSeek 思考强度和 JSON 模式归连接所有，未配置时关闭思考并使用 JSON Object。API 预设、迁移、普通改写任务和 Deep Clean 共用连接快照。旧配置保留自定义地址，规则集不保存供应商 | `getAiProvider`、`getAiProviderIssue`、`resolveAiEndpoint`、`snapshotAiConnection` |
 | `src/aiRewrite/settingsEvents.js` | 切换供应商时退出当前 API 预设，有输入时先确认再清空密钥、模型和请求参数。AI 设置输入仅刷新相关字段和保存提示。切换 API 预设后同步表单和规则集保存提示 | `bindAiSettingsEvents`、`updateAiRewriteSetting`、`syncAiRewriteSettingsUI` |
@@ -204,7 +205,7 @@ index.js（唯一直接导入宿主模块的组合根）
 3. **普通聊天保存只允许 `chat/persistence.js` 入队。** 其他模块不得直接调用 `saveChat`。Deep Clean 独立走 `/api/chats/save`，保留 `force: false` 和宿主版本检查。写前重读不能替代服务端原子版本校验。
 4. **Diff 阶段元数据只允许 `diff/messageMeta.js` 写入。** 新字段必须同时更新 canonical 校验、读取、比较、迁移、裁剪和 Swipe 重编号。
 5. **Program 规则只允许 `rules/engine.js` 执行。** AI 匹配、Deep Clean、DOM 预览和流式预览都必须复用同一编译/替换语义。
-6. **生成和模型列表分别选择传输。** 改写与 Deep Clean 经 `aiRewrite/generation.js`，Luker 或检测到 `CultivationRuleRouter` 时走 `isolatedRequest.js` 的 quiet 代理，其余走 TavernHelper。模型列表由 `aiRewrite/modelList.js` 分派，仅 Luker 走代理，其他宿主调用助手的 `getModelList`。Luker 的四个内置模板只向 `/status` 发送对应来源、固定地址和非空插件密钥，防止回退到宿主密钥。自定义连接沿用原鉴权。DeepSeek、OpenAI 使用现有兼容对话补全生成，Gemini、Anthropic 仅开放模型列表。UI、Deep Clean 和诊断不得自行向模型服务发起 HTTP 请求。全局助手发现统一经 `integrations/tavernHelper.js`，Luker 不读助手全局对象。
+6. **生成和模型列表分别选择传输。** 改写与 Deep Clean 经 `aiRewrite/generation.js`，Luker 或检测到 `CultivationRuleRouter` 时走 `isolatedRequest.js` 的 quiet 代理，其余走 TavernHelper。模型列表由 `aiRewrite/modelList.js` 分派，仅 Luker 走代理，其他宿主调用助手的 `getModelList`。Luker 的四个内置模板只向 `/status` 发送对应来源、固定地址和非空插件密钥，防止回退到宿主密钥。自定义连接沿用原鉴权。DeepSeek 在 Luker 上经原生 `deepseek` 来源生成，固定 `base_url` 并提供非空 `proxy_password`，在 SillyTavern 上仍走 `custom`。OpenAI 使用兼容对话补全生成，Gemini、Anthropic 仅开放模型列表。UI、Deep Clean 和诊断不得自行向模型服务发起 HTTP 请求。全局助手发现统一经 `integrations/tavernHelper.js`，Luker 不读助手全局对象。
 7. **Deep Clean 资源写入只允许 `deepClean/apply/*` 的 unit。** 不得在扫描、Review 或 UI 中直接写世界书/人设/角色/聊天。
 8. **Shujuku 持久结构只允许 `src/shujuku/**` 解释。** 上层只消费单元格读取/写入结果。
 9. **UI 只投影状态和转发动作，不决定净化、AI 或保存策略。** Luker 输入框按钮只管理自己的 `#blai-composer-button-bar`。普通 SillyTavern 在启动和切换开关时同步助手脚本。另有工具页旧脚本维护，须经用户确认。同步与维护都只删除完全匹配的自有脚本，保留同 ID 的用户修改。

@@ -54,7 +54,7 @@ https://github.com/scftuestc/Anti-Formulaic-Roleplay.git
 2. **连接模型**　选择 DeepSeek 或 OpenAI，粘贴 API Key，点刷新后选择模型。使用中转或自建服务时选「自定义」，填写兼容对话补全的 Base URL。改写时会将命中的文字、上下文和改写要求发送给这项服务。
 3. **试一次改写**　在「净化前文透视」里点击「AI 改写」。手动和自动改写都只处理命中 AI 规则的句子，默认规则集已包含这类规则。
 
-DeepSeek 和 OpenAI 模板使用现有对话补全接口。Gemini 和 Anthropic 模板目前仅支持拉取模型。拉取成功只表示拿到了列表，具体模型能否改写请用单条消息验证。SillyTavern 的列表取决于酒馆助手支持的接口。
+DeepSeek 在 Luker 使用原生对话补全，在 SillyTavern 使用兼容接口。OpenAI 使用兼容对话补全。Gemini 和 Anthropic 模板目前仅支持拉取模型。拉取成功只表示拿到了列表，具体模型能否改写请用单条消息验证。SillyTavern 的列表取决于酒馆助手支持的接口。
 
 旧连接和旧 API 预设保留为「自定义」。切换供应商会退出当前 API 预设，替换地址并清空密钥、模型列表、所选模型以及请求参数中的附加项和排除项。要保留原连接，请先另存 API 预设。重新选择已保存的预设即可恢复。
 

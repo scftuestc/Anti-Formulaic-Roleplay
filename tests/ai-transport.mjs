@@ -17,6 +17,72 @@ import { requestAiModelListViaProxy } from '../src/aiRewrite/isolatedRequest.js'
 
 const settings = makeRewriteSettings([], { streamingEnabled: true }).aiRewrite;
 
+const deepseek = { ...settings, providerId: 'deepseek', baseUrl: 'https://api.deepseek.com',
+    model: 'deepseek-flash', maxTokens: 2048, temperature: 0.3, topK: 25, topP: 0.7,
+    frequencyPenalty: 0.6, presencePenalty: -1, repetitionPenalty: 1.2 };
+
+test('Luker uses a quiet native DeepSeek request with plugin credentials and non-thinking JSON by default', async t => {
+    const { host } = installFakeHost();
+    const reads = installRewriteHost(t, { luker: true }, host);
+    const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({
+        choices: [{ message: { content: '{}', reasoning_content: 'hidden' } }],
+    }));
+    assert.equal(await requestAiRewrite('JSON', deepseek), '{}');
+    const [path, options] = fetch.mock.calls[0].arguments;
+    const body = JSON.parse(options.body);
+    assert.equal(path, '/api/backends/chat-completions/generate');
+    assert.equal(body.chat_completion_source, 'deepseek');
+    assert.equal(body.base_url, deepseek.baseUrl);
+    assert.equal(body.proxy_password, deepseek.apiKey);
+    assert.equal(body.type, 'quiet');
+    assert.equal(body.stream, true);
+    assert.equal(body.reasoning_effort, 'off');
+    assert.equal(body.temperature, 0.3);
+    assert.equal(body.max_tokens, 2048);
+    assert.deepEqual(body.messages, [{ role: 'user', content: 'JSON' }]);
+    assert.deepEqual(JSON.parse(body.custom_include_body), { response_format: { type: 'json_object' } });
+    for (const name of ['top_p', 'top_k', 'presence_penalty', 'frequency_penalty', 'custom_url', 'custom_include_headers']) {
+        assert.equal(Object.hasOwn(body, name), false);
+    }
+    assert.equal(reads(), 0);
+});
+
+test('DeepSeek thinking and prompt JSON controls override conflicting advanced parameters in both host paths', async t => {
+    const { host } = installFakeHost();
+    const ai = { ...deepseek, jsonMode: 'prompt', thinkingMode: 'low',
+        excludedParameters: 'thinking,reasoning_effort,max_tokens',
+        additionalParameters: JSON.stringify({ model: 'other', messages: [], thinking: { type: 'disabled' },
+            reasoning_effort: 'high', response_format: {}, temperature: 2, top_k: 2, repetition_penalty: 1.1,
+            logprobs: true, seed: 7 }) };
+    const generateRaw = t.mock.fn(async () => '{}');
+    installRewriteHost(t, { hasHelper: true }, host, { generateRaw, stopGenerationById() {} });
+    await requestAiRewrite('JSON', ai);
+    const api = generateRaw.mock.calls[0].arguments[0].custom_api;
+    assert.equal(api.source, 'custom');
+    assert.equal(api.key, ai.apiKey);
+    assert.equal(api.temperature, undefined);
+    assert.deepEqual(api.custom_include_body, { seed: 7, thinking: { type: 'enabled' }, reasoning_effort: 'low' });
+    assert.ok(api.custom_exclude_body.includes('max_tokens'));
+    assert.ok(!api.custom_exclude_body.includes('thinking'));
+    const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ choices: [{ message: { content: '{}' } }] }));
+    globalThis.CultivationRuleRouter = {};
+    await requestAiRewrite('JSON', ai);
+    const custom = JSON.parse(fetch.mock.calls[0].arguments[1].body);
+    assert.equal(custom.chat_completion_source, 'custom');
+    assert.equal(custom.proxy_password, undefined);
+    assert.deepEqual(JSON.parse(custom.custom_include_body), api.custom_include_body);
+    globalThis.Luker = { getContext: () => host };
+    for (const thinkingMode of ['low', 'high', 'max']) {
+        await requestAiRewrite('JSON', { ...ai, thinkingMode });
+        const native = JSON.parse(fetch.mock.calls.at(-1).arguments[1].body);
+        assert.equal(native.reasoning_effort, thinkingMode);
+        assert.equal(native.temperature, undefined);
+        assert.equal(native.max_tokens, undefined);
+        assert.equal(native.top_p, 0.95);
+        assert.deepEqual(JSON.parse(native.custom_include_body), { seed: 7 });
+    }
+});
+
 test('official model discovery uses only the Luker status endpoint and each native provider source', async t => {
     const { host } = installFakeHost();
     const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ data: [{ id: 'fixture-model' }] }));

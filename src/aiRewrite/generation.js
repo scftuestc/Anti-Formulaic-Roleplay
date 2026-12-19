@@ -4,6 +4,7 @@ import { logger } from '../log.js';
 import { recordAiRewriteDebug, safeAiRequestError } from './debug.js';
 import { parseAiRequestOptions } from './requestOptions.js';
 import { getAiProviderIssue, resolveAiEndpoint } from './providers.js';
+import { applyDeepSeekOptions } from './deepSeek.js';
 import { AiProxyResponseError, aiRewriteProxyEndpoint, buildAiRewriteProxyBody, hasRuleRouter, requestAiRewriteViaProxy } from './isolatedRequest.js';
 import { isLukerHost } from '../integrations/luker.js';
 import { getTavernHelperGenerationApi, getTavernHelperRawGenerationApi, waitForTavernHelperGenerationApi, waitForTavernHelperRawGenerationApi } from '../integrations/tavernHelper.js';
@@ -43,6 +44,7 @@ export function buildAiRewriteGenerateRawConfig(prompt, aiSettings = {}, generat
     Object.assign(customIncludeBody, additional);
     for (const field of excluded) delete customIncludeBody[field];
     if (excluded.length) customApi.custom_exclude_body = excluded;
+    if (providerId === 'deepseek') applyDeepSeekOptions(customApi, aiSettings, isLukerHost());
 
     return {
         generation_id: String(generationId || ''),
@@ -116,8 +118,8 @@ export async function requestAiRewrite(prompt, aiSettings, signal, task = null) 
         transport,
         helperGenerationId,
         model: aiSettings.model,
-        apiSource: 'custom',
-        responseFormat: 'json_object',
+        apiSource: requestConfig.custom_api.source,
+        responseFormat: requestConfig.custom_api.custom_include_body.response_format?.type === 'json_object' ? 'json_object' : 'prompt',
         sampling: {
             temperature: sampling.temperature,
             topP: sampling.topP,
