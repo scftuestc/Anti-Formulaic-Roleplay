@@ -17,6 +17,16 @@ let deepCleanGenerationSequence = 0;
 const requestStates = new WeakMap();
 const recoverableFailures = new Set(['empty_response', 'whitespace_response', 'invalid_json', 'id_mismatch', 'invalid_value']);
 
+function recoveryGroups({ reason, failedItems }, remaining) {
+    if (!remaining || !failedItems.length) return [];
+    if (reason === 'output_truncated') {
+        if (remaining < 2 || failedItems.length < 2) return [];
+        const middle = Math.ceil(failedItems.length / 2);
+        return [failedItems.slice(0, middle), failedItems.slice(middle)];
+    }
+    return recoverableFailures.has(reason) ? [failedItems] : [];
+}
+
 function waitForRateLimit(ms, signal) {
     return new Promise(resolve => {
         const timer = setTimeout(finish, ms);
@@ -301,16 +311,19 @@ export async function executeDeepCleanAiRequests(run, { onProgress, shouldStop }
 
     // Only the final outcome of the original group can trigger fallback or advance progress.
     for (const [requestIndex, request] of requests.entries()) {
-        let outcome = await attempt(request, requestIndex);
+        const outcome = await attempt(request, requestIndex);
         if (!outcome) return { ...result(), stopped: true };
-        if (state.remainingRecoveries && outcome.failedItems.length && recoverableFailures.has(outcome.reason)) {
-            outcome = await attempt({ requestItems: outcome.failedItems }, requestIndex, true);
-            if (!outcome) return { ...result(), stopped: true };
-            if (!outcome.reason) aiRecoveredRequestCount++;
-        }
         if (outcome.reason) {
-            outcome.failedItems.forEach(failItem);
-            if (outcome.failedItems.length === request.requestItems.length) failedRequestIndexes.push(requestIndex);
+            const groups = recoveryGroups(outcome, state.remainingRecoveries);
+            const failed = groups.length ? [] : outcome.failedItems;
+            for (const requestItems of groups) {
+                const retry = await attempt({ requestItems }, requestIndex, true);
+                if (!retry) return { ...result(), stopped: true };
+                failed.push(...retry.failedItems);
+            }
+            failed.forEach(failItem);
+            if (groups.length && !failed.length) aiRecoveredRequestCount++;
+            else if (failed.length === request.requestItems.length) failedRequestIndexes.push(requestIndex);
             else partialRequestIndexes.push(requestIndex);
         }
         onProgress?.({ completed: requestIndex + 1, planned: requests.length });

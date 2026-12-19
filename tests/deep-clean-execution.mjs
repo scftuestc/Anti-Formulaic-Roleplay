@@ -92,6 +92,93 @@ test('failed recovery preserves the first valid item and only falls back the rej
     assert.equal(getAiCommunicationExportRecords('deep-clean')[0].diagnostics.recovery, true);
 });
 
+function installProxyReplies(t, answers) {
+    installFakeHost();
+    t.after(installGlobals({ Luker: { getContext() {} } }));
+    const bodies = [];
+    t.mock.method(globalThis, 'fetch', async (_url, options) => {
+        bodies.push(JSON.parse(options.body));
+        const reply = answers.shift();
+        if (typeof reply === 'number') return new Response(null, { status: reply });
+        return Response.json({ choices: [reply] });
+    });
+    return bodies;
+}
+
+const proxyReply = (content, finish_reason = 'stop') => ({ finish_reason, message: { content } });
+
+test('truncation recovers with two serial requests, consumes the run budget and never splits an item', async t => {
+    const bodies = installProxyReplies(t, [
+        proxyReply('{"item-0-hit-1":"ignore"}', 'length'),
+        proxyReply('{"item-0-hit-1":"X","item-1-hit-1":"B"}'),
+        proxyReply('{"item-2-hit-1":"Z"}'),
+        proxyReply('', 'length'),
+        proxyReply('', 'length'),
+    ]);
+    const run = recoveryRun(['A', 'B', 'C']);
+    Object.assign(run.input.aiConnection, { providerId: 'deepseek', baseUrl: 'https://api.deepseek.com', thinkingMode: 'high' });
+    const result = await executeDeepCleanAiRequests(run);
+    assert.equal(bodies.length, 3);
+    assert.ok(bodies.every(body => body.chat_completion_source === 'deepseek' && body.reasoning_effort === 'high'));
+    const items = run.aiRequestPlan.requests[0].requestItems;
+    assert.deepEqual(bodies.slice(1).map(body => body.messages[0].content),
+        [items.slice(0, 2), items.slice(2)].map(requestItems => renderDeepCleanAiRequest(run, { requestItems }).prompt));
+    assert.equal(result.aiRecoveryCount, 2);
+    assert.equal(result.aiRecoveredRequestCount, 1);
+    assert.equal(result.aiAttemptCount, 3);
+    assert.equal(result.aiUnchangedItemCount, 1);
+    assert.deepEqual(result.aiFailedRequestIndexes, []);
+    assert.deepEqual(result.aiProposedResults.map(entry => entry.aiCandidate), ['X', 'Z']);
+    assert.equal((await executeDeepCleanAiRequests({ ...run })).aiAttemptCount, 1);
+    assert.equal((await executeDeepCleanAiRequests(recoveryRun(['X']))).aiAttemptCount, 1);
+});
+
+test('split failures cannot recurse or discard a valid sibling', async t => {
+    const bodies = installProxyReplies(t, [
+        proxyReply('', 'length'), proxyReply('', 'length'), proxyReply('{"item-2-hit-1":"C","item-3-hit-1":"D"}'),
+    ]);
+    const result = await executeDeepCleanAiRequests(recoveryRun(['A', 'B', 'C', 'D']));
+    assert.equal(bodies.length, 3);
+    assert.deepEqual(result.aiFailedItemIndexes, [0, 1]);
+    assert.deepEqual(result.aiPartialRequestIndexes, [0]);
+    assert.deepEqual(result.aiFailedRequestIndexes, []);
+    assert.equal(result.aiUnchangedItemCount, 2);
+    assert.equal(result.aiRecoveredRequestCount, 0);
+    assert.deepEqual(result.aiFailureCounts, { output_truncated: 2 });
+});
+
+test('a split requires both budget slots, and refusal, filtering or reasoning alone never trigger recovery', async t => {
+    const bodies = installProxyReplies(t, [
+        proxyReply(' '), proxyReply(' '), proxyReply('', 'length'),
+        { message: { refusal: 'private' } }, proxyReply('', 'content_filter'), { message: { reasoning_content: 'private' } },
+    ]);
+    const run = recoveryRun(['A', 'B']);
+    assert.equal((await executeDeepCleanAiRequests(run)).aiRecoveryCount, 1);
+    const truncated = await executeDeepCleanAiRequests({ ...run });
+    assert.equal(truncated.aiRecoveryCount, 0);
+    assert.deepEqual(truncated.aiFailedItemIndexes, [0, 1]);
+    for (const reason of ['refusal', 'content_filtered', 'reasoning_only']) {
+        const result = await executeDeepCleanAiRequests(recoveryRun(['A', 'B']));
+        assert.deepEqual(result.aiFailureCounts, { [reason]: 1 });
+        assert.equal(result.aiAttemptCount, 1);
+    }
+    assert.equal(bodies.length, 6);
+});
+
+test('stop or authentication failure during a split prevents sending its second half', async t => {
+    const bodies = installProxyReplies(t, [
+        proxyReply('', 'length'), proxyReply('{"item-0-hit-1":"X"}'), proxyReply('', 'length'), 401,
+    ]);
+    const stopped = await executeDeepCleanAiRequests(recoveryRun(['A', 'B']), { shouldStop: () => bodies.length === 2 });
+    assert.equal(stopped.stopped, true);
+    assert.equal(bodies.length, 2);
+    const blocked = await executeDeepCleanAiRequests(recoveryRun(['C', 'D']));
+    assert.equal(blocked.aiAttemptCount, 2);
+    assert.equal(blocked.aiRecoveryCount, 1);
+    assert.deepEqual(blocked.aiFailedItemIndexes, [0, 1]);
+    assert.equal(bodies.length, 4);
+});
+
 test('zero retries and explicit cancellation prevent recovery', async t => {
     installFakeHost();
     let calls = 0;
