@@ -46,10 +46,10 @@ import {
 } from './view.js';
 
 export function bindDeepCleanEvents() {
-const showReviewError = (error) => {
+const showReviewError = (error, session) => {
+    if (getDeepCleanReviewSession() !== session) return;
     logger.error('[Deep Clean] Review comparison failed', error);
-    if (getDeepCleanReviewSession()) requestDeepCleanStop();
-    showDeepCleanInitialSelectionError(error);
+    requestDeepCleanStop(summary => showDeepCleanInitialSelectionError(error, summary));
 };
 const withReadyReview = async (action) => {
     const session = getDeepCleanReviewSession();
@@ -57,7 +57,7 @@ const withReadyReview = async (action) => {
     try {
         await waitForDeepCleanReviewEdits(session);
         if (getDeepCleanReviewSession() === session) action(session);
-    } catch (error) { showReviewError(error); }
+    } catch (error) { showReviewError(error, session); }
 };
 const renderDeepCleanSelection = (selection = getDeepCleanInitialSelection()) => {
     renderDeepCleanInitialSelection(selection, getAppContext().extension_settings[extensionName]?.presets || {});
@@ -182,14 +182,14 @@ $(document).off('input', '[data-deep-clean-review-block-branch].is-active').on('
     const session = getDeepCleanReviewSession();
     if (!session) return;
     const blockIndex = Number($(this).attr('data-deep-clean-review-block-index'));
-    setDeepCleanReviewBlockText(session, session.currentItemIndex, blockIndex, this.innerText).catch(showReviewError);
+    setDeepCleanReviewBlockText(session, session.currentItemIndex, blockIndex, this.innerText).catch(error => showReviewError(error, session));
 });
 
 $(document).off('input', '[data-deep-clean-review-equal-block-index]').on('input', '[data-deep-clean-review-equal-block-index]', function() {
     const session = getDeepCleanReviewSession();
     if (!session) return;
     const blockIndex = Number($(this).attr('data-deep-clean-review-equal-block-index'));
-    setDeepCleanReviewEqualText(session, session.currentItemIndex, blockIndex, this.innerText).catch(showReviewError);
+    setDeepCleanReviewEqualText(session, session.currentItemIndex, blockIndex, this.innerText).catch(error => showReviewError(error, session));
 });
 
 $(document).off('click', '[data-deep-clean-review-view]').on('click', '[data-deep-clean-review-view]', function() {

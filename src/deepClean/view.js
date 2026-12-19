@@ -190,12 +190,17 @@ export function closeDeepCleanWorkspace() {
     closeModal('#blai-deep-clean-workspace');
 }
 
-export function showDeepCleanInitialSelectionError(error) {
+export function showDeepCleanInitialSelectionError(error, summary = error?.deepCleanSummary) {
+    const message = error?.deepCleanFailureCode === 'direct_apply_all_failed'
+        ? '当前批次的写入全部失败或需要复核，后续批次已停止。'
+        : error?.message || error;
     setDeepCleanWorkspaceHeader('深度净化 · 错误', '深度净化无法完成', '请查看错误信息后结束当前工作区。');
     $('#blai-deep-clean-content').removeAttr('data-deep-clean-progress-key').html(`
         <section class="blai-deep-clean-state blai-deep-clean-error-state" aria-label="深度净化错误">
             <i class="fas fa-triangle-exclamation" aria-hidden="true"></i>
-            <p class="blai-deep-clean-error">${deepCleanSafeHtml(error?.message || error)}</p>
+            <p class="blai-deep-clean-error">${deepCleanSafeHtml(message)}</p>
+            ${summary ? '<p>已保存的修改不会回滚。请先核对写入结果，再决定是否重新扫描。</p>' : ''}
+            ${deepCleanInterruptedSummaryHtml(summary)}
             <button id="blai-deep-clean-close" type="button">关闭工作区</button>
         </section>
     `);
@@ -542,6 +547,19 @@ function deepCleanFailedUnitsHtml(units) {
     `;
 }
 
+function deepCleanInterruptedSummaryHtml(summary) {
+    if (!summary) return '';
+    return `
+        <p>成功应用 ${summary.appliedItemCount} 项，写入失败或需复核 ${summary.failedItemCount} 项。</p>
+        ${summary.partialWriteUnitCount ? `<p>其中 ${summary.partialWriteUnitCount} 个写入单元可能已部分生效，请核对相关资源。</p>` : ''}
+        ${summary.unconfirmedItemCount ? `<p>另有 ${summary.unconfirmedItemCount} 项无写入回执，包括未处理或未提交的项目。</p>` : ''}
+        ${summary.aiFailedItemCount ? `<p>AI 处理失败 ${summary.aiFailedItemCount} 项，写入结果单独统计。</p>` : ''}
+        ${summary.failedUnits.length ? `
+            <div class="blai-deep-clean-completion-summary">${deepCleanFailedUnitsHtml(summary.failedUnits)}</div>
+        ` : ''}
+    `;
+}
+
 export function renderDeepCleanStopped(summary) {
     setDeepCleanWorkspaceHeader('', '', '');
     $('#blai-deep-clean-content').removeAttr('data-deep-clean-progress-key').html(`
@@ -549,11 +567,7 @@ export function renderDeepCleanStopped(summary) {
             <i class="fas fa-stop-circle" aria-hidden="true"></i>
             <h3>深度净化 · 已停止</h3>
             <p>已保存的修改不会回滚。未应用的修改已丢弃。</p>
-            ${summary ? `<p>成功应用 ${summary.appliedItemCount} 项，写入失败或需复核 ${summary.failedItemCount} 项。</p>` : ''}
-            ${summary?.aiFailedItemCount ? `<p>AI 处理失败 ${summary.aiFailedItemCount} 项，写入结果单独统计。</p>` : ''}
-            ${summary?.failedUnits.length ? `
-                <div class="blai-deep-clean-completion-summary">${deepCleanFailedUnitsHtml(summary.failedUnits)}</div>
-            ` : ''}
+            ${deepCleanInterruptedSummaryHtml(summary)}
             <button id="blai-deep-clean-close" type="button">关闭</button>
         </section>
     `);

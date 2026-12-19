@@ -238,6 +238,56 @@ test('an aborted first batch does not count unvisited items as retained original
     assert.equal(fetch.calls.length, 1);
 });
 
+test('a later direct apply failure exposes earlier receipts without treating unvisited items as retained', async t => {
+    const host = await setupDirectApply(t, [
+        chatChange,
+        { ...bookItem, originalText: 'old' + 'x'.repeat(100000) },
+        { ...bookItem, locator: { ...bookItem.locator, entryKey: 'b' }, originalText: 'old b' },
+    ]);
+    initAppContext({ setWorldInfoCache() {} });
+    const readStored = captureDiagnostics(t);
+    const fetch = fakeFetch([{ ok: true, integrity: 'saved' }, worldBook]);
+    t.mock.method(globalThis, 'fetch', fetch);
+
+    await assert.rejects(runDeepCleanProgramProcessing(), error => {
+        assert.match(error.message, /direct apply failed/);
+        assert.equal(error.deepCleanFailureCode, 'direct_apply_all_failed');
+        const summary = error.deepCleanSummary;
+        assert.equal(summary.appliedItemCount, 1);
+        assert.equal(summary.failedItemCount, 1);
+        assert.equal(summary.unconfirmedItemCount, 1);
+        assert.equal(Object.hasOwn(summary, 'retainedOriginalItemCount'), false);
+        assert.deepEqual(summary.failedUnits.map(unit => unit.resourceKey), ['fixture-book']);
+        assert.doesNotMatch(JSON.stringify(summary), /old text|new text|xxxxx/);
+        return true;
+    });
+    assert.equal(deepCleanRuntimeState.deepCleanSelection, null);
+    assert.equal(host.chatMetadata.integrity, 'saved');
+    assert.deepEqual(fetch.calls.map(call => call.path), ['/api/chats/save', '/api/worldinfo/get']);
+    assert.deepEqual(getDeepCleanDiagnosticSlots().latestFailure.summary.writeFailureCounts, { conflict: 1 });
+    assert.doesNotMatch(readStored(), /fixture-book|fixture-chat|failedUnits/);
+});
+
+test('review receipts survive a frozen lookahead error without changing the underlying error', async t => {
+    await setupDirectApply(t);
+    const lifecycle = deepCleanRuntimeState.deepCleanSelection;
+    prepareReview(lifecycle);
+    const cause = Object.freeze(new Error('lookahead failed'));
+    lifecycle.lookahead = { error: cause };
+    captureDiagnostics(t);
+    t.mock.method(globalThis, 'fetch', fakeFetch([{ ok: true, integrity: 'saved' }]));
+
+    await assert.rejects(runDeepCleanApply(), error => {
+        assert.equal(error.message, cause.message);
+        assert.equal(error.cause, cause);
+        assert.equal(error.deepCleanSummary.appliedItemCount, 1);
+        assert.equal(error.deepCleanSummary.failedItemCount, 0);
+        assert.equal(error.deepCleanSummary.unconfirmedItemCount, 0);
+        return true;
+    });
+    assert.equal(getDeepCleanDiagnosticSlots().latestFailure.failureCode, 'lookahead_processing_failed');
+});
+
 test('direct apply reports a confirmed write with a live conflict even if every unit needs review', async (t) => {
     const host = await setupDirectApply(t);
     const readStored = captureDiagnostics(t);
@@ -245,7 +295,13 @@ test('direct apply reports a confirmed write with a live conflict even if every 
         host.chat[0].mes = 'later edit';
         return { ok: true, integrity: 'saved' };
     }]));
-    await assert.rejects(runDeepCleanProgramProcessing(), /已写入.*未同步/);
+    await assert.rejects(runDeepCleanProgramProcessing(), error => {
+        assert.match(error.message, /已写入.*未同步/);
+        assert.equal(error.deepCleanSummary.partialWriteUnitCount, 1);
+        assert.equal(error.deepCleanSummary.failedItemCount, 1);
+        assert.equal(error.deepCleanSummary.unconfirmedItemCount, 0);
+        return true;
+    });
     assert.equal(deepCleanRuntimeState.deepCleanPhase, 'error');
     assert.equal(deepCleanRuntimeState.deepCleanSelection, null);
     assert.equal(host.chat[0].mes, 'later edit');

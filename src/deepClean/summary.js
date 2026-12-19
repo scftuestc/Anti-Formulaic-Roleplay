@@ -78,6 +78,7 @@ export function deriveDeepCleanCompletionSummary(lifecycle, { stopped = false } 
         failedUnits,
     };
     if (retainedItemIndexes) summary.retainedOriginalItemCount = retainedItemIndexes.length;
+    else summary.unconfirmedItemCount = summary.affectedItemCount - summary.appliedItemCount - summary.failedItemCount;
 
     if (run.input.processingMode === 'program-ai') {
         const aiFailedItemIndexes = new Set();

@@ -85,10 +85,10 @@ node --test tests/persistence.mjs
 | [deep-clean-planning.mjs](../tests/deep-clean-planning.mjs) | 审核与直接应用分批、V1 同归属不跨批、两种 AI 合批上限、输出 JSON 与提示词预算、模板和示例 ID、超长回退 |
 | [deep-clean-execution.mjs](../tests/deep-clean-execution.mjs) | 合批执行与失败隔离、参数覆盖与排除、请求进度与诊断、超时与停止、助手 429 退避（截止前 1 毫秒和到期时的请求数、8 秒上限及重置）、候选索引复用和稀疏审核 |
 | [deep-clean-summary.mjs](../tests/deep-clean-summary.mjs) | 目录错误与空列表、选择取消、审核等待时停止或替换运行、EJS、跳过与跨批汇总、预处理失败、AI 回退与写入结果分计、失败原因去重、AI 请求成功数与批量模式、旧诊断字段和结果槽位校验 |
-| [deep-clean-view.mjs](../tests/deep-clean-view.mjs) | 共用视图夹具，按需创建进度节点，测试后恢复 DOM、上下文和运行状态。指定角色联动后核对勾选、计数和冻结范围，搜索局部更新、批量操作按钮保留、人设保护提示、切换规则集重置合批选项、冻结选择、进度字段、限流等待与预处理跳过、停止回执、跨批回执汇总到完成页的成功、保留与失败项数、失败资源提示及成功后清除旧提示、转义与零值、旧诊断兼容 |
+| [deep-clean-view.mjs](../tests/deep-clean-view.mjs) | 共用视图夹具，按需创建进度节点，测试后恢复 DOM、上下文和运行状态。指定角色联动后核对勾选、计数和冻结范围，搜索局部更新、批量操作按钮保留、人设保护提示、切换规则集重置合批选项、冻结选择、进度字段、限流等待与预处理跳过、停止回执、跨批回执汇总到完成页的成功、保留与失败项数、错误页展示已有回执与失败资源、审查编辑失败时只刷新一次、清除旧提示、转义与零值、旧诊断兼容 |
 | [deep-clean-write-safety.mjs](../tests/deep-clean-write-safety.mjs) | 世界书、角色卡和人设的写前重读、指纹冲突、条件写入、合并、缓存与回执，四类资源重读期间停止 |
 | [deep-clean-write-chat.mjs](../tests/deep-clean-write-chat.mjs) | 聊天整档重读与写回，跨角色同名聊天隔离、并发编辑与切换、Swipe 形态与无效槽、Luker integrity 和回执 |
-| [deep-clean-write-lifecycle.mjs](../tests/deep-clean-write-lifecycle.mjs) | 直接应用与审核路径的停止、运行隔离、部分写入与回执、异常中止后未处理项不计入保留数、诊断失败分类和存储受限 |
+| [deep-clean-write-lifecycle.mjs](../tests/deep-clean-write-lifecycle.mjs) | 直接应用与审核路径的停止、运行隔离、部分写入与回执、跨批中止后保留早期回执、预处理异常与无回执项、诊断失败分类和存储受限 |
 | [deep-clean-v1-retry.mjs](../tests/deep-clean-v1-retry.mjs) | V2 约束、V1 迁移与重试的聊天身份及整档复核、混合版本、并发修改、宿主拒写不重试、临时失败仅在同一迁移版本重试一次、分阶段停止与部分写入、仅允许加载仓库内的 SQLite WASM |
 | [shujuku-replay.mjs](../tests/shujuku-replay.mjs) | Late-V1 种子行、V2 分区回放与行更新、SQL、Schema 迁移和列映射、批量定位与克隆次数、冲突分类、唯一与 CHECK 约束、追加 revision 与重读 |
 | [shujuku-replay-timeline.mjs](../tests/shujuku-replay-timeline.mjs) | 表身份与别名、时间线结构事件、损坏检查点与私有切换拒写、revision 继承 |
@@ -183,7 +183,7 @@ node --test tests/persistence.mjs
 | Swipe | 切换、删除、Difference 元数据重编号。新建非流式分支，延长渲染监听时间，分别核对普通净化、AI 成功与回退的保存快照和重载后的分支正文 |
 | 聊天保存 | 保存或延迟 Swipe 期间切换到同名聊天、重开原聊天、关闭页面、失败重试、integrity 未变化或缺失 |
 | Difference | 片段/全文、相关规则、`aiUnchanged` 标记。撤回后缩小保留窗口，确认保护仍有效。编辑正文后主动重新净化，核对使用当前正文 |
-| Deep Clean | 指定角色勾选与取消时核对当前列表、四类计数及搜索结果批量操作。取消初始选择、部分失败、直接应用全失败、V1 迁移失败提示。对象型 Swipe 和 `swipes: null` 存档须保留格式与扩展字段。保存期间编辑或切 Swipe，核对正文、显示缓存与复核提示 |
+| Deep Clean | 指定角色勾选与取消时核对当前列表、四类计数及搜索结果批量操作。取消初始选择、部分失败、直接应用全失败、V1 迁移失败提示。首批保存后让下一批写入全失败，核对错误页上的已应用、需复核和无回执项，滚动长列表确认可关闭。对象型 Swipe 和 `swipes: null` 存档须保留格式与扩展字段。保存期间编辑或切 Swipe，核对正文、显示缓存与复核提示 |
 | Deep Clean 内容保护 | 分别开启人设保护和跳过用户消息，以「酒馆全部」和指定角色核对人设排除、聊天内容项和写回位置。已冻结的运行沿用扫描时的设置 |
 | Deep Clean AI | 同一批消息对比两种合批模式，切换规则集后核对默认值。分别调小单次条目数和 Max Tokens，检查分组、单条多目标独占与失败范围。模拟 429，核对等待、停止、后续发送时间及失败组不重发。SillyTavern 缺生成或取消能力时，读取前应保留初始选择并允许切换仅程序 |
 | Deep Clean 条件写入 | 在 Luker 最后一次重读后并发修改目标条目、重排角色开场白和内嵌条目或切换人设，确认冲突后无整份保存。核对世界书缓存保留其他条目的新编辑，回执异常时提示复核。普通 SillyTavern 仍使用原接口 |

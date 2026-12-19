@@ -14,6 +14,7 @@ import {
     renderDeepCleanInitialSelection,
     renderDeepCleanLookaheadProgress,
     renderDeepCleanScanProgress,
+    showDeepCleanInitialSelectionError,
     updateDeepCleanSelectionProjection,
 } from '../src/deepClean/view.js';
 import { bindDeepCleanEvents } from '../src/deepClean/events.js';
@@ -351,6 +352,70 @@ test('stopping a review save shows the pending state, previous receipts and esca
     assert.match(content.html, /写入失败或需复核 1 项/);
     assert.match(content.html, /&lt;book&gt;.*409/);
     assert.doesNotMatch(content.html, /<book>|所有批次均已处理|保留原文|NaN/);
+});
+
+test('a failed review edit while navigating shows previous receipts once', async t => {
+    const { content, handlers, register } = installViewFixture(t);
+    getAppContext().extension_settings[extensionName].logLevel = 0;
+    t.after(installGlobals({ Worker: class { constructor() { throw new Error('comparison failed'); } } }));
+    bindDeepCleanEvents();
+    deepCleanRuntimeState.deepCleanPhase = 'review';
+    deepCleanRuntimeState.deepCleanSelection = {
+        run: {
+            input: { processingMode: 'program', characterKeys: [], chats: [] },
+            scanResult: { affectedItemIndexes: [0, 1], affectedItemCount: 2, scannedItemCount: 2 },
+        },
+        aiBatchSummaries: [],
+        applyResults: [{ unitResults: [{ status: 'applied', itemIndexes: [1] }] }],
+        currentReviewSession: {
+            currentItemIndex: 0, reviewItemIndexes: [0],
+            reviewItems: [{ itemIndex: 0, blocks: [{ type: 'equal', runs: [{ text: 'old' }] }] }],
+        },
+    };
+    const block = register('review-edit');
+    block.setAttribute('data-deep-clean-review-equal-block-index', '0');
+    block.innerText = 'edited';
+    handlers.get('input:[data-deep-clean-review-equal-block-index]').call(block);
+    await handlers.get('click:[data-deep-clean-review-nav]').call(register('next', 'button'));
+    assert.match(content.html, /comparison failed/);
+    assert.match(content.html, /成功应用 1 项/);
+    assert.match(content.html, /1 项无写入回执/);
+    assert.equal(content.htmlWrites, 1);
+    assert.equal(deepCleanRuntimeState.deepCleanSelection, null);
+});
+
+test('an interrupted run shows prior writes, failed resources and missing receipts only for that run', t => {
+    const { content } = installViewFixture(t);
+    const summary = deriveDeepCleanCompletionSummary({
+        run: {
+            input: { characterKeys: [], chats: [], processingMode: 'program' },
+            scanResult: { scannedItemCount: 5, affectedItemCount: 5, affectedItemIndexes: [0, 1, 2, 3, 4] },
+        },
+        aiBatchSummaries: [],
+        applyResults: [
+            { unitResults: [{ status: 'applied', itemIndexes: [0] }] },
+            { unitResults: [{
+                status: 'failed', itemIndexes: [1, 2], partialWrite: true,
+                resourceType: 'world-book', resourceKey: '<book>', error: 'A & B',
+            }] },
+        ],
+    }, { stopped: true });
+    showDeepCleanInitialSelectionError({
+        message: 'Deep Clean direct apply failed for every unit',
+        deepCleanFailureCode: 'direct_apply_all_failed', deepCleanSummary: summary,
+    });
+    assert.match(content.html, /当前批次/u);
+    assert.match(content.html, /已保存的修改不会回滚/u);
+    assert.match(content.html, /成功应用 1 项/u);
+    assert.match(content.html, /写入失败或需复核 2 项/u);
+    assert.match(content.html, /2 项无写入回执/u);
+    assert.match(content.html, /1 个写入单元/u);
+    assert.match(content.html, /&lt;book&gt;：A &amp; B/u);
+    assert.doesNotMatch(content.html, /<book>|every unit|所有批次均已处理|保留原文|NaN/u);
+
+    showDeepCleanInitialSelectionError(new Error('读取 <失败>'));
+    assert.match(content.html, /读取 &lt;失败&gt;/u);
+    assert.doesNotMatch(content.html, /成功应用|回滚|&lt;book&gt;/u);
 });
 
 test('completion reports failed items separately from applied and retained items across batches', t => {

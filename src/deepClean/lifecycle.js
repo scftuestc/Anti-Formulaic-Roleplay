@@ -91,8 +91,7 @@ async function freezeDeepCleanRun(options = {}) {
         return lifecycle;
     } catch (error) {
         if (!isCurrentDeepCleanRun(lifecycle)) return null;
-        finalizeDeepCleanFailure(lifecycle, 'read', 'read_failed', { input });
-        throw error;
+        throw finalizeDeepCleanFailure(lifecycle, error, 'read', 'read_failed', { input });
     }
 }
 
@@ -122,9 +121,9 @@ export async function runDeepCleanScan(options = {}) {
         logger.info(`[Deep Clean] scan complete items=${scanResult.scannedItemCount} affected=${scanResult.affectedItemCount}`);
         return lifecycle.run;
     } catch (error) {
-        if (lifecycle && !isCurrentDeepCleanRun(lifecycle)) return null;
-        if (lifecycle) finalizeDeepCleanFailure(lifecycle, 'scan', 'scan_failed', { scanResult });
-        throw error;
+        if (!lifecycle) throw error;
+        if (!isCurrentDeepCleanRun(lifecycle)) return null;
+        throw finalizeDeepCleanFailure(lifecycle, error, 'scan', 'scan_failed', { scanResult });
     }
 }
 
@@ -318,8 +317,7 @@ export async function runDeepCleanProgramProcessing(options = {}) {
         return session;
     } catch (error) {
         if (!isCurrentDeepCleanRun(lifecycle)) return null;
-        finalizeDeepCleanFailure(lifecycle, directFailureCode ? 'direct-apply' : 'processing', directFailureCode || 'processing_failed');
-        throw error;
+        throw finalizeDeepCleanFailure(lifecycle, error, directFailureCode ? 'direct-apply' : 'processing', directFailureCode || 'processing_failed');
     }
 }
 
@@ -343,13 +341,22 @@ function recordRunFailure(lifecycle, terminalStage, failureCode, values = {}) {
         failureCode,
         input: values.input || lifecycle.run?.input,
         scanResult: values.scanResult || lifecycle.run?.scanResult,
-        summary: values.summary || (lifecycle.run?.scanResult ? deriveDeepCleanCompletionSummary(lifecycle, { stopped: true }) : null),
+        summary: values.summary,
     }));
 }
 
-function finalizeDeepCleanFailure(lifecycle, terminalStage, failureCode, values) {
+function finalizeDeepCleanFailure(lifecycle, error, terminalStage, failureCode, values) {
     try {
-        recordRunFailure(lifecycle, terminalStage, failureCode, values);
+        const summary = lifecycle.run?.scanResult ? deriveDeepCleanCompletionSummary(lifecycle, { stopped: true }) : null;
+        recordRunFailure(lifecycle, terminalStage, failureCode, { ...values, summary });
+        if (!summary || (!summary.appliedItemCount && !summary.failedUnitCount)) return error;
+        // Keep resource details local to the error view, without mutating the original exception.
+        const failure = new Error(error?.message ?? String(error), { cause: error });
+        Object.defineProperties(failure, {
+            deepCleanFailureCode: { value: failureCode },
+            deepCleanSummary: { value: summary },
+        });
+        return failure;
     } finally {
         closeDeepCleanRun(lifecycle, 'error');
     }
@@ -447,10 +454,8 @@ export async function runDeepCleanApply(options = {}) {
     } catch (error) {
         if (!isCurrentDeepCleanRun(lifecycle)) return stoppedApplyResult(lifecycle);
         if (lifecycle.lookahead?.error === error) {
-            finalizeDeepCleanFailure(lifecycle, 'lookahead-processing', 'lookahead_processing_failed');
-        } else {
-            finalizeDeepCleanFailure(lifecycle, 'review-apply', 'review_apply_failed');
+            throw finalizeDeepCleanFailure(lifecycle, error, 'lookahead-processing', 'lookahead_processing_failed');
         }
-        throw error;
+        throw finalizeDeepCleanFailure(lifecycle, error, 'review-apply', 'review_apply_failed');
     }
 }
