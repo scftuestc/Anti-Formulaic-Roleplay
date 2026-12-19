@@ -13,6 +13,7 @@ function runtimeLogPanel() {
                 <div class="blai-diagnostics-actions">
                     <button id="blai-diagnostics-copy-log" type="button">复制日志</button>
                     <button id="blai-diagnostics-export-log" type="button">导出日志</button>
+                    <button id="blai-diagnostics-clear-log" type="button">清除日志</button>
                 </div>
             </header>
             <pre id="blai-ai-debug-log" class="blai-diagnostics-log-output" tabindex="0" aria-live="polite"></pre>

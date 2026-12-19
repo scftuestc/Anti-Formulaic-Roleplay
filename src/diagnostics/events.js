@@ -9,7 +9,7 @@ import {
     renderDiagnostics,
     showDeepCleanDiagnosticJson,
 } from './view.js';
-import { getAiRewriteDebugLogText } from './runtimeLog.js';
+import { clearAiRewriteDebugLog, getAiRewriteDebugLogText } from './runtimeLog.js';
 import { clearAiCommunicationRecords } from '../aiRewrite/communicationMonitor.js';
 import { confirmAction, showToast } from '../ui/notifications.js';
 import { copyDiagnosticText } from './clipboard.js';
@@ -47,6 +47,11 @@ export function bindDiagnosticsEvents() {
         } catch {
             showToast('复制失败，请检查剪贴板权限或使用导出日志。');
         }
+    });
+
+    $(document).off('click', '#blai-diagnostics-clear-log').on('click', '#blai-diagnostics-clear-log', () => {
+        const cleared = clearAiRewriteDebugLog();
+        showToast(cleared ? '运行日志已清空' : '已清空当前页的运行日志。未能清除本地全部记录，请检查存储权限。');
     });
 
     $(document).off('click', '#blai-ai-monitor-clear').on('click', '#blai-ai-monitor-clear', () => {

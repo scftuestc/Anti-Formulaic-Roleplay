@@ -4,7 +4,7 @@ import { getAppContext, initAppContext } from '../src/host/appContext.js';
 import { bindDiagnosticsEvents } from '../src/diagnostics/events.js';
 import { clearAiRewriteDebugLog, getAiRewriteDebugDisplayText, recordAiRewriteDebug } from '../src/diagnostics/runtimeLog.js';
 import { extensionName } from '../src/settings/defaults.js';
-import { clearAiCommunicationRecords, recordAiCommunicationSuccess } from '../src/aiRewrite/communicationMonitor.js';
+import { clearAiCommunicationRecords, getAiCommunicationRecords, recordAiCommunicationSuccess } from '../src/aiRewrite/communicationMonitor.js';
 import { deepCleanDiagnosticsStorageKey, recordDeepCleanFailure, recordDeepCleanSuccess } from '../src/deepClean/diagnostics.js';
 import { installGlobals } from './helpers/globals.mjs';
 import { installFakeHost } from './helpers/host.mjs';
@@ -86,6 +86,48 @@ test('runtime export and clipboard keep the same ordered safe events, excluding 
     assert.equal(data.events[5].details.trigger, 'incomplete-config');
     assert.equal(data.events[6].stage, 'unknown');
     assert.doesNotMatch(JSON.stringify([files, copies]), /private|recentFailures/);
+});
+
+test('one click clears only runtime logs, including the visible output and pending writes', async t => {
+    const { files, copies, messages, store, click } = setup(t);
+    const output = { closest: () => ({ getAttribute: () => 'false' }) };
+    const attributes = new Map();
+    document.getElementById = id => id === 'blai-ai-debug-log' ? output : null;
+    document.documentElement = {
+        setAttribute: (key, value) => attributes.set(key, value),
+        removeAttribute: key => attributes.delete(key),
+    };
+    recordAiCommunicationSuccess({ startedAt: 1, endedAt: 2, requestJson: '{}', response: '{}' });
+    recordDeepCleanFailure({ schemaVersion: 1, outcome: 'failure', terminalStage: 'scan', failureCode: 'scan_failed' });
+    const diagnostic = store.get(deepCleanDiagnosticsStorageKey);
+    assert.ok(diagnostic);
+    recordAiRewriteDebug('run-start');
+    await Promise.resolve();
+    assert.match(output.textContent, /run-start/);
+    assert.equal(attributes.size, 1);
+    recordAiRewriteDebug('request-group');
+    await click('clear-log');
+    assert.deepEqual(messages, ['运行日志已清空']);
+    assert.equal(output.textContent, '');
+    assert.equal(attributes.size, 0);
+    assert.deepEqual(globalThis.__veridisAiRewriteLog, []);
+    assert.deepEqual([...store], [[deepCleanDiagnosticsStorageKey, diagnostic]]);
+    assert.equal(getAiCommunicationRecords().length, 1);
+    await click('copy-log');
+    await click('export-log');
+    assert.deepEqual([copies, files], [[], []]);
+});
+
+test('clearing logs warns when local deletion is denied and keeps old events out of exports', async t => {
+    const { files, messages, click } = setup(t);
+    recordAiRewriteDebug('run-start');
+    await Promise.resolve();
+    t.mock.method(localStorage, 'removeItem', () => { throw new Error('private'); });
+    await click('clear-log');
+    assert.match(messages[0], /未能清除本地/);
+    assert.doesNotMatch(messages[0], /private/);
+    await click('export-log');
+    assert.equal(files.length, 0);
 });
 
 test('unexpected legacy labels do not prevent opening diagnostics or expose unknown fields', async t => {
