@@ -3,6 +3,7 @@
  * This module does not own Preset selection, binding cleanup, or settings persistence.
  */
 import { defaultAiRewriteSettings, extensionName } from '../settings/defaults.js';
+import { syncAiApiPresetLabel } from '../aiRewrite/apiPresets.js';
 import { getAppContext } from '../host/appContext.js';
 import { presetsRuntimeState, markPresetsUiDirty } from './state.js';
 import { getCurrentCharacterContext, getCurrentChatCompletionPresetName } from '../host/context.js';
@@ -41,6 +42,7 @@ export function syncPresetAiRewriteGenerationSettingsUI(settings) {
     setValueIfNotFocused('#blai-ai-max-context', aiSettings.maxContextChars);
     setValueIfNotFocused('#blai-ai-prompt', aiSettings.promptTemplate || defaultAiRewriteSettings.promptTemplate);
     setValueIfNotFocused('#blai-ai-prompt-expanded', aiSettings.promptTemplate || defaultAiRewriteSettings.promptTemplate);
+    syncAiApiPresetLabel(aiSettings);
 }
 
 function formatBindingList(names = []) {

@@ -5,6 +5,9 @@ import { isLukerHost, getHostRuntimeLabel } from '../src/integrations/luker.js';
 import { getAiRewriteTransport } from '../src/aiRewrite/generation.js';
 import { requestAiModelListViaProxy } from '../src/aiRewrite/isolatedRequest.js';
 import { bindAiSettingsEvents } from '../src/aiRewrite/settingsEvents.js';
+import { buildPresetEntry } from '../src/presets/model.js';
+import { syncPresetAiRewriteGenerationSettingsUI } from '../src/presets/view.js';
+import { ensureSettingsShape } from '../src/settings/migration.js';
 import { snapshotAiCommunicationRequest } from '../src/aiRewrite/communicationMonitor.js';
 import { applySavedChatIntegrity } from '../src/deepClean/apply/chat.js';
 import { getAppContext, initAppContext } from '../src/host/appContext.js';
@@ -36,34 +39,170 @@ test('Luker and rule-routed hosts use the native proxy; plain SillyTavern keeps 
 
 function bindModelSettings(t) {
     t.after(installDocumentStub());
+    document.createDocumentFragment = () => ({ children: [], appendChild(option) { this.children.push(option); } });
+    class Option {
+        constructor(text, value) { Object.assign(this, { text, value }); }
+    }
     const handlers = new Map();
-    let state, title;
-    const $ = target => ({
-        length: 0,
+    const fields = new Map();
+    const field = selector => {
+        if (!fields.has(selector)) fields.set(selector, {
+            id: selector.slice(1), options: [], writes: 0,
+            get selectedOptions() { return this.options.filter(option => option.value === this.value); },
+        });
+        return fields.get(selector);
+    };
+    const $ = (target, node = typeof target === 'string' ? field(target) : target) => ({
+        length: 1, 0: node,
         off() { return this; },
         on(type, selector, handler) {
-            if (target === document) handlers.set(`${type}:${selector}`, handler);
+            for (const event of type.split(' ')) {
+                for (const id of selector.split(', ')) handlers.set(`${event}:${id}`, handler);
+            }
             return this;
         },
-        attr(key, value) {
-            if (target === '#blai-ai-connection-status' && key === 'data-state') state = value;
-            if (target === '#blai-ai-model-fetch' && key === 'title') title = value;
-            return this;
-        },
-        is() { return false; },
-        text() { return this; }, prop() { return this; },
-        val() { return arguments.length ? this : target.value; },
+        attr(key, value) { node[key] = value; return this; },
+        prop(key, value) { return arguments.length === 1 ? node[key] : this.attr(key, value); },
+        is() { return node === document.activeElement; },
+        text(value) { node.text = value; node.writes++; return this; },
+        val(value) { return arguments.length ? this.attr('value', value) : node.value; },
+        empty() { node.options = []; return this; },
+        append(fragment) { node.options.push(...fragment.children); return this; },
+        trigger() { document.activeElement = node; return this; },
         toggleClass() { return this; }, insertAfter() { return this; }, appendTo() { return this; },
     });
-    t.after(installGlobals({ $, window: { matchMedia: () => ({ matches: true, addEventListener() {} }) } }));
+    t.after(installGlobals({ $, Option, window: { matchMedia: () => ({ matches: true, addEventListener() {} }) } }));
     bindAiSettingsEvents();
     return {
+        field,
         refresh() { return handlers.get('click:#blai-ai-model-fetch')({ preventDefault() {} }); },
-        input(selector, value) { handlers.get(`input change:${selector}`).call({ value }); },
-        get state() { return state; },
-        get title() { return title; },
+        input(selector, value, type = 'input') {
+            const node = field(selector);
+            node.value = value;
+            document.activeElement = type === 'input' ? node : null;
+            handlers.get(`${type}:${selector}`).call(node, { type });
+        },
+        get state() { return field('#blai-ai-connection-status')['data-state']; },
+        get title() { return field('#blai-ai-model-fetch').title; },
     };
 }
+
+function bindSavedSettings(t) {
+    const previous = { ...getAppContext() };
+    t.after(() => initAppContext(previous));
+    const { settings } = installFakeHost();
+    const api = { baseUrl: 'https://fixture.invalid', apiKey: 'fixture-key', model: 'alpha', modelOptions: [' alpha ', 'alpha', 'beta'] };
+    const other = { ...api, model: 'beta', temperature: 0.9 };
+    Object.assign(settings.aiRewrite, api, { activeApiPreset: 'test', apiPresets: { test: api, other } });
+    settings.activePreset = 'rules';
+    settings.presets = { rules: buildPresetEntry(settings.rules, settings.aiRewrite) };
+    ensureSettingsShape();
+    const ui = bindModelSettings(t);
+    return { settings, ui, model: ui.field('#blai-ai-model'), apiSelect: ui.field('#blai-ai-api-preset'), badge: ui.field('#blai-preset-save-state') };
+}
+
+test('prompt, timeout and sampling edits update their own save indicators without rebuilding model or API options', t => {
+    const { settings, ui, model, apiSelect, badge } = bindSavedSettings(t);
+    const [api] = apiSelect.selectedOptions;
+    const options = model.options;
+    const validation = ui.field('#blai-ai-request-options-error');
+    const validations = validation.writes;
+    const original = settings.aiRewrite.promptTemplate;
+    ui.input('#blai-ai-prompt', 'edited');
+    assert.equal(badge.hidden, false);
+    assert.equal(api.text, 'test');
+    ui.input('#blai-ai-prompt', original);
+    assert.equal(badge.hidden, true);
+    ui.input('#blai-ai-timeout', '15');
+    assert.equal(settings.aiRewrite.timeoutMs, 15000);
+    assert.equal(badge.hidden, false);
+    assert.equal(api.text, 'test');
+    ui.input('#blai-ai-timeout', '120');
+    ui.input('#blai-ai-temperature', '1.2');
+    assert.equal(badge.hidden, false);
+    assert.equal(api.text, 'test（未保存）');
+    ui.input('#blai-ai-temperature', '0.3');
+    assert.equal(badge.hidden, true);
+    assert.equal(api.text, 'test');
+    assert.equal(validation.writes, validations);
+    assert.equal(model.options, options);
+    assert.equal(apiSelect.selectedOptions[0], api);
+    settings.aiRewrite = { ...settings.aiRewrite, temperature: 0.7 };
+    syncPresetAiRewriteGenerationSettingsUI(settings);
+    assert.equal(api.text, 'test（未保存）');
+});
+
+test('committing normalized fields reflects stored values and switching API presets projects shared sampling settings', t => {
+    const { settings, ui, model, apiSelect, badge } = bindSavedSettings(t);
+    ui.input('#blai-ai-timeout', '150', 'change');
+    assert.equal(Number(ui.field('#blai-ai-timeout').value), 120);
+    ui.input('#blai-ai-temperature', '5', 'change');
+    assert.equal(Number(ui.field('#blai-ai-temperature').value), 2);
+    ui.input('#blai-ai-prompt', '', 'change');
+    assert.equal(ui.field('#blai-ai-prompt').value, settings.aiRewrite.promptTemplate);
+    t.after(installGlobals({ confirm: () => false }));
+    ui.input('#blai-ai-api-preset', 'other', 'change');
+    assert.equal(apiSelect.value, 'test');
+    assert.equal(apiSelect.selectedOptions[0].text, 'test（未保存）');
+    ui.input('#blai-ai-temperature', '0.3');
+    assert.equal(badge.hidden, true);
+    ui.input('#blai-ai-api-preset', 'other', 'change');
+    assert.equal(badge.hidden, false);
+    assert.equal(apiSelect.selectedOptions[0].text, 'other');
+    assert.equal(model.value, 'beta');
+    assert.equal(ui.field('#blai-ai-temperature').value, 0.9);
+});
+
+test('manual model entry keeps focus on partial matches and connection edits invalidate the list only once', t => {
+    const { settings, ui, model, apiSelect, badge } = bindSavedSettings(t);
+    const [api] = apiSelect.selectedOptions;
+    const options = model.options;
+    const manual = ui.field('#blai-ai-model-manual');
+    const writes = badge.writes;
+    ui.input('#blai-ai-model', '', 'change');
+    ui.input('#blai-ai-model-manual', 'beta');
+    assert.equal(manual.hidden, false);
+    ui.input('#blai-ai-model-manual', 'beta-extra');
+    assert.equal(settings.aiRewrite.model, 'beta-extra');
+    assert.equal(api.text, 'test（未保存）');
+    ui.input('#blai-ai-model', 'alpha', 'change');
+    assert.equal(manual.hidden, true);
+    assert.equal(api.text, 'test');
+    assert.equal(model.options, options);
+    ui.input('#blai-ai-api-key', 'fixture-key', 'change');
+    assert.deepEqual(settings.aiRewrite.modelOptions, ['alpha', 'beta']);
+    ui.input('#blai-ai-api-key', '');
+    assert.equal(ui.state, 'missing');
+    assert.deepEqual(settings.aiRewrite.modelOptions, []);
+    assert.equal(model.hidden, true);
+    assert.equal(manual.hidden, false);
+    assert.equal(manual.value, 'alpha');
+    const cleared = model.options;
+    ui.input('#blai-ai-api-key', 'new-key');
+    ui.input('#blai-ai-base-url', 'http://fixture.invalid');
+    assert.equal(ui.field('#blai-ai-http-warning').hidden, false);
+    assert.equal(ui.state, 'idle');
+    assert.equal(model.options, cleared);
+    assert.equal(apiSelect.selectedOptions[0], api);
+    assert.equal(api.text, 'test（未保存）');
+    assert.equal(badge.writes, writes);
+});
+
+test('request option validation follows parameters and streaming without rewriting the ruleset status', t => {
+    const { ui, apiSelect, badge } = bindSavedSettings(t);
+    const writes = badge.writes;
+    const [api] = apiSelect.selectedOptions;
+    const extra = ui.field('#blai-ai-additional-parameters');
+    ui.input('#blai-ai-additional-parameters', '{"stream":true}');
+    assert.equal(extra['aria-invalid'], 'true');
+    assert.equal(api.text, 'test（未保存）');
+    ui.field('#blai-ai-streaming-enabled').checked = true;
+    ui.input('#blai-ai-streaming-enabled', '', 'change');
+    assert.equal(extra['aria-invalid'], 'false');
+    ui.input('#blai-ai-excluded-parameters', 'stream');
+    assert.equal(extra['aria-invalid'], 'true');
+    assert.equal(badge.writes, writes);
+});
 
 for (const [name, environment] of rewriteHosts) {
     const { luker } = environment;

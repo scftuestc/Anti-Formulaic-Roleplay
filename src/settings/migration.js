@@ -2,6 +2,7 @@
  * Owns settings import, normalization, and release-to-release data migration.
  */
 import { getAppContext } from '../host/appContext.js';
+import { normalizeAiApiPresetEntry, normalizeAiModelOptions } from '../aiRewrite/apiPresets.js';
 
 import { aiRewritePromptProtocolVersion, applyGemini31TemperatureMigration, defaultAiRewriteSettings, defaultSettings, extensionName, modifiedExtensionName, legacyExtensionName, isKnownBuiltInAiRewritePrompt, migrateKnownAiRewritePrompt, needsCustomGlobalPromptMigrationConfirmation, normalizeAiSamplingSettings, normalizeDiffTrackedMessageLimit, normalizeShujukuAutoProgramRewriteEnabled, resolveCustomGlobalPromptMigration } from './defaults.js';
 import { markRulesDataDirty } from '../rules/state.js';
@@ -32,23 +33,6 @@ export function createDefaultSettings() {
     return clonePlain(defaultSettings);
 }
 
-function normalizeAiApiPresetEntry(value) {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-    return {
-        baseUrl: String(value.baseUrl || '').trim(),
-        apiKey: String(value.apiKey || ''),
-        model: String(value.model || '').trim(),
-        modelOptions: Array.isArray(value.modelOptions)
-            ? [...new Set(value.modelOptions.map((model) => String(model || '').trim()).filter(Boolean))]
-            : [],
-        excludedParameters: String(value.excludedParameters || ''),
-        additionalParameters: String(value.additionalParameters || ''),
-        streamingEnabled: value.streamingEnabled === true,
-        ...normalizeAiSamplingSettings(value),
-        xmlScopeTag: normalizeOptionalXmlTagNameInput(value.xmlScopeTag, defaultAiRewriteSettings.xmlScopeTag),
-    };
-}
-
 function normalizeAiApiPresets(value) {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
     return Object.fromEntries(Object.entries(value).flatMap(([rawName, rawPreset]) => {
@@ -74,9 +58,7 @@ function normalizeAiRewriteSettings(settings) {
     next.baseUrl = String(next.baseUrl || '').trim();
     next.apiKey = String(next.apiKey || '');
     next.model = String(next.model || '').trim();
-    next.modelOptions = Array.isArray(next.modelOptions)
-        ? [...new Set(next.modelOptions.map((value) => String(value || '').trim()).filter(Boolean))]
-        : [];
+    next.modelOptions = normalizeAiModelOptions(next.modelOptions);
     next.apiPresets = normalizeAiApiPresets(next.apiPresets);
     next.activeApiPreset = String(next.activeApiPreset || '').trim();
     next.excludedParameters = String(next.excludedParameters || '');
