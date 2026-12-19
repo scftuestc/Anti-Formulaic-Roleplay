@@ -103,7 +103,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/aiRewrite/execution.js` | 普通消息分组执行、超时与取消、边界纠正、重试。每次运行独立保留已成功分组，协议错误不重试 | `executeAiRewriteRequests`、`cancelActiveAiRewriteRequest` |
 | `src/aiRewrite/generation.js` | 改写请求编排、传输选择和按 ID 取消，Deep Clean 复用底层调用 | `getAiRewriteTransport`、`requestAiRewrite`、`callAiRewriteGenerateRaw` |
 | `src/aiRewrite/isolatedRequest.js` | quiet chat-completions 代理、SSE 处理和 Luker 的 custom 模型列表 | `hasRuleRouter`、`requestAiRewriteViaProxy`、`requestAiModelListViaProxy` |
-| `src/aiRewrite/settingsEvents.js` | AI 设置交互、模型列表路由与过期响应丢弃 | `bindAiSettingsEvents` 内的 `runAiModelsHealthCheck` |
+| `src/aiRewrite/settingsEvents.js` | AI 设置交互与模型列表路由。按请求序号、启用状态、地址和密钥核对响应，只更新当前连接的模型列表，保留期间编辑的提示词和手填模型 | `bindAiSettingsEvents` 内的 `runAiModelsHealthCheck` |
 | `src/aiRewrite/requestOptions.js` | 附加/排除参数、YAML/JSON、原型污染防护 | `parseAiRequestOptions` |
 | `src/aiRewrite/response.js` | 严格 JSON 响应协议；识别宿主 `[API 错误]` 文本，不把错误当改写结果 | `parseAiResponse`、`validateAiRewriteResponse` |
 | `src/aiRewrite/finalization.js` | 终稿归属、延迟提交、失败与取消时的 Program 回退。需要新请求时交回调度层 | `resolveAiRewriteFinalCleanse`、`finishAiRewriteRequest`、`failAiRewriteRequest` |

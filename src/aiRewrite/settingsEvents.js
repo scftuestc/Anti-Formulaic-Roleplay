@@ -75,11 +75,11 @@ export function bindAiSettingsEvents() {
     };
     const resetAiApiCheckState = () => {
         aiApiCheckSequence += 1;
-        if (ensureAiRewriteSettings().enabled !== true) {
+        const aiSettings = ensureAiRewriteSettings();
+        if (aiSettings.enabled !== true) {
             setAiApiCheckState('disabled', 'AI 改写未启用，开启后再拉取模型列表。');
             return;
         }
-        const aiSettings = ensureAiRewriteSettings();
         if (!String(aiSettings.baseUrl || '').trim() || !String(aiSettings.apiKey || '')) {
             setAiApiCheckState('missing', '需要先填写 API 地址和 API Key。');
             return;
@@ -213,9 +213,19 @@ export function bindAiSettingsEvents() {
         }
         const usesNativeModelList = isLukerHost();
         const requestId = ++aiApiCheckSequence;
+        // Prompt edits and ruleset switches can replace aiRewrite without changing the connection.
+        const isCurrentCheck = () => {
+            if (requestId !== aiApiCheckSequence) return false;
+            const current = settings.aiRewrite;
+            if (current?.enabled === true
+                && String(current.baseUrl || '').trim() === apiurl
+                && String(current.apiKey || '') === key) return true;
+            resetAiApiCheckState();
+            return false;
+        };
         setAiApiCheckState('checking', `正在${usesNativeModelList ? '通过宿主' : '通过酒馆助手'}从 ${apiurl} 拉取模型列表；不会发送聊天消息。`);
         const tavernHelper = usesNativeModelList ? null : await waitForTavernHelperModelApi();
-        if (requestId !== aiApiCheckSequence) return false;
+        if (!isCurrentCheck()) return false;
         if (!usesNativeModelList && !tavernHelper) {
             setAiApiCheckState('failed', 'TavernHelper.getModelList 不可用，请更新或启用酒馆助手。');
             return false;
@@ -224,12 +234,12 @@ export function bindAiSettingsEvents() {
             const options = usesNativeModelList
                 ? await requestAiModelListViaProxy({ apiurl, key })
                 : await tavernHelper.getModelList({ apiurl, key });
+            if (!isCurrentCheck()) return false;
             const modelIds = normalizeAiModelOptions(options);
-            if (requestId !== aiApiCheckSequence) return false;
-            aiSettings.modelOptions = modelIds;
+            settings.aiRewrite.modelOptions = modelIds;
             saveSettingsDebounced();
             syncAiRewriteSettingsUI();
-            const selectedModel = String(aiSettings.model || '').trim();
+            const selectedModel = String(settings.aiRewrite.model || '').trim();
             const hasSelectedModel = !selectedModel || modelIds.includes(selectedModel);
             const title = hasSelectedModel
                 ? `已拉取 ${modelIds.length} 个模型。`
@@ -237,7 +247,7 @@ export function bindAiSettingsEvents() {
             setAiApiCheckState('ok', title);
             return true;
         } catch (error) {
-            if (requestId !== aiApiCheckSequence) return false;
+            if (!isCurrentCheck()) return false;
             const reason = safeAiRequestError(error).message;
             setAiApiCheckState('failed', `模型列表拉取失败：${reason}`);
             logger.warn(`${usesNativeModelList ? '宿主' : '酒馆助手'}模型列表拉取失败`, reason);
@@ -523,7 +533,7 @@ export function bindAiSettingsEvents() {
 
     $(document).off('click', '#blai-ai-model-fetch').on('click', '#blai-ai-model-fetch', function(e) {
         e.preventDefault();
-        void runAiModelsHealthCheck();
+        return runAiModelsHealthCheck();
     });
 
     if (settings.enableVisualDiff === false) {
