@@ -4,7 +4,7 @@ import { deepCleanRuntimeState } from '../src/deepClean/state.js';
 import { loadDeepCleanResourceInventory } from '../src/deepClean/inventory.js';
 import { executeDeepCleanAiRequests } from '../src/deepClean/aiProcessing.js';
 import { summarizeDeepCleanAiBatch } from '../src/deepClean/summary.js';
-import { createDeepCleanSafeDiagnostic, getDeepCleanDiagnosticSlots, recordDeepCleanFailure } from '../src/deepClean/diagnostics.js';
+import { createDeepCleanSafeDiagnostic, getDeepCleanDiagnosticSlots, projectDeepCleanSafeDiagnostic, recordDeepCleanFailure } from '../src/deepClean/diagnostics.js';
 import { builtinPlanningRun } from './helpers/deep-clean-planning.mjs';
 import { installFakeHost, installTavernHelper, resetHostGlobals } from './helpers/host.mjs';
 
@@ -16,6 +16,19 @@ test('Deep Clean diagnostics only retain a recognized template ID for AI runs', 
     assert.equal(mode('private').providerId, undefined);
     assert.equal(mode('openai', 'program').providerId, undefined);
     assert.doesNotMatch(JSON.stringify(mode('deepseek')), /private|fixture/);
+});
+
+test('DeepSeek diagnostics only describe known protocol and generation modes without inferring old values', () => {
+    const aiConnection = { providerId: 'deepseek', thinkingMode: 'max', jsonMode: 'prompt' };
+    const record = createDeepCleanSafeDiagnostic({ input: { processingMode: 'program-ai', aiConnection } });
+    assert.equal(record.mode.protocol, 'chat-completions');
+    assert.equal(record.mode.thinkingMode, 'max');
+    assert.equal(record.mode.jsonMode, 'prompt');
+    record.mode.protocol = 'private';
+    record.mode.thinkingMode = 'private';
+    delete record.mode.jsonMode;
+    const legacy = projectDeepCleanSafeDiagnostic(record);
+    for (const key of ['protocol', 'thinkingMode', 'jsonMode']) assert.equal(Object.hasOwn(legacy.mode, key), false);
 });
 
 test('Luker chat listing distinguishes a failed index from an empty catalog', async (t) => {
