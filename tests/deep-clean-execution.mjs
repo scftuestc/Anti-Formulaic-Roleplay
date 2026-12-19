@@ -179,6 +179,37 @@ test('stop or authentication failure during a split prevents sending its second 
     assert.equal(bodies.length, 4);
 });
 
+test('a length finish cannot override an explicit refusal or a reasoning-only reply for recovery', async t => {
+    const bodies = installProxyReplies(t, [
+        { finish_reason: 'length', message: { content: null, refusal: 'private' } },
+        { finish_reason: 'length', message: { content: '', reasoning_content: 'private' } },
+    ]);
+    for (const type of ['refusal', 'reasoning_only']) {
+        const result = await executeDeepCleanAiRequests(recoveryRun(['A', 'B']));
+        assert.equal(result.aiRecoveryCount, 0);
+        assert.equal(result.recentAiFailures[0].contentType, type);
+        assert.equal(result.recentAiFailures[0].finishReason, 'length');
+    }
+    assert.equal(bodies.length, 2);
+});
+
+test('local target errors stay out of recovery even when a sibling is missing an ID, in either order', async t => {
+    const bodies = installProxyReplies(t, [
+        proxyReply('{"item-0-hit-1":"X"}'), proxyReply('{"item-1-hit-1":"Y"}'),
+        proxyReply('{"item-1-hit-1":"Y"}'), proxyReply('{"item-0-hit-1":"X"}'),
+    ]);
+    for (const broken of [0, 1]) {
+        const run = recoveryRun(['A', 'B']);
+        const { requestItems } = run.aiRequestPlan.requests[0];
+        requestItems[broken].sourceSegments = [];
+        const result = await executeDeepCleanAiRequests(run);
+        assert.equal(result.aiRecoveryCount, 1);
+        assert.deepEqual(result.aiFailedItemIndexes, [broken]);
+        assert.deepEqual(result.aiPartialRequestIndexes, [0]);
+        assert.equal(bodies.at(-1).messages[0].content, renderDeepCleanAiRequest(run, { requestItems: [requestItems[1 - broken]] }).prompt);
+    }
+});
+
 test('zero retries and explicit cancellation prevent recovery', async t => {
     installFakeHost();
     let calls = 0;

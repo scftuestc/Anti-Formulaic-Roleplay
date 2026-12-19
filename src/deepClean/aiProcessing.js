@@ -17,8 +17,13 @@ let deepCleanGenerationSequence = 0;
 const requestStates = new WeakMap();
 const recoverableFailures = new Set(['empty_response', 'whitespace_response', 'invalid_json', 'id_mismatch', 'invalid_value']);
 
-function recoveryGroups({ reason, failedItems }, remaining) {
-    if (!remaining || !failedItems.length) return [];
+function recoveryGroups({ reason, contentType, failedItems, invalidTargets }, remaining) {
+    if (!remaining || !failedItems.length || ['refusal', 'reasoning_only', 'non_string'].includes(contentType)) return [];
+    if (invalidTargets?.size) {
+        // Other item-level failures are JSON value or ID errors. A local range error cannot be fixed by the model.
+        const retryable = failedItems.filter(item => !invalidTargets.has(item));
+        return retryable.length ? [retryable] : [];
+    }
     if (reason === 'output_truncated') {
         if (remaining < 2 || failedItems.length < 2) return [];
         const middle = Math.ceil(failedItems.length / 2);
@@ -271,6 +276,7 @@ export async function executeDeepCleanAiRequests(run, { onProgress, shouldStop }
         }
         if (shouldStop?.()) return null;
         const failedItems = [];
+        const invalidTargets = new Set();
         if (!entriesByItemIndex) {
             diagnostics.reason = failure;
             countFailure(failure);
@@ -285,8 +291,10 @@ export async function executeDeepCleanAiRequests(run, { onProgress, shouldStop }
                     if (aiCandidate !== source) aiProposedResults.push({ itemIndex: requestItem.itemIndex, aiCandidate });
                     else aiUnchangedItemCount++;
                 } catch (error) {
-                    if (!(error instanceof AiRewriteResponseFormatError)) reasons.add('target_mismatch');
-                    else reasons.add(error.diagnostic?.reason === 'invalid-rewrite-value' ? 'invalid_value' : 'id_mismatch');
+                    if (!(error instanceof AiRewriteResponseFormatError)) {
+                        reasons.add('target_mismatch');
+                        invalidTargets.add(requestItem);
+                    } else reasons.add(error.diagnostic?.reason === 'invalid-rewrite-value' ? 'invalid_value' : 'id_mismatch');
                     failedItems.push(requestItem);
                 }
             }
@@ -306,7 +314,8 @@ export async function executeDeepCleanAiRequests(run, { onProgress, shouldStop }
                 finishCommunication({ response, diagnostics });
             }
         }
-        return { reason: diagnostics.reason, failedItems: entriesByItemIndex ? failedItems : requestItems };
+        return { reason: diagnostics.reason, contentType: diagnostics.contentType, invalidTargets,
+            failedItems: entriesByItemIndex ? failedItems : requestItems };
     }
 
     // Only the final outcome of the original group can trigger fallback or advance progress.
@@ -315,7 +324,7 @@ export async function executeDeepCleanAiRequests(run, { onProgress, shouldStop }
         if (!outcome) return { ...result(), stopped: true };
         if (outcome.reason) {
             const groups = recoveryGroups(outcome, state.remainingRecoveries);
-            const failed = groups.length ? [] : outcome.failedItems;
+            const failed = groups.length ? [...outcome.invalidTargets] : outcome.failedItems;
             for (const requestItems of groups) {
                 const retry = await attempt({ requestItems }, requestIndex, true);
                 if (!retry) return { ...result(), stopped: true };
