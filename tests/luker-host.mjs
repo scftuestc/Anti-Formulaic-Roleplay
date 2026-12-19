@@ -65,7 +65,7 @@ function bindModelSettings(t) {
             }
             return this;
         },
-        attr(key, value) { node[key] = value; return this; },
+        attr(key, value) { if (arguments.length === 1) return node[key]; node[key] = value; return this; },
         prop(key, value) { return arguments.length === 1 ? node[key] : this.attr(key, value); },
         is() { return node === document.activeElement; },
         text(value) { node.text = value; node.writes++; return this; },
@@ -258,6 +258,184 @@ test('switching API presets with the same connection discards a pending Luker mo
     assert.equal(apiSelect.selectedOptions[0].text, 'other');
     assert.equal(model.value, 'beta');
     assert.deepEqual(settings.aiRewrite.modelOptions, ['alpha', 'beta']);
+});
+
+test('the provider selector describes its protocol and the refresh button keeps its place beside both model inputs', () => {
+    const markup = readFileSync(new URL('../templates/purifier.html', import.meta.url), 'utf8');
+    const css = readFileSync(new URL('../styles/ai.css', import.meta.url), 'utf8');
+    assert.match(markup, /<select[^>]*id="blai-ai-provider"[^>]*aria-describedby="blai-ai-provider-protocol"/u);
+    assert.match(markup, /id="blai-ai-provider-protocol"[^>]*aria-live="polite"/u);
+    const refresh = css.match(/\.blai-ai-model-row \.blai-ai-icon-button\s*\{([^}]*)\}/u)?.[1];
+    assert.match(refresh, /grid-area:\s*1\s*\/\s*2/u);
+});
+
+test('provider changes require approval to clear connection inputs and leave both saved presets and rules intact', async t => {
+    const { settings, ui, apiSelect, model } = bindSavedSettings(t);
+    const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ data: [] }));
+    const select = ui.field('#blai-ai-provider');
+    const url = ui.field('#blai-ai-base-url');
+    const key = ui.field('#blai-ai-api-key');
+    assert.deepEqual(select.options.map(option => option.value), ['custom', 'deepseek', 'openai', 'gemini', 'anthropic']);
+    assert.equal(select.value, 'custom');
+    assert.equal(url.readOnly, false);
+    ui.input('#blai-ai-temperature', '0.8');
+    ui.input('#blai-ai-xml-scope', 'fixture', 'change');
+    ui.input('#blai-ai-excluded-parameters', 'presence_penalty');
+    ui.input('#blai-ai-additional-parameters', '{');
+    ui.click('#blai-ai-api-key-reveal');
+    assert.equal(key.type, 'text');
+    const original = structuredClone(settings.aiRewrite);
+    const cancelled = ui.input('#blai-ai-provider', 'deepseek', 'change');
+    assert.match(ui.field('#blai-risk-confirm-text').text, /清空.*API Key/u);
+    assert.equal(select.value, 'custom');
+    ui.click('#blai-risk-confirm-cancel');
+    await cancelled;
+    assert.deepEqual(settings.aiRewrite, original);
+    assert.equal(url.value, original.baseUrl);
+    const confirmed = ui.input('#blai-ai-provider', 'deepseek', 'change');
+    ui.click('#blai-risk-confirm-ok');
+    await confirmed;
+    assert.equal(select.value, 'deepseek');
+    assert.equal(url.readOnly, true);
+    assert.match(url.value, /^https:\/\/api\.deepseek\.com(\/v1)?$/u);
+    assert.deepEqual(settings.aiRewrite, {
+        ...original, activeApiPreset: '', providerId: 'deepseek', baseUrl: url.value, apiKey: '', model: '', modelOptions: [],
+        excludedParameters: '', additionalParameters: '',
+    });
+    assert.equal(apiSelect.value, '');
+    assert.equal(key.type, 'password');
+    assert.equal(key.value, '');
+    assert.equal(model.hidden, true);
+    assert.equal(ui.field('#blai-ai-model-manual').value, '');
+    assert.equal(ui.field('#blai-ai-request-options-error').hidden, true);
+    assert.equal(ui.state, 'missing');
+    const officialUrl = url.value;
+    ui.input('#blai-ai-base-url', 'https://other.invalid', 'change');
+    assert.equal(settings.aiRewrite.baseUrl, officialUrl);
+    assert.equal(url.value, officialUrl);
+    for (const id of ['gemini', 'anthropic']) {
+        await ui.input('#blai-ai-provider', id, 'change');
+        assert.match(ui.field('#blai-ai-provider-protocol').text, /仅.*拉取模型.*改写/u);
+    }
+    await ui.input('#blai-ai-provider', 'custom', 'change');
+    assert.equal(url.readOnly, false);
+    assert.equal(url.value, '');
+    await ui.input('#blai-ai-api-preset', 'test', 'change');
+    assert.equal(key.value, original.apiKey);
+    assert.equal(url.value, original.baseUrl);
+    assert.equal(fetch.mock.callCount(), 0);
+});
+
+test('late provider confirmation cannot discard a replacement settings object', async t => {
+    const { settings, ui } = bindSavedSettings(t);
+    const original = settings.aiRewrite;
+    const switching = ui.input('#blai-ai-provider', 'openai', 'change');
+    settings.aiRewrite = structuredClone(original);
+    ui.click('#blai-risk-confirm-ok');
+    await switching;
+    assert.equal(settings.aiRewrite.providerId, 'custom');
+    assert.deepEqual(settings.aiRewrite, original);
+});
+
+test('restoring a preset after entering a new template key asks before dropping the unsaved connection', async t => {
+    const { settings, ui } = bindSavedSettings(t);
+    const switching = ui.input('#blai-ai-provider', 'deepseek', 'change');
+    ui.click('#blai-risk-confirm-ok');
+    await switching;
+    ui.input('#blai-ai-api-key', 'fixture-new');
+    const restoring = ui.input('#blai-ai-api-preset', 'other', 'change');
+    ui.click('#blai-risk-confirm-cancel');
+    await restoring;
+    assert.equal(settings.aiRewrite.providerId, 'deepseek');
+    assert.equal(settings.aiRewrite.apiKey, 'fixture-new');
+});
+
+test('switching provider invalidates an in-flight Luker model list even with the same address and key', async t => {
+    const { settings, ui } = bindSavedSettings(t);
+    installRewriteHost(t, { luker: true }, getAppContext().getSillyTavernContext());
+    ui.input('#blai-ai-base-url', 'https://api.openai.com/v1', 'change');
+    const pending = deferred();
+    t.mock.method(globalThis, 'fetch', () => pending.promise);
+    const refresh = ui.refresh();
+    assert.equal(ui.state, 'checking');
+    const switching = ui.input('#blai-ai-provider', 'openai', 'change');
+    ui.click('#blai-risk-confirm-ok');
+    await switching;
+    ui.input('#blai-ai-api-key', 'fixture-key');
+    pending.resolve(Response.json({ data: [{ id: 'stale' }] }));
+    assert.equal(await refresh, false);
+    assert.equal(ui.state, 'idle');
+    assert.equal(settings.aiRewrite.providerId, 'openai');
+    assert.deepEqual(settings.aiRewrite.modelOptions, []);
+    assert.equal(settings.aiRewrite.model, '');
+});
+
+test('saved API presets restore their own provider, URL lock and masked key without leaving a pending edit', async t => {
+    const { settings, ui, apiSelect } = bindSavedSettings(t);
+    t.after(installGlobals({ prompt: () => 'official' }));
+    const switching = ui.input('#blai-ai-provider', 'openai', 'change');
+    ui.click('#blai-risk-confirm-ok');
+    await switching;
+    ui.input('#blai-ai-api-key', ' fixture-key ', 'change');
+    await ui.click('#blai-ai-api-preset-new');
+    assert.equal(apiSelect.selectedOptions[0].text, 'official');
+    assert.equal(settings.aiRewrite.apiPresets.official.providerId, 'openai');
+    assert.equal(ui.field('#blai-ai-api-key').value, 'fixture-key');
+    await ui.input('#blai-ai-api-preset', 'test', 'change');
+    assert.equal(ui.field('#blai-ai-provider').value, 'custom');
+    assert.equal(ui.field('#blai-ai-base-url').readOnly, false);
+    ui.click('#blai-ai-api-key-reveal');
+    await ui.input('#blai-ai-api-preset', 'official', 'change');
+    assert.equal(ui.field('#blai-ai-provider').value, 'openai');
+    assert.equal(ui.field('#blai-ai-base-url').readOnly, true);
+    assert.equal(ui.field('#blai-ai-base-url').value, 'https://api.openai.com/v1');
+    assert.equal(ui.field('#blai-ai-api-key').type, 'password');
+});
+
+test('Luker templates leave model choice explicit, preserve manual input on an empty list and keep custom auto-selection', async t => {
+    const previous = { ...getAppContext() };
+    t.after(() => initAppContext(previous));
+    const { host, settings } = installFakeHost();
+    installRewriteHost(t, { luker: true }, host);
+    const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ data: [{ id: 'first' }] }));
+    const ui = bindModelSettings(t);
+    await ui.input('#blai-ai-provider', 'deepseek', 'change');
+    ui.input('#blai-ai-api-key', 'fixture-key');
+    assert.equal(await ui.refresh(), true);
+    assert.deepEqual(settings.aiRewrite.modelOptions, ['first']);
+    assert.equal(settings.aiRewrite.model, '');
+    assert.match(ui.field('#blai-ai-model').selectedOptions[0].text, /请选择模型/u);
+    assert.equal(ui.field('#blai-ai-model-manual').hidden, false);
+    ui.input('#blai-ai-model-manual', 'manual', 'change');
+    fetch.mock.mockImplementationOnce(async () => Response.json({ data: [] }));
+    assert.equal(await ui.refresh(), false);
+    assert.equal(ui.state, 'failed');
+    assert.equal(settings.aiRewrite.model, 'manual');
+    const switching = ui.input('#blai-ai-provider', 'custom', 'change');
+    ui.click('#blai-risk-confirm-ok');
+    await switching;
+    ui.input('#blai-ai-base-url', 'https://fixture.invalid');
+    ui.input('#blai-ai-api-key', 'fixture-key', 'change');
+    assert.equal(await ui.refresh(), true);
+    assert.equal(settings.aiRewrite.model, 'first');
+});
+
+test('plain SillyTavern discovers Gemini models through TavernHelper with the compatible address', async t => {
+    const previous = { ...getAppContext() };
+    t.after(() => initAppContext(previous));
+    const { host } = installFakeHost();
+    const getModelList = t.mock.fn(async () => ['fixture-model']);
+    installRewriteHost(t, { hasHelper: true }, host, { getModelList });
+    const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ data: [] }));
+    const ui = bindModelSettings(t);
+    await ui.input('#blai-ai-provider', 'gemini', 'change');
+    ui.input('#blai-ai-api-key', 'fixture-key');
+    assert.equal(getModelList.mock.callCount(), 0);
+    assert.equal(await ui.refresh(), true);
+    assert.deepEqual(getModelList.mock.calls.map(call => call.arguments), [
+        [{ apiurl: 'https://generativelanguage.googleapis.com/v1beta/openai', key: 'fixture-key' }],
+    ]);
+    assert.equal(fetch.mock.callCount(), 0);
 });
 
 test('manual model entry keeps focus on partial matches and connection edits invalidate the list only once', t => {

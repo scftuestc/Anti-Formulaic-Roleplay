@@ -394,6 +394,10 @@ body #toast-container > .blai-ai-rewrite-toast.blai-ai-rewrite-progress-toast > 
     padding-right: 32px !important;
 }
 
+#blai-purifier-popup.blai-app-shell .blai-ai-compound-control > .blai-select-box:only-child {
+    grid-column: 1 / -1 !important;
+}
+
 #blai-purifier-popup.blai-app-shell .blai-ai-control > .blai-input:focus, #blai-purifier-popup.blai-app-shell .blai-ai-compound-control > .blai-select-box:focus, #blai-purifier-popup.blai-app-shell .blai-ai-compound-control > .blai-input:focus, #blai-purifier-popup.blai-app-shell .blai-ai-key-control > .blai-input:focus, #blai-purifier-popup.blai-app-shell .blai-ai-prompt-input:focus {
     border-color: var(--accent-color) !important;
     outline: 2px solid color-mix(in srgb, var(--accent-color) 18%, transparent) !important;
@@ -445,6 +449,7 @@ body #toast-container > .blai-ai-rewrite-toast.blai-ai-rewrite-progress-toast > 
 }
 
 #blai-purifier-popup.blai-app-shell .blai-ai-model-row .blai-ai-icon-button {
+    grid-area: 1 / 2 !important;
     width: 40px !important;
     height: 40px !important;
 }

@@ -99,7 +99,7 @@
                                         <header class="blai-ai-section-header blai-ai-connection-header">
                                             <div>
                                                 <h2 id="blai-ai-connection-title">API 连接</h2>
-                                                <p>连接到兼容的模型后端。</p>
+                                                <p>选择供应商，填写 API Key 后刷新模型列表并选择模型。</p>
                                             </div>
                                             <div class="blai-ai-rewrite-switches" role="group" aria-label="AI 改写开关">
                                                 <label class="blai-ai-switch">
@@ -130,6 +130,15 @@
                                                         <button type="button" id="blai-ai-api-preset-edit" class="blai-ai-icon-button" title="重命名当前 API 预设" aria-label="重命名当前 API 预设"><i class="fas fa-pen" aria-hidden="true"></i></button>
                                                         <button type="button" id="blai-ai-api-preset-delete" class="blai-ai-icon-button" title="删除当前 API 预设" aria-label="删除当前 API 预设"><i class="fas fa-trash" aria-hidden="true"></i></button>
                                                     </span>
+                                                </span>
+                                            </label>
+                                            <label class="blai-ai-control">
+                                                <span class="blai-ai-control-label">供应商</span>
+                                                <span class="blai-ai-compound-control">
+                                                    <select id="blai-ai-provider" class="blai-select-box" aria-label="供应商" aria-describedby="blai-ai-provider-protocol"></select>
+                                                </span>
+                                                <span class="blai-ai-helper-row">
+                                                    <small id="blai-ai-provider-protocol" aria-live="polite"></small>
                                                 </span>
                                             </label>
                                             <label class="blai-ai-control">

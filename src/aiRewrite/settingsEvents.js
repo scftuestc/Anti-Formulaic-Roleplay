@@ -4,7 +4,7 @@
 import { defaultAiRewriteSettings, extensionName, normalizeAiSamplingSettings } from '../settings/defaults.js';
 import { getAppContext } from '../host/appContext.js';
 import { parseScopeTagInput } from '../scope/model.js';
-import { showToast } from '../ui/notifications.js';
+import { confirmAction, showToast } from '../ui/notifications.js';
 import { closeModal, openModal } from '../ui/modal.js';
 import { injectDiffButtons } from '../diff/view.js';
 import { syncPresetAiRewriteGenerationSettingsUI, syncPresetSaveStateUI } from '../presets/view.js';
@@ -12,6 +12,7 @@ import { getCurrentPresetAiRewriteSettings } from '../presets/model.js';
 import { normalizeAiApiPresetEntry, syncAiApiPresetLabel } from './apiPresets.js';
 import { bindAiApiPresetEvents, syncAiApiPresetSelect } from './apiPresetEvents.js';
 import { resetAiApiCheckState, runAiModelsHealthCheck, syncAiModelControl } from './modelList.js';
+import { aiProviders, getAiProvider, getAiProviderIssue, resolveAiEndpoint } from './providers.js';
 import { parseAiRequestOptions } from './requestOptions.js';
 
 // Sampling fields belong to both snapshots. Derive membership from the same serializers used on save.
@@ -57,24 +58,36 @@ export function bindAiSettingsEvents() {
     const syncEnabledState = () => {
         $('#blai-ai-enabled-status').text(settings.aiRewrite.enabled ? 'AI 启用中' : 'AI 关闭中');
     };
+    const setApiKeyVisible = (visible) => {
+        $('#blai-ai-api-key').attr('type', visible ? 'text' : 'password');
+        $('#blai-ai-api-key-reveal').find('i').attr('class', visible ? 'fas fa-eye-slash' : 'fas fa-eye');
+    };
+    const syncConnectionUI = (aiSettings) => {
+        const provider = getAiProvider(aiSettings.providerId);
+        $('#blai-ai-provider').val(provider.id);
+        const issue = getAiProviderIssue(provider.id);
+        $('#blai-ai-provider-protocol').text(issue ? `${provider.protocol}。${issue}` : provider.protocol);
+        $('#blai-ai-base-url').prop('readOnly', provider.id !== 'custom').val(aiSettings.baseUrl);
+        setApiKeyVisible(false);
+        $('#blai-ai-api-key').val(aiSettings.apiKey);
+        $('#blai-ai-excluded-parameters').val(aiSettings.excludedParameters);
+        $('#blai-ai-additional-parameters').val(aiSettings.additionalParameters);
+        $('#blai-ai-http-warning').prop('hidden', isLocalHttpUrl(aiSettings.baseUrl));
+        syncRequestOptionsValidation(aiSettings);
+        syncAiModelControl(aiSettings, { rebuild: true });
+        resetAiApiCheckState(aiSettings);
+    };
     const syncAiRewriteSettingsUI = ({ aiOnly = false } = {}) => {
         const aiSettings = settings.aiRewrite;
         $('#blai-ai-enabled').prop('checked', aiSettings.enabled);
         $('#blai-ai-auto-trigger-enabled').prop('checked', aiSettings.autoTriggerEnabled);
         $('#blai-ai-streaming-enabled').prop('checked', aiSettings.streamingEnabled);
-        $('#blai-ai-base-url').val(aiSettings.baseUrl);
-        $('#blai-ai-api-key').val(aiSettings.apiKey);
-        $('#blai-ai-excluded-parameters').val(aiSettings.excludedParameters);
-        $('#blai-ai-additional-parameters').val(aiSettings.additionalParameters);
-        $('#blai-ai-http-warning').prop('hidden', isLocalHttpUrl(aiSettings.baseUrl));
+        syncConnectionUI(aiSettings);
         syncXmlScope();
         syncEnabledState();
-        syncRequestOptionsValidation(aiSettings);
-        syncAiModelControl(aiSettings, { rebuild: true });
         syncAiApiPresetSelect(aiSettings);
         syncPresetAiRewriteGenerationSettingsUI(settings);
         syncPresetSaveStateUI({ aiOnly });
-        resetAiApiCheckState(aiSettings);
     };
     const updateAiRewriteSetting = (key, value) => {
         const aiSettings = settings.aiRewrite;
@@ -138,6 +151,11 @@ export function bindAiSettingsEvents() {
         updateAiRewriteSetting('promptTemplate', value);
         closeAiPromptEditor();
     };
+    const providers = document.createDocumentFragment();
+    for (const { id, label, canGenerate } of Object.values(aiProviders)) {
+        providers.appendChild(new Option(canGenerate ? label : `${label}（仅拉取模型）`, id));
+    }
+    $('#blai-ai-provider').empty().append(providers);
     syncAiRewriteSettingsUI();
     bindAiApiPresetEvents(() => syncAiRewriteSettingsUI({ aiOnly: true }));
     syncAiResponsiveLayout();
@@ -163,7 +181,35 @@ export function bindAiSettingsEvents() {
         updateAiRewriteSetting(key, String($(this).val() || ''));
     });
 
+    $(document).off('change', '#blai-ai-provider').on('change', '#blai-ai-provider', async function() {
+        const aiSettings = settings.aiRewrite;
+        const { providerId, activeApiPreset } = aiSettings;
+        const current = getAiProvider(providerId);
+        const next = getAiProvider($(this).val());
+        if (next.id === current.id) return;
+        if (aiSettings.apiKey || aiSettings.model || aiSettings.modelOptions.length
+            || aiSettings.additionalParameters || aiSettings.excludedParameters
+            || (current.id === 'custom' && aiSettings.baseUrl)) {
+            $(this).val(current.id);
+            if (!await confirmAction(`切换到${next.label}将替换当前地址并清空 API Key、模型列表、所选模型和高级请求参数。已保存的 API 预设不受影响，是否继续？`)) return;
+            if (settings.aiRewrite !== aiSettings || aiSettings.providerId !== providerId || aiSettings.activeApiPreset !== activeApiPreset) return;
+        }
+        // A new connection must not overwrite the last preset on save. Allow reselecting it directly.
+        Object.assign(aiSettings, {
+            activeApiPreset: '', providerId: next.id, baseUrl: next.baseUrl, apiKey: '', model: '', modelOptions: [],
+            additionalParameters: '', excludedParameters: '',
+        });
+        syncConnectionUI(aiSettings);
+        syncAiApiPresetSelect(aiSettings);
+        saveSettingsDebounced();
+    });
+
     $(document).off('input change', '#blai-ai-base-url').on('input change', '#blai-ai-base-url', function(event) {
+        const provider = getAiProvider(settings.aiRewrite.providerId);
+        if (provider.id !== 'custom') {
+            $(this).val(provider.baseUrl);
+            return;
+        }
         const value = String($(this).val() || '').trim();
         updateAiRewriteSetting('baseUrl', value);
         if (event.type === 'change') $(this).val(value);
@@ -185,8 +231,10 @@ export function bindAiSettingsEvents() {
         syncXmlScope();
     });
 
-    $(document).off('input change', '#blai-ai-api-key').on('input change', '#blai-ai-api-key', function() {
-        updateAiRewriteSetting('apiKey', String($(this).val() || ''));
+    $(document).off('input change', '#blai-ai-api-key').on('input change', '#blai-ai-api-key', function(event) {
+        const { apiKey } = resolveAiEndpoint({ providerId: settings.aiRewrite.providerId, apiKey: $(this).val() });
+        updateAiRewriteSetting('apiKey', apiKey);
+        if (event.type === 'change') $(this).val(apiKey);
     });
 
     $(document).off('change', '#blai-ai-model').on('change', '#blai-ai-model', function() {
@@ -258,10 +306,7 @@ export function bindAiSettingsEvents() {
 
     $(document).off('click', '#blai-ai-api-key-reveal').on('click', '#blai-ai-api-key-reveal', function(e) {
         e.preventDefault();
-        const $input = $('#blai-ai-api-key');
-        const nextType = $input.attr('type') === 'password' ? 'text' : 'password';
-        $input.attr('type', nextType);
-        $(this).find('i').attr('class', nextType === 'password' ? 'fas fa-eye' : 'fas fa-eye-slash');
+        setApiKeyVisible($('#blai-ai-api-key').attr('type') === 'password');
     });
 
     $(document).off('click', '#blai-ai-api-key-clear').on('click', '#blai-ai-api-key-clear', function(e) {

@@ -86,9 +86,10 @@ export function bindAiApiPresetEvents(onApplied) {
             $(this).val(aiSettings.activeApiPreset);
             return;
         }
-        if (isActiveAiApiPresetDirty(aiSettings)) {
+        if (isActiveAiApiPresetDirty(aiSettings) || (!aiSettings.activeApiPreset && aiSettings.apiKey)) {
             $(this).val(aiSettings.activeApiPreset);
-            if (!await confirmPresetChange(aiSettings, nextName, `API 预设“${aiSettings.activeApiPreset}”有未保存修改，是否放弃并切换？`)) return;
+            const label = aiSettings.activeApiPreset ? `API 预设“${aiSettings.activeApiPreset}”` : '当前 API 连接';
+            if (!await confirmPresetChange(aiSettings, nextName, `${label}有未保存修改，是否放弃并切换？`)) return;
         }
         Object.assign(aiSettings, normalizeAiApiPresetEntry(preset), { activeApiPreset: nextName });
         saveSettingsDebounced();
