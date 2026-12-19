@@ -965,7 +965,7 @@
     background: var(--bg-surface);
 }
 
-#blai-deep-clean-workspace .blai-deep-clean-loading, #blai-deep-clean-workspace .blai-deep-clean-error, #blai-deep-clean-workspace .blai-deep-clean-empty {
+#blai-deep-clean-workspace .blai-deep-clean-error, #blai-deep-clean-workspace .blai-deep-clean-empty {
     color: var(--text-secondary);
     font-size: calc(12px * var(--blai-ui-font-scale, 1));
     line-height: 1.55;

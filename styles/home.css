@@ -1,20 +1,9 @@
 /* Overview/Home page, Rules editor/search/transfer, and Preset action presentation. */
 
-#blai-purifier-popup .edit-field > span {
-    color: var(--text-main);
-    font-size: calc(12px * var(--blai-ui-font-scale, 1));
-    font-weight: 900;
-}
-
 .blai-batch-checkbox-label {
     display: none;
     align-items: center;
     cursor: pointer;
-}
-
-.blai-batch-checkbox-label input:checked + .blai-custom-checkbox.blai-square-2px {
-    background-color: var(--accent-color);
-    border-color: var(--accent-color);
 }
 
 .blai-subrule-card.blai-is-disabled {

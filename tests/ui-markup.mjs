@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 
 const markup = readFileSync(new URL('../templates/purifier.html', import.meta.url), 'utf8');
 const css = readFileSync(new URL('../styles/foundation.css', import.meta.url), 'utf8');
+const shellCss = readFileSync(new URL('../styles/shell.css', import.meta.url), 'utf8');
 const homeCss = readFileSync(new URL('../styles/home.css', import.meta.url), 'utf8');
 const aiCss = readFileSync(new URL('../styles/ai.css', import.meta.url), 'utf8');
 const toolsCss = readFileSync(new URL('../styles/tools.css', import.meta.url), 'utf8');
@@ -91,6 +92,24 @@ test('mobile tools stack cleanup and diagnostics buttons below their description
     const mobileRow = toolsCss.match(/@media\s*\(max-width:\s*600px\)\s*\{\s*#blai-purifier-popup \.blai-tools-action-row\s*\{([^}]*)\}/u);
     assert.match(mobileRow?.[1] ?? '', /flex-direction:\s*column/u);
     assert.match(mobileRow?.[1] ?? '', /align-items:\s*stretch/u);
+});
+
+test('the full-screen shell owns its bounds without the retired floating window and model pill', () => {
+    assert.doesNotMatch(markup, /blai-responsive-model-pill/u);
+    assert.doesNotMatch(shellCss, /#blai-purifier-popup\s*\{|\.blai-global-model-label/u);
+    const shell = shellCss.match(/#blai-purifier-popup\.blai-app-shell\s*\{([^}]*)\}/u)?.[1];
+    assert.match(shell, /position:\s*fixed/u);
+    assert.match(shell, /width:\s*100vw/u);
+    assert.match(shell, /height:\s*100dvh/u);
+    assert.match(shell, /display:\s*grid/u);
+    assert.match(shell, /z-index:\s*\d+/u);
+});
+
+test('retired confirmation and batch checkbox styles do not shadow current controls', () => {
+    assert.doesNotMatch(css, /\.blai-confirm-|\.blai-warning-callout|\.blai-icon-group|\.blai-square\b/u);
+    assert.doesNotMatch(homeCss, /\.blai-square-2px|\.edit-field\b/u);
+    assert.match(css, /\.blai-checkbox-label input:checked \+ \.blai-custom-checkbox::after/u);
+    assert.match(homeCss, /\.blai-home-selection-indicator/u);
 });
 
 test('unreferenced AI component styles stay removed', () => {
