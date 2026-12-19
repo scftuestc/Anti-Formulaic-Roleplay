@@ -437,24 +437,39 @@ export function bindPresetEvents() {
         }
     });
 
-    $(document).off('click', '#blai-preset-new').on('click', '#blai-preset-new', function() {
+    async function createPreset() {
         const settings = extension_settings[extensionName];
-        const name = prompt('输入新规则集名称：');
+        const active = settings.activePreset;
+        const saveTemporary = !active && settings.rules.length > 0;
+        const name = prompt(saveTemporary ? '将当前临时规则另存为新规则集，请输入名称：' : '输入新规则集名称：')?.trim();
         if (!name) return;
         if (settings.presets[name]) { showToast('规则集名称已存在。'); return; }
-        settings.presets[name] = buildCurrentPresetEntry([]);
+        if (active && hasActivePresetUnsavedChanges()) {
+            const shouldSave = await showRiskConfirmModal(
+                `规则集「${active}」有未保存的规则或 AI 生成设置改动。是否先保存，再新建空规则集「${name}」？`
+            );
+            if (!shouldSave || settings.activePreset !== active || settings.presets[name]) return;
+            settings.presets[active] = buildCurrentPresetEntry(settings.rules);
+        }
+        settings.presets[name] = buildCurrentPresetEntry(saveTemporary ? settings.rules : []);
         settings.activePreset = name;
-        settings.rules = [];
-        markRulesDataDirty({ presetsUi: true });
+        if (saveTemporary) {
+            markPresetsUiDirty(true);
+        } else {
+            settings.rules = [];
+            markRulesDataDirty({ presetsUi: true });
+        }
         saveSettingsDebounced();
         updateToolbarUI();
-        renderTags(); // 必须重新渲染以清空列表
-        showToast(`已新建规则集：${name}`);
-    });
+        if (!saveTemporary) renderTags();
+        showToast(saveTemporary ? `已另存为规则集：${name}` : `已新建规则集：${name}`);
+    }
+
+    $(document).off('click', '#blai-preset-new').on('click', '#blai-preset-new', createPreset);
 
     $(document).off('click', '#blai-preset-save').on('click', '#blai-preset-save', function() {
         const settings = extension_settings[extensionName];
-        if (!settings.activePreset) { showToast('当前为临时规则，请点击“新建”保存为新规则集。'); return; }
+        if (!settings.activePreset) return createPreset();
         settings.presets[settings.activePreset] = buildCurrentPresetEntry(settings.rules);
         saveSettingsDebounced();
         syncPresetSaveStateUI();

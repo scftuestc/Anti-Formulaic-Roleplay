@@ -3,6 +3,7 @@ import { afterEach, test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { defaultAiRewriteSettings } from '../src/settings/defaults.js';
 import { installFakeHost, makeSettings } from './helpers/host.mjs';
+import { installGlobals } from './helpers/globals.mjs';
 import { buildPresetEntry } from '../src/presets/model.js';
 import { bindPresetEvents } from '../src/presets/events.js';
 import * as presetView from '../src/presets/view.js';
@@ -98,23 +99,18 @@ test('ruleset save state follows both rule and preset-owned AI snapshot changes'
     assert.equal(saveButton.attrs['aria-label'], '保存当前规则集');
 });
 
-test('manual save stores the current snapshot and clears the visible dirty state', () => {
-    const { settings, nodes } = makeProjectionFixture();
-    settings.rules[0].name = 'Manual save';
-    settings.aiRewrite.temperature = 0.7;
-    presetView.syncPresetSaveStateUI();
-    assert.equal(nodes.get('#blai-preset-save-state').props.hidden, false);
-
+function installPresetActions(t, name) {
+    t.after(installGlobals({ prompt: () => name }));
     const projection$ = globalThis.$;
     const handlers = new Map();
-    const documentNode = {};
+    const documentNode = { querySelector: () => null };
     globalThis.document = documentNode;
     globalThis.window = { setTimeout: () => 1, clearTimeout() {} };
     const documentWrapper = {
         length: 1,
         off() { return this; },
         on(events, selector, handler) {
-            if (selector === '#blai-preset-save') handlers.set(`${events}:${selector}`, handler);
+            if (events === 'click') handlers.set(selector, handler);
             return this;
         },
     };
@@ -128,6 +124,7 @@ test('manual save stores the current snapshot and clears the visible dirty state
         },
         detach() { return this; },
         find() { return this; },
+        off() { return this; },
         on() { return this; },
         remove() { return this; },
         removeClass() { return this; },
@@ -138,20 +135,109 @@ test('manual save stores the current snapshot and clears the visible dirty state
     };
     globalThis.$ = (selector) => {
         if (selector === documentNode) return documentWrapper;
+        if (selector === '#blai-risk-confirm-ok' || selector === '#blai-risk-confirm-cancel') {
+            return { on(event, handler) { handlers.set(selector, handler); } };
+        }
         const projected = projection$(selector);
         return projected.length ? projected : generic;
     };
 
     bindPresetEvents();
-    const save = handlers.get('click:#blai-preset-save');
-    assert.equal(typeof save, 'function');
-    save();
+    return (selector) => {
+        assert.equal(typeof handlers.get(selector), 'function', selector);
+        return handlers.get(selector)();
+    };
+}
+
+test('manual save stores the current snapshot and clears the visible dirty state', (t) => {
+    const { settings, nodes } = makeProjectionFixture();
+    settings.rules[0].name = 'Manual save';
+    settings.aiRewrite.temperature = 0.7;
+    presetView.syncPresetSaveStateUI();
+    assert.equal(nodes.get('#blai-preset-save-state').props.hidden, false);
+
+    const click = installPresetActions(t);
+    click('#blai-preset-save');
 
     assert.equal(settings.presets.Active.rules[0].name, 'Manual save');
     assert.equal(settings.presets.Active.aiRewrite.temperature, 0.7);
     assert.equal(nodes.get('#blai-preset-save-state').props.hidden, true);
     assert.equal(nodes.get('#blai-preset-save').classes.has('blai-has-unsaved-changes'), false);
 });
+
+for (const selector of ['#blai-preset-save', '#blai-preset-new']) {
+    test(`${selector} names temporary rules without clearing their content or AI settings`, async (t) => {
+        const { settings } = makeProjectionFixture();
+        settings.activePreset = '';
+        settings.rules[0].name = 'Temporary edit';
+        settings.aiRewrite.temperature = 0.7;
+        const expected = buildPresetEntry(settings.rules, settings.aiRewrite);
+        const click = installPresetActions(t, ' Draft ');
+        await click(selector);
+
+        assert.equal(settings.activePreset, 'Draft');
+        assert.deepEqual(settings.rules, expected.rules);
+        assert.deepEqual(settings.presets.Draft, expected);
+        settings.rules[0].name = 'Later edit';
+        assert.equal(settings.presets.Draft.rules[0].name, 'Temporary edit');
+    });
+}
+
+for (const name of [null, '  ', ' Active ']) {
+    test(`cancelled or unavailable name ${JSON.stringify(name)} leaves the temporary draft intact`, async (t) => {
+        const { settings } = makeProjectionFixture();
+        settings.activePreset = '';
+        const before = structuredClone(settings);
+        const click = installPresetActions(t, name);
+        await click('#blai-preset-new');
+        assert.deepEqual(settings, before);
+    });
+}
+
+test('creating an empty ruleset saves pending AI changes only after confirmation', async (t) => {
+    const { settings, nodes } = makeProjectionFixture();
+    settings.aiRewrite.temperature = 0.7;
+    const before = structuredClone(settings);
+    const click = installPresetActions(t, 'New');
+    const pending = click('#blai-preset-new');
+    assert.deepEqual(settings, before);
+    click('#blai-risk-confirm-ok');
+    await pending;
+
+    assert.deepEqual(settings.presets.Active, buildPresetEntry(before.rules, before.aiRewrite));
+    assert.deepEqual(settings.presets.New, buildPresetEntry([], before.aiRewrite));
+    assert.equal(settings.activePreset, 'New');
+    assert.deepEqual(settings.rules, []);
+    assert.equal(nodes.get('#blai-preset-save-state').props.hidden, true);
+});
+
+test('cancelling creation keeps pending rule edits and the saved snapshot unchanged', async (t) => {
+    const { settings, nodes } = makeProjectionFixture();
+    settings.rules[0].name = 'Dirty';
+    presetView.syncPresetSaveStateUI();
+    const before = structuredClone(settings);
+    const click = installPresetActions(t, 'New');
+    const pending = click('#blai-preset-new');
+    click('#blai-risk-confirm-cancel');
+    await pending;
+    assert.deepEqual(settings, before);
+    assert.equal(nodes.get('#blai-preset-save-state').props.hidden, false);
+});
+
+for (const changed of ['active preset', 'target name']) {
+    test(`creation is abandoned if the ${changed} changes during confirmation`, async (t) => {
+        const { settings } = makeProjectionFixture();
+        settings.rules[0].name = 'Dirty';
+        const click = installPresetActions(t, 'New');
+        const pending = click('#blai-preset-new');
+        if (changed === 'active preset') settings.activePreset = '';
+        else settings.presets.New = buildPresetEntry(settings.rules, settings.aiRewrite);
+        const before = structuredClone(settings);
+        click('#blai-risk-confirm-ok');
+        await pending;
+        assert.deepEqual(settings, before);
+    });
+}
 
 test('temporary rules do not claim that a named ruleset is dirty', () => {
     const { settings, nodes } = makeProjectionFixture();
