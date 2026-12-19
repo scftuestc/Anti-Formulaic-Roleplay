@@ -136,6 +136,7 @@ export async function executeDeepCleanAiRequests(run, { onProgress, shouldStop }
     const aiSettings = getFrozenAiSettings(run);
     const connected = hasCompleteConnection(aiSettings);
     const aiProposedResults = [];
+    let aiUnchangedItemCount = 0;
     const programResults = run.programProposedResults ?? [];
     const candidates = indexDeepCleanCandidates(programResults);
     let fallbackResults;
@@ -150,6 +151,7 @@ export async function executeDeepCleanAiRequests(run, { onProgress, shouldStop }
     const countFailure = reason => { aiFailureCounts[reason] = (aiFailureCounts[reason] || 0) + 1; };
     const result = () => ({
         aiProposedResults,
+        aiUnchangedItemCount,
         aiFailureCounts,
         aiAttemptCount,
         recentAiFailures,
@@ -256,6 +258,7 @@ export async function executeDeepCleanAiRequests(run, { onProgress, shouldStop }
                     const source = programSource(requestItem.itemIndex);
                     const aiCandidate = applyAcceptedItemRewrites(source, requestItem, accepted);
                     if (aiCandidate !== source) aiProposedResults.push({ itemIndex: requestItem.itemIndex, aiCandidate });
+                    else aiUnchangedItemCount++;
                 } catch (error) {
                     if (!(error instanceof AiRewriteResponseFormatError)) reasons.add('target_mismatch');
                     else reasons.add(error.diagnostic?.reason === 'invalid-rewrite-value' ? 'invalid_value' : 'id_mismatch');

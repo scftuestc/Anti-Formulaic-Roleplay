@@ -63,6 +63,8 @@ function diagnosticSummaryRows(record) {
     );
     if (Object.hasOwn(summary, 'totalAiRequestCount')) rows.push(['AI 计划请求', summary.totalAiRequestCount]);
     if (Object.hasOwn(summary, 'aiAttemptCount')) rows.push(['AI 尝试调用', summary.aiAttemptCount]);
+    if (Object.hasOwn(summary, 'aiChangedItemCount')) rows.push(['AI 实际修改', summary.aiChangedItemCount]);
+    if (Object.hasOwn(summary, 'aiUnchangedItemCount')) rows.push(['AI 返回原文', summary.aiUnchangedItemCount]);
     if (Object.hasOwn(summary, 'successfulAiRequestCount')) rows.push(['AI 请求成功', summary.successfulAiRequestCount]);
     if (Object.hasOwn(summary, 'failedAiRequestCount')) {
         rows.push(['AI 请求失败', summary.failedAiRequestCount]);

@@ -22,6 +22,8 @@ export function summarizeDeepCleanAiBatch(processedRun) {
         oversizedItemIndexes: processedRun.aiRequestPlan.oversizedItemIndexes,
         ...(processedRun.aiRequestPlan.requests.length && {
             aiAttemptCount: processedRun.aiAttemptCount,
+            aiChangedItemCount: processedRun.aiProposedResults?.length,
+            aiUnchangedItemCount: processedRun.aiUnchangedItemCount,
             recentAiFailures: processedRun.recentAiFailures,
             aiFailureCounts: processedRun.aiFailureCounts,
             aiRequestMax: processedRun.aiRequestMax,
@@ -89,6 +91,8 @@ export function deriveDeepCleanCompletionSummary(lifecycle, { stopped = false } 
         const aiFailureCounts = {};
         const recentAiFailures = [];
         let aiAttemptCount = 0;
+        let aiChangedItemCount = 0;
+        let aiUnchangedItemCount = 0;
         const aiRequestMax = {};
         let totalAiRequestCount = 0;
         let partialAiRequestCount = 0;
@@ -96,6 +100,8 @@ export function deriveDeepCleanCompletionSummary(lifecycle, { stopped = false } 
         for (const batch of lifecycle.aiBatchSummaries) {
             totalAiRequestCount += batch.requestCount;
             aiAttemptCount += batch.aiAttemptCount ?? 0;
+            aiChangedItemCount += batch.aiChangedItemCount ?? 0;
+            aiUnchangedItemCount += batch.aiUnchangedItemCount ?? 0;
             if (batch.recentAiFailures?.length) {
                 recentAiFailures.unshift(...batch.recentAiFailures);
                 if (recentAiFailures.length > recentAiFailureLimit) recentAiFailures.length = recentAiFailureLimit;
@@ -114,6 +120,8 @@ export function deriveDeepCleanCompletionSummary(lifecycle, { stopped = false } 
         Object.assign(summary, {
             aiFailureCounts,
             aiAttemptCount,
+            aiChangedItemCount,
+            aiUnchangedItemCount,
             recentAiFailures,
             aiRequestMax,
             totalAiRequestCount,

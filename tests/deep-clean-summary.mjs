@@ -5,7 +5,8 @@ import { loadDeepCleanResourceInventory } from '../src/deepClean/inventory.js';
 import { executeDeepCleanAiRequests } from '../src/deepClean/aiProcessing.js';
 import { summarizeDeepCleanAiBatch } from '../src/deepClean/summary.js';
 import { createDeepCleanSafeDiagnostic, getDeepCleanDiagnosticSlots, projectDeepCleanSafeDiagnostic, recordDeepCleanFailure } from '../src/deepClean/diagnostics.js';
-import { builtinPlanningRun } from './helpers/deep-clean-planning.mjs';
+import { builtinPlanningRun, planningRun } from './helpers/deep-clean-planning.mjs';
+import { planDeepCleanAiRequests } from '../src/deepClean/aiPlanning.js';
 import { installFakeHost, installTavernHelper, resetHostGlobals } from './helpers/host.mjs';
 
 test('Deep Clean diagnostics only retain a recognized template ID for AI runs', () => {
@@ -155,6 +156,29 @@ test('completion counts are mutually exclusive and list failed units', async () 
     assert.equal(summary.aiFailedOriginalItemCount, 0);
     assert.equal(summary.failedUnits.length, 1);
     assert.equal(summary.failedUnits[0].resourceKey, 'fixture.png/chat');
+});
+
+test('AI changes and unchanged replies compare with the program candidate, independent of review decisions', async t => {
+    const { deriveDeepCleanCompletionSummary } = await import('../src/deepClean/lifecycle.js');
+    installFakeHost();
+    const run = planningRun(['A', 'B']);
+    Object.assign(run.input, { characterKeys: [], chats: [] });
+    run.contentItems[0].originalText = 'before program edits';
+    run.input.aiConnection = { baseUrl: 'https://fixture.invalid', apiKey: 'fixture', model: 'fixture' };
+    run.aiRequestPlan = planDeepCleanAiRequests(run);
+    t.after(installTavernHelper(async () => '{"item-0-hit-1":"A","item-1-hit-1":"X"}'));
+    const result = await executeDeepCleanAiRequests(run);
+    run.scanResult = { scannedItemCount: 2, affectedItemCount: 2, affectedItemIndexes: [0, 1] };
+    const summary = deriveDeepCleanCompletionSummary(lifecycleFixture({
+        run, aiBatchSummaries: [summarizeDeepCleanAiBatch({ ...run, ...result })], applyResults: [],
+    }));
+    assert.equal(summary.aiChangedItemCount, 1);
+    assert.equal(summary.aiUnchangedItemCount, 1);
+    assert.equal(summary.retainedOriginalItemCount, 2);
+    assert.equal(summary.aiFailedItemCount, 0);
+    const diagnostic = createDeepCleanSafeDiagnostic({ summary });
+    assert.equal(diagnostic.summary.aiUnchangedItemCount, 1);
+    assert.equal(diagnostic.summary.aiChangedItemCount, 1);
 });
 
 test('AI item validation distinguishes partial, failed and successful requests without discarding valid edits', async (t) => {

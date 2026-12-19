@@ -590,10 +590,13 @@ test('completion separates failed AI items from successful fallback writes', t =
         hasFailures: true,
         appliedItemCount: 2, retainedOriginalItemCount: 0, failedItemCount: 0,
         totalAiRequestCount: 1, successfulAiRequestCount: 0, partialAiRequestCount: 1, failedAiRequestCount: 0,
+        aiChangedItemCount: 0, aiUnchangedItemCount: 1,
         aiFailedItemCount: 1, aiFailedAppliedItemCount: 1, aiFailedOriginalItemCount: 0, oversizedAiItemCount: 0,
     });
     assert.match(content.html, /已完成，存在失败项/);
     assert.match(content.html, /部分成功<\/dt>\s*<dd>1/);
+    assert.match(content.html, /AI 实际修改<\/dt>\s*<dd>0/);
+    assert.match(content.html, /AI 返回原文<\/dt>\s*<dd>1/);
     assert.match(content.html, /AI 处理失败/);
     assert.match(content.html, /已应用其他结果<\/dt>\s*<dd>1/);
     assert.doesNotMatch(content.html, /AI 失败保留原文/);

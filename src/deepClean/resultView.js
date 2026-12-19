@@ -143,6 +143,8 @@ export function renderDeepCleanComplete(summary) {
         ['全部成功', summary.successfulAiRequestCount],
         ['部分成功', summary.partialAiRequestCount],
         ['失败请求', summary.failedAiRequestCount],
+        ['AI 实际修改', summary.aiChangedItemCount],
+        ['AI 返回原文', summary.aiUnchangedItemCount],
         ['AI 处理失败项', summary.aiFailedItemCount],
         ['其中已应用其他结果', summary.aiFailedAppliedItemCount],
         ['其中保留原文', summary.aiFailedOriginalItemCount],

@@ -26,6 +26,8 @@ const completionCounts = [
     'partialWriteUnitCount',
     'totalAiRequestCount',
     'aiAttemptCount',
+    'aiChangedItemCount',
+    'aiUnchangedItemCount',
     'successfulAiRequestCount',
     'partialAiRequestCount',
     'failedAiRequestCount',
