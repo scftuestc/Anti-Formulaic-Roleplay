@@ -613,7 +613,7 @@ test('diagnostics distinguish write failures from AI failures without reclassify
     renderDiagnostics({
         latestFailure: { summary: {
             failedItemCount: 16, partialAiRequestCount: 1, failedAiRequestCount: 2, aiFailedItemCount: 3,
-            totalAiRequestCount: 3, successfulAiRequestCount: 0,
+            totalAiRequestCount: 3, successfulAiRequestCount: 0, aiAttemptCount: 2,
             writeFailureCounts: { http_409: 1, conflict: 1 }, partialWriteUnitCount: 1,
             aiFailureCounts: { timeout: 1, http_429: 1, id_mismatch: 1 },
         } },
@@ -630,6 +630,7 @@ test('diagnostics distinguish write failures from AI failures without reclassify
     assert.match(panel.innerHTML, /id="blai-ai-monitor-clear" type="button">清除上下文/);
     assert.match(panel.innerHTML, /id="blai-diagnostics-export-failures"[^>]*>导出失败记录/);
     assert.match(panel.innerHTML, /AI 计划请求<\/dt><dd>3/);
+    assert.match(panel.innerHTML, /AI 尝试调用<\/dt><dd>2/);
     assert.match(panel.innerHTML, /AI 请求成功<\/dt><dd>0/);
     assert.match(panel.innerHTML, /写入失败原因.*HTTP 409.*1.*内容冲突.*1/);
     assert.match(panel.innerHTML, /已写入需复核.*<\/dt><dd>1/);

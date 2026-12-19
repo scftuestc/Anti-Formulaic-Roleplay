@@ -62,6 +62,7 @@ function diagnosticSummaryRows(record) {
         [separateAiFailures ? '写入失败或需复核' : '失败项', summary.failedItemCount ?? '—'],
     );
     if (Object.hasOwn(summary, 'totalAiRequestCount')) rows.push(['AI 计划请求', summary.totalAiRequestCount]);
+    if (Object.hasOwn(summary, 'aiAttemptCount')) rows.push(['AI 尝试调用', summary.aiAttemptCount]);
     if (Object.hasOwn(summary, 'successfulAiRequestCount')) rows.push(['AI 请求成功', summary.successfulAiRequestCount]);
     if (Object.hasOwn(summary, 'failedAiRequestCount')) {
         rows.push(['AI 请求失败', summary.failedAiRequestCount]);

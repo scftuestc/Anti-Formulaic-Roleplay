@@ -1,8 +1,9 @@
 // Owns privacy-safe Deep Clean diagnostic projection and its dedicated local retention slots.
-import { safeDiagnosticModel, safeDiagnosticTime } from '../diagnostics/fields.js';
+import { formatAiFailureReason, projectAiRequestDiagnostics, safeDiagnosticModel, safeDiagnosticTime } from '../diagnostics/fields.js';
 import { resolveDeepCleanAiBatchMode } from './aiPlanning.js';
 
 export const deepCleanDiagnosticsStorageKey = 'ultimate_purifier_ai_rewrite_deep_clean_diagnostics_v1';
+export const recentAiFailureLimit = 10;
 const terminalStages = new Set(['read', 'scan', 'processing', 'lookahead-processing', 'direct-apply', 'review-apply', 'complete', 'stopped']);
 const failureCodes = new Set([
     'read_failed',
@@ -23,6 +24,7 @@ const completionCounts = [
     'failedUnitCount',
     'partialWriteUnitCount',
     'totalAiRequestCount',
+    'aiAttemptCount',
     'successfulAiRequestCount',
     'partialAiRequestCount',
     'failedAiRequestCount',
@@ -31,19 +33,6 @@ const completionCounts = [
     'aiFailedOriginalItemCount',
     'oversizedAiItemCount',
 ];
-const aiFailures = {
-    missing_connection: '连接配置不完整',
-    configuration: '请求参数错误',
-    request_error: '请求异常',
-    timeout: '超时',
-    stream_interrupted: '流式响应中断',
-    provider_error: '接口返回错误',
-    empty_response: '响应为空或缺少正文',
-    invalid_json: 'JSON 格式错误',
-    id_mismatch: '目标数量或 ID 不匹配',
-    invalid_value: '改写结果类型错误',
-    target_mismatch: '改写范围不匹配',
-};
 const writeFailures = {
     conflict: '内容冲突',
     target_missing: '目标缺失或定位无效',
@@ -55,22 +44,32 @@ const writeFailures = {
     write_error: '其他写入异常',
 };
 
-function safeFailureCounts(counts, labels) {
+function formatWriteFailureReason(code) {
+    if (Object.hasOwn(writeFailures, code)) return writeFailures[code];
+    return /^http_[1-5]\d{2}$/.test(code) ? 'HTTP ' + code.slice(5) : '';
+}
+
+function safeFailureCounts(counts, label) {
     return Object.fromEntries(Object.entries(counts || {}).filter(([key, count]) =>
-        (Object.hasOwn(labels, key) || /^http_[1-5]\d{2}$/.test(key)) && Number.isSafeInteger(count) && count > 0));
+        label(key) && Number.isSafeInteger(count) && count > 0));
 }
 
 export function formatDeepCleanFailures(counts, source) {
-    const labels = source === 'ai' ? aiFailures : writeFailures;
-    return Object.entries(safeFailureCounts(counts, labels))
-        .map(([key, count]) => `${labels[key] || 'HTTP ' + key.slice(5)} × ${count}`).join('、');
+    const label = source === 'ai' ? formatAiFailureReason : formatWriteFailureReason;
+    return Object.entries(safeFailureCounts(counts, label))
+        .map(([key, count]) => label(key) + ' × ' + count).join('、');
 }
 
 function projectCompletion(summary) {
     const result = copyExistingNumbers(summary, completionCounts);
-    const failures = safeFailureCounts(summary?.aiFailureCounts, aiFailures);
+    const failures = safeFailureCounts(summary?.aiFailureCounts, formatAiFailureReason);
     if (Object.keys(failures).length) result.aiFailureCounts = failures;
-    const writes = safeFailureCounts(summary?.writeFailureCounts, writeFailures);
+    if (Array.isArray(summary?.recentAiFailures)) {
+        const recent = summary.recentAiFailures.slice(0, recentAiFailureLimit)
+            .map(projectAiRequestDiagnostics).filter(entry => entry.reason);
+        if (recent.length) result.recentAiFailures = recent;
+    }
+    const writes = safeFailureCounts(summary?.writeFailureCounts, formatWriteFailureReason);
     if (Object.keys(writes).length) result.writeFailureCounts = writes;
     const peaks = copyExistingNumbers(summary?.aiRequestMax, ['itemCount', 'targetCount', 'promptLength', 'responseLength']);
     if (Object.keys(peaks).length) result.aiRequestMax = peaks;

@@ -83,8 +83,8 @@ node --test tests/persistence.mjs
 | [deep-clean-inventory.mjs](../tests/deep-clean-inventory.mjs) | 按头像请求完整聊天元数据、角色与同名聊天去重、关联顺序、人设连接单次读取、批量选择与冻结的目录读取次数、缺失键拒绝冻结、实时聊天补录、目录并发上限、乱序返回、失败与取消时中止同批请求 |
 | [deep-clean-selection.mjs](../tests/deep-clean-selection.mjs) | 目录迟到、受保护人设排除、两项保护独立冻结及消息原索引、助手预检取消与回退、旧扫描进度与结果隔离 |
 | [deep-clean-planning.mjs](../tests/deep-clean-planning.mjs) | 审核与直接应用分批、V1 同归属不跨批、两种 AI 合批上限、输出 JSON 与提示词预算、模板和示例 ID、超长回退 |
-| [deep-clean-execution.mjs](../tests/deep-clean-execution.mjs) | 合批执行与失败隔离、参数覆盖与排除、请求进度与诊断、超时与停止、助手 429 退避（截止前 1 毫秒和到期时的请求数、8 秒上限及重置）、候选索引复用和稀疏审核 |
-| [deep-clean-summary.mjs](../tests/deep-clean-summary.mjs) | 目录错误与空列表、选择取消、审核等待时停止或替换运行、EJS、跳过与跨批汇总、预处理失败、AI 回退与写入结果分计、失败原因去重、AI 请求成功数与批量模式、旧诊断字段和结果槽位校验 |
+| [deep-clean-execution.mjs](../tests/deep-clean-execution.mjs) | 合批执行与失败隔离、独立通信记录与清除、助手及代理响应分类、参数覆盖与排除、请求进度与诊断、超时与停止、助手 429 退避（截止前 1 毫秒和到期时的请求数、8 秒上限及重置）、候选索引复用和稀疏审核 |
+| [deep-clean-summary.mjs](../tests/deep-clean-summary.mjs) | 目录错误与空列表、选择取消、审核等待时停止或替换运行、EJS、跳过与跨批汇总、预处理失败、AI 回退与写入结果分计、失败原因去重、跨批失败详情限量与隐私投影、AI 请求成功数与批量模式、旧诊断字段和结果槽位校验 |
 | [deep-clean-view.mjs](../tests/deep-clean-view.mjs) | 核对扫描结果清除旧进度、冻结策略对应的操作、审查和下一批共用的名称转义。共用视图夹具，按需创建进度节点，测试后恢复 DOM、上下文和运行状态。指定角色联动后核对勾选、计数和冻结范围，搜索局部更新、批量操作按钮保留、人设保护提示、切换规则集重置合批选项、冻结选择、进度字段、限流等待与预处理跳过、停止回执、跨批回执汇总到完成页的成功、保留与失败项数、错误页展示已有回执与失败资源、审查连续输入合并、导航和分支切换等待最新结果、应用锁定编辑区、停止取消比较、停顿、导航或应用触发比较失败时仅显示一次错误并保留已有回执、清除旧提示、转义与零值、旧诊断兼容 |
 | [deep-clean-write-safety.mjs](../tests/deep-clean-write-safety.mjs) | 世界书、角色卡和人设的写前重读、指纹冲突、条件写入、合并、缓存与回执，四类资源重读期间停止 |
 | [deep-clean-write-chat.mjs](../tests/deep-clean-write-chat.mjs) | 聊天整档重读与写回，跨角色同名聊天隔离、并发编辑与切换、Swipe 形态与无效槽、Luker integrity 和回执 |

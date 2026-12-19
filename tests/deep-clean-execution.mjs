@@ -11,10 +11,63 @@ import { deepCleanRuntimeState } from '../src/deepClean/state.js';
 import { deferred } from './helpers/async.mjs';
 import { builtinPlanningRun, planningRun } from './helpers/deep-clean-planning.mjs';
 import { installFakeHost, installTavernHelper } from './helpers/host.mjs';
+import { installGlobals } from './helpers/globals.mjs';
+import { clearAiCommunicationRecords, getAiCommunicationExportRecords } from '../src/aiRewrite/communicationMonitor.js';
 
 function aiConnection(overrides = {}) {
     return { baseUrl: 'https://fixture.invalid', apiKey: 'fixture', model: 'fixture', ...overrides };
 }
+
+test('Deep Clean records actual proxy calls independently and keeps only safe failed request metrics', async t => {
+    installFakeHost();
+    t.after(installGlobals({ Luker: { getContext() {} } }));
+    clearAiCommunicationRecords('deep-clean');
+    t.after(() => clearAiCommunicationRecords('deep-clean'));
+    const run = planningRun(['A', 'B']);
+    run.input.aiConnection = aiConnection({ apiKey: 'privateKey' });
+    run.input.preset.aiRewrite.maxItemsPerRequest = 1;
+    run.aiRequestPlan = planDeepCleanAiRequests(run);
+    const prompts = run.aiRequestPlan.requests.map(request => renderDeepCleanAiRequest(run, request).prompt);
+    const reply = '{"item-0-hit-1":"X"}';
+    const answers = [reply, '    '];
+    t.mock.method(globalThis, 'fetch', async () => Response.json({
+        choices: [{ finish_reason: 'stop', message: { content: answers.shift(), reasoning_content: 'privateReasoning' } }],
+        usage: { completion_tokens: 51, completion_tokens_details: { reasoning_tokens: 20 } },
+    }));
+    const result = await executeDeepCleanAiRequests(run);
+    assert.deepEqual(result.aiFailureCounts, { whitespace_response: 1 });
+    assert.equal(result.aiAttemptCount, 2);
+    const records = getAiCommunicationExportRecords('deep-clean');
+    assert.deepEqual(records.map(record => record.prompt), prompts.reverse());
+    assert.deepEqual(records.map(record => record.status), ['failed', 'succeeded']);
+    assert.equal(records[1].response, reply);
+    assert.equal(records[0].diagnostics.reason, 'whitespace_response');
+    assert.equal(records[0].diagnostics.finishReason, 'stop');
+    assert.equal(records[0].diagnostics.contentLength, 4);
+    assert.equal(records[0].diagnostics.completionTokens, 51);
+    assert.equal(records[0].diagnostics.reasoningTokenCount, 20);
+    assert.deepEqual(result.recentAiFailures, [records[0].diagnostics]);
+    assert.doesNotMatch(JSON.stringify([records, result.recentAiFailures]), /private/);
+    assert.deepEqual(getAiCommunicationExportRecords(), []);
+});
+
+test('clearing Deep Clean during a helper request hides the late response and skips unsent requests', async t => {
+    installFakeHost();
+    const pending = deferred();
+    const sent = deferred();
+    t.after(installTavernHelper(async () => { sent.resolve(); return pending.promise; }));
+    const run = planningRun(['A']);
+    run.input.aiConnection = aiConnection();
+    run.aiRequestPlan = planDeepCleanAiRequests(run);
+    const job = executeDeepCleanAiRequests(run);
+    await sent.promise;
+    clearAiCommunicationRecords('deep-clean');
+    pending.resolve('{"item-0-hit-1":"X"}');
+    assert.equal((await job).aiProposedResults[0].aiCandidate, 'X');
+    run.input.aiConnection.apiKey = '';
+    assert.equal((await executeDeepCleanAiRequests(run)).aiAttemptCount, 0);
+    assert.deepEqual(getAiCommunicationExportRecords('deep-clean'), []);
+});
 
 test('built-in Deep Clean packs 1232 targets in order and bounds the impact of one failed request', async t => {
     installFakeHost();
@@ -193,6 +246,8 @@ test('AI failure diagnostics distinguish transport, provider, response and targe
         [Object.assign(new Error('fixture-secret'), { status: 999, reason: 'fixture-secret' }), 'request_error'],
         ['[API 错误] fixture-secret', 'provider_error'],
         ['', 'empty_response'],
+        ['   ', 'whitespace_response'],
+        [{ content: 'fixture-secret' }, 'unsupported_response'],
         ['{"fixture-secret":', 'invalid_json'],
         ['{"fixture-secret":}', 'invalid_json'],
         ['{"item-0-hit-1":"X","item-1-hit-1":"Y","hit-1":"fixture-secret"}', 'id_mismatch'],
@@ -203,6 +258,12 @@ test('AI failure diagnostics distinguish transport, provider, response and targe
         reply = response;
         const result = await executeDeepCleanAiRequests({ ...run, input: { ...run.input } });
         assert.deepEqual(result.aiFailureCounts, { [reason]: 1 });
+        const [record] = getAiCommunicationExportRecords('deep-clean');
+        assert.equal(record.diagnostics.reason, reason);
+        assert.equal(Boolean(record.diagnostics.partial), partial);
+        if (reason === 'whitespace_response') assert.equal(record.diagnostics.contentType, 'whitespace');
+        if (reason === 'unsupported_response') assert.equal(record.diagnostics.contentType, 'non_string');
+        assert.doesNotMatch(JSON.stringify(record), /fixture-secret/);
         assert.deepEqual(result.aiFailedRequestIndexes, partial ? [] : [0]);
         assert.deepEqual(result.aiPartialRequestIndexes, partial ? [0] : []);
         assert.deepEqual(result.aiRequestMax, {

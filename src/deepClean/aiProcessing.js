@@ -1,11 +1,13 @@
 import { buildAiRewriteGenerateRawConfig, callAiRewriteGenerateRaw, getAiRewriteTransport } from '../aiRewrite/generation.js';
 import { AiProxyResponseError } from '../aiRewrite/isolatedRequest.js';
 import { safeAiRequestError } from '../aiRewrite/debug.js';
+import { beginAiCommunication, snapshotAiCommunicationRequest } from '../aiRewrite/communicationMonitor.js';
 import { waitForTavernHelperGenerationApi } from '../integrations/tavernHelper.js';
 import { AiRewriteResponseFormatError, parseAiRewriteResponseObject, validateAiRewriteEntries } from '../aiRewrite/response.js';
 import { getPresetAiRewriteSettings } from '../presets/model.js';
 import { deepCleanRuntimeState } from './state.js';
 import { indexDeepCleanCandidates, renderDeepCleanAiRequest } from './aiPlanning.js';
+import { recentAiFailureLimit } from './diagnostics.js';
 
 let deepCleanGenerationSequence = 0;
 
@@ -137,11 +139,15 @@ export async function executeDeepCleanAiRequests(run, { onProgress, shouldStop }
     const failedRequestIndexes = [];
     const partialRequestIndexes = [];
     const aiFailureCounts = {};
+    const recentAiFailures = [];
+    let aiAttemptCount = 0;
     const aiRequestMax = { itemCount: 0, targetCount: 0, promptLength: 0, responseLength: 0 };
     const countFailure = reason => { aiFailureCounts[reason] = (aiFailureCounts[reason] || 0) + 1; };
     const result = () => ({
         aiProposedResults,
         aiFailureCounts,
+        aiAttemptCount,
+        recentAiFailures,
         aiRequestMax,
         programProposedResults: fallbackResults ? [...fallbackResults.values()] : programResults,
         aiFailedItemIndexes: [...failedItemIndexes].sort((left, right) => left - right),
@@ -171,8 +177,11 @@ export async function executeDeepCleanAiRequests(run, { onProgress, shouldStop }
         if (shouldStop?.()) return { ...result(), stopped: true };
         const { prompt, requestItems } = renderDeepCleanAiRequest(run, request);
         aiRequestMax.itemCount = Math.max(aiRequestMax.itemCount, requestItems.length);
-        aiRequestMax.targetCount = Math.max(aiRequestMax.targetCount, requestItems.reduce((sum, item) => sum + item.rewriteItems.length, 0));
+        const targetCount = requestItems.reduce((sum, item) => sum + item.rewriteItems.length, 0);
+        aiRequestMax.targetCount = Math.max(aiRequestMax.targetCount, targetCount);
         aiRequestMax.promptLength = Math.max(aiRequestMax.promptLength, prompt.length);
+        const diagnostics = { itemCount: requestItems.length, targetCount, promptLength: prompt.length };
+        let finishCommunication, response, requestError;
         let entriesByItemIndex = null;
         let failure = 'missing_connection';
         if (connected) {
@@ -195,11 +204,17 @@ export async function executeDeepCleanAiRequests(run, { onProgress, shouldStop }
                 failure = 'configuration';
                 const requestConfig = buildAiRewriteGenerateRawConfig(prompt, aiSettings, generationId);
                 failure = 'request_error';
-                const response = await callAiRewriteGenerateRaw(requestConfig, signal);
+                // Keep the prompt in the private monitor only. Never attach the connection to the run summary.
+                const snapshot = snapshotAiCommunicationRequest({ ordered_prompts: requestConfig.ordered_prompts });
+                finishCommunication = beginAiCommunication(snapshot, 'Deep Clean', 'deep-clean');
+                aiAttemptCount++;
+                response = await callAiRewriteGenerateRaw(requestConfig, signal, getAiRewriteTransport(), null, diagnostics);
                 signal.throwIfAborted();
-                const text = String(response || '');
+                const text = typeof response === 'string' ? response : '';
                 aiRequestMax.responseLength = Math.max(aiRequestMax.responseLength, text.length);
-                failure = text.trim() ? 'invalid_json' : 'empty_response';
+                failure = text ? 'invalid_json' : 'empty_response';
+                if (diagnostics.contentType === 'non_string') failure = 'unsupported_response';
+                if (diagnostics.contentType === 'whitespace') failure = 'whitespace_response';
                 const parsed = parseAiRewriteResponseObject(text);
                 failure = 'id_mismatch';
                 entriesByItemIndex = partitionResponseEntries(parsed, requestItems);
@@ -208,6 +223,7 @@ export async function executeDeepCleanAiRequests(run, { onProgress, shouldStop }
                 // Progress and stop callbacks during a wait are outside the AI request.
                 if (timeoutId === undefined) throw error;
                 failure = signal.aborted ? 'timeout' : classifyRequestFailure(error, failure);
+                requestError = safeAiRequestError(error);
                 if (failure === 'http_429') {
                     const backoff = limit ? Math.min(limit.backoff * 2, 8000) : 1000;
                     const delay = Number.isFinite(error.retryAfterMs) && error.retryAfterMs > 0
@@ -221,6 +237,7 @@ export async function executeDeepCleanAiRequests(run, { onProgress, shouldStop }
         }
         if (shouldStop?.()) return { ...result(), stopped: true };
         if (!entriesByItemIndex) {
+            diagnostics.reason = failure;
             countFailure(failure);
             failedRequestIndexes.push(requestIndex);
             requestItems.forEach(failItem);
@@ -243,9 +260,20 @@ export async function executeDeepCleanAiRequests(run, { onProgress, shouldStop }
             }
             if (invalidItems > 0) {
                 // One request may fail for several reasons. Count each reason only once.
+                diagnostics.reason = reasons.values().next().value;
+                diagnostics.partial = invalidItems < requestItems.length;
                 reasons.forEach(countFailure);
                 if (invalidItems === requestItems.length) failedRequestIndexes.push(requestIndex);
                 else partialRequestIndexes.push(requestIndex);
+            }
+        }
+        if (finishCommunication) {
+            if (diagnostics.reason) {
+                recentAiFailures.unshift(diagnostics);
+                if (recentAiFailures.length > recentAiFailureLimit) recentAiFailures.pop();
+                finishCommunication({ error: requestError ?? safeAiRequestError(), diagnostics });
+            } else {
+                finishCommunication({ response, diagnostics });
             }
         }
         onProgress?.({ completed: requestIndex + 1, planned: requests.length });

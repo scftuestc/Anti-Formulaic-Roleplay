@@ -1,4 +1,5 @@
 // Owns batch outcomes and completion counts. Does not change run state or write diagnostics.
+import { recentAiFailureLimit } from './diagnostics.js';
 
 export function getDeepCleanUnitBatchStage(unitResults) {
     const results = Array.isArray(unitResults) ? unitResults : [];
@@ -20,6 +21,8 @@ export function summarizeDeepCleanAiBatch(processedRun) {
         failedItemIndexes: processedRun.aiFailedItemIndexes,
         oversizedItemIndexes: processedRun.aiRequestPlan.oversizedItemIndexes,
         ...(processedRun.aiRequestPlan.requests.length && {
+            aiAttemptCount: processedRun.aiAttemptCount,
+            recentAiFailures: processedRun.recentAiFailures,
             aiFailureCounts: processedRun.aiFailureCounts,
             aiRequestMax: processedRun.aiRequestMax,
         }),
@@ -84,12 +87,19 @@ export function deriveDeepCleanCompletionSummary(lifecycle, { stopped = false } 
         const aiFailedItemIndexes = new Set();
         const oversizedItemIndexes = new Set();
         const aiFailureCounts = {};
+        const recentAiFailures = [];
+        let aiAttemptCount = 0;
         const aiRequestMax = {};
         let totalAiRequestCount = 0;
         let partialAiRequestCount = 0;
         let failedAiRequestCount = 0;
         for (const batch of lifecycle.aiBatchSummaries) {
             totalAiRequestCount += batch.requestCount;
+            aiAttemptCount += batch.aiAttemptCount ?? 0;
+            if (batch.recentAiFailures?.length) {
+                recentAiFailures.unshift(...batch.recentAiFailures);
+                if (recentAiFailures.length > recentAiFailureLimit) recentAiFailures.length = recentAiFailureLimit;
+            }
             partialAiRequestCount += batch.partialRequestCount;
             failedAiRequestCount += batch.failedRequestCount;
             for (const [reason, count] of Object.entries(batch.aiFailureCounts || {})) {
@@ -103,6 +113,8 @@ export function deriveDeepCleanCompletionSummary(lifecycle, { stopped = false } 
         }
         Object.assign(summary, {
             aiFailureCounts,
+            aiAttemptCount,
+            recentAiFailures,
             aiRequestMax,
             totalAiRequestCount,
             successfulAiRequestCount: totalAiRequestCount - partialAiRequestCount - failedAiRequestCount,

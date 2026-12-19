@@ -165,6 +165,8 @@ test('AI item validation distinguishes partial, failed and successful requests w
         applyResults: [{ unitResults: [{ status: 'applied', itemIndexes: [0, 1, 3] }] }],
     }));
     assert.equal(summary.totalAiRequestCount, 3);
+    assert.equal(summary.aiAttemptCount, 3);
+    assert.deepEqual(summary.recentAiFailures.map(r => r.itemCount), [1, 2]);
     assert.deepEqual(summary.aiFailureCounts, { id_mismatch: 2 });
     assert.equal(summary.successfulAiRequestCount, 1);
     assert.equal(summary.partialAiRequestCount, 1);
@@ -261,6 +263,29 @@ test('safe diagnostic storage only keeps known AI and write reasons, HTTP codes 
         aiFailedOriginalItemCount: 1, aiFailedAppliedItemCount: 2,
         writeFailureCounts: { conflict: 1, http_409: 2 },
     });
+});
+
+test('recent failure details are bounded across batches and only store safe measurements', async () => {
+    const { deriveDeepCleanCompletionSummary } = await import('../src/deepClean/lifecycle.js');
+    const input = { processingMode: 'program-ai', characterKeys: [], chats: [] };
+    const summary = deriveDeepCleanCompletionSummary(lifecycleFixture({
+        run: { input, scanResult: { affectedItemIndexes: [] } },
+        aiBatchSummaries: Array.from({ length: 12 }, (_, i) => summarizeDeepCleanAiBatch({
+            aiRequestPlan: { requests: [{}], oversizedItemIndexes: [] },
+            aiFailedRequestIndexes: [0], aiFailedItemIndexes: [i], aiAttemptCount: 1,
+            aiFailureCounts: { output_truncated: 1 },
+            recentAiFailures: [{ reason: 'output_truncated', finishReason: 'length', contentLength: i,
+                streaming: false, prompt: 'private', contentType: 'private', completionTokens: -1 }],
+        })),
+    }));
+    const report = createDeepCleanSafeDiagnostic({ input, summary, outcome: 'failure' });
+    assert.equal(report.summary.aiAttemptCount, 12);
+    assert.deepEqual(report.summary.aiFailureCounts, { output_truncated: 12 });
+    assert.equal(report.summary.recentAiFailures.length, 10);
+    assert.deepEqual(report.summary.recentAiFailures[0], {
+        reason: 'output_truncated', finishReason: 'length', contentLength: 11, streaming: false,
+    });
+    assert.doesNotMatch(JSON.stringify(report), /private/);
 });
 
 test('completion aggregates AI requests across batches and counts each affected item once', async () => {
