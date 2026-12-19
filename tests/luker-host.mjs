@@ -56,7 +56,10 @@ function bindModelSettings(t) {
         length: 1, 0: node,
         off() { return this; },
         on(type, selector, handler) {
-            if (typeof selector === 'function') return this;
+            if (typeof selector === 'function') {
+                handlers.set(`${type.split('.')[0]}:${target}`, selector);
+                return this;
+            }
             for (const event of type.split(' ')) {
                 for (const id of selector.split(', ')) handlers.set(`${event}:${id}`, handler);
             }
@@ -83,7 +86,7 @@ function bindModelSettings(t) {
             const node = field(selector);
             node.value = value;
             document.activeElement = type === 'input' ? node : null;
-            handlers.get(`${type}:${selector}`).call(node, { type });
+            return handlers.get(`${type}:${selector}`).call(node, { type });
         },
         get state() { return field('#blai-ai-connection-status')['data-state']; },
         get title() { return field('#blai-ai-model-fetch').title; },
@@ -135,7 +138,7 @@ test('prompt, timeout and sampling edits update their own save indicators withou
     assert.equal(api.text, 'test（未保存）');
 });
 
-test('committing normalized fields reflects stored values and switching API presets projects shared sampling settings', t => {
+test('committing normalized fields reflects stored values and switching API presets projects shared sampling settings', async t => {
     const { settings, ui, model, apiSelect, badge } = bindSavedSettings(t);
     ui.input('#blai-ai-timeout', '150', 'change');
     assert.equal(Number(ui.field('#blai-ai-timeout').value), 120);
@@ -143,8 +146,10 @@ test('committing normalized fields reflects stored values and switching API pres
     assert.equal(Number(ui.field('#blai-ai-temperature').value), 2);
     ui.input('#blai-ai-prompt', '', 'change');
     assert.equal(ui.field('#blai-ai-prompt').value, settings.aiRewrite.promptTemplate);
-    t.after(installGlobals({ confirm: () => false }));
-    ui.input('#blai-ai-api-preset', 'other', 'change');
+    const switching = ui.input('#blai-ai-api-preset', 'other', 'change');
+    assert.equal(apiSelect.value, 'test');
+    ui.click('#blai-risk-confirm-cancel');
+    await switching;
     assert.equal(apiSelect.value, 'test');
     assert.equal(apiSelect.selectedOptions[0].text, 'test（未保存）');
     ui.input('#blai-ai-temperature', '0.3');
@@ -154,6 +159,63 @@ test('committing normalized fields reflects stored values and switching API pres
     assert.equal(apiSelect.selectedOptions[0].text, 'other');
     assert.equal(model.value, 'beta');
     assert.equal(ui.field('#blai-ai-temperature').value, 0.9);
+});
+
+test('switching away from an edited API preset only discards edits after confirmation', async t => {
+    const { settings, ui, apiSelect } = bindSavedSettings(t);
+    ui.input('#blai-ai-temperature', '0.7');
+    const switching = ui.input('#blai-ai-api-preset', 'other', 'change');
+    assert.equal(settings.aiRewrite.temperature, 0.7);
+    assert.match(ui.field('#blai-risk-confirm-text').text, /test.*放弃/u);
+    ui.click('#blai-risk-confirm-ok');
+    await switching;
+    assert.equal(apiSelect.value, 'other');
+    assert.equal(settings.aiRewrite.temperature, 0.9);
+    assert.equal(settings.aiRewrite.apiPresets.test.temperature, 0.3);
+});
+
+test('saving under an existing API name requires explicit approval for that preset', async t => {
+    const { settings, ui, apiSelect } = bindSavedSettings(t);
+    t.after(installGlobals({ prompt: () => 'other' }));
+    const { apiPresets } = settings.aiRewrite;
+    for (const answer of ['cancel', 'ok']) {
+        const saving = ui.click('#blai-ai-api-preset-new');
+        assert.match(ui.field('#blai-risk-confirm-text').text, /other.*覆盖/u);
+        assert.equal(apiSelect.value, 'test');
+        assert.equal(apiPresets.other.model, 'beta');
+        ui.click('#blai-risk-confirm-' + answer);
+        await saving;
+    }
+    assert.equal(apiSelect.value, 'other');
+    assert.equal(apiPresets.other.model, 'alpha');
+});
+
+test('an API confirmation cannot affect a replaced settings object or target preset', async t => {
+    const { settings, ui } = bindSavedSettings(t);
+    ui.input('#blai-ai-temperature', '0.7');
+    const previous = settings.aiRewrite;
+    const switching = ui.input('#blai-ai-api-preset', 'other', 'change');
+    settings.aiRewrite = { ...previous };
+    ui.click('#blai-risk-confirm-ok');
+    await switching;
+    assert.equal(previous.activeApiPreset, 'test');
+    assert.equal(settings.aiRewrite.activeApiPreset, 'test');
+
+    t.after(installGlobals({ prompt: () => 'other' }));
+    const saving = ui.click('#blai-ai-api-preset-new');
+    const replacement = { ...previous.apiPresets.other, model: 'updated' };
+    settings.aiRewrite.apiPresets.other = replacement;
+    ui.click('#blai-risk-confirm-ok');
+    await saving;
+    assert.equal(settings.aiRewrite.apiPresets.other, replacement);
+    assert.equal(settings.aiRewrite.activeApiPreset, 'test');
+
+    const deleting = ui.click('#blai-ai-api-preset-delete');
+    settings.aiRewrite.activeApiPreset = 'other';
+    ui.click('#blai-risk-confirm-ok');
+    await deleting;
+    assert.equal(settings.aiRewrite.apiPresets.test.model, 'alpha');
+    assert.equal(settings.aiRewrite.activeApiPreset, 'other');
 });
 
 test('renaming an API preset keeps edits separate from its saved snapshot until explicit save', t => {

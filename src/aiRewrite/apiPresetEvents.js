@@ -30,7 +30,16 @@ export function bindAiApiPresetEvents(onApplied) {
         showToast(message);
     }
 
-    function saveCurrentAiApiPreset({ forceNew = false } = {}) {
+    async function confirmPresetChange(aiSettings, name, message) {
+        const activeName = aiSettings.activeApiPreset;
+        const target = aiSettings.apiPresets[name];
+        if (!await confirmAction(message)) return false;
+        return settings.aiRewrite === aiSettings
+            && aiSettings.activeApiPreset === activeName
+            && aiSettings.apiPresets[name] === target;
+    }
+
+    async function saveCurrentAiApiPreset({ forceNew = false } = {}) {
         const aiSettings = settings.aiRewrite;
         let name = forceNew ? '' : String(aiSettings.activeApiPreset || '');
         if (!name) {
@@ -42,7 +51,7 @@ export function bindAiApiPresetEvents(onApplied) {
                 return;
             }
             if (Object.prototype.hasOwnProperty.call(aiSettings.apiPresets, name)
-                && !confirm(`API 预设“${name}”已存在，是否覆盖？`)) return;
+                && !await confirmPresetChange(aiSettings, name, `API 预设“${name}”已存在，是否覆盖？`)) return;
         }
         aiSettings.apiPresets[name] = normalizeAiApiPresetEntry(aiSettings);
         savePresetList(aiSettings, name, `API 预设已保存：${name}`);
@@ -69,20 +78,18 @@ export function bindAiApiPresetEvents(onApplied) {
         savePresetList(aiSettings, nextName, `API 预设已重命名：${nextName}`);
     }
 
-    $(document).off('change', '#blai-ai-api-preset').on('change', '#blai-ai-api-preset', function() {
+    $(document).off('change', '#blai-ai-api-preset').on('change', '#blai-ai-api-preset', async function() {
         const aiSettings = settings.aiRewrite;
         const nextName = String($(this).val() || '');
-        if (!nextName || nextName === aiSettings.activeApiPreset) {
-            $(this).val(aiSettings.activeApiPreset);
-            return;
-        }
-        if (isActiveAiApiPresetDirty(aiSettings)
-            && !confirm(`API 预设“${aiSettings.activeApiPreset}”有未保存修改，是否放弃并切换？`)) {
-            $(this).val(aiSettings.activeApiPreset);
-            return;
-        }
         const preset = aiSettings.apiPresets[nextName];
-        if (!preset) return;
+        if (!preset || nextName === aiSettings.activeApiPreset) {
+            $(this).val(aiSettings.activeApiPreset);
+            return;
+        }
+        if (isActiveAiApiPresetDirty(aiSettings)) {
+            $(this).val(aiSettings.activeApiPreset);
+            if (!await confirmPresetChange(aiSettings, nextName, `API 预设“${aiSettings.activeApiPreset}”有未保存修改，是否放弃并切换？`)) return;
+        }
         Object.assign(aiSettings, normalizeAiApiPresetEntry(preset), { activeApiPreset: nextName });
         saveSettingsDebounced();
         onApplied();
@@ -95,12 +102,12 @@ export function bindAiApiPresetEvents(onApplied) {
 
     $(document).off('click', '#blai-ai-api-preset-new').on('click', '#blai-ai-api-preset-new', function(e) {
         e.preventDefault();
-        saveCurrentAiApiPreset({ forceNew: true });
+        return saveCurrentAiApiPreset({ forceNew: true });
     });
 
     $(document).off('click', '#blai-ai-api-preset-save').on('click', '#blai-ai-api-preset-save', function(e) {
         e.preventDefault();
-        saveCurrentAiApiPreset();
+        return saveCurrentAiApiPreset();
     });
 
     $(document).off('click', '#blai-ai-api-preset-delete').on('click', '#blai-ai-api-preset-delete', async function(e) {
@@ -108,7 +115,7 @@ export function bindAiApiPresetEvents(onApplied) {
         const aiSettings = settings.aiRewrite;
         const name = String(aiSettings.activeApiPreset || '');
         if (!name || !aiSettings.apiPresets?.[name]) return;
-        if (!await confirmAction(`确定删除 API 预设“${name}”吗？当前输入的连接配置会保留。`)) return;
+        if (!await confirmPresetChange(aiSettings, name, `确定删除 API 预设“${name}”吗？当前输入的连接配置会保留。`)) return;
         delete aiSettings.apiPresets[name];
         savePresetList(aiSettings, '', `已删除 API 预设：${name}`);
     });

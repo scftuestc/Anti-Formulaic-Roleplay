@@ -112,7 +112,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/aiRewrite/isolatedRequest.js` | quiet chat-completions 代理、SSE 处理和 Luker 的 custom 模型列表 | `hasRuleRouter`、`requestAiRewriteViaProxy`、`requestAiModelListViaProxy` |
 | `src/aiRewrite/settingsEvents.js` | AI 设置输入仅刷新相关字段和保存提示。切换 API 预设后同步表单和规则集保存提示 | `bindAiSettingsEvents`、`updateAiRewriteSetting`、`syncAiRewriteSettingsUI` |
 | `src/aiRewrite/modelList.js` | 模型拉取、连接状态与手填模型。按请求序号、启用状态、地址和密钥核对响应，切换 API 预设时即使连接相同也废弃旧请求 | `runAiModelsHealthCheck`、`resetAiApiCheckState`、`syncAiModelControl` |
-| `src/aiRewrite/apiPresetEvents.js` | API 预设选择、另存、重命名、删除及丢弃改动前的确认 | `bindAiApiPresetEvents`、`syncAiApiPresetSelect` |
+| `src/aiRewrite/apiPresetEvents.js` | API 预设选择、另存、重命名和删除。覆盖、放弃修改和删除共用确认队列，操作前复核 AI 设置、当前选择和目标预设 | `bindAiApiPresetEvents`、`syncAiApiPresetSelect` |
 | `src/aiRewrite/apiPresets.js` | 迁移与表单共用 API 预设和模型列表归一化。仅更新选中项的未保存标签，采样参数同时影响 API 预设和规则集 | `normalizeAiApiPresetEntry`、`normalizeAiModelOptions`、`syncAiApiPresetLabel` |
 | `src/aiRewrite/requestOptions.js` | 附加/排除参数、YAML/JSON、原型污染防护 | `parseAiRequestOptions` |
 | `src/aiRewrite/response.js` | 严格 JSON 响应协议；识别宿主 `[API 错误]` 文本，不把错误当改写结果 | `parseAiResponse`、`validateAiRewriteResponse` |
