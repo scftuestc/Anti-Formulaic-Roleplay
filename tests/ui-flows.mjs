@@ -26,6 +26,7 @@ class FakeElement {
             contains: name => this.classes.has(name),
             add: name => this.classes.add(name),
             remove: name => this.classes.delete(name),
+            toggle: (name, on) => on ? this.classes.add(name) : this.classes.delete(name),
         };
         this.data = new Map();
         this.isConnected = true;
@@ -360,6 +361,34 @@ test('toggling selected groups waits for risk confirmation and ignores unselecte
     getElement('blai-risk-confirm-ok').click();
     await accepted;
     assert.deepEqual(saves[0].rules.map(rule => rule.enabled), [true, false, true]);
+});
+
+test('toggling a named subrule keeps its focused checkbox in place and only edits the draft', t => {
+    const fixture = installFixture();
+    t.after(fixture.restore);
+    bindRuleEvents();
+    openEditModal(0);
+    const list = $('#blai-edit-subrules-container');
+    const markup = list.html();
+    assert.match(markup, /<input[^>]*class="blai-subrule-toggle"[^>]*aria-label="启用第 1 条规则"/u);
+    const toggle = $('.blai-subrule-toggle').data('index', 0)[0];
+    const card = new FakeElement('card');
+    const label = {};
+    toggle.closest = selector => ({ '.blai-subrule-card': card, label })[selector];
+    toggle.focus();
+    for (const enabled of [false, true, false]) {
+        toggle.checked = enabled;
+        fixture.change('.blai-subrule-toggle');
+        assert.equal(list.html(), markup);
+        assert.equal(document.activeElement, toggle);
+        assert.equal(rulesUiState.currentEditingSubrules[0].enabled, enabled);
+        assert.equal(card.classList.contains('blai-is-disabled'), !enabled);
+        assert.equal(label.title, enabled ? '停用此条规则' : '启用此条规则');
+    }
+    fixture.click('#blai-edit-cancel-x');
+    openEditModal(0);
+    assert.notEqual(rulesUiState.currentEditingSubrules[0].enabled, false);
+    assert.equal(fixture.saves.length, 0);
 });
 
 test('the subrule list uses the card stylesheet and only saves reordered mappings with the group', t => {

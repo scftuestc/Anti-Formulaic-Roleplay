@@ -1435,7 +1435,7 @@
     display: inline-flex;
 }
 
-#blai-purifier-popup .blai-home-selection-control input, #blai-purifier-popup .blai-home-enabled-control input {
+.blai-subrule-enable-label input, #blai-purifier-popup .blai-home-selection-control input, #blai-purifier-popup .blai-home-enabled-control input {
     position: absolute;
     opacity: 0;
     pointer-events: none;

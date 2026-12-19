@@ -183,6 +183,15 @@ export function getSingleRuleReplacementValues(mode) {
     return parseInputToWords(rawValue, mode === 'text' ? 'text' : 'regex', { isTarget: false });
 }
 
+function subruleToggleTitle(enabled) {
+    return enabled ? '停用此条规则' : '启用此条规则';
+}
+
+export function applySubruleEnabledStateToDom(toggle) {
+    toggle.closest('.blai-subrule-card').classList.toggle('blai-is-disabled', !toggle.checked);
+    toggle.closest('label').title = subruleToggleTitle(toggle.checked);
+}
+
 export function renderSubrulesToModal() {
     const container = $('#blai-edit-subrules-container');
     if (!container.length) return;
@@ -221,9 +230,9 @@ export function renderSubrulesToModal() {
             <div class="blai-subrule-card ${subEnabled ? '' : 'blai-is-disabled'}">
                 <div class="blai-subrule-header">
                     <div class="blai-subrule-badges">
-                        <label class="blai-checkbox-label blai-subrule-enable-label" title="${subEnabled ? '停用此条规则' : '启用此条规则'}">
-                            <input type="checkbox" class="blai-subrule-toggle" data-index="${i}" ${checkedAttr}>
-                            <span class="blai-custom-checkbox"></span>
+                        <label class="blai-checkbox-label blai-subrule-enable-label" title="${subruleToggleTitle(subEnabled)}">
+                            <input type="checkbox" class="blai-subrule-toggle" data-index="${i}" aria-label="启用第 ${i + 1} 条规则" ${checkedAttr}>
+                            <span class="blai-custom-checkbox" aria-hidden="true"></span>
                         </label>
                         ${badgeHTML}
                         ${rewriteBadge}

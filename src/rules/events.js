@@ -12,6 +12,7 @@ import { bindRuleBatchEvents } from './batch.js';
 import { bindRuleSearchEvents, clearRuleSearchEditFlow, openRuleSearchModal, renderRuleSearchModal } from './search.js';
 import { focusLatestRuleCard, renderTags } from './view.js';
 import {
+    applySubruleEnabledStateToDom,
     closeEditModal,
     closeSingleRuleModal,
     getSingleRuleReplacementValues,
@@ -227,8 +228,8 @@ export function bindRuleEvents() {
     $(document).off('change', '.blai-subrule-toggle').on('change', '.blai-subrule-toggle', function() {
         const index = Number($(this).data('index'));
         if (!Number.isInteger(index) || index < 0 || index >= rulesUiState.currentEditingSubrules.length) return;
-        rulesUiState.currentEditingSubrules[index].enabled = $(this).prop('checked');
-        renderSubrulesToModal();
+        rulesUiState.currentEditingSubrules[index].enabled = this.checked;
+        applySubruleEnabledStateToDom(this);
     });
 
     $(document).off('click', '.blai-move-subrule-up-btn').on('click', '.blai-move-subrule-up-btn', function() {

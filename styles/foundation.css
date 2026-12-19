@@ -332,8 +332,9 @@
     line-height: 1;
 }
 
-.blai-checkbox-label input, .blai-batch-checkbox-label input {
-    display: none;
+.blai-checkbox-label input:focus-visible + .blai-custom-checkbox {
+    outline: 2px solid var(--accent-color);
+    outline-offset: 2px;
 }
 
 .blai-custom-checkbox {

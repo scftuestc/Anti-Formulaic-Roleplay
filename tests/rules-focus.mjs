@@ -114,3 +114,21 @@ test('rule mapping list exposes its own scrollbar instead of hiding it', () => {
     assert.match(homeCss, /#blai-edit-subrules-container\s*\{[\s\S]*?scrollbar-width:\s*thin/u);
     assert.match(homeCss, /#blai-edit-subrules-container::-webkit-scrollbar\s*\{[\s\S]*?display:\s*block/u);
 });
+
+test('rule checkboxes stay focusable with a visible focus ring and selection only appears in batch mode', () => {
+    const css = foundationCss + homeCss;
+    const styles = selector => css.split(selector)[1]?.match(/^[^{]*\{([^}]*)\}/u)?.[1] ?? '';
+    assert.doesNotMatch(css, /\.blai-(?:batch-)?checkbox-label input[^{]*\{[^}]*display:\s*none/u);
+    assert.match(homeCss, /\.blai-home-selection-control\s*\{[^}]*display:\s*none/u);
+    assert.match(homeCss, /\.blai-is-batch-mode \.blai-home-selection-control\s*\{[^}]*display:\s*inline-flex/u);
+    for (const [control, focus] of [
+        ['.blai-home-selection-control', '.blai-home-selection-control:focus-within'],
+        ['.blai-home-enabled-control', '.blai-home-enabled-control:focus-within'],
+        ['.blai-subrule-enable-label', '.blai-checkbox-label input:focus-visible + .blai-custom-checkbox'],
+    ]) {
+        const input = styles(control + ' input');
+        assert.match(input, /opacity:\s*0\s*;/u, control);
+        assert.doesNotMatch(input, /display:\s*none|visibility:\s*hidden/u, control);
+        assert.match(styles(focus), /outline:\s*[1-9]\d*px solid/u, control);
+    }
+});
