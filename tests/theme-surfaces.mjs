@@ -27,6 +27,21 @@ test('auto theme follows an opaque host panel tint', () => {
     assert.doesNotMatch(autoBlock, /--bg-base:\s*var\(--SmartThemeBlurTintColor\)/u);
 });
 
+test('hidden controls override plugin display rules without affecting the host', () => {
+    const hidden = readRuleBlock(':is(#blai-purifier-popup, .blai-modal-shell, #blai-rule-transfer-modal, #blai-diff-modal) [hidden]');
+    assert.match(hidden, /display:\s*none\s*!important/u);
+});
+
+test('the external persona button uses host colors without panel theme tokens', () => {
+    const selector = '.blai-persona-description-protect-toggle:not(.blai-clean-switch)';
+    const button = readRuleBlock(selector);
+    const active = readRuleBlock(selector + '.is-active');
+    assert.match(button, /color:\s*var\(--SmartThemeBodyColor, CanvasText\)/u);
+    assert.match(button, /var\(--SmartThemeBorderColor, currentColor\)/u);
+    assert.match(active, /var\(--SmartThemeQuoteColor, currentColor\)/u);
+    assert.doesNotMatch(button + active, /var\(--(?:text-main|border-color|accent-color)\)/u);
+});
+
 test('host dialog themes cannot make plugin modal cards transparent', () => {
     for (const id of [
         'blai-ai-generation-modal',

@@ -163,10 +163,6 @@
     white-space: nowrap !important;
 }
 
-.blai-regex-replacement-actions[hidden], .blai-regex-replacement-list[hidden] {
-    display: none !important;
-}
-
 .blai-subrule-mini-btn {
     padding: 6px 10px !important;
     border-radius: 999px !important;
@@ -1156,10 +1152,6 @@
     font-weight: 750;
     line-height: 1.2;
     white-space: nowrap;
-}
-
-#blai-purifier-popup .blai-home-preset-save-state[hidden] {
-    display: none;
 }
 
 #blai-purifier-popup .blai-home-preset-field::after {

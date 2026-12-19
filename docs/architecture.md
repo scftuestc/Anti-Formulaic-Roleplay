@@ -29,7 +29,7 @@
 | 诊断/隐私 | `aiRewrite/debug.js`、`communicationMonitor.js`、`chat/cleanse.js`、`deepClean/diagnostics.js`、`diagnostics/clipboard.js`、`diagnostics/export.js` | [硬边界](#硬边界) 6、10 | `privacy`、`log-time`、`luker-host`、`diagnostics-clipboard`、`diagnostics-export`、`diagnostics-throttle` |
 | 已删除功能防回归 | [产品边界](development.md#产品边界与隐私) | C-20，P-16 | `removed-features`、`luker-host` |
 | 共享工具 | `util/primitives.js`、`regex.js`、`ui/html.js` | [共享入口](#共享工具与-canonical-入口) | `util-primitives` |
-| UI 弹窗/字号/主题 | `ui/modal.js`、`shell.js`、`notifications.js`、`theme.js`、`fontScale.js`、`styles/*`；弹层根节点层级集中在 `styles/foundation.css` | C-23；P-19（仅相关事件时） | `ui-markup`、`ui-layers`、`ui-flows`、`event-bindings`、`ui-contrast`、`ui-motion`、`font-scale`、`theme-surfaces`、`theme`、`rules-focus` |
+| UI 弹窗/字号/主题 | `ui/modal.js`、`shell.js`、`notifications.js`、`theme.js`、`fontScale.js`、`styles/*`；`styles/foundation.css` 统一维护弹层根节点层级、插件内 `[hidden]` 规则与宿主人设保护按钮配色 | C-23；P-19（仅相关事件时） | `ui-markup`、`ui-layers`、`ui-flows`、`event-bindings`、`ui-contrast`、`ui-motion`、`font-scale`、`theme-surfaces`、`theme`、`rules-focus` |
 | 界面导览 | `ui/tour.js`、`ui/shell.js`、Deep Clean 动态视图 | C-23；P-19（仅相关事件时） | `guided-tour`、`ui-flows`、`ui-layers`、`theme` |
 
 模块路径省略 `src/`，同一格内的单独文件名沿用前一个目录。测试名对应 `tests/<名称>.mjs`。按编号查[陷阱索引](pitfalls.md#陷阱索引)和[领域契约](#不可破坏的领域契约)。缺直接测试时先补测试，跨模块时再查相关数据流和模块所有权。

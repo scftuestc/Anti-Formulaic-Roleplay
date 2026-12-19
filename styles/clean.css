@@ -890,10 +890,6 @@
     box-sizing: border-box;
 }
 
-#blai-deep-clean-workspace [hidden] {
-    display: none;
-}
-
 #blai-deep-clean-workspace .blai-deep-clean-header {
     min-height: 58px;
     padding: 9px 22px;
