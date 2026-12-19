@@ -60,7 +60,7 @@ node --test tests/persistence.mjs
 | [ai-transport.mjs](../tests/ai-transport.mjs) | 普通改写和 Deep Clean 在四种宿主组合下的传输选择、助手预检与读取次数、静默请求按 ID 停止、后台停止不打断主聊天、迟到响应不启动下一请求 |
 | [sillytavern-lifecycle.mjs](../tests/sillytavern-lifecycle.mjs) | 插件后台 generation ID 的停止事件不清除宿主主流式状态；其他/无 ID 停止事件保留原行为 |
 | [privacy.mjs](../tests/privacy.mjs) | 无正文预览，异常 JSON、未知 ID、旧请求异常、取消原因和代理凭据在显示、复制、存储、DOM 和全局日志中不回显正文，清空同步移除全局记录，模型字段误填的连接地址不入日志，净化调试日志不序列化载荷，代理与助手快照遮蔽连接地址，助手请求失败保留 HTTP 状态码 |
-| [luker-host.mjs](../tests/luker-host.mjs) | 验证 AI 表单复用选项节点、手填模型名前缀保持焦点、数值回显、采样参数同步两处保存提示及流式参数校验。从设置页刷新按钮验证模型列表路由、拉取时编辑提示词和手填模型、换连接后旧响应不覆盖新列表和状态。Luker 有无助手均走宿主，SillyTavern 有无规则路由均走助手。另测宿主检测、生成路由、模型列表规范化与鉴权、请求头脱敏、integrity 和 Tauri 已移除 |
+| [luker-host.mjs](../tests/luker-host.mjs) | 验证 AI 表单复用选项节点、手填模型名前缀保持焦点、数值回显、采样参数同步两处保存提示及流式参数校验。从设置页刷新按钮验证模型列表路由、拉取时编辑提示词和手填模型、更改连接或切换同连接 API 预设后旧响应不覆盖新列表和状态。核对另存与重命名保留未保存修改，提示词不进入 API 预设。Luker 有无助手均走宿主，SillyTavern 有无规则路由均走助手。另测宿主检测、生成路由、模型列表规范化与鉴权、请求头脱敏、integrity 和 Tauri 已移除 |
 | [tavern-helper-boundary.mjs](../tests/tavern-helper-boundary.mjs) | 按读取次数验证 Luker 的配置检查、能力等待和剪贴板回退不读取助手，普通 SillyTavern 支持本窗口/父窗口发现。模拟延迟就绪、自定义超时和中止等待，静态检查生成、设置、按钮及剪贴板入口 |
 | [diagnostics-clipboard.mjs](../tests/diagnostics-clipboard.mjs) | 核对复制、下载与本地版本查询的宿主来源，模拟原生复制、旧宿主回退与不可用错误 |
 | [diagnostics-export.mjs](../tests/diagnostics-export.mjs) | 模拟点击导出，检查文件名、宿主、版本缺失、异常旧标签、复制与导出一致、最近两次失败的顺序和隐私过滤、无记录与下载失败提示。点击清除后核对页面、存储、复制和导出，确认保留 AI 上下文与 Deep Clean 诊断，删除受阻时提示用户。单独清除 AI 上下文后，旧请求成功或失败均不回填，新请求正常记录。模拟两种宿主导出最近 10 条 AI 上下文，检查提示词和回复、附加参数遮蔽、错误过滤与其他诊断隔离 |

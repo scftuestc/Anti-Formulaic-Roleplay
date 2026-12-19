@@ -56,6 +56,7 @@ function bindModelSettings(t) {
         length: 1, 0: node,
         off() { return this; },
         on(type, selector, handler) {
+            if (typeof selector === 'function') return this;
             for (const event of type.split(' ')) {
                 for (const id of selector.split(', ')) handlers.set(`${event}:${id}`, handler);
             }
@@ -67,15 +68,17 @@ function bindModelSettings(t) {
         text(value) { node.text = value; node.writes++; return this; },
         val(value) { return arguments.length ? this.attr('value', value) : node.value; },
         empty() { node.options = []; return this; },
-        append(fragment) { node.options.push(...fragment.children); return this; },
+        append(fragment) { if (fragment.children) node.options.push(...fragment.children); return this; },
+        find() { return this; }, remove() { return this; },
         trigger() { document.activeElement = node; return this; },
         toggleClass() { return this; }, insertAfter() { return this; }, appendTo() { return this; },
     });
-    t.after(installGlobals({ $, Option, window: { matchMedia: () => ({ matches: true, addEventListener() {} }) } }));
+    t.after(installGlobals({ $, Option, window: { matchMedia: () => ({ matches: true, addEventListener() {} }), setTimeout() {} } }));
     bindAiSettingsEvents();
     return {
         field,
-        refresh() { return handlers.get('click:#blai-ai-model-fetch')({ preventDefault() {} }); },
+        click(selector) { return handlers.get(`click:${selector}`).call(field(selector), { preventDefault() {} }); },
+        refresh() { return this.click('#blai-ai-model-fetch'); },
         input(selector, value, type = 'input') {
             const node = field(selector);
             node.value = value;
@@ -151,6 +154,48 @@ test('committing normalized fields reflects stored values and switching API pres
     assert.equal(apiSelect.selectedOptions[0].text, 'other');
     assert.equal(model.value, 'beta');
     assert.equal(ui.field('#blai-ai-temperature').value, 0.9);
+});
+
+test('renaming an API preset keeps edits separate from its saved snapshot until explicit save', t => {
+    const { settings, ui, apiSelect, badge } = bindSavedSettings(t);
+    const names = [' Copy ', 'other', 'Renamed'];
+    t.after(installGlobals({ prompt: () => names.shift() }));
+    ui.input('#blai-ai-prompt', 'local prompt');
+    ui.input('#blai-ai-temperature', '0.7');
+    ui.click('#blai-ai-api-preset-new');
+    const { apiPresets } = settings.aiRewrite;
+    assert.equal(apiSelect.value, 'Copy');
+    assert.equal(apiPresets.test.temperature, 0.3);
+    assert.equal(apiPresets.Copy.temperature, 0.7);
+    assert.ok(!Object.hasOwn(apiPresets.Copy, 'promptTemplate'));
+    ui.input('#blai-ai-model', 'beta', 'change');
+    ui.click('#blai-ai-api-preset-edit');
+    assert.equal(apiSelect.value, 'Copy');
+    ui.click('#blai-ai-api-preset-edit');
+    assert.equal(apiSelect.selectedOptions[0].text, 'Renamed（未保存）');
+    assert.equal(apiPresets.Renamed.model, 'alpha');
+    assert.ok(!Object.hasOwn(apiPresets, 'Copy'));
+    ui.click('#blai-ai-api-preset-save');
+    assert.equal(apiSelect.selectedOptions[0].text, 'Renamed');
+    assert.equal(apiPresets.Renamed.model, 'beta');
+    assert.equal(badge.hidden, false);
+    assert.equal(settings.aiRewrite.promptTemplate, 'local prompt');
+});
+
+test('switching API presets with the same connection discards a pending Luker model response', async t => {
+    const { settings, ui, apiSelect, model } = bindSavedSettings(t);
+    installRewriteHost(t, { luker: true }, getAppContext().getSillyTavernContext());
+    const pending = deferred();
+    t.mock.method(globalThis, 'fetch', () => pending.promise);
+    const refresh = ui.refresh();
+    assert.equal(ui.state, 'checking');
+    ui.input('#blai-ai-api-preset', 'other', 'change');
+    pending.resolve(Response.json({ data: [{ id: 'stale' }] }));
+    assert.equal(await refresh, false);
+    assert.equal(ui.state, 'idle');
+    assert.equal(apiSelect.selectedOptions[0].text, 'other');
+    assert.equal(model.value, 'beta');
+    assert.deepEqual(settings.aiRewrite.modelOptions, ['alpha', 'beta']);
 });
 
 test('manual model entry keeps focus on partial matches and connection edits invalidate the list only once', t => {

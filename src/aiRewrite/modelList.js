@@ -1,0 +1,119 @@
+/** Owns model discovery, connection status and model selection for the AI settings form. */
+import { getAppContext } from '../host/appContext.js';
+import { logger } from '../log.js';
+import { safeAiRequestError } from './debug.js';
+import { requestAiModelListViaProxy } from './isolatedRequest.js';
+import { isLukerHost } from '../integrations/luker.js';
+import { waitForTavernHelperModelApi } from '../integrations/tavernHelper.js';
+import { normalizeAiModelOptions, syncAiApiPresetLabel } from './apiPresets.js';
+
+let aiApiCheckSequence = 0;
+
+function setAiApiCheckState(state, title = '') {
+    const connectionLabels = {
+        idle: '未拉取',
+        checking: '拉取中',
+        ok: '已拉取',
+        failed: '拉取失败',
+        missing: '配置不完整',
+        disabled: '未启用',
+    };
+    $('#blai-ai-connection-status')
+        .attr('data-state', state)
+        .text(connectionLabels[state]);
+    $('#blai-ai-model-fetch')
+        .toggleClass('accent', state === 'ok')
+        .prop('disabled', state === 'checking')
+        .attr('title', title || (isLukerHost() ? '通过宿主拉取模型列表，不发送聊天消息' : '通过酒馆助手拉取模型列表，不发送聊天消息'))
+        .attr('aria-label', state === 'checking' ? '正在刷新模型列表' : '刷新模型列表');
+    $('#blai-ai-model-fetch i').toggleClass('fa-spin', state === 'checking');
+}
+
+function checkConnection(aiSettings) {
+    if (aiSettings?.enabled !== true) {
+        setAiApiCheckState('disabled', 'AI 改写未启用，开启后再拉取模型列表。');
+        return null;
+    }
+    const apiurl = String(aiSettings.baseUrl || '').trim();
+    const key = String(aiSettings.apiKey || '');
+    if (!apiurl || !key) {
+        setAiApiCheckState('missing', '需要先填写 API 地址和 API Key。');
+        return null;
+    }
+    return { apiurl, key };
+}
+
+export function resetAiApiCheckState(aiSettings) {
+    aiApiCheckSequence += 1;
+    if (checkConnection(aiSettings)) setAiApiCheckState('idle');
+}
+
+export function syncAiModelControl(aiSettings, { rebuild = false } = {}) {
+    const $select = $('#blai-ai-model');
+    const $manual = $('#blai-ai-model-manual');
+    const { modelOptions } = aiSettings;
+    const editing = $manual.is(':focus');
+    if (rebuild) {
+        if (modelOptions.length && !aiSettings.model && !editing) {
+            aiSettings.model = modelOptions[0];
+            getAppContext().saveSettingsDebounced();
+        }
+        const fragment = document.createDocumentFragment();
+        modelOptions.forEach(model => fragment.appendChild(new Option(model, model)));
+        if (modelOptions.length) fragment.appendChild(new Option('手动填写其他模型…', ''));
+        $select.empty().append(fragment).prop('hidden', !modelOptions.length);
+    }
+    const selected = !editing && modelOptions.includes(aiSettings.model);
+    $select.val(selected ? aiSettings.model : '');
+    $manual.prop('hidden', selected);
+    if (!editing) $manual.val(aiSettings.model);
+}
+
+export async function runAiModelsHealthCheck(settings) {
+    const connection = checkConnection(settings.aiRewrite);
+    if (!connection) return false;
+    const { apiurl, key } = connection;
+    const usesNativeModelList = isLukerHost();
+    const requestId = ++aiApiCheckSequence;
+    // Ruleset switches can replace aiRewrite without changing the connection.
+    const isCurrentCheck = () => {
+        if (requestId !== aiApiCheckSequence) return false;
+        const current = settings.aiRewrite;
+        if (current?.enabled === true
+            && String(current.baseUrl || '').trim() === apiurl
+            && String(current.apiKey || '') === key) return true;
+        resetAiApiCheckState(current);
+        return false;
+    };
+    setAiApiCheckState('checking', `正在${usesNativeModelList ? '通过宿主' : '通过酒馆助手'}从 ${apiurl} 拉取模型列表；不会发送聊天消息。`);
+    const tavernHelper = usesNativeModelList ? null : await waitForTavernHelperModelApi();
+    if (!isCurrentCheck()) return false;
+    if (!usesNativeModelList && !tavernHelper) {
+        setAiApiCheckState('failed', 'TavernHelper.getModelList 不可用，请更新或启用酒馆助手。');
+        return false;
+    }
+    try {
+        const options = usesNativeModelList
+            ? await requestAiModelListViaProxy(connection)
+            : await tavernHelper.getModelList(connection);
+        if (!isCurrentCheck()) return false;
+        const modelIds = normalizeAiModelOptions(options);
+        settings.aiRewrite.modelOptions = modelIds;
+        getAppContext().saveSettingsDebounced();
+        syncAiModelControl(settings.aiRewrite, { rebuild: true });
+        syncAiApiPresetLabel(settings.aiRewrite);
+        const selectedModel = String(settings.aiRewrite.model || '').trim();
+        const hasSelectedModel = !selectedModel || modelIds.includes(selectedModel);
+        const title = hasSelectedModel
+            ? `已拉取 ${modelIds.length} 个模型。`
+            : `模型列表已拉取，但其中没有当前模型 ${selectedModel}。`;
+        setAiApiCheckState('ok', title);
+        return true;
+    } catch (error) {
+        if (!isCurrentCheck()) return false;
+        const reason = safeAiRequestError(error).message;
+        setAiApiCheckState('failed', `模型列表拉取失败：${reason}`);
+        logger.warn(`${usesNativeModelList ? '宿主' : '酒馆助手'}模型列表拉取失败`, reason);
+        return false;
+    }
+}
