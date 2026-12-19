@@ -24,7 +24,6 @@ export const rulesUiState = {
     currentEditingIndex: -1,
     currentEditingSubrules: [],
     currentSubruleEditIndex: -1,
-    batchSelectedRuleIds: [],
     currentTransferRuleIndexes: [],
 };
 

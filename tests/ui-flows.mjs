@@ -12,14 +12,9 @@ import { closeDiagnosticsWorkspace, openDiagnosticsWorkspace } from '../src/diag
 import { closeAllModals, closeModal, isModalOpen, openModal, resetModalState } from '../src/ui/modal.js';
 import { confirmAction, showRiskConfirmModal } from '../src/ui/notifications.js';
 import { openPurifierWindow } from '../src/ui/shell.js';
-import {
-    clearRuleSearchEditFlow,
-    closeEditModal,
-    closeSingleRuleModal,
-    openEditModal,
-    openSingleRuleModal,
-    renderTags,
-} from '../src/rules/view.js';
+import { clearRuleSearchEditFlow } from '../src/rules/search.js';
+import { closeEditModal, closeSingleRuleModal, openEditModal, openSingleRuleModal } from '../src/rules/editorView.js';
+import { renderTags } from '../src/rules/view.js';
 
 class FakeElement {
     constructor(id) {
@@ -75,7 +70,7 @@ function getElement(id) {
 }
 const modalIds = [
     'blai-purifier-popup',
-    'blai-rule-edit-modal', 'blai-subrule-edit-modal', 'blai-rule-search-modal', 'blai-diff-modal',
+    'blai-rule-edit-modal', 'blai-subrule-edit-modal', 'blai-rule-search-modal', 'blai-rule-transfer-modal', 'blai-diff-modal',
     'blai-deep-clean-workspace', 'blai-diagnostics-workspace', 'blai-risk-confirm-modal',
     'blai-deep-clean-content', 'blai-deep-clean-header-actions', 'blai-deep-clean-eyebrow',
     'blai-deep-clean-title', 'blai-deep-clean-description', 'blai-deep-clean-live',
@@ -86,6 +81,7 @@ const focusIds = {
     'blai-rule-edit-modal': 'blai-edit-name',
     'blai-subrule-edit-modal': 'blai-modal-sub-target',
     'blai-rule-search-modal': 'blai-rule-search-input',
+    'blai-rule-transfer-modal': 'blai-transfer-target',
     'blai-diff-modal': 'blai-diff-modal-close',
     'blai-diagnostics-workspace': 'blai-diagnostics-close',
     'blai-deep-clean-workspace': 'blai-deep-clean-close',
@@ -113,6 +109,9 @@ function jquery(selector) {
         length: element ? 1 : 0,
         val(value) { if (value === undefined) return element?.value || ''; element.value = value; return api; },
         data(key, value) { if (value === undefined) return element?.data.get(key); element?.data.set(key, value); return api; },
+        attr(key, value) { if (value === undefined) return element?.attributes[key]; element?.setAttribute(key, value); return api; },
+        prop(key, value) { if (value === undefined) return element?.[key]; if (element) element[key] = value; return api; },
+        hasClass(name) { return element?.classes.has(name); },
         removeData(key) { element?.data.delete(key); return api; },
         trigger(event) { if (event === 'focus') element?.focus(); return api; },
         html(value) { if (value === undefined) return element?.html || ''; element.html = value; return api; },
@@ -128,7 +127,7 @@ function jquery(selector) {
             return api;
         },
     };
-    for (const method of ['empty', 'prop', 'attr', 'removeAttr', 'removeClass', 'addClass', 'toggleClass', 'css', 'remove', 'append', 'stop', 'hide', 'fadeIn', 'fadeOut']) {
+    for (const method of ['empty', 'removeAttr', 'removeClass', 'addClass', 'toggleClass', 'css', 'remove', 'append', 'stop', 'hide', 'fadeIn', 'fadeOut']) {
         api[method] = () => api;
     }
     api.focus = () => { element?.focus(); return api; };
@@ -165,13 +164,16 @@ function installFixture() {
         return event;
     }
     const clicks = new Map();
+    const changes = new Map();
     const delegated = {
         off(type, selector) {
             if (type === 'click') clicks.delete(selector);
+            if (type === 'change') changes.delete(selector);
             return this;
         },
         on(type, selector, handler) {
             if (type === 'click') clicks.set(selector, handler);
+            if (type === 'change') changes.set(selector, handler);
             return this;
         },
     };
@@ -198,10 +200,12 @@ function installFixture() {
     clearRuleSearchEditFlow();
     return {
         saves,
+        hasClick: selector => clicks.has(selector),
+        change: selector => changes.get(selector).call($(selector)[0]),
         click(selector) {
             const handler = clicks.get(selector);
             assert.equal(typeof handler, 'function', `missing click handler for ${selector}`);
-            handler.call($(selector)[0]);
+            return handler.call($(selector)[0], { preventDefault() {}, stopPropagation() {} });
         },
         keydown,
         escape: () => keydown('Escape'),
@@ -273,6 +277,127 @@ test('cancel and Escape both preserve the Difference source', () => {
     }
 });
 
+test('rule cards bind the live toolbar without retired single-group actions', t => {
+    const fixture = installFixture();
+    t.after(fixture.restore);
+    bindRuleEvents();
+    for (const selector of ['.blai-rule-move-up', '.blai-rule-move-down', '.blai-rule-del', '.blai-rule-transfer']) {
+        assert.equal(fixture.hasClick(selector), false, selector);
+    }
+    for (const selector of ['.blai-rule-edit', '#blai-rule-sort-toggle', '#blai-btn-batch-transfer', '#blai-btn-batch-delete']) {
+        assert.equal(fixture.hasClick(selector), true, selector);
+    }
+});
+
+function installBatchFixture(t) {
+    const fixture = installFixture();
+    t.after(fixture.restore);
+    const settings = getAppContext().extension_settings[extensionName];
+    settings.rules = ['A', 'B', 'C'].map(name => ({ name, subRules: [] }));
+    settings.presets = { Other: { rules: [], aiRewrite: { temperature: 0.6 } } };
+    const boxes = settings.rules.map((_, index) => ({ dataset: { index: String(index) }, checked: false }));
+    document.querySelectorAll = selector => selector === '#blai-home-rule-grid .batch-item-checkbox' ? boxes : [];
+    bindRuleEvents();
+    const select = (...indexes) => {
+        boxes.forEach((box, index) => { box.checked = !indexes.includes(index); });
+        fixture.click('#blai-btn-select-invert');
+    };
+    return { ...fixture, settings, boxes, select };
+}
+
+test('reversing groups keeps the selection for batch copy and move without replacing target settings', t => {
+    const { select, click, settings, boxes, saves } = installBatchFixture(t);
+    select(0, 1);
+    click('#blai-rule-sort-toggle');
+    assert.deepEqual(boxes.map(box => box.checked), [false, true, true]);
+    for (const action of ['copy', 'move']) {
+        click('#blai-btn-batch-transfer');
+        assert.equal(isModalOpen('#blai-rule-transfer-modal'), true);
+        $('#blai-transfer-target').val('Other');
+        click('#blai-transfer-' + action);
+        assert.equal(isModalOpen('#blai-rule-transfer-modal'), false);
+        assert.equal(settings.presets.Other.aiRewrite.temperature, 0.6);
+    }
+    assert.deepEqual(settings.rules.map(rule => rule.name), ['C']);
+    assert.deepEqual(settings.presets.Other.rules.map(rule => rule.name), ['B', 'A', 'B', 'A']);
+    assert.equal(saves.length, 3);
+});
+
+test('batch deletion confirms both single and multiple groups and ignores cancellation', async t => {
+    const { select, click, settings, saves } = installBatchFixture(t);
+    select(0, 2);
+    const cancel = click('#blai-btn-batch-delete');
+    getElement('blai-risk-confirm-cancel').click();
+    await cancel;
+    assert.equal(saves.length, 0);
+    const multiple = click('#blai-btn-batch-delete');
+    getElement('blai-risk-confirm-ok').click();
+    await multiple;
+    assert.deepEqual(settings.rules.map(rule => rule.name), ['B']);
+    select(0);
+    const single = click('#blai-btn-batch-delete');
+    getElement('blai-risk-confirm-ok').click();
+    await single;
+    assert.deepEqual(settings.rules, []);
+    assert.equal(saves.length, 2);
+});
+
+test('toggling selected groups waits for risk confirmation and ignores unselected groups', async t => {
+    const { select, change, settings, saves } = installBatchFixture(t);
+    $('#blai-purifier-popup')[0].classes.add('blai-is-batch-mode');
+    settings.rules.forEach(rule => { rule.enabled = false; });
+    Object.assign(settings.rules[2], { activationWarningEnabled: true, activationWarning: 'risk' });
+    select(0, 2);
+    const toggle = $('.blai-rule-toggle').data('index', 0);
+    toggle.prop('checked', true);
+    const cancelled = change('.blai-rule-toggle');
+    getElement('blai-risk-confirm-cancel').click();
+    await cancelled;
+    assert.equal(toggle.prop('checked'), false);
+    assert.equal(saves.length, 0);
+    toggle.prop('checked', true);
+    const accepted = change('.blai-rule-toggle');
+    getElement('blai-risk-confirm-ok').click();
+    await accepted;
+    assert.deepEqual(saves[0].rules.map(rule => rule.enabled), [true, false, true]);
+});
+
+test('the subrule list uses the card stylesheet and only saves reordered mappings with the group', t => {
+    const fixture = installFixture();
+    t.after(fixture.restore);
+    bindRuleEvents();
+    const [rule] = getAppContext().extension_settings[extensionName].rules;
+    rule.subRules.push({ targets: ['second'], replacements: ['next'], mode: 'simple' });
+    openEditModal(0);
+    const markup = $('#blai-edit-subrules-container').html();
+    assert.match(markup, /class="blai-subrule-card/u);
+    assert.doesNotMatch(markup, /class="blai-subrule-card[^>]*\bstyle=/u);
+    $('.blai-move-subrule-up-btn').data('index', 1);
+    fixture.click('.blai-move-subrule-up-btn');
+    assert.equal(rule.subRules[0].targets[0], 'old');
+    assert.equal(fixture.saves.length, 0);
+    fixture.click('#blai-edit-save');
+    assert.equal(fixture.saves.length, 1);
+    assert.deepEqual(fixture.saves[0].rules[0].subRules.map(sub => sub.targets[0]), ['second', 'old']);
+});
+
+test('rule search submits replacement text, clears the query and closes without saving', t => {
+    const fixture = installFixture();
+    t.after(fixture.restore);
+    bindRuleEvents();
+    fixture.click('#blai-preset-search');
+    $('#blai-rule-search-input').val(' NEW ');
+    fixture.click('#blai-rule-search-submit');
+    assert.match($('#blai-rule-search-body').html(), /blai-rule-search-result-card/u);
+    assert.match($('#blai-rule-search-body').html(), /Group/u);
+    fixture.click('#blai-rule-search-clear');
+    assert.equal($('#blai-rule-search-input').val(), '');
+    assert.doesNotMatch($('#blai-rule-search-body').html(), /blai-rule-search-result-card/u);
+    fixture.click('#blai-rule-search-back');
+    assert.equal(isModalOpen('#blai-rule-search-modal'), false);
+    assert.equal(fixture.saves.length, 0);
+});
+
 test('an enabled rule warning renders a named keyboard focus target', t => {
     const fixture = installFixture();
     t.after(fixture.restore);
@@ -296,8 +421,14 @@ for (const returnMode of ['subrule', 'group']) {
         const fixture = installFixture();
         t.after(fixture.restore);
         bindRuleEvents();
-        openEditModal(0, { source: 'search', returnMode, subRuleIndex: 0 });
-        openSingleRuleModal(0, { hideEditModal: returnMode === 'subrule' });
+        fixture.click('#blai-preset-search');
+        $('#blai-rule-search-input').val('old');
+        fixture.click('#blai-rule-search-submit');
+        const menuItem = '#blai-rule-search-modal .blai-rule-search-menu-item';
+        $(menuItem).data('action', returnMode).attr('data-rule-index', 0).attr('data-subrule-index', 0);
+        fixture.click(menuItem);
+        if (returnMode === 'group') openSingleRuleModal(0);
+        assert.equal(isModalOpen('#blai-subrule-edit-modal'), true);
         $('#blai-modal-sub-target').val('edited');
         $('#blai-modal-sub-rep').val('replacement');
         fixture.click('#blai-modal-sub-save');

@@ -98,14 +98,14 @@ node --test tests/persistence.mjs
 
 | 文件 | 覆盖重点 |
 |---|---|
-| [font-scale.mjs](../tests/font-scale.mjs) | 字号归一、UI/Diff 独立单次缩放、片段基准字号、模板无固定 px、样式表无 10/11px 文字基准 |
+| [font-scale.mjs](../tests/font-scale.mjs) | 字号归一、UI/Diff 独立单次缩放、片段基准字号、模板与规则视图无固定 px、样式表无 10/11px 文字基准 |
 | [ui-contrast.mjs](../tests/ui-contrast.mjs) | 明暗主题状态色和实心危险按钮对比度。读取 `auto` 实际 CSS 色值及混合比例，在模拟浅色与深色宿主上核对强调色、辅助文字和状态色的对比度 |
 | [theme-surfaces.mjs](../tests/theme-surfaces.mjs) | `auto` 主题不透明宿主 tint、模态卡不继承玻璃透明度 |
 | [theme.mjs](../tests/theme.mjs) | 主题非法值归一、现有 surface 投影、切换循环与保存次数、迁移确认前的启动主题应用 |
 | [rules-focus.mjs](../tests/rules-focus.mjs) | 新增规则后滚动当前页面板、卡片高亮、映射列表滚动条 |
 | [ui-markup.mjs](../tests/ui-markup.mjs) | modal/工作区 ARIA、关闭按钮与移动端图标按钮可访问名、工具页旧版维护与诊断操作行的窄屏布局、弹窗选择框与规则风险图标的键盘焦点轮廓、弹窗滚动锁、无引用 AI 组件样式与已移除简繁 UI 缺失 |
 | [ui-layers.mjs](../tests/ui-layers.mjs) | 按样式表一次提取含 `z-index` 的规则，核对基础样式中弹窗根节点、风险确认与 toast 的层级。功能样式和响应式规则不得覆盖弹窗层级，保留导览根节点、内联与工作区残留检查 |
-| [ui-flows.mjs](../tests/ui-flows.mjs) | 编辑器取消与来源返回、触发搜索直接编辑和合集编辑的保存事件，验证保存时机、映射内容和返回焦点、风险提示图标开关、可访问名和键盘焦点入口、主窗口与工作区焦点循环/恢复、延迟聚焦、宿主快捷键和组合输入隔离、嵌套 Esc、Luker 返回逐层处理和回调恢复、其他扩展接管与无回调降级、Deep Clean 关闭不停止活动运行、主窗口子弹窗清理、并发确认按序回答及程序关闭或重置时全部取消 |
+| [ui-flows.mjs](../tests/ui-flows.mjs) | 规则反序保留选择、批量启用风险确认、单选与多选删除、跨规则集转移保留 AI 配置、子规则排序随组保存。编辑器取消与来源返回、从搜索菜单触发直接编辑和合集编辑的保存事件，验证保存时机、映射内容和返回焦点、风险提示图标开关、可访问名和键盘焦点入口、主窗口与工作区焦点循环/恢复、延迟聚焦、宿主快捷键和组合输入隔离、嵌套 Esc、Luker 返回逐层处理和回调恢复、其他扩展接管与无回调降级、Deep Clean 关闭不停止活动运行、主窗口子弹窗清理、并发确认按序回答及程序关闭或重置时全部取消 |
 | [guided-tour.mjs](../tests/guided-tour.mjs) | 内置规则集/保存/透视入口文案，导览与底层工作区的 Escape 和 Luker 返回协调、首次返回记录已看状态、首次欢迎和错误层关闭后的焦点恢复 |
 | [event-bindings.mjs](../tests/event-bindings.mjs) | 静态检查废弃 Escape/Scope 绑定的移除，以及提示词保存、Enter 导入、Difference Escape 和主窗口重置等保留路径 |
 | [ui-motion.mjs](../tests/ui-motion.mjs) | `prefers-reduced-motion` |

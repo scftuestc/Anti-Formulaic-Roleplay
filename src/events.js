@@ -7,7 +7,7 @@ import { closeAllModals, closeModal } from './ui/modal.js';
 import { applyPresetByName, hasActivePresetUnsavedChanges, refreshPresetUI } from './presets/application.js';
 import { bindPresetEvents, saveCurrentPreset } from './presets/events.js';
 import { bindRuleEvents } from './rules/events.js';
-import { closeRuleSearchModal } from './rules/view.js';
+import { closeRuleSearchModal } from './rules/search.js';
 import { syncPersonaDescriptionProtectionControl } from './ui/personaProtection.js';
 import { bindHostLifecycleEvents } from './host/lifecycleEvents.js';
 import { bindAiSettingsEvents } from './aiRewrite/settingsEvents.js';

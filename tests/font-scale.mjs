@@ -60,7 +60,7 @@ test('Difference text uses one independent scale instead of multiplying the pare
 });
 
 test('inline template and rule-view font sizes use the UI scale variable', () => {
-    for (const path of ['../templates/purifier.html', '../src/rules/view.js']) {
+    for (const path of ['../templates/purifier.html', '../src/rules/view.js', '../src/rules/editorView.js', '../src/rules/search.js', '../src/rules/batch.js']) {
         const source = readFileSync(new URL(path, import.meta.url), 'utf8');
         assert.doesNotMatch(source, /font-size:\s*\d+(?:\.\d+)?px/u, path);
     }

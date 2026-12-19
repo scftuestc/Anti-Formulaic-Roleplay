@@ -3,7 +3,7 @@
  */
 import { extensionName, minTrackedDiffMessages, maxTrackedDiffMessages, normalizeDiffTrackedMessageLimit } from '../settings/defaults.js';
 import { getAppContext } from '../host/appContext.js';
-import { openSingleRuleModal, openEditModal } from '../rules/view.js';
+import { openSingleRuleModal, openEditModal } from '../rules/editorView.js';
 import {
     cleanseMessageDataAtIndex,
 } from '../chat/cleanse.js';

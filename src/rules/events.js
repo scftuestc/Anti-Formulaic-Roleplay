@@ -1,160 +1,29 @@
-/**
- * Owns Rules user actions, rule-setting mutations, and their settings-save boundary.
- * Rule parsing/regex semantics remain in model.js / regex.js.
- */
+/** Owns rule editor actions and saving draft groups and mappings. */
 import { extensionName } from '../settings/defaults.js';
 import { getAppContext } from '../host/appContext.js';
 import { refreshDiffViewer } from '../diff/state.js';
 import { markRulesDataDirty, rulesUiState } from './state.js';
-import { buildRuleActivationConfirmMessage, getRuleActivationWarning, isRuleActivationWarningEnabled, normalizeRuleActivationSafety, parseInputToWords } from './model.js';
+import { getRuleActivationWarning, isRuleActivationWarningEnabled, normalizeRuleActivationSafety, parseInputToWords } from './model.js';
 import { validateSimpleTargetInputs } from './engine.js';
 import { validateRegexTargetInput } from './regex.js';
-import { buildPresetEntry, deepClone, getCurrentPresetAiRewriteSettings, getPresetAiRewriteSettings, getPresetRules } from '../presets/model.js';
-import { confirmAction, showRiskConfirmModal, showRiskInfoModal, showToast } from '../ui/notifications.js';
+import { confirmAction, showRiskInfoModal, showToast } from '../ui/notifications.js';
 import { closeModal } from '../ui/modal.js';
+import { bindRuleBatchEvents } from './batch.js';
+import { bindRuleSearchEvents, clearRuleSearchEditFlow, openRuleSearchModal, renderRuleSearchModal } from './search.js';
+import { focusLatestRuleCard, renderTags } from './view.js';
 import {
-    applyRuleEnabledStateToDom,
-    clearRuleSearchEditFlow,
     closeEditModal,
-    closeRuleSearchModal,
     closeSingleRuleModal,
-    closeTransferModal,
-    focusLatestRuleCard,
     getSingleRuleReplacementValues,
     hasPendingRegexReplacementInput,
     openEditModal,
-    openRuleSearchModal,
     openSingleRuleModal,
-    openTransferModal,
     recognizeRegexReplacementInput,
     removeRegexReplacementInput,
-    renderRuleSearchModal,
     renderSubrulesToModal,
-    renderTags,
     setSingleRuleReplacementEditor,
     startEditingRegexReplacementInput,
-    syncRuleSearchInputUi,
-} from './view.js';
-
-const ruleObjectIdMap = new WeakMap();
-let nextRuleObjectId = 1;
-
-function ensureRuleObjectId(rule) {
-    if (!rule || typeof rule !== 'object') return '';
-    let id = ruleObjectIdMap.get(rule);
-    if (!id) {
-        id = `rule-${nextRuleObjectId++}`;
-        ruleObjectIdMap.set(rule, id);
-    }
-    return id;
-}
-
-function getRuleIdsByIndexes(rules, indexes) {
-    return indexes.map((idx) => rules[idx]).filter(Boolean).map((rule) => ensureRuleObjectId(rule));
-}
-
-function getSelectedIndexesFromState(rules) {
-    const selectedSet = new Set(rulesUiState.batchSelectedRuleIds || []);
-    return rules.map((rule, idx) => (selectedSet.has(ensureRuleObjectId(rule)) ? idx : -1)).filter((idx) => idx >= 0);
-}
-
-function syncBatchSelectionStateFromDom(rules) {
-    const indexes = $('.batch-item-checkbox:checked').map(function() { return Number($(this).data('index')); }).get().filter((idx) => Number.isInteger(idx) && idx >= 0 && idx < rules.length);
-    rulesUiState.batchSelectedRuleIds = getRuleIdsByIndexes(rules, indexes);
-}
-
-function applyBatchSelectionStateToDom(rules) {
-    const selectedSet = new Set(rulesUiState.batchSelectedRuleIds || []);
-    $('.batch-item-checkbox').each(function() {
-        const idx = Number($(this).data('index'));
-        const rule = rules[idx];
-        const checked = Boolean(rule) && selectedSet.has(ensureRuleObjectId(rule));
-        $(this).prop('checked', checked);
-    });
-}
-
-function getBatchOperationContext(clickedIndex, rules) {
-    const isBatchMode = $('#blai-purifier-popup').hasClass('blai-is-batch-mode');
-    const selectedIndexes = getSelectedIndexesFromState(rules);
-    const selectedSet = new Set(selectedIndexes);
-    const shouldBatch = isBatchMode && selectedIndexes.length > 1 && selectedSet.has(clickedIndex);
-    return { isBatchMode, selectedIndexes, selectedSet, shouldBatch };
-}
-
-function shouldBatchTransferRule(clickedIndex, rules) {
-    if (!Number.isInteger(clickedIndex) || clickedIndex < 0 || clickedIndex >= rules.length) return false;
-    return getBatchOperationContext(clickedIndex, rules).shouldBatch;
-}
-
-function deleteSingleRule(rules, index) {
-    const deletingRule = rules[index];
-    if (!deletingRule) return false;
-    const deletingId = ensureRuleObjectId(deletingRule);
-    rules.splice(index, 1);
-    rulesUiState.batchSelectedRuleIds = (rulesUiState.batchSelectedRuleIds || []).filter((id) => id !== deletingId);
-    return true;
-}
-
-function deleteSelectedRules(rules, selectedIndexes) {
-    if (!Array.isArray(selectedIndexes) || selectedIndexes.length <= 1) return false;
-    const deletingSet = new Set(selectedIndexes);
-    const deletingIds = new Set(getRuleIdsByIndexes(rules, selectedIndexes));
-    const nextRules = rules.filter((_, idx) => !deletingSet.has(idx));
-    rules.splice(0, rules.length, ...nextRules);
-    rulesUiState.batchSelectedRuleIds = (rulesUiState.batchSelectedRuleIds || []).filter((id) => !deletingIds.has(id));
-    return true;
-}
-
-function handleDeleteRule(index, rules) {
-    if (shouldBatchTransferRule(index, rules)) {
-        return deleteSelectedRules(rules, getSelectedIndexesFromState(rules));
-    }
-    return deleteSingleRule(rules, index);
-}
-
-function renderTagsPreserveBatchSelection() {
-    const panel = document.querySelector('#blai-purifier-popup .page-panel.active');
-    const previousScrollTop = panel ? panel.scrollTop : 0;
-    renderTags();
-    const { extension_settings } = getAppContext();
-    applyBatchSelectionStateToDom(extension_settings[extensionName]?.rules || []);
-    if (panel && panel.isConnected) panel.scrollTop = previousScrollTop;
-}
-
-function batchMoveRules(rules, selectedIndexes, direction) {
-    if (selectedIndexes.length <= 1) return false;
-    const selectedSet = new Set(selectedIndexes);
-    const sorted = [...selectedIndexes].sort((a, b) => a - b);
-
-    if (direction === 'up') {
-        if (sorted[0] === 0) return false;
-        for (let i = 0; i < sorted.length; i++) {
-            const idx = sorted[i];
-            const prev = idx - 1;
-            if (prev >= 0 && !selectedSet.has(prev)) {
-                [rules[prev], rules[idx]] = [rules[idx], rules[prev]];
-                selectedSet.delete(idx);
-                selectedSet.add(prev);
-            }
-        }
-        return true;
-    }
-
-    if (direction === 'down') {
-        if (sorted[sorted.length - 1] === rules.length - 1) return false;
-        for (let i = sorted.length - 1; i >= 0; i--) {
-            const idx = sorted[i];
-            const next = idx + 1;
-            if (next < rules.length && !selectedSet.has(next)) {
-                [rules[idx], rules[next]] = [rules[next], rules[idx]];
-                selectedSet.delete(idx);
-                selectedSet.add(next);
-            }
-        }
-        return true;
-    }
-    return false;
-}
+} from './editorView.js';
 
 function isSearchGroupEditFlow() {
     return rulesUiState.searchEditFlow.active === true && rulesUiState.searchEditFlow.returnMode === 'group';
@@ -173,22 +42,6 @@ function openRuleEditTarget(ruleIndex, subRuleIndex, returnMode) {
     if (subRuleIndex >= 0 && returnMode !== 'group') {
         openSingleRuleModal(subRuleIndex, { hideEditModal: true });
     }
-}
-
-function resetRuleSearchQueryState() {
-    rulesUiState.ruleSearchKeyword = '';
-    rulesUiState.ruleSearchDraftKeyword = '';
-    rulesUiState.ruleSearchHasSearched = false;
-    rulesUiState.ruleSearchExpandedMenuKey = '';
-    clearRuleSearchEditFlow();
-}
-
-function submitRuleSearch() {
-    rulesUiState.ruleSearchDraftKeyword = String($('#blai-rule-search-input').val() || '');
-    rulesUiState.ruleSearchKeyword = rulesUiState.ruleSearchDraftKeyword.trim();
-    rulesUiState.ruleSearchHasSearched = rulesUiState.ruleSearchKeyword.length > 0;
-    rulesUiState.ruleSearchExpandedMenuKey = '';
-    renderRuleSearchModal();
 }
 
 function saveCurrentEditingRule(options = {}) {
@@ -348,178 +201,10 @@ function applySubruleRewriteModeUI() {
     $('#blai-modal-sub-ai-prompt-hint').text('只填写这条规则命中时的特殊处理；通用风格仍由全局提示词控制。');
 }
 
-function runRuleTransfer(isMove) {
-    const { extension_settings, saveSettingsDebounced } = getAppContext();
-    const settings = extension_settings[extensionName];
-    const targetPreset = String($('#blai-transfer-target').val() || '');
-    const sourcePreset = String(settings.activePreset || '');
-    const transferIndexes = rulesUiState.currentTransferRuleIndexes;
-    const validIndexes = transferIndexes
-        .map((v) => Number(v))
-        .filter((v) => Number.isInteger(v) && v >= 0);
-    if (validIndexes.length === 0) return;
-    if (!targetPreset) {
-        showToast('请选择目标规则集。');
-        return;
-    }
-    if (targetPreset === sourcePreset) {
-        closeTransferModal();
-        return;
-    }
-
-    const sourceRules = settings.rules || [];
-    const uniqueIndexes = [...new Set(validIndexes)].sort((a, b) => a - b).filter((idx) => idx < sourceRules.length);
-    if (uniqueIndexes.length === 0) {
-        closeTransferModal();
-        return;
-    }
-
-    const targetEntry = settings.presets[targetPreset];
-    const targetRules = deepClone(getPresetRules(targetEntry));
-    const movingRules = uniqueIndexes.map((idx) => sourceRules[idx]).filter(Boolean);
-    movingRules.forEach((rule) => targetRules.push(deepClone(rule)));
-    settings.presets[targetPreset] = buildPresetEntry(
-        targetRules,
-        getPresetAiRewriteSettings(targetEntry) || getCurrentPresetAiRewriteSettings(settings.aiRewrite)
-    );
-    if (isMove) {
-        for (let i = uniqueIndexes.length - 1; i >= 0; i--) {
-            sourceRules.splice(uniqueIndexes[i], 1);
-        }
-        rulesUiState.batchSelectedRuleIds = [];
-        markRulesDataDirty();
-    }
-
-    closeTransferModal();
-    saveSettingsDebounced();
-    if (isMove) renderTags();
-}
-
 export function bindRuleEvents() {
-    const { extension_settings, saveSettingsDebounced } = getAppContext();
-
-    $(document).off('click', '#blai-rule-sort-toggle').on('click', '#blai-rule-sort-toggle', function(e) {
-        e.preventDefault();
-        const rules = extension_settings[extensionName].rules || [];
-        rules.reverse();
-        markRulesDataDirty();
-        saveSettingsDebounced();
-        renderTagsPreserveBatchSelection();
-    });
-
-    $(document).off('click', '#blai-preset-search').on('click', '#blai-preset-search', () => {
-        openRuleSearchModal();
-    });
-
-    $(document).off('click', '#blai-rule-search-back').on('click', '#blai-rule-search-back', () => {
-        closeRuleSearchModal({ reset: true });
-    });
-
-    $(document).off('input', '#blai-rule-search-input').on('input', '#blai-rule-search-input', function() {
-        rulesUiState.ruleSearchDraftKeyword = String($(this).val() || '');
-        syncRuleSearchInputUi();
-        if (rulesUiState.ruleSearchDraftKeyword.trim() !== '') return;
-        rulesUiState.ruleSearchKeyword = '';
-        rulesUiState.ruleSearchHasSearched = false;
-        rulesUiState.ruleSearchExpandedMenuKey = '';
-        renderRuleSearchModal();
-    });
-
-    $(document).off('keydown', '#blai-rule-search-input').on('keydown', '#blai-rule-search-input', function(e) {
-        if (e.key !== 'Enter') return;
-        e.preventDefault();
-        submitRuleSearch();
-    });
-
-    $(document).off('click', '#blai-rule-search-submit').on('click', '#blai-rule-search-submit', () => {
-        submitRuleSearch();
-    });
-
-    $(document).off('click', '#blai-rule-search-clear').on('click', '#blai-rule-search-clear', () => {
-        resetRuleSearchQueryState();
-        syncRuleSearchInputUi({ syncValue: true });
-        renderRuleSearchModal();
-        $('#blai-rule-search-input').trigger('focus');
-    });
-
-    $(document).off('click', '.blai-rule-search-menu-toggle').on('click', '.blai-rule-search-menu-toggle', function(e) {
-        e.preventDefault();
-        e.stopPropagation();
-        const nextKey = String($(this).data('key') || '');
-        rulesUiState.ruleSearchExpandedMenuKey = rulesUiState.ruleSearchExpandedMenuKey === nextKey ? '' : nextKey;
-        renderRuleSearchModal();
-    });
-
-    $(document).off('click', '#blai-rule-search-modal .blai-rule-search-menu-item').on('click', '#blai-rule-search-modal .blai-rule-search-menu-item', function(e) {
-        e.preventDefault();
-        e.stopPropagation();
-        const action = String($(this).data('action') || '');
-        const ruleIndex = Number($(this).attr('data-rule-index'));
-        const subRuleIndex = Number($(this).attr('data-subrule-index'));
-        const rules = extension_settings[extensionName].rules || [];
-        if (!Number.isInteger(ruleIndex) || ruleIndex < 0 || ruleIndex >= rules.length) return;
-        if (!Number.isInteger(subRuleIndex) || subRuleIndex < 0 || subRuleIndex >= (rules[ruleIndex]?.subRules || []).length) return;
-
-        rulesUiState.ruleSearchExpandedMenuKey = '';
-        closeRuleSearchModal();
-
-        if (action === 'group') {
-            openRuleEditTarget(ruleIndex, subRuleIndex, 'group');
-            return;
-        }
-
-        if (action === 'subrule') {
-            openRuleEditTarget(ruleIndex, subRuleIndex, 'subrule');
-        }
-    });
-
-    $(document).off('click', '#blai-rule-search-modal').on('click', '#blai-rule-search-modal', function(e) {
-        if ($(e.target).closest('.blai-rule-search-menu-wrap').length > 0) return;
-        if (!rulesUiState.ruleSearchExpandedMenuKey) return;
-        rulesUiState.ruleSearchExpandedMenuKey = '';
-        renderRuleSearchModal();
-    });
-
-    $(document).off('click', '#blai-batch-toggle').on('click', '#blai-batch-toggle', function() {
-        const $popup = $('#blai-purifier-popup');
-        const isBatchMode = !$popup.hasClass('blai-is-batch-mode');
-        $popup.toggleClass('blai-is-batch-mode', isBatchMode);
-        $(this)
-            .toggleClass('blai-active', isBatchMode)
-            .attr('aria-expanded', String(isBatchMode));
-        if (!isBatchMode) {
-            $('.batch-item-checkbox').prop('checked', false);
-            rulesUiState.batchSelectedRuleIds = [];
-        }
-    });
-
-    $(document).off('click', '#blai-btn-select-all').on('click', '#blai-btn-select-all', () => {
-        $('.batch-item-checkbox').prop('checked', true);
-        syncBatchSelectionStateFromDom(extension_settings[extensionName].rules || []);
-    });
-
-    $(document).off('click', '#blai-btn-select-invert').on('click', '#blai-btn-select-invert', () => {
-        $('.batch-item-checkbox').each(function() { $(this).prop('checked', !$(this).prop('checked')); });
-        syncBatchSelectionStateFromDom(extension_settings[extensionName].rules || []);
-    });
-
-    $(document).off('click', '#blai-btn-batch-transfer').on('click', '#blai-btn-batch-transfer', () => {
-        const selectedIndexes = getSelectedIndexesFromState(extension_settings[extensionName].rules || []);
-        if (selectedIndexes.length > 0) openTransferModal(selectedIndexes);
-    });
-
-    $(document).off('click', '#blai-btn-batch-delete').on('click', '#blai-btn-batch-delete', async () => {
-        const rules = extension_settings[extensionName].rules || [];
-        const selectedIndexes = getSelectedIndexesFromState(rules);
-        if (selectedIndexes.length <= 0 || !await confirmAction(`确定要删除选中的 ${selectedIndexes.length} 个规则分组吗？`)) return;
-        if (selectedIndexes.length > 1 ? deleteSelectedRules(rules, selectedIndexes) : deleteSingleRule(rules, selectedIndexes[0])) {
-            markRulesDataDirty();
-            saveSettingsDebounced();
-            renderTagsPreserveBatchSelection();
-        }
-    });
-
-    $(document).off('change', '.batch-item-checkbox').on('change', '.batch-item-checkbox', () => syncBatchSelectionStateFromDom(extension_settings[extensionName].rules || []));
+    const { extension_settings } = getAppContext();
+    bindRuleBatchEvents();
+    bindRuleSearchEvents(openRuleEditTarget);
 
     $(document).off('click', '#blai-open-new-rule-btn').on('click', '#blai-open-new-rule-btn', () => openEditModal(-1));
     $(document).off('click keydown', '.blai-rule-risk-indicator').on('click keydown', '.blai-rule-risk-indicator', function(event) {
@@ -536,73 +221,6 @@ export function bindRuleEvents() {
         showRiskInfoModal(warning);
     });
     $(document).off('click', '.blai-rule-edit').on('click', '.blai-rule-edit', function() { openEditModal($(this).data('index')); });
-    $(document).off('click', '.blai-rule-transfer').on('click', '.blai-rule-transfer', function() {
-        const index = Number($(this).data('index'));
-        const rules = extension_settings[extensionName].rules || [];
-        if (!Number.isInteger(index) || index < 0 || index >= rules.length) return;
-        if (shouldBatchTransferRule(index, rules)) openTransferModal(getSelectedIndexesFromState(rules));
-        else openTransferModal(index);
-    });
-
-    $(document).off('click', '.blai-rule-move-up').on('click', '.blai-rule-move-up', function() {
-        const index = Number($(this).data('index'));
-        const rules = extension_settings[extensionName].rules || [];
-        if (!Number.isInteger(index) || index < 0 || index >= rules.length) return;
-        const ctx = getBatchOperationContext(index, rules);
-        if (ctx.shouldBatch) { if (!batchMoveRules(rules, ctx.selectedIndexes, 'up')) return; }
-        else { if (index <= 0) return; [rules[index - 1], rules[index]] = [rules[index], rules[index - 1]]; }
-        markRulesDataDirty();
-        saveSettingsDebounced();
-        renderTagsPreserveBatchSelection();
-    });
-
-    $(document).off('click', '.blai-rule-move-down').on('click', '.blai-rule-move-down', function() {
-        const index = Number($(this).data('index'));
-        const rules = extension_settings[extensionName].rules || [];
-        if (!Number.isInteger(index) || index < 0 || index >= rules.length) return;
-        const ctx = getBatchOperationContext(index, rules);
-        if (ctx.shouldBatch) { if (!batchMoveRules(rules, ctx.selectedIndexes, 'down')) return; }
-        else { if (index >= rules.length - 1) return; [rules[index], rules[index + 1]] = [rules[index + 1], rules[index]]; }
-        markRulesDataDirty();
-        saveSettingsDebounced();
-        renderTagsPreserveBatchSelection();
-    });
-
-    $(document).off('change', '.blai-rule-toggle').on('change', '.blai-rule-toggle', async function() {
-        const rules = extension_settings[extensionName].rules || [];
-        const index = Number($(this).data('index'));
-        if (!Number.isInteger(index) || index < 0 || index >= rules.length) return;
-        const targetEnabled = $(this).prop('checked');
-        const ctx = getBatchOperationContext(index, rules);
-        const targetIndexes = ctx.shouldBatch ? ctx.selectedIndexes : [index];
-        if (targetEnabled) {
-            const riskyRules = targetIndexes
-                .map((ruleIndex) => rules[ruleIndex])
-                .filter(isRuleActivationWarningEnabled);
-            if (riskyRules.length > 0 && !await showRiskConfirmModal(buildRuleActivationConfirmMessage(riskyRules))) {
-                $(this).prop('checked', false);
-                return;
-            }
-        }
-        targetIndexes.forEach((ruleIndex) => { rules[ruleIndex].enabled = targetEnabled; });
-        markRulesDataDirty();
-        saveSettingsDebounced();
-        applyRuleEnabledStateToDom(targetIndexes, targetEnabled);
-    });
-
-    $(document).off('click', '.blai-rule-del').on('click', '.blai-rule-del', async function() {
-        if (!await confirmAction('确定要删除这个规则分组吗？删除后无法恢复。')) return;
-        const rules = extension_settings[extensionName].rules || [];
-        const index = Number($(this).data('index'));
-        if (!Number.isInteger(index) || index < 0 || index >= rules.length) return;
-        const deletingCount = shouldBatchTransferRule(index, rules) ? getSelectedIndexesFromState(rules).length : 1;
-        if (handleDeleteRule(index, rules)) {
-            markRulesDataDirty();
-            saveSettingsDebounced();
-            renderTagsPreserveBatchSelection();
-            showToast(deletingCount > 1 ? `已删除 ${deletingCount} 个合集` : '合集删除成功');
-        }
-    });
 
     $(document).off('click', '#blai-add-subrule-btn').on('click', '#blai-add-subrule-btn', () => openSingleRuleModal(-1));
 
@@ -774,9 +392,6 @@ export function bindRuleEvents() {
     $(document).off('click', '#blai-edit-cancel-x').on('click', '#blai-edit-cancel-x', () => {
         closeEditModal();
     });
-    $(document).off('click', '#blai-transfer-cancel').on('click', '#blai-transfer-cancel', () => closeTransferModal());
-    $(document).off('click', '#blai-transfer-copy').on('click', '#blai-transfer-copy', () => runRuleTransfer(false));
-    $(document).off('click', '#blai-transfer-move').on('click', '#blai-transfer-move', () => runRuleTransfer(true));
 
     $(document).off('click', '#blai-edit-save').on('click', '#blai-edit-save', () => {
         const saveResult = saveCurrentEditingRule({ toastMessage: '合集保存成功', focusLatest: true });
