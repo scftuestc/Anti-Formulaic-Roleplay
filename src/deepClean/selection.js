@@ -6,6 +6,7 @@ import { snapshotAiConnection } from '../aiRewrite/providers.js';
 import { logger } from '../log.js';
 import { normalizeOptionalXmlTagNameInput } from '../scope/model.js';
 import { loadDeepCleanResourceInventory } from './inventory.js';
+import { resolveDeepCleanAiBatchMode } from './aiPlanning.js';
 import { deepCleanRuntimeState, freezeDeepCleanValue } from './state.js';
 
 function validKeys(keys, items, property) {
@@ -62,6 +63,11 @@ function selectedResourceKeys(inventory, quickSelection, specifiedCharacterKeys)
     };
 }
 
+// Keep only the displayed batch choice in the editable selection, never the connection.
+function defaultAiBatchMode(settings, presetName) {
+    return resolveDeepCleanAiBatchMode({ presetName, preset: settings.presets?.[presetName], aiConnection: settings.aiRewrite });
+}
+
 export async function startDeepCleanRun() {
     deepCleanRuntimeState.deepCleanInitialController?.abort();
     const controller = new AbortController();
@@ -81,14 +87,15 @@ export async function startDeepCleanRun() {
     const settings = getAppContext().extension_settings?.[extensionName] ?? {};
     const presetNames = Object.keys(settings.presets ?? {});
     const activePreset = String(settings.activePreset || '');
+    const presetName = presetNames.includes(activePreset) ? activePreset : (presetNames[0] || '');
     deepCleanRuntimeState.deepCleanSelection = {
         inventory,
         protectPersonaDescription,
         quickSelection: '',
         specifiedCharacterKeys: [],
-        presetName: presetNames.includes(activePreset) ? activePreset : (presetNames[0] || ''),
+        presetName,
         processingMode: 'program',
-        aiBatchMode: null,
+        aiBatchMode: defaultAiBatchMode(settings, presetName),
         programApplyPolicy: 'direct',
         messageAiScope: 'body',
         ...selectedResourceKeys(inventory, '', []),
@@ -164,13 +171,13 @@ export function setDeepCleanLocalOption(option, value) {
     if (!selection) return null;
     if (option === 'presetName') {
         const presetName = String(value || '');
-        const presets = getAppContext().extension_settings?.[extensionName]?.presets ?? {};
-        if (Object.hasOwn(presets, presetName) && presetName !== selection.presetName) {
+        const settings = getAppContext().extension_settings?.[extensionName] ?? {};
+        if (Object.hasOwn(settings.presets ?? {}, presetName) && presetName !== selection.presetName) {
             selection.presetName = presetName;
-            selection.aiBatchMode = null;
+            selection.aiBatchMode = defaultAiBatchMode(settings, presetName);
         }
     }
-    if (option === 'aiBatchMode' && (value === 'balanced' || value === 'preset')) {
+    if (option === 'aiBatchMode' && ['stable', 'balanced', 'preset'].includes(value)) {
         selection.aiBatchMode = value;
     }
     if (option === 'processingMode' && (value === 'program' || value === 'program-ai')) {

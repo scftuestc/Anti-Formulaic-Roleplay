@@ -171,6 +171,10 @@ test('AI batch choices follow the selected preset and freeze only for the curren
     };
     change('processingMode', 'program-ai');
     assert.match(content.html, /value="balanced" selected>均衡.*20 条.*40 个目标/u);
+    change('aiBatchMode', 'stable');
+    assert.equal(freezeDeepCleanInput(selection).aiBatchMode, 'stable');
+    change('processingMode', 'program-ai');
+    assert.match(content.html, /value="stable" selected>稳定.*10 条.*20 个目标/u);
     change('aiBatchMode', 'preset');
     const input = freezeDeepCleanInput(selection);
     assert.equal(input.aiBatchMode, 'preset');

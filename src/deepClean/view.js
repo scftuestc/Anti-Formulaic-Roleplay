@@ -1,6 +1,6 @@
 // Public Deep Clean view entry and initial resource selection. Lifecycle and writes stay outside the views.
 import { getPresetAiRewriteSettings } from '../presets/model.js';
-import { balancedBatch, resolveDeepCleanAiBatchMode } from './aiPlanning.js';
+import { balancedBatch, resolveDeepCleanAiBatchMode, stableBatch } from './aiPlanning.js';
 import { offerDeepCleanTourFirstUse } from '../ui/tour.js';
 import { deepCleanSafeHtml, setDeepCleanWorkspaceHeader } from './workspaceView.js';
 
@@ -170,6 +170,7 @@ function renderAiBatchChoices(selection, preset) {
     const mode = resolveDeepCleanAiBatchMode(selection, preset);
     const limit = getPresetAiRewriteSettings(preset)?.maxItemsPerRequest;
     return `
+        <option value="stable" ${mode === 'stable' ? 'selected' : ''}>稳定（${stableBatch.maxItems} 条 / ${stableBatch.maxTargets} 个目标）</option>
         <option value="balanced" ${mode === 'balanced' ? 'selected' : ''}>均衡（${balancedBatch.maxItems} 条 / ${balancedBatch.maxTargets} 个目标）</option>
         <option value="preset" ${mode === 'preset' ? 'selected' : ''}>按预设${limit ? `（${limit} 个目标）` : ''}</option>`;
 }

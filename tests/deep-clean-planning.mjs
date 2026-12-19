@@ -121,6 +121,35 @@ test('built-in grouping limits sparse items, keeps dense items intact and respec
     assert.deepEqual(groups(), Array(25).fill(1));
 });
 
+test('stable grouping caps items and targets independently, preserves indivisible items and honors budgets', () => {
+    const run = builtinPlanningRun([...Array(11).fill(1), 21, 19, 1, 1]);
+    run.input.aiBatchMode = 'stable';
+    const groups = () => planDeepCleanAiRequests(run).requests.map(request => request.itemIndexes.length);
+    assert.deepEqual(groups(), [10, 1, 1, 2, 1]);
+    run.input.preset.aiRewrite.maxTokens = 25;
+    assert.deepEqual(groups(), Array(15).fill(1));
+    const long = planningRun(['x'.repeat(20_001), 'y'.repeat(20_000), 'z'.repeat(50_000)]);
+    long.input.aiBatchMode = 'stable';
+    const plan = planDeepCleanAiRequests(long);
+    assert.deepEqual(plan.requests.map(request => request.itemIndexes), [[0], [1]]);
+    assert.deepEqual(plan.oversizedItemIndexes, [2]);
+});
+
+test('only new DeepSeek templates prefer stable grouping and explicit run choices win', () => {
+    const run = builtinPlanningRun(Array(21).fill(2));
+    const groups = () => planDeepCleanAiRequests(run).requests.map(request => request.itemIndexes.length);
+    run.input.aiConnection = { providerId: 'deepseek' };
+    assert.deepEqual(groups(), [20, 1]);
+    run.input.aiConnection = { providerId: 'custom', preferStableBatch: true };
+    assert.deepEqual(groups(), [20, 1]);
+    run.input.aiConnection = { providerId: 'deepseek', preferStableBatch: true, additionalParameters: '{"max_completion_tokens":1}' };
+    assert.deepEqual(groups(), [10, 10, 1]);
+    run.input.aiBatchMode = 'balanced';
+    assert.deepEqual(groups(), [20, 1]);
+    run.input.aiBatchMode = 'preset';
+    assert.deepEqual(groups(), [5, 5, 5, 5, 1]);
+});
+
 test('custom presets and changed built-in request sizes keep their saved target limits', () => {
     const run = builtinPlanningRun(Array(21).fill(1));
     const groups = () => planDeepCleanAiRequests(run).requests.map(request => request.itemIndexes.length);

@@ -7,11 +7,14 @@ import { getDeepCleanItemAiScopeSettings } from './scan.js';
 
 const normalSourceLimit = 40_000;
 const completePromptLimit = 50_000;
+export const stableBatch = Object.freeze({ maxItems: 10, maxTargets: 20 });
 export const balancedBatch = Object.freeze({ maxItems: 20, maxTargets: 40 });
 const frozenCandidateIndexes = new WeakMap();
 
 export function resolveDeepCleanAiBatchMode(input, preset = input.preset) {
-    return input.aiBatchMode ?? (usesBuiltinAiBatchSize(input.presetName, preset) ? 'balanced' : 'preset');
+    if (input.aiBatchMode) return input.aiBatchMode;
+    if (input.aiConnection?.providerId === 'deepseek' && input.aiConnection.preferStableBatch === true) return 'stable';
+    return usesBuiltinAiBatchSize(input.presetName, preset) ? 'balanced' : 'preset';
 }
 
 // Only lifecycle snapshots can be reused across planning, execution and review.
@@ -157,7 +160,7 @@ function getOutputLimit(context) {
         return Infinity;
     }
     const { max_tokens: maxTokens = context.promptSettings.maxTokens, max_completion_tokens: completionTokens } = options.additional;
-    const limits = [completionTokens];
+    const limits = context.input.aiConnection?.providerId === 'deepseek' ? [] : [completionTokens];
     if (!options.excluded.includes('max_tokens')) limits.push(maxTokens);
     return Math.min(...limits.filter(limit => Number.isFinite(limit) && limit > 0));
 }
@@ -169,9 +172,10 @@ function estimateOutputCost(item) {
 }
 
 function findBatchEnd(context, items, start, outputLimit, outputCosts) {
-    const balanced = resolveDeepCleanAiBatchMode(context.input) === 'balanced';
-    const maxTargets = balanced ? balancedBatch.maxTargets : context.promptSettings.maxItemsPerRequest;
-    const last = balanced ? Math.min(start + balancedBatch.maxItems, items.length) : items.length;
+    const mode = resolveDeepCleanAiBatchMode(context.input);
+    const batch = mode === 'stable' ? stableBatch : mode === 'balanced' ? balancedBatch : null;
+    const maxTargets = batch?.maxTargets ?? context.promptSettings.maxItemsPerRequest;
+    const last = batch ? Math.min(start + batch.maxItems, items.length) : items.length;
 
     // A single item may exceed grouping limits, but always fits the prompt.
     // Double the prefix, then bisect only the last interval if needed.

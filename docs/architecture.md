@@ -262,9 +262,9 @@ index.js（唯一直接导入宿主模块的组合根）
 
 `aiPlanning.js` 按顺序扩展候选组，提示词超限时二分查找能放下的最长前缀，请求串行执行。界面、规划和新诊断记录共用 `resolveDeepCleanAiBatchMode`。切换规则集重置 `aiBatchMode`，选择仅限本次运行，不改预设或普通聊天。
 
-- **合批**　内置默认规则集的 `maxItemsPerRequest` 为出厂值 10 时默认“均衡”，每组最多 20 条内容、40 个改写目标。其余默认“按预设”，目标上限取冻结的 `maxItemsPerRequest`。按投影后的 `rewriteItems` 计数，重复命中同一目标只算一次。
+- **合批**　新建的 DeepSeek 连接用 `preferStableBatch` 标记默认“稳定”，每组最多 10 条内容、20 个改写目标。旧连接保持原默认值。用户可在本轮手动切换。未标记时，内置默认规则集的 `maxItemsPerRequest` 为出厂值 10 时默认“均衡”，每组最多 20 条内容、40 个改写目标。其余默认“按预设”，目标上限取冻结的 `maxItemsPerRequest`。按投影后的 `rewriteItems` 计数，重复命中同一目标只算一次。
 - **长度**　合批来源总长上限 40,000。`renderMultiItemPromptPure` 渲染的完整提示词上限 50,000，均按字符串 `length` 计。单条超过合批限制时独占请求，单条提示词超限则保留投影并回退 Program，不拆分。
-- **输出估算**　目标 ID 与原文组成紧凑 JSON，含转义和分隔符，按每个 UTF-16 码元 1 token 估算。`maxTokens` 对应 `max_tokens`，附加参数可覆盖，排除优先。与 `max_completion_tokens` 取最小正值，无正值则不限。只影响合批，不改请求参数。参数解析失败由执行阶段报告并回退。
+- **输出估算**　目标 ID 与原文组成紧凑 JSON，含转义和分隔符，按每个 UTF-16 码元 1 token 估算。`maxTokens` 对应 `max_tokens`，附加参数可覆盖，排除优先。DeepSeek 模板过滤 `max_completion_tokens`，其余连接与 `max_completion_tokens` 取最小正值，无正值则不限。只影响合批，不改请求参数。参数解析失败由执行阶段报告并回退。
 - **限流**　`aiProcessing.js` 遇 HTTP 429 时该组失败并回退，不重发。下次请求前按 `Retry-After` 秒数或日期等待，最多 60 秒。无有效时长时，连续 429 依次等待 1、2、4、8 秒，之后保持 8 秒，遇其他结果重置。按冻结输入隔离，跨审核批次只等剩余时间，末组不空等。等待可停止，结束后才开始计算请求超时。
 
 ### 7. Shujuku

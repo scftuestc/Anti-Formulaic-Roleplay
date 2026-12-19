@@ -50,6 +50,24 @@ test('Deep Clean freezes the validated selection before reading the first resour
     assert.equal(paths.filter(path => path === '/api/characters/get').length, 1);
 });
 
+test('a new DeepSeek connection selects stable batching without exposing credentials and freezes manual overrides', async t => {
+    const settings = makeSettings({ presets: { a: { rules: [] }, b: { rules: [] } } });
+    Object.assign(settings.aiRewrite, { providerId: 'deepseek', preferStableBatch: true, apiKey: 'private-key' });
+    selectionHost(t, settings);
+    globalThis.Luker = { getContext() {} };
+    const selection = await startDeepCleanRun();
+    setDeepCleanLocalOption('processingMode', 'program-ai');
+    assert.equal(selection.aiBatchMode, 'stable');
+    assert.doesNotMatch(JSON.stringify(selection), /private-key/);
+    setDeepCleanLocalOption('aiBatchMode', 'preset');
+    setDeepCleanLocalOption('presetName', 'b');
+    assert.equal(selection.aiBatchMode, 'stable');
+    setDeepCleanLocalOption('aiBatchMode', 'balanced');
+    const { input } = await runDeepCleanScan();
+    assert.equal(input.aiBatchMode, 'balanced');
+    assert.equal(settings.aiRewrite.preferStableBatch, true);
+});
+
 test('protected personas cannot be selected through all, linked or manual selection', async t => {
     const settings = makeSettings({ protectPersonaDescription: true, presets: { fixture: { rules: [] } } });
     const paths = selectionHost(t, settings, {

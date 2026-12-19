@@ -20,7 +20,8 @@ test('Deep Clean diagnostics only retain a recognized template ID for AI runs', 
 
 test('DeepSeek diagnostics only describe known protocol and generation modes without inferring old values', () => {
     const aiConnection = { providerId: 'deepseek', thinkingMode: 'max', jsonMode: 'prompt' };
-    const record = createDeepCleanSafeDiagnostic({ input: { processingMode: 'program-ai', aiConnection } });
+    const record = createDeepCleanSafeDiagnostic({ input: { processingMode: 'program-ai', aiConnection, aiBatchMode: 'stable' } });
+    assert.equal(record.mode.aiBatchMode, 'stable');
     assert.equal(record.mode.protocol, 'chat-completions');
     assert.equal(record.mode.thinkingMode, 'max');
     assert.equal(record.mode.jsonMode, 'prompt');
