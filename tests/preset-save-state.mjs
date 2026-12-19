@@ -5,6 +5,7 @@ import { defaultAiRewriteSettings } from '../src/settings/defaults.js';
 import { installFakeHost, makeSettings } from './helpers/host.mjs';
 import { installGlobals } from './helpers/globals.mjs';
 import { buildPresetEntry } from '../src/presets/model.js';
+import { builtinPresetName } from '../src/presets/builtin.js';
 import { bindPresetEvents } from '../src/presets/events.js';
 import * as presetView from '../src/presets/view.js';
 
@@ -18,6 +19,17 @@ function installProjectionDom() {
         if (!node) return { length: 0 };
         return {
             length: 1,
+            children() { return []; },
+            filter() { return []; },
+            find(child) { return $(selector + ' ' + child); },
+            hasClass(name) { return node.classes.has(name); },
+            html(value) { node.html = value; return this; },
+            is() { return false; },
+            val(value) {
+                if (!arguments.length) return node.value;
+                node.value = value;
+                return this;
+            },
             attr(name, value) {
                 if (arguments.length === 1) return node.attrs[name];
                 node.attrs[name] = String(value);
@@ -110,7 +122,7 @@ function installPresetActions(t, name) {
         length: 1,
         off() { return this; },
         on(events, selector, handler) {
-            if (events === 'click') handlers.set(selector, handler);
+            if (events === 'click' || events === 'change') handlers.set(selector, handler);
             return this;
         },
     };
@@ -118,6 +130,13 @@ function installPresetActions(t, name) {
         length: 0,
         addClass() { return this; },
         append() { return this; },
+        appendTo() { return this; },
+        closest() { return this; },
+        empty() { return this; },
+        is() { return false; },
+        prop() { return this; },
+        toggleClass() { return this; },
+        val() { return this; },
         attr(name, value) {
             if (arguments.length === 1) return '';
             return this;
@@ -143,11 +162,102 @@ function installPresetActions(t, name) {
     };
 
     bindPresetEvents();
-    return (selector) => {
+    return (selector, target) => {
         assert.equal(typeof handlers.get(selector), 'function', selector);
-        return handlers.get(selector)();
+        return handlers.get(selector).call(target, { preventDefault() {}, stopPropagation() {} });
     };
 }
+
+const presetSelect = '#blai-preset-select, #blai-tools-preset-select';
+const mutationButtons = '#blai-preset-delete, #blai-preset-rename';
+const mutationProxies = '#blai-purifier-popup [data-blai-click-proxy="#blai-preset-delete"], #blai-purifier-popup [data-blai-click-proxy="#blai-preset-rename"]';
+
+function installBindingActions(t, active) {
+    const { settings, nodes } = makeProjectionFixture();
+    settings.presets.Other = buildPresetEntry([{ name: 'Other group', subRules: [] }], { ...settings.aiRewrite, temperature: 0.8 });
+    settings.presets[builtinPresetName] = structuredClone(settings.presets.Active);
+    settings.characterBindings = { 'chid:0': 'Active' };
+    settings.chatCompletionPresetBindings = { Completion: 'Other' };
+    settings.activePreset = active;
+    settings.rules = structuredClone(settings.presets[active].rules);
+    Object.assign(settings.aiRewrite, settings.presets[active].aiRewrite);
+    installFakeHost({ settings, context: { characters: [{ name: 'Fixture' }], characterId: 0 } });
+    const trigger = installPresetActions(t);
+    t.after(installGlobals({ HTMLSelectElement: class {} }));
+    const completion = Object.assign(new HTMLSelectElement(), { selectedIndex: 0, options: [{ textContent: 'Completion' }] });
+    document.querySelector = selector => selector === '#settings_preset_openai' ? completion : null;
+    const register = (selector, attrs = {}) => nodes.set(selector, { attrs, classes: new Set(), props: {} });
+    for (const selector of [presetSelect, mutationButtons, mutationProxies, '#blai-home-rule-grid', '#blai-ai-temperature',
+        '#blai-character-bind-toggle', '#blai-default-toggle']) register(selector);
+    for (const action of ['character', 'chat-preset']) {
+        register('#blai-bind-current-' + action, { 'data-bind-action': action });
+        register(`#blai-bind-current-${action} .blai-bind-menu-note`);
+        register(`#blai-purifier-popup [data-blai-click-proxy="#blai-bind-current-${action}"]`);
+    }
+    presetView.updateToolbarUI();
+    const toggle = action => trigger('.blai-bind-menu-item', '#blai-bind-current-' + action);
+    return { settings, nodes, toggle, trigger };
+}
+
+test('removing the completion binding leaves a simultaneous character binding intact', async t => {
+    const { settings, nodes, toggle } = installBindingActions(t, 'Other');
+    const button = nodes.get('#blai-purifier-popup [data-blai-click-proxy="#blai-bind-current-chat-preset"]');
+    assert.equal(button.attrs['aria-pressed'], 'true');
+    assert.equal(button.attrs['aria-disabled'], 'false');
+    assert.match(button.attrs.title, /取消对话补全预设绑定/);
+    await toggle('chat-preset');
+    assert.equal(button.attrs['aria-pressed'], 'false');
+    assert.deepEqual(settings.chatCompletionPresetBindings, {});
+    assert.deepEqual(settings.characterBindings, { 'chid:0': 'Active' });
+    assert.equal(settings.activePreset, 'Active');
+    assert.equal(nodes.get(presetSelect).value, 'Active');
+    assert.match(nodes.get('#blai-home-rule-grid').html, /Saved rule/);
+    assert.equal(nodes.get('#blai-ai-temperature').value, 0.2);
+});
+
+test('changing binding type requires confirmation for the same completion and active ruleset', async t => {
+    const { settings, trigger, toggle } = installBindingActions(t, 'Active');
+    const pending = toggle('chat-preset');
+    const completion = document.querySelector('#settings_preset_openai');
+    completion.options[0].textContent = 'Changed';
+    trigger('#blai-risk-confirm-ok');
+    await pending;
+    assert.deepEqual(settings.characterBindings, { 'chid:0': 'Active' });
+    assert.deepEqual(settings.chatCompletionPresetBindings, { Completion: 'Other' });
+
+    const retry = toggle('chat-preset');
+    trigger('#blai-risk-confirm-ok');
+    await retry;
+    assert.deepEqual(settings.characterBindings, {});
+    assert.deepEqual(settings.chatCompletionPresetBindings, { Completion: 'Other', Changed: 'Active' });
+});
+
+test('removing the character binding shows the completion rules and controls immediately', async t => {
+    const { settings, nodes, toggle } = installBindingActions(t, 'Active');
+    settings.defaultPreset = builtinPresetName;
+    await toggle('character');
+    assert.deepEqual(settings.characterBindings, {});
+    assert.deepEqual(settings.chatCompletionPresetBindings, { Completion: 'Other' });
+    assert.equal(settings.activePreset, 'Other');
+    assert.equal(nodes.get(presetSelect).value, 'Other');
+    assert.match(nodes.get('#blai-home-rule-grid').html, /Other group/);
+    assert.equal(nodes.get('#blai-ai-temperature').value, 0.8);
+    assert.equal(nodes.get('#blai-purifier-popup [data-blai-click-proxy="#blai-bind-current-chat-preset"]').attrs['aria-pressed'], 'true');
+    await toggle('chat-preset');
+    assert.equal(settings.activePreset, builtinPresetName);
+    assert.equal(nodes.get(presetSelect).value, builtinPresetName);
+    assert.equal(nodes.get(mutationButtons).props.disabled, true);
+});
+
+test('switching from the built-in ruleset unlocks rename and delete on both controls', t => {
+    const { nodes, trigger } = installBindingActions(t, builtinPresetName);
+    assert.equal(nodes.get(mutationButtons).props.disabled, true);
+    assert.equal(nodes.get(mutationProxies).attrs['aria-disabled'], 'true');
+    nodes.get(presetSelect).value = 'Active';
+    trigger(presetSelect, presetSelect);
+    assert.equal(nodes.get(mutationButtons).props.disabled, false);
+    assert.equal(nodes.get(mutationProxies).attrs['aria-disabled'], 'false');
+});
 
 test('manual save stores the current snapshot and clears the visible dirty state', (t) => {
     const { settings, nodes } = makeProjectionFixture();

@@ -285,10 +285,7 @@ export function bindPresetEvents() {
             }
         }
 
-        applyPresetByName(newPreset, { skipRender: true });
-        $('#blai-preset-select, #blai-tools-preset-select').val(newPreset);
-        renderTags();
-        refreshCharacterBindingUI();
+        applyPresetByName(newPreset);
     });
 
     $(document).off('click', '#blai-default-toggle').on('click', '#blai-default-toggle', function() {
@@ -317,74 +314,42 @@ export function bindPresetEvents() {
         if ($(this).prop('disabled')) return;
         const settings = extension_settings[extensionName];
         const action = String($(this).attr('data-bind-action') || '');
-        const activePreset = String(settings.activePreset || '');
-        const context = getCurrentCharacterContext();
-        const chatCompletionPresetName = getCurrentChatCompletionPresetName();
-        const activeUsage = getPresetBindingUsage(activePreset);
+        if (action !== 'character' && action !== 'chat-preset') return;
+        const isCharacter = action === 'character';
+        const bindingField = isCharacter ? 'characterBindings' : 'chatCompletionPresetBindings';
+        const getKey = isCharacter ? () => getCurrentCharacterContext().key : getCurrentChatCompletionPresetName;
+        const key = getKey();
+        const activePreset = settings.activePreset;
+        if (!activePreset || !key) { refreshCharacterBindingUI(); return; }
 
-        if (action === 'character') {
-            if (!activePreset || !context.key) { refreshCharacterBindingUI(); return; }
-            if (activeUsage.hasChatCompletionPresetBindings && settings.characterBindings?.[context.key] !== activePreset) {
-                const shouldSwitch = await showRiskConfirmModal(`规则集「${activePreset}」当前已绑定到对话补全预设，不能同时绑定到角色卡。是否取消原绑定并切换？`);
-                if (!shouldSwitch) {
-                    refreshCharacterBindingUI();
-                    return;
-                }
-                removeBindingEntriesForPreset(settings.chatCompletionPresetBindings, activePreset);
-            }
-            if (!settings.characterBindings) settings.characterBindings = {};
-            settings.characterBindings[context.key] = activePreset;
-            presetsRuntimeState.lastPresetBindingSignature = '';
-            saveSettingsDebounced();
-            refreshCharacterBindingUI();
-            $('#blai-bind-menu').prop('hidden', true);
-            $('#blai-character-bind-toggle').attr('aria-expanded', 'false');
-            return;
-        }
-
-        if (action === 'chat-preset') {
-            if (!activePreset || !chatCompletionPresetName) { refreshCharacterBindingUI(); return; }
-            if (activeUsage.hasCharacterBindings && settings.chatCompletionPresetBindings?.[chatCompletionPresetName] !== activePreset) {
-                const shouldSwitch = await showRiskConfirmModal(`规则集「${activePreset}」当前已绑定到角色卡，不能同时绑定到对话补全预设。是否取消原绑定并切换？`);
-                if (!shouldSwitch) {
-                    refreshCharacterBindingUI();
-                    return;
-                }
-                removeBindingEntriesForPreset(settings.characterBindings, activePreset);
-            }
-            if (!settings.chatCompletionPresetBindings || typeof settings.chatCompletionPresetBindings !== 'object') settings.chatCompletionPresetBindings = {};
-            settings.chatCompletionPresetBindings[chatCompletionPresetName] = activePreset;
-            presetsRuntimeState.lastPresetBindingSignature = '';
-            saveSettingsDebounced();
-            refreshCharacterBindingUI();
-            $('#blai-bind-menu').prop('hidden', true);
-            $('#blai-character-bind-toggle').attr('aria-expanded', 'false');
-            return;
-        }
-
-        if (action === 'unbind-character') {
-            const removedRolePreset = context.key ? settings.characterBindings?.[context.key] : '';
-            const removedChatPreset = chatCompletionPresetName ? settings.chatCompletionPresetBindings?.[chatCompletionPresetName] : '';
-            if (removedRolePreset) {
-                delete settings.characterBindings[context.key];
-            } else if (removedChatPreset) {
-                delete settings.chatCompletionPresetBindings[chatCompletionPresetName];
-            } else {
-                refreshCharacterBindingUI();
-                return;
-            }
-            presetsRuntimeState.lastPresetBindingSignature = '';
+        if (settings[bindingField]?.[key] === activePreset) {
+            delete settings[bindingField][key];
             try {
                 await applyCharacterPresetBinding(true);
             } catch (error) {
                 logger.warn('取消绑定后应用规则集失败', error);
+                refreshCharacterBindingUI();
             }
-            saveSettingsDebounced();
+        } else {
+            const usage = getPresetBindingUsage(activePreset);
+            if (isCharacter ? usage.hasChatCompletionPresetBindings : usage.hasCharacterBindings) {
+                const shouldSwitch = await showRiskConfirmModal(isCharacter
+                    ? `规则集「${activePreset}」当前已绑定到对话补全预设，不能同时绑定到角色卡。是否取消原绑定并切换？`
+                    : `规则集「${activePreset}」当前已绑定到角色卡，不能同时绑定到对话补全预设。是否取消原绑定并切换？`);
+                if (!shouldSwitch || settings.activePreset !== activePreset || getKey() !== key) {
+                    refreshCharacterBindingUI();
+                    return;
+                }
+                removeBindingEntriesForPreset(isCharacter ? settings.chatCompletionPresetBindings : settings.characterBindings, activePreset);
+            }
+            if (!settings[bindingField] || typeof settings[bindingField] !== 'object') settings[bindingField] = {};
+            settings[bindingField][key] = activePreset;
+            presetsRuntimeState.lastPresetBindingSignature = '';
             refreshCharacterBindingUI();
-            $('#blai-bind-menu').prop('hidden', true);
-            $('#blai-character-bind-toggle').attr('aria-expanded', 'false');
-            return;
         }
+        saveSettingsDebounced();
+        $('#blai-bind-menu').prop('hidden', true);
+        $('#blai-character-bind-toggle').attr('aria-expanded', 'false');
     });
 
     $(document).off('click', '#blai-preset-rename').on('click', '#blai-preset-rename', function() {

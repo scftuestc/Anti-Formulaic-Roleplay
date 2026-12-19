@@ -55,10 +55,6 @@ export function bindEvents() {
         const selector = String($(this).attr('data-blai-click-proxy') || '');
         const target = selector ? document.querySelector(selector) : null;
         $('#blai-character-bind-toggle').attr('aria-expanded', 'false');
-        if ($(this).attr('data-blai-toggle-binding') === 'true' && $(this).attr('aria-pressed') === 'true') {
-            document.querySelector('#blai-unbind-current-character')?.click();
-            return;
-        }
         if (target && target.disabled) {
             refreshCharacterBindingUI();
             return;

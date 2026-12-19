@@ -113,7 +113,8 @@ async function applyCharacterPresetBindingNow(force, options) {
             saveActivePresetSnapshot(settings);
             saveSettingsDebounced();
         }
-        applyPresetByName(presetName, { skipRender: true });
+        applyPresetByName(presetName);
+        return;
     }
     refreshCharacterBindingUI();
 }

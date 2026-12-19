@@ -61,7 +61,6 @@ export function refreshCharacterBindingUI() {
     const $bindBtn = $('#blai-character-bind-toggle');
     const $bindCurrentItem = $('#blai-bind-current-character');
     const $bindChatPresetItem = $('#blai-bind-current-chat-preset');
-    const $unbindItem = $('#blai-unbind-current-character');
     const currentBound = bindingResolution.characterPreset;
     const currentChatBound = bindingResolution.chatCompletionPreset;
     const bindingInspection = getPresetBindingInspection();
@@ -115,9 +114,9 @@ export function refreshCharacterBindingUI() {
                     : `绑定管理：当前跟随${bindingResolution.source === 'default' ? '全局默认' : '未绑定状态'}`);
 
         $bindCurrentItem
-            .prop('disabled', !activePreset || !context.key || isCharacterBound)
+            .prop('disabled', !activePreset || !context.key)
             .toggleClass('is-active', isCharacterBound);
-        $bindCurrentItem.find('.blai-bind-menu-label').text(isCharacterBound ? '已绑定当前角色' : '绑定当前角色');
+        $bindCurrentItem.find('.blai-bind-menu-label').text(isCharacterBound ? '取消角色绑定' : '绑定当前角色');
         $bindCurrentItem.find('.blai-bind-menu-note').text(!activePreset
             ? '请先选择规则集'
             : !context.key
@@ -126,12 +125,12 @@ export function refreshCharacterBindingUI() {
                     ? `切换为角色绑定，会移除：${formatBindingList(activeUsage.chatCompletionPresetNames)}`
                     : currentBound && currentBound !== activePreset
                         ? `当前角色已绑定 ${currentBound}，点击改绑`
-                        : `使用规则集：${activePreset}`);
+                        : isCharacterBound ? `取消当前角色绑定：${activePreset}` : `使用规则集：${activePreset}`);
 
         $bindChatPresetItem
-            .prop('disabled', !activePreset || !chatCompletionPresetName || isChatPresetBound)
+            .prop('disabled', !activePreset || !chatCompletionPresetName)
             .toggleClass('is-active', isChatPresetBound);
-        $bindChatPresetItem.find('.blai-bind-menu-label').text(isChatPresetBound ? '已绑定当前对话补全预设' : '绑定当前对话补全预设');
+        $bindChatPresetItem.find('.blai-bind-menu-label').text(isChatPresetBound ? '取消对话补全预设绑定' : '绑定当前对话补全预设');
         $bindChatPresetItem.find('.blai-bind-menu-note').text(!activePreset
             ? '请先选择规则集'
             : !chatCompletionPresetName
@@ -140,17 +139,7 @@ export function refreshCharacterBindingUI() {
                     ? `切换为对话补全预设绑定，会移除角色绑定：${activeUsage.characterKeys.length} 个`
                     : currentChatBound && currentChatBound !== activePreset
                         ? `当前对话预设已绑定 ${currentChatBound}，点击改绑`
-                        : `跟随对话预设：${chatCompletionPresetName}`);
-
-        $unbindItem
-            .prop('disabled', !currentBound && !currentChatBound)
-            .toggleClass('is-active', !!(currentBound || currentChatBound));
-        $unbindItem.find('.blai-bind-menu-label').text(currentBound ? '取消角色绑定' : currentChatBound ? '取消对话预设绑定' : '取消当前绑定');
-        $unbindItem.find('.blai-bind-menu-note').text(currentBound
-            ? `当前角色：${currentBound}`
-            : currentChatBound
-                ? `当前对话预设：${currentChatBound}`
-                : '当前没有绑定');
+                        : isChatPresetBound ? `取消对话补全预设绑定：${activePreset}` : `跟随对话预设：${chatCompletionPresetName}`);
 
         const syncProxyFieldState = (selector, $target) => {
             const $proxy = $(`#blai-purifier-popup [data-blai-click-proxy="${selector}"]`);
@@ -158,8 +147,7 @@ export function refreshCharacterBindingUI() {
             const active = $target.hasClass('is-active')
                 || $target.hasClass('blai-bind-active')
                 || $target.attr('aria-pressed') === 'true';
-            const canToggleActiveBinding = active && $proxy.attr('data-blai-toggle-binding') === 'true';
-            const disabled = $target.prop('disabled') === true && !canToggleActiveBinding;
+            const disabled = $target.prop('disabled') === true;
             const note = String($target.find('.blai-bind-menu-note').text() || $target.attr('title') || '').trim();
             $proxy
                 .attr('aria-disabled', String(disabled))
