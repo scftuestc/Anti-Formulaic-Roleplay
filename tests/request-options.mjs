@@ -4,7 +4,7 @@ import { parseAiRequestOptions } from '../src/aiRewrite/requestOptions.js';
 import { buildAiRewriteGenerateRawConfig } from '../src/aiRewrite/generation.js';
 import { getAiConfigIssue, snapshotAiRewriteTaskSettings } from '../src/aiRewrite/task.js';
 import { getCurrentPresetAiRewriteSettings } from '../src/presets/model.js';
-import { normalizeAiModelOptions } from '../src/aiRewrite/apiPresets.js';
+import { normalizeAiApiPresetEntry, normalizeAiModelOptions } from '../src/aiRewrite/apiPresets.js';
 import { initAppContext } from '../src/host/appContext.js';
 import { defaultSettings, extensionName } from '../src/settings/defaults.js';
 import { ensureSettingsShape } from '../src/settings/migration.js';
@@ -133,4 +133,22 @@ test('official model lists skip non-text endpoints and leave custom model IDs al
     assert.deepEqual(normalizeAiModelOptions(models, 'openai'), ['chat-model']);
     assert.deepEqual(normalizeAiModelOptions(['models/gemini-text', 'gemini-text', 'gemini-2.5-flash-image'], 'gemini'), ['gemini-text']);
     assert.deepEqual(normalizeAiModelOptions(models), models);
+});
+
+test('DeepSeek mode settings belong to the API preset and stay frozen across connection edits', () => {
+    const ai = { providerId: 'deepseek', thinkingMode: 'low', jsonMode: 'prompt' };
+    const preset = normalizeAiApiPresetEntry(ai);
+    const task = snapshotAiRewriteTaskSettings({}, preset);
+    preset.thinkingMode = 'max';
+    preset.jsonMode = 'json_object';
+    assert.equal(task.aiSettings.thinkingMode, 'low');
+    assert.equal(task.aiSettings.jsonMode, 'prompt');
+    const rules = getCurrentPresetAiRewriteSettings(ai);
+    assert.equal(Object.hasOwn(rules, 'thinkingMode'), false);
+    assert.equal(Object.hasOwn(rules, 'jsonMode'), false);
+    for (const legacy of [{}, { ...ai, providerId: 'custom' }, { ...ai, thinkingMode: 'invalid', jsonMode: 'invalid' }]) {
+        const normalized = normalizeAiApiPresetEntry(legacy);
+        assert.equal(normalized.thinkingMode, 'off');
+        assert.equal(normalized.jsonMode, 'json_object');
+    }
 });

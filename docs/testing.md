@@ -55,7 +55,7 @@ node --test tests/persistence.mjs
 
 | 文件 | 覆盖重点 |
 |---|---|
-| [request-options.mjs](../tests/request-options.mjs) | 旧配置保持自定义、供应商地址与密钥绑定、模型过滤、生成能力检查、provider 参数、false/0 保留、排除字段、流式开关、YAML 注入、请求快照 |
+| [request-options.mjs](../tests/request-options.mjs) | 旧配置保持自定义、供应商地址与密钥绑定、DeepSeek 模式快照与规则集隔离、模型过滤、生成能力检查、provider 参数、false/0 保留、排除字段、流式开关、YAML 注入、请求快照 |
 | [streaming.mjs](../tests/streaming.mjs) | SSE 单字节分片下的 UTF-8 与 CRLF、宿主 JSON 和 CSRF 请求头、DONE、JSON fallback。流式解析器启动后中止未结束的流，限时核对请求拒绝和上游取消。普通改写与 Deep Clean 的响应错误分类、流式及非流式用量、截断和拒答，Deep Clean 流式开关、超时、429 跨批等待与取消、Retry-After 秒数和日期 |
 | [ai-transport.mjs](../tests/ai-transport.mjs) | 四个供应商模板的 Luker 模型列表来源和鉴权、普通改写和 Deep Clean 在四种宿主组合下的传输选择、助手预检与读取次数、静默请求按 ID 停止、后台停止不打断主聊天、迟到响应不启动下一请求 |
 | [sillytavern-lifecycle.mjs](../tests/sillytavern-lifecycle.mjs) | 插件后台 generation ID 的停止事件不清除宿主主流式状态；其他/无 ID 停止事件保留原行为 |

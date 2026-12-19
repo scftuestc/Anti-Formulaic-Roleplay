@@ -45,9 +45,20 @@ export function resolveAiEndpoint({ providerId, baseUrl, apiKey } = {}) {
     };
 }
 
+export const deepSeekThinkingModes = ['off', 'low', 'high', 'max'];
+
+export function getDeepSeekModes(settings) {
+    const enabled = settings.providerId === 'deepseek';
+    return {
+        thinkingMode: enabled && deepSeekThinkingModes.includes(settings.thinkingMode) ? settings.thinkingMode : 'off',
+        jsonMode: enabled && settings.jsonMode === 'prompt' ? 'prompt' : 'json_object',
+    };
+}
+
 export function snapshotAiConnection(settings = {}) {
     return {
         ...resolveAiEndpoint(settings),
+        ...getDeepSeekModes(settings),
         model: String(settings.model || '').trim(),
         excludedParameters: String(settings.excludedParameters || ''),
         additionalParameters: String(settings.additionalParameters || ''),
