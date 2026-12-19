@@ -313,6 +313,32 @@ test('safe diagnostic storage only keeps known AI and write reasons, HTTP codes 
     });
 });
 
+test('recovered groups count as success while diagnostics retain the actual attempts across batches', async t => {
+    const { deriveDeepCleanCompletionSummary } = await import('../src/deepClean/lifecycle.js');
+    installFakeHost();
+    const run = planningRun(['A', 'B']);
+    Object.assign(run.input, { characterKeys: [], chats: [], aiConnection: { baseUrl: 'https://fixture.invalid', apiKey: 'fixture', model: 'fixture' } });
+    run.scanResult = { scannedItemCount: 2, affectedItemCount: 2, affectedItemIndexes: [0, 1] };
+    const replies = [' ', '{"item-0-hit-1":"X"}', '{', '{"item-1-hit-1":"B"}'];
+    t.after(installTavernHelper(async () => replies.shift()));
+    const lifecycle = lifecycleFixture({ run });
+    for (const index of [0, 1]) {
+        const batch = { ...run, aiRequestPlan: planDeepCleanAiRequests(run, [index]) };
+        lifecycle.aiBatchSummaries.push(summarizeDeepCleanAiBatch({ ...batch, ...await executeDeepCleanAiRequests(batch) }));
+    }
+    const summary = deriveDeepCleanCompletionSummary(lifecycle);
+    assert.equal(summary.hasFailures, false);
+    assert.equal(summary.totalAiRequestCount, 2);
+    assert.equal(summary.successfulAiRequestCount, 2);
+    assert.equal(summary.aiChangedItemCount, 1);
+    assert.equal(summary.aiUnchangedItemCount, 1);
+    const diagnostic = createDeepCleanSafeDiagnostic({ summary });
+    assert.equal(diagnostic.summary.aiAttemptCount, 4);
+    assert.equal(diagnostic.summary.aiRecoveryCount, 2);
+    assert.equal(diagnostic.summary.aiRecoveredRequestCount, 2);
+    assert.deepEqual(diagnostic.summary.aiFailureCounts, { whitespace_response: 1, invalid_json: 1 });
+});
+
 test('recent failure details are bounded across batches and only store safe measurements', async () => {
     const { deriveDeepCleanCompletionSummary } = await import('../src/deepClean/lifecycle.js');
     const input = { processingMode: 'program-ai', characterKeys: [], chats: [] };

@@ -141,10 +141,13 @@ export function renderDeepCleanComplete(summary) {
                     <section aria-labelledby="blai-deep-clean-completion-ai">
                         <h4 id="blai-deep-clean-completion-ai">Program + AI</h4>
                         ${renderMetrics([
-        ['AI 请求总数', summary.totalAiRequestCount],
+        ['AI 计划请求', summary.totalAiRequestCount],
         ['全部成功', summary.successfulAiRequestCount],
         ['部分成功', summary.partialAiRequestCount],
         ['失败请求', summary.failedAiRequestCount],
+        ['AI 尝试调用', summary.aiAttemptCount],
+        ['额外恢复请求', summary.aiRecoveryCount],
+        ['恢复成功组数', summary.aiRecoveredRequestCount],
         ['AI 实际修改', summary.aiChangedItemCount],
         ['AI 返回原文', summary.aiUnchangedItemCount],
         ['AI 处理失败项', summary.aiFailedItemCount],

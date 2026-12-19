@@ -22,6 +22,8 @@ export function summarizeDeepCleanAiBatch(processedRun) {
         oversizedItemIndexes: processedRun.aiRequestPlan.oversizedItemIndexes,
         ...(processedRun.aiRequestPlan.requests.length && {
             aiAttemptCount: processedRun.aiAttemptCount,
+            aiRecoveryCount: processedRun.aiRecoveryCount,
+            aiRecoveredRequestCount: processedRun.aiRecoveredRequestCount,
             aiChangedItemCount: processedRun.aiProposedResults?.length,
             aiUnchangedItemCount: processedRun.aiUnchangedItemCount,
             recentAiFailures: processedRun.recentAiFailures,
@@ -90,18 +92,17 @@ export function deriveDeepCleanCompletionSummary(lifecycle, { stopped = false } 
         const oversizedItemIndexes = new Set();
         const aiFailureCounts = {};
         const recentAiFailures = [];
-        let aiAttemptCount = 0;
-        let aiChangedItemCount = 0;
-        let aiUnchangedItemCount = 0;
+        const counts = {
+            aiAttemptCount: 0, aiRecoveryCount: 0, aiRecoveredRequestCount: 0,
+            aiChangedItemCount: 0, aiUnchangedItemCount: 0,
+        };
         const aiRequestMax = {};
         let totalAiRequestCount = 0;
         let partialAiRequestCount = 0;
         let failedAiRequestCount = 0;
         for (const batch of lifecycle.aiBatchSummaries) {
             totalAiRequestCount += batch.requestCount;
-            aiAttemptCount += batch.aiAttemptCount ?? 0;
-            aiChangedItemCount += batch.aiChangedItemCount ?? 0;
-            aiUnchangedItemCount += batch.aiUnchangedItemCount ?? 0;
+            for (const key of Object.keys(counts)) counts[key] += batch[key] ?? 0;
             if (batch.recentAiFailures?.length) {
                 recentAiFailures.unshift(...batch.recentAiFailures);
                 if (recentAiFailures.length > recentAiFailureLimit) recentAiFailures.length = recentAiFailureLimit;
@@ -119,9 +120,7 @@ export function deriveDeepCleanCompletionSummary(lifecycle, { stopped = false } 
         }
         Object.assign(summary, {
             aiFailureCounts,
-            aiAttemptCount,
-            aiChangedItemCount,
-            aiUnchangedItemCount,
+            ...counts,
             recentAiFailures,
             aiRequestMax,
             totalAiRequestCount,

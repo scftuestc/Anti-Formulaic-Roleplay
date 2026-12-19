@@ -591,12 +591,16 @@ test('completion separates failed AI items from successful fallback writes', t =
         appliedItemCount: 2, retainedOriginalItemCount: 0, failedItemCount: 0,
         totalAiRequestCount: 1, successfulAiRequestCount: 0, partialAiRequestCount: 1, failedAiRequestCount: 0,
         aiChangedItemCount: 0, aiUnchangedItemCount: 1,
+        aiAttemptCount: 2, aiRecoveryCount: 1, aiRecoveredRequestCount: 0,
         aiFailedItemCount: 1, aiFailedAppliedItemCount: 1, aiFailedOriginalItemCount: 0, oversizedAiItemCount: 0,
     });
     assert.match(content.html, /已完成，存在失败项/);
     assert.match(content.html, /部分成功<\/dt>\s*<dd>1/);
     assert.match(content.html, /AI 实际修改<\/dt>\s*<dd>0/);
     assert.match(content.html, /AI 返回原文<\/dt>\s*<dd>1/);
+    assert.match(content.html, /AI 尝试调用<\/dt>\s*<dd>2/);
+    assert.match(content.html, /额外恢复请求<\/dt>\s*<dd>1/);
+    assert.match(content.html, /恢复成功组数<\/dt>\s*<dd>0/);
     assert.match(content.html, /AI 处理失败/);
     assert.match(content.html, /已应用其他结果<\/dt>\s*<dd>1/);
     assert.doesNotMatch(content.html, /AI 失败保留原文/);
@@ -627,6 +631,7 @@ test('diagnostics distinguish write failures from AI failures without reclassify
         latestFailure: { summary: {
             failedItemCount: 16, partialAiRequestCount: 1, failedAiRequestCount: 2, aiFailedItemCount: 3,
             totalAiRequestCount: 3, successfulAiRequestCount: 0, aiAttemptCount: 2,
+            aiRecoveryCount: 1, aiRecoveredRequestCount: 0,
             writeFailureCounts: { http_409: 1, conflict: 1 }, partialWriteUnitCount: 1,
             aiFailureCounts: { timeout: 1, http_429: 1, id_mismatch: 1 },
         } },
@@ -644,6 +649,8 @@ test('diagnostics distinguish write failures from AI failures without reclassify
     assert.match(panel.innerHTML, /id="blai-diagnostics-export-failures"[^>]*>导出失败记录/);
     assert.match(panel.innerHTML, /AI 计划请求<\/dt><dd>3/);
     assert.match(panel.innerHTML, /AI 尝试调用<\/dt><dd>2/);
+    assert.equal(panel.innerHTML.match(/额外恢复请求<\/dt><dd>1/g)?.length, 1);
+    assert.equal(panel.innerHTML.match(/恢复成功组数<\/dt><dd>0/g)?.length, 1);
     assert.match(panel.innerHTML, /AI 请求成功<\/dt><dd>0/);
     assert.match(panel.innerHTML, /写入失败原因.*HTTP 409.*1.*内容冲突.*1/);
     assert.match(panel.innerHTML, /已写入需复核.*<\/dt><dd>1/);
