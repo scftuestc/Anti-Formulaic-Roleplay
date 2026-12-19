@@ -114,7 +114,7 @@ function renderDeepCleanResourcePanel({ kind, title, items, selectionKeys, keyNa
                     <input id="blai-deep-clean-${kind}-search" class="blai-deep-clean-input" type="search" data-deep-clean-search="${searchName}" value="${deepCleanSafeHtml(query)}" placeholder="搜索${title}" aria-label="搜索${title}">
                 </div>
                 <div class="blai-deep-clean-resource-summary">
-                    <span>已选择 <strong>${selectionKeys.length}</strong> 项 · 共 ${items.length} 项</span>
+                    <span data-deep-clean-resource-count>已选择 <strong>${selectionKeys.length}</strong> 项 · 共 ${items.length} 项</span>
                     ${hasCurrentSearchSelectionActions ? `
                     <span class="blai-deep-clean-search-selection-actions" aria-label="${title}当前搜索结果选择">
                         <button type="button" data-deep-clean-search-selection="${kind}" data-deep-clean-search-selection-action="select">选择当前结果</button>
@@ -130,9 +130,9 @@ function renderDeepCleanResourcePanel({ kind, title, items, selectionKeys, keyNa
     `;
 }
 
-export function updateDeepCleanSelectionProjection(selection, { kind, searchName = null, specified = false } = {}) {
+export function updateDeepCleanSelectionProjection(selection, { kind = deepCleanActiveResourceTab(), searchName = null } = {}) {
     if (!selection) return;
-    if (specified) {
+    if (searchName === 'specified-characters') {
         $('.blai-deep-clean-specified-list').html(renderDeepCleanSpecifiedCharacters(selection));
         return;
     }
@@ -152,7 +152,7 @@ export function updateDeepCleanSelectionProjection(selection, { kind, searchName
         panel.find(`[data-deep-clean-value="${focusedValue}"]`).trigger('focus');
     }
     if (searchName) return;
-    panel.find('.blai-deep-clean-resource-summary > span').html(`已选择 <strong>${options.selectionKeys.length}</strong> 项 · 共 ${options.items.length} 项`);
+    panel.find('[data-deep-clean-resource-count]').html(`已选择 <strong>${options.selectionKeys.length}</strong> 项 · 共 ${options.items.length} 项`);
     const totalSelected = deepCleanResourceTabs.reduce((total, tab) => total + selection[`${tab === 'world-book' ? 'worldBook' : tab}Keys`].length, 0);
     $('#blai-deep-clean-final-title').next('p').html(`共选择 <strong>${totalSelected}</strong> 项`);
     for (const tab of deepCleanResourceTabs) {

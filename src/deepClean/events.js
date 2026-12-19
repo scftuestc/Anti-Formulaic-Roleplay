@@ -274,7 +274,7 @@ $(document).off('change', '[data-deep-clean-specified]').on('change', '[data-dee
             ? selection.specifiedCharacterKeys
             : [...selection.specifiedCharacterKeys, characterKey])
         : selection.specifiedCharacterKeys.filter((item) => item !== characterKey);
-    updateDeepCleanSelectionProjection(setDeepCleanSpecifiedCharacters(next), { specified: true });
+    updateDeepCleanSelectionProjection(setDeepCleanSpecifiedCharacters(next));
 });
 
 $(document).off('change', '[data-deep-clean-resource]').on('change', '[data-deep-clean-resource]', function() {
@@ -327,7 +327,7 @@ $(document).off('input', '[data-deep-clean-search]').on('input', '[data-deep-cle
     const searchName = String($(this).attr('data-deep-clean-search') || '');
     const selection = getDeepCleanInitialSelection();
     if (searchName === 'specified-characters') {
-        updateDeepCleanSelectionProjection(selection, { specified: true });
+        updateDeepCleanSelectionProjection(selection, { searchName });
         return;
     }
     const kind = String($(this).closest('[data-deep-clean-resource-panel]').attr('data-deep-clean-resource-panel') || '');

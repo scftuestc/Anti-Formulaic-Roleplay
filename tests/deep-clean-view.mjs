@@ -118,18 +118,20 @@ function installViewFixture(t) {
     const content = elements.get('blai-deep-clean-content');
     return {
         content, register, handlers,
-        render(selection) {
+        render(selection, kind = 'character') {
             deepCleanRuntimeState.deepCleanPhase = 'initial-selection';
             deepCleanRuntimeState.deepCleanSelection = selection;
+            $('#blai-deep-clean-workspace').attr('data-deep-clean-active-resource', kind);
             renderDeepCleanInitialSelection(selection, {});
-            const panel = register(`#blai-deep-clean-character-panel`);
-            panel.setAttribute('data-deep-clean-resource-panel', 'character');
-            const search = register('#blai-deep-clean-character-search', 'input');
-            search.setAttribute('data-deep-clean-search', 'characters');
+            const panel = register(`#blai-deep-clean-${kind}-panel`);
+            panel.setAttribute('data-deep-clean-resource-panel', kind);
+            const search = register(`#blai-deep-clean-${kind}-search`, 'input');
+            search.setAttribute('data-deep-clean-search', kind + 's');
             search.closestNode = { '[data-deep-clean-resource-panel]': [panel] };
             const list = element('div', '.blai-deep-clean-resource-list'); list.parent = panel; panel.ancestors = [];
-            elements.set('character-list', list);
+            elements.set('resource-list', list);
             const summary = element('span', '.blai-deep-clean-resource-summary > span'); summary.parent = panel; summary.ancestors = [];
+            summary.setAttribute('data-deep-clean-resource-count', '');
             elements.set('resource-summary', summary);
             const title = register('#blai-deep-clean-final-title', 'h3');
             const total = register('selection-total', 'p'); title.next = { p: [total] };
@@ -207,6 +209,60 @@ test('resource selection updates only the active list and preserves search', t =
     assert.doesNotMatch(list.html, /Alpha/u);
     assert.match(list.html, /Beta/u);
     assert.equal(dom.content.htmlWrites, contentWrites);
+});
+
+test('specified character changes keep the active chat list and all counts in sync with the frozen scope', t => {
+    const fixture = installViewFixture(t);
+    const selection = { ...makeSelection(), quickSelection: 'specified-characters', presetName: 'p' };
+    getAppContext().extension_settings[extensionName].presets = { p: { rules: [] } };
+    selection.inventory.personas.push({ personaKey: 'p1', characterKeys: ['char&b'] });
+    selection.inventory.worldBooks.push({ worldBookKey: 'w1', characterKeys: ['char&b'] });
+    const { content, list, summary, search, total } = fixture.render(selection, 'chat');
+    const writes = content.htmlWrites;
+    search.value = 'Beta';
+    const specified = fixture.register('.blai-deep-clean-specified-list');
+    const filter = fixture.register('#specified-search', 'input');
+    filter.setAttribute('data-deep-clean-search', 'specified-characters');
+    filter.value = 'Beta';
+    const choice = fixture.register('#specified-choice', 'input');
+    choice.setAttribute('data-deep-clean-value', 'char%26b');
+    bindDeepCleanEvents();
+    fixture.handlers.get('input:[data-deep-clean-search]').call(filter);
+    assert.match(specified.html, /Beta/u);
+    assert.doesNotMatch(specified.html, /Alpha/u);
+    assert.equal(list.htmlWrites, 0);
+    const change = fixture.handlers.get('change:[data-deep-clean-specified]');
+    choice.checked = true;
+    change.call(choice);
+    const input = freezeDeepCleanInput(selection);
+    assert.deepEqual(input.chatKeys, ['char&b/chat&b']);
+    assert.match(list.html, /data-deep-clean-value="char%26b%2Fchat%26b" checked/u);
+    assert.doesNotMatch(list.html, /Alpha/u);
+    assert.match(summary.html, /已选择 <strong>1<\/strong>/u);
+    assert.match(total.html, /共选择 <strong>4<\/strong>/u);
+    for (const kind of ['character', 'chat', 'persona', 'world-book']) {
+        assert.equal($(`#blai-deep-clean-${kind}-tab span`).text(), '1');
+    }
+    choice.checked = false;
+    change.call(choice);
+    assert.doesNotMatch(list.html, / checked/u);
+    assert.match(total.html, /共选择 <strong>0<\/strong>/u);
+    assert.equal(content.htmlWrites, writes);
+});
+
+test('refreshing the resource count preserves both search selection actions', t => {
+    const fixture = installViewFixture(t);
+    const selection = makeSelection();
+    const { content, panel, summary } = fixture.render(selection, 'chat');
+    const actions = fixture.register('.blai-deep-clean-resource-summary > span', 'span');
+    actions.parent = panel;
+    assert.match(content.html, /data-deep-clean-search-selection-action="select"/u);
+    assert.match(content.html, /data-deep-clean-search-selection-action="deselect"/u);
+    selection.chatKeys = ['char-a/chat-a'];
+    updateDeepCleanSelectionProjection(selection, { kind: 'chat' });
+    assert.equal(actions.htmlWrites, 0);
+    assert.match(content.html, /<span data-deep-clean-resource-count>/u);
+    assert.match(summary.html, /已选择 <strong>1<\/strong>/u);
 });
 
 function installProgressFixture(t) {
