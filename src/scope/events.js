@@ -1,80 +1,260 @@
-// Owns Scope management actions, Scope-setting mutations, and their save boundary; parsing stays in scope/model.js.
+// Owns Scope tag and group actions and their settings-save boundary.
 import { extensionName } from '../settings/defaults.js';
 import { getAppContext } from '../host/appContext.js';
 import { confirmAction, showToast } from '../ui/notifications.js';
-import { closeModal, openModal } from '../ui/modal.js';
-import { renderScopeTagsModal } from './view.js';
-import { DEFAULT_SCOPE_TAG_GROUP_ID, createScopeTagGroupId, createScopeTagId, formatScopeTagInput, getBuiltinScopeTagKeyForStartTag, getCotScopeTagBuiltinKeys, isCotScopeTagEntry, mergeScopeTagsWithBuiltins, normalizeScopeTagBuiltinDismissedList, normalizeScopeTagCollapsedGroupList, normalizeScopeTagGroupList, normalizeScopeTagList, parseScopeTagInput } from './model.js';
+import {
+    openScopeTagEditor, renderScopeTagGroupOptions, renderScopeTagsModal,
+    resetScopeTagEditor, setScopeTagError,
+} from './view.js';
+import {
+    DEFAULT_SCOPE_TAG_GROUP_ID, createScopeTagGroupId, createScopeTagId, getBuiltinScopeTagKeyForStartTag,
+    getCotScopeTagBuiltinKeys, isCotScopeTagEntry, mergeScopeTagsWithBuiltins,
+    normalizeScopeTagBuiltinDismissedList, normalizeScopeTagCollapsedGroupList,
+    normalizeScopeTagGroupList, parseScopeTagInput,
+} from './model.js';
+
+function parseScopeTagDraft(rawInput, label = '') {
+    const text = String(rawInput || '').trim();
+    if (!text) return parseScopeTagInput('');
+    const [source, ...inlineLabel] = text.split('//');
+    const start = `<${source.trim().replace(/[<>]/g, '')}>`;
+    const note = label.trim() || inlineLabel.join('//').trim();
+    return parseScopeTagInput(note ? `${start}//${note}` : start);
+}
+
+function assignKnownGroups(tags, groups) {
+    const ids = new Set(groups.map(group => group.id));
+    return tags.map(tag => ids.has(tag.groupId) ? tag : { ...tag, groupId: DEFAULT_SCOPE_TAG_GROUP_ID });
+}
 
 export function bindScopeEvents() {
     const { extension_settings, saveSettingsDebounced } = getAppContext();
     const settings = extension_settings[extensionName];
-    const clearScopeTagValidationState = () => { $('#blai-scope-tag-input').removeClass('blai-invalid').removeAttr('aria-invalid'); $('#blai-scope-tag-error').removeClass('is-visible').text(''); };
-    const applyScopeTagValidationError = (message) => { $('#blai-scope-tag-input').addClass('blai-invalid').attr('aria-invalid', 'true'); $('#blai-scope-tag-error').addClass('is-visible').text(message); };
-    const getScopeTagEditId = () => String($('#blai-scope-tag-input').data('scope-edit-id') || '');
-    const resetScopeTagEditor = () => { $('#blai-scope-tag-input').val('').data('scope-edit-id', ''); $('#blai-scope-tag-label-input').val(''); $('#blai-scope-tag-group-select').val(DEFAULT_SCOPE_TAG_GROUP_ID); closeModal('#blai-scope-tag-editor-modal'); $('#blai-scope-tag-action-menu').prop('hidden', true); $('#blai-scope-tag-menu-open').attr('aria-expanded', 'false'); clearScopeTagValidationState(); renderScopeTagsModal(); };
-    const normalizeScopeTagDraftStart = (tagText) => { const trimmed = String(tagText || '').trim(); return /^<[^<>/\s]+>$/.test(trimmed) ? trimmed : `<${trimmed.replace(/[<>]/g, '')}>`; };
-    const buildScopeTagInputFromEditor = () => {
-        const rawTagText = String($('#blai-scope-tag-input').val() || '').trim();
-        const labelText = String($('#blai-scope-tag-label-input').val() || '').trim();
-        if (!rawTagText) return '';
-        if (rawTagText.includes('//')) { const [tagPart, ...labelParts] = rawTagText.split('//'); const normalizedLabel = labelText || labelParts.join('//').trim(); const tagSource = normalizeScopeTagDraftStart(tagPart); return normalizedLabel ? `${tagSource}//${normalizedLabel}` : tagSource; }
-        const tagSource = normalizeScopeTagDraftStart(rawTagText); return labelText ? `${tagSource}//${labelText}` : tagSource;
-    };
-    const getScopeTagGroups = () => normalizeScopeTagGroupList(settings.scopeTagGroups);
-    const getScopeTagGroupIds = () => new Set(getScopeTagGroups().map((group) => group.id));
-    const resolveScopeTagGroupId = (groupId) => { const candidate = String(groupId || DEFAULT_SCOPE_TAG_GROUP_ID).trim() || DEFAULT_SCOPE_TAG_GROUP_ID; return getScopeTagGroupIds().has(candidate) ? candidate : DEFAULT_SCOPE_TAG_GROUP_ID; };
-    const renderScopeTagGroupOptions = (selectedGroupId = DEFAULT_SCOPE_TAG_GROUP_ID) => { const groups = getScopeTagGroups(); const $select = $('#blai-scope-tag-group-select'); $select.empty(); groups.forEach((group) => $('<option>').val(group.id).text(group.name).appendTo($select)); $select.val(resolveScopeTagGroupId(selectedGroupId)); };
-    const getSelectedScopeTagGroupId = () => resolveScopeTagGroupId($('#blai-scope-tag-group-select').val());
-    const normalizeScopeTagsToKnownGroups = (scopeTags) => { const groupIds = getScopeTagGroupIds(); return normalizeScopeTagList(scopeTags).map((tag) => { const groupId = String(tag.groupId || DEFAULT_SCOPE_TAG_GROUP_ID).trim() || DEFAULT_SCOPE_TAG_GROUP_ID; return groupIds.has(groupId) ? tag : { ...tag, groupId: DEFAULT_SCOPE_TAG_GROUP_ID }; }); };
-    const closeScopeTagActionMenu = () => { $('#blai-scope-tag-action-menu').prop('hidden', true); $('#blai-scope-tag-menu-open').attr('aria-expanded', 'false'); };
-    const openScopeTagEditor = (scopeTag = null) => {
-        const formattedInput = scopeTag ? formatScopeTagInput(scopeTag) : ''; const tagSource = formattedInput.split('//')[0]?.trim() || ''; const tagName = tagSource.match(/^<([^<>/\s]+)>$/)?.[1] || tagSource;
-        renderScopeTagGroupOptions(scopeTag?.groupId || DEFAULT_SCOPE_TAG_GROUP_ID);
-        $('#blai-scope-tag-input').val(scopeTag ? tagName : '').data('scope-edit-id', scopeTag?.id || ''); $('#blai-scope-tag-label-input').val(scopeTag?.label || ''); clearScopeTagValidationState(); renderScopeTagsModal(); openModal('#blai-scope-tag-editor-modal', { focusSelector: '#blai-scope-tag-input', onClose: () => resetScopeTagEditor() });
-    };
-    const setScopeTagMode = (mode) => { const nextMode = mode === 'cleanse-inside' ? 'cleanse-inside' : 'protect'; if (settings.scopeTagMode === nextMode) { renderScopeTagsModal(); return; } settings.scopeTagMode = nextMode; saveSettingsDebounced(); renderScopeTagsModal(); };
-    const persistScopeTagGroups = (groups, options = {}) => {
-        const normalizedGroups = normalizeScopeTagGroupList(groups); settings.scopeTagGroups = normalizedGroups; settings.scopeTagCollapsedGroups = normalizeScopeTagCollapsedGroupList(settings.scopeTagCollapsedGroups, normalizedGroups);
-        const knownGroupIds = new Set(normalizedGroups.map((group) => group.id)); const currentScopeTags = mergeScopeTagsWithBuiltins(settings.scopeTags, settings.scopeTagBuiltinDismissed);
-        settings.scopeTags = normalizeScopeTagList(currentScopeTags).map((tag) => { const groupId = String(tag.groupId || DEFAULT_SCOPE_TAG_GROUP_ID).trim() || DEFAULT_SCOPE_TAG_GROUP_ID; return knownGroupIds.has(groupId) ? tag : { ...tag, groupId: DEFAULT_SCOPE_TAG_GROUP_ID }; });
-        saveSettingsDebounced(); renderScopeTagsModal(); renderScopeTagGroupOptions($('#blai-scope-tag-group-select').val() || DEFAULT_SCOPE_TAG_GROUP_ID);
-        if (options.focusGroupId) window.setTimeout(() => { const escapedGroupId = typeof CSS !== 'undefined' && typeof CSS.escape === 'function' ? CSS.escape(options.focusGroupId) : String(options.focusGroupId).replace(/["\\]/g, '\\$&'); $(`#blai-scope-tags-list .blai-clean-group-name-input[data-group-id="${escapedGroupId}"]`).trigger('focus').trigger('select'); }, 20);
-    };
-    const persistScopeTags = (scopeTags, options = {}) => {
-        settings.scopeTagGroups = getScopeTagGroups(); const sourceScopeTags = normalizeScopeTagsToKnownGroups(scopeTags); const representedBuiltinKeys = new Set(sourceScopeTags.map((tag) => tag.builtinKey).filter(Boolean));
-        const dismissedBuiltinKeys = normalizeScopeTagBuiltinDismissedList(options.dismissedBuiltinKeys ?? settings.scopeTagBuiltinDismissed).filter((builtinKey) => !representedBuiltinKeys.has(builtinKey));
-        const normalized = mergeScopeTagsWithBuiltins(sourceScopeTags, dismissedBuiltinKeys); settings.scopeTagBuiltinDismissed = dismissedBuiltinKeys; settings.scopeTags = normalizeScopeTagsToKnownGroups(normalized); saveSettingsDebounced(); renderScopeTagsModal(); return normalized;
-    };
-    const saveScopeTag = () => {
-        const parsed = parseScopeTagInput(buildScopeTagInputFromEditor()); if (!parsed.ok) { applyScopeTagValidationError(parsed.error.message); $('#blai-scope-tag-input').trigger('focus'); return false; }
-        const editId = getScopeTagEditId(); const scopeTags = mergeScopeTagsWithBuiltins(settings.scopeTags, settings.scopeTagBuiltinDismissed); const currentTag = editId ? scopeTags.find((tag) => tag.id === editId) : null;
-        if (scopeTags.find((tag) => tag.startTag === parsed.value.startTag && tag.id !== editId)) { applyScopeTagValidationError('该范围标签已存在，无需重复添加。'); $('#blai-scope-tag-input').trigger('focus'); return false; }
-        const currentBuiltinKey = currentTag?.builtinKey || ''; const inferredBuiltinKey = getBuiltinScopeTagKeyForStartTag(parsed.value.startTag); const nextBuiltinKey = currentBuiltinKey ? (inferredBuiltinKey || currentBuiltinKey) : inferredBuiltinKey; const dismissedBuiltinKeys = [...normalizeScopeTagBuiltinDismissedList(settings.scopeTagBuiltinDismissed)]; if (currentBuiltinKey && inferredBuiltinKey && inferredBuiltinKey !== currentBuiltinKey) dismissedBuiltinKeys.push(currentBuiltinKey);
-        const nextScopeTag = { id: editId || createScopeTagId(), startTag: parsed.value.startTag, endTag: parsed.value.endTag, label: parsed.value.label, groupId: getSelectedScopeTagGroupId(), enabled: currentTag ? currentTag.enabled !== false : true }; if (nextBuiltinKey) nextScopeTag.builtinKey = nextBuiltinKey;
-        persistScopeTags(editId ? scopeTags.map((tag) => (tag.id === editId ? { ...tag, ...nextScopeTag, enabled: tag.enabled !== false } : tag)) : [...scopeTags, nextScopeTag], { dismissedBuiltinKeys }); showToast(editId ? '范围标签已更新' : '范围标签已添加'); resetScopeTagEditor(); return true;
-    };
-    const saveQuickScopeTag = () => { const rawInput = String($('#blai-scope-quick-input').val() || '').trim(); if (!rawInput) { showToast('先输入范围标签'); $('#blai-scope-quick-input').trigger('focus'); return; } renderScopeTagGroupOptions(DEFAULT_SCOPE_TAG_GROUP_ID); $('#blai-scope-tag-input').val(rawInput).data('scope-edit-id', ''); $('#blai-scope-tag-label-input').val(''); $('#blai-scope-tag-group-select').val(DEFAULT_SCOPE_TAG_GROUP_ID); if (saveScopeTag()) $('#blai-scope-quick-input').val(''); };
-    const moveScopeGroup = (groupId, direction) => { const groups = getScopeTagGroups(); const index = groups.findIndex((group) => group.id === groupId); const targetIndex = direction === 'up' ? index - 1 : index + 1; if (index < 0 || targetIndex < 0 || targetIndex >= groups.length) return; [groups[index], groups[targetIndex]] = [groups[targetIndex], groups[index]]; persistScopeTagGroups(groups); };
+    const getGroups = () => normalizeScopeTagGroupList(settings.scopeTagGroups);
+    const getTags = () => mergeScopeTagsWithBuiltins(settings.scopeTags, settings.scopeTagBuiltinDismissed);
+    const getEditId = () => $('#blai-scope-tag-input').data('scope-edit-id') || '';
 
-    $(document).off('click', '#blai-scope-group-add').on('click', '#blai-scope-group-add', () => { closeScopeTagActionMenu(); const group = { id: createScopeTagGroupId(), name: '未命名分组' }; $('#blai-scope-tags-list').addClass('blai-is-group-manage-mode'); persistScopeTagGroups([...getScopeTagGroups(), group], { focusGroupId: group.id }); });
-    $(document).off('click', '#blai-scope-tag-add-quick').on('click', '#blai-scope-tag-add-quick', (e) => { e.preventDefault(); saveQuickScopeTag(); });
-    $(document).off('keydown', '#blai-scope-quick-input').on('keydown', '#blai-scope-quick-input', function(e) { if (e.key !== 'Enter') return; e.preventDefault(); saveQuickScopeTag(); });
-    $(document).off('click', '#blai-scope-group-manage-open').on('click', '#blai-scope-group-manage-open', () => { closeScopeTagActionMenu(); $('#blai-scope-tags-list').toggleClass('blai-is-group-manage-mode'); renderScopeTagsModal(); });
-    $(document).off('click', '.blai-clean-tag-group-header').on('click', '.blai-clean-tag-group-header', function(e) { if ($(this).hasClass('is-managing')) return; e.preventDefault(); if ($(e.target).closest('.blai-clean-group-switch').length > 0) return; const groupId = String($(this).closest('.blai-clean-tag-group').attr('data-group-id') || ''); if (!groupId) return; const groups = getScopeTagGroups(); const collapsed = new Set(normalizeScopeTagCollapsedGroupList(settings.scopeTagCollapsedGroups, groups)); if (collapsed.has(groupId)) collapsed.delete(groupId); else collapsed.add(groupId); settings.scopeTagCollapsedGroups = normalizeScopeTagCollapsedGroupList([...collapsed], groups); saveSettingsDebounced(); renderScopeTagsModal(); });
-    $(document).off('click', '.blai-clean-group-switch').on('click', '.blai-clean-group-switch', function(e) { e.preventDefault(); e.stopPropagation(); const groupId = String($(this).attr('data-group-id') || ''); if (!groupId || $(this).prop('disabled')) return; const nextEnabled = $(this).attr('aria-pressed') !== 'true'; const currentScopeTags = mergeScopeTagsWithBuiltins(settings.scopeTags, settings.scopeTagBuiltinDismissed); let changed = false; const scopeTags = currentScopeTags.map((tag) => { if (resolveScopeTagGroupId(tag.groupId) !== groupId) return tag; if ((tag.enabled !== false) === nextEnabled) return tag; changed = true; return { ...tag, enabled: nextEnabled }; }); if (!changed) return; persistScopeTags(scopeTags); });
-    $(document).off('input', '.blai-clean-group-name-input').on('input', '.blai-clean-group-name-input', function() { const groupId = String($(this).attr('data-group-id') || ''); const nextName = String($(this).val() || '').trim(); if (!groupId || !nextName) return; settings.scopeTagGroups = normalizeScopeTagGroupList(getScopeTagGroups().map((group) => group.id === groupId ? { ...group, name: nextName } : group)); saveSettingsDebounced(); renderScopeTagGroupOptions($('#blai-scope-tag-group-select').val() || DEFAULT_SCOPE_TAG_GROUP_ID); });
-    $(document).off('blur', '.blai-clean-group-name-input').on('blur', '.blai-clean-group-name-input', function() { if (String($(this).val() || '').trim()) return; const group = getScopeTagGroups().find((item) => item.id === String($(this).attr('data-group-id') || '')); if (group) $(this).val(group.name); });
-    $(document).off('keydown', '.blai-clean-group-name-input').on('keydown', '.blai-clean-group-name-input', function(e) { if (e.key !== 'Enter') return; e.preventDefault(); $(this).trigger('blur'); });
-    $(document).off('click', '.blai-clean-group-move-up').on('click', '.blai-clean-group-move-up', function() { moveScopeGroup(String($(this).attr('data-group-id') || ''), 'up'); });
-    $(document).off('click', '.blai-clean-group-move-down').on('click', '.blai-clean-group-move-down', function() { moveScopeGroup(String($(this).attr('data-group-id') || ''), 'down'); });
-    $(document).off('click', '.blai-clean-group-delete').on('click', '.blai-clean-group-delete', async function() { const groupId = String($(this).attr('data-group-id') || ''); if (!groupId || groupId === DEFAULT_SCOPE_TAG_GROUP_ID) return; const group = getScopeTagGroups().find((item) => item.id === groupId); if (!group || !await confirmAction(`确定删除分组 "${group.name}" 吗？\n该分组内的标签会移至默认分组。`)) return; const currentScopeTags = mergeScopeTagsWithBuiltins(settings.scopeTags, settings.scopeTagBuiltinDismissed); settings.scopeTags = currentScopeTags.map((tag) => tag.groupId === groupId ? { ...tag, groupId: DEFAULT_SCOPE_TAG_GROUP_ID } : tag); settings.scopeTagCollapsedGroups = normalizeScopeTagCollapsedGroupList((settings.scopeTagCollapsedGroups || []).filter((id) => id !== groupId), getScopeTagGroups().filter((item) => item.id !== groupId)); persistScopeTagGroups(getScopeTagGroups().filter((item) => item.id !== groupId)); });
-    $(document).off('click', '#blai-scope-mode-protect, #blai-scope-mode-cleanse').on('click', '#blai-scope-mode-protect, #blai-scope-mode-cleanse', function() { setScopeTagMode(String($(this).data('mode') || 'protect')); });
-    $(document).off('click', '#blai-scope-tag-reset').on('click', '#blai-scope-tag-reset', resetScopeTagEditor);
-    $(document).off('click', '#blai-scope-tag-save').on('click', '#blai-scope-tag-save', saveScopeTag);
-    $(document).off('keydown', '#blai-scope-tag-label-input').on('keydown', '#blai-scope-tag-label-input', function(e) { if (e.key !== 'Enter') return; e.preventDefault(); saveScopeTag(); });
-    $(document).off('keydown', '#blai-scope-tag-input').on('keydown', '#blai-scope-tag-input', function(e) { if (e.key !== 'Enter') return; e.preventDefault(); saveScopeTag(); });
-    $(document).off('click', '.blai-clean-tag-copy, .blai-clean-tag-edit').on('click', '.blai-clean-tag-copy, .blai-clean-tag-edit', function(e) { e.preventDefault(); const scopeTag = mergeScopeTagsWithBuiltins(settings.scopeTags, settings.scopeTagBuiltinDismissed).find((tag) => tag.id === String($(this).attr('data-id') || '')); if (scopeTag) openScopeTagEditor(scopeTag); });
-    $(document).off('change', '.blai-clean-tag-toggle-input').on('change', '.blai-clean-tag-toggle-input', function() { const tagId = String($(this).attr('data-id') || ''); const checked = $(this).prop('checked'); const currentScopeTags = mergeScopeTagsWithBuiltins(settings.scopeTags, settings.scopeTagBuiltinDismissed); const targetTag = currentScopeTags.find((tag) => tag.id === tagId); const togglesCotGroup = isCotScopeTagEntry(targetTag); persistScopeTags(currentScopeTags.map((tag) => togglesCotGroup && isCotScopeTagEntry(tag) ? { ...tag, enabled: checked } : tag.id === tagId ? { ...tag, enabled: checked } : tag)); });
-    $(document).off('click', '.blai-clean-tag-delete').on('click', '.blai-clean-tag-delete', async function(e) { e.preventDefault(); const tagId = String($(this).attr('data-id') || ''); const scopeTags = mergeScopeTagsWithBuiltins(settings.scopeTags, settings.scopeTagBuiltinDismissed); const scopeTag = scopeTags.find((tag) => tag.id === tagId); if (!scopeTag) return; const deletesCotGroup = isCotScopeTagEntry(scopeTag); const displayName = deletesCotGroup ? '<thinking> OR <think>' : scopeTag.startTag; if (!await confirmAction(`确定删除范围标签 ${displayName} 吗？`)) return; const dismissedBuiltinKeys = [...normalizeScopeTagBuiltinDismissedList(settings.scopeTagBuiltinDismissed)]; if (deletesCotGroup) dismissedBuiltinKeys.push(...getCotScopeTagBuiltinKeys()); else if (scopeTag.builtinKey) dismissedBuiltinKeys.push(scopeTag.builtinKey); persistScopeTags(deletesCotGroup ? scopeTags.filter((tag) => !isCotScopeTagEntry(tag)) : scopeTags.filter((tag) => tag.id !== tagId), { dismissedBuiltinKeys }); if (getScopeTagEditId() === tagId) resetScopeTagEditor(); showToast('范围标签已删除'); });
+    function saveAndRender(closeEditor = false) {
+        saveSettingsDebounced();
+        if (closeEditor) resetScopeTagEditor();
+        else renderScopeTagsModal();
+    }
+
+    function persistScopeTags(tags, { dismissed = settings.scopeTagBuiltinDismissed, closeEditor = false } = {}) {
+        settings.scopeTagGroups = getGroups();
+        const merged = mergeScopeTagsWithBuiltins(tags, dismissed);
+        const represented = new Set(merged.map(tag => tag.builtinKey));
+        settings.scopeTagBuiltinDismissed = normalizeScopeTagBuiltinDismissedList(dismissed)
+            .filter(key => !represented.has(key));
+        settings.scopeTags = assignKnownGroups(merged, settings.scopeTagGroups);
+        saveAndRender(closeEditor);
+    }
+
+    function saveScopeTag(rawInput, { editId = '', label = '', groupId = DEFAULT_SCOPE_TAG_GROUP_ID } = {}) {
+        const parsed = parseScopeTagDraft(rawInput, label);
+        if (!parsed.ok) return parsed.error.message;
+        const { startTag, endTag, label: note } = parsed.value;
+        const tags = getTags();
+        if (tags.some(tag => tag.startTag === startTag && tag.id !== editId)) {
+            return '该范围标签已存在，无需重复添加。';
+        }
+
+        const index = editId ? tags.findIndex(tag => tag.id === editId) : tags.length;
+        if (index < 0) return '该范围标签已不存在。';
+        const current = tags[index];
+        const builtinKey = getBuiltinScopeTagKeyForStartTag(startTag) || current?.builtinKey;
+        const dismissed = normalizeScopeTagBuiltinDismissedList(settings.scopeTagBuiltinDismissed);
+        // A renamed built-in retains its identity unless the new name belongs to another built-in.
+        if (current?.builtinKey && current.builtinKey !== builtinKey) dismissed.push(current.builtinKey);
+        tags[index] = {
+            id: editId || createScopeTagId(), startTag, endTag, label: note,
+            groupId, enabled: current?.enabled !== false, builtinKey,
+        };
+        persistScopeTags(tags, { dismissed, closeEditor: !!editId });
+        showToast(editId ? '范围标签已更新' : '范围标签已添加');
+        return '';
+    }
+
+    function saveEditor() {
+        const error = saveScopeTag($('#blai-scope-tag-input').val(), {
+            editId: getEditId(),
+            label: $('#blai-scope-tag-label-input').val(),
+            groupId: $('#blai-scope-tag-group-select').val(),
+        });
+        if (error) setScopeTagError(error);
+        return !error;
+    }
+
+    function saveQuickTag(event) {
+        if (event.type === 'keydown' && event.key !== 'Enter') return;
+        event.preventDefault();
+        const $input = $('#blai-scope-quick-input');
+        const text = String($input.val() || '').trim();
+        const error = text ? saveScopeTag(text) : '先输入范围标签';
+        if (error) {
+            showToast(error);
+            $input.trigger('focus');
+            return;
+        }
+        $input.val('');
+    }
+
+    function editTag(event) {
+        event.preventDefault();
+        const id = $(this).attr('data-id');
+        const tag = getTags().find(tag => tag.id === id);
+        if (tag) openScopeTagEditor(tag, getGroups());
+    }
+
+    function toggleTag() {
+        const id = $(this).attr('data-id');
+        const enabled = $(this).prop('checked');
+        const tags = getTags();
+        const cot = isCotScopeTagEntry(tags.find(tag => tag.id === id));
+        for (const tag of tags) {
+            if (tag.id === id || (cot && isCotScopeTagEntry(tag))) tag.enabled = enabled;
+        }
+        persistScopeTags(tags);
+    }
+
+    async function deleteTag(event) {
+        event.preventDefault();
+        const id = $(this).attr('data-id');
+        const tag = getTags().find(tag => tag.id === id);
+        if (!tag) return;
+        const cot = isCotScopeTagEntry(tag);
+        const displayName = cot ? '<thinking> OR <think>' : tag.startTag;
+        if (!await confirmAction(`确定删除范围标签 ${displayName} 吗？`)) return;
+
+        const dismissed = normalizeScopeTagBuiltinDismissedList(settings.scopeTagBuiltinDismissed);
+        if (cot) dismissed.push(...getCotScopeTagBuiltinKeys());
+        else if (tag.builtinKey) dismissed.push(tag.builtinKey);
+        const remaining = getTags().filter(item => cot ? !isCotScopeTagEntry(item) : item.id !== id);
+        persistScopeTags(remaining, { dismissed, closeEditor: getEditId() === id });
+        showToast('范围标签已删除');
+    }
+
+    function persistGroups(groups) {
+        settings.scopeTagGroups = normalizeScopeTagGroupList(groups);
+        settings.scopeTagCollapsedGroups = normalizeScopeTagCollapsedGroupList(
+            settings.scopeTagCollapsedGroups, settings.scopeTagGroups,
+        );
+        settings.scopeTags = assignKnownGroups(getTags(), settings.scopeTagGroups);
+        saveAndRender();
+        renderScopeTagGroupOptions(settings.scopeTagGroups);
+    }
+
+    function addGroup() {
+        const group = { id: createScopeTagGroupId(), name: '未命名分组' };
+        $('#blai-scope-tags-list').addClass('blai-is-group-manage-mode');
+        persistGroups([...getGroups(), group]);
+        window.setTimeout(() => {
+            $(`#blai-scope-tags-list .blai-clean-group-name-input[data-group-id="${group.id}"]`)
+                .trigger('focus').trigger('select');
+        }, 20);
+    }
+
+    function toggleGroupCollapsed(event) {
+        if ($(this).hasClass('is-managing') || $(event.target).closest('.blai-clean-group-switch').length) return;
+        event.preventDefault();
+        const id = $(this).closest('.blai-clean-tag-group').attr('data-group-id');
+        if (!id) return;
+        const groups = getGroups();
+        const collapsed = new Set(normalizeScopeTagCollapsedGroupList(settings.scopeTagCollapsedGroups, groups));
+        if (collapsed.has(id)) collapsed.delete(id);
+        else collapsed.add(id);
+        settings.scopeTagCollapsedGroups = normalizeScopeTagCollapsedGroupList([...collapsed], groups);
+        saveAndRender();
+    }
+
+    function toggleGroupTags(event) {
+        event.preventDefault();
+        event.stopPropagation();
+        const id = $(this).attr('data-group-id');
+        if (!id || $(this).prop('disabled')) return;
+        const enabled = $(this).attr('aria-pressed') !== 'true';
+        const tags = assignKnownGroups(getTags(), getGroups());
+        const changes = tags.filter(tag => tag.groupId === id && tag.enabled !== enabled);
+        if (!changes.length) return;
+        for (const tag of changes) tag.enabled = enabled;
+        persistScopeTags(tags);
+    }
+
+    function renameGroup() {
+        const id = $(this).attr('data-group-id');
+        const name = $(this).val().trim();
+        const groups = getGroups();
+        const group = groups.find(item => item.id === id);
+        if (!group || !name) return;
+        group.name = name;
+        settings.scopeTagGroups = normalizeScopeTagGroupList(groups);
+        saveSettingsDebounced();
+        renderScopeTagGroupOptions(settings.scopeTagGroups);
+    }
+
+    function restoreEmptyGroupName() {
+        if ($(this).val().trim()) return;
+        const id = $(this).attr('data-group-id');
+        const group = getGroups().find(item => item.id === id);
+        if (group) $(this).val(group.name);
+    }
+
+    function moveGroup(id, offset) {
+        const groups = getGroups();
+        const index = groups.findIndex(group => group.id === id);
+        const target = index + offset;
+        if (index < 0 || target < 0 || target >= groups.length) return;
+        [groups[index], groups[target]] = [groups[target], groups[index]];
+        persistGroups(groups);
+    }
+
+    async function deleteGroup() {
+        const id = $(this).attr('data-group-id');
+        if (!id || id === DEFAULT_SCOPE_TAG_GROUP_ID) return;
+        const group = getGroups().find(item => item.id === id);
+        if (!group || !await confirmAction(`确定删除分组 "${group.name}" 吗？\n该分组内的标签会移至默认分组。`)) return;
+        persistGroups(getGroups().filter(item => item.id !== id));
+    }
+
+    function setScopeTagMode() {
+        const mode = $(this).data('mode') === 'cleanse-inside' ? 'cleanse-inside' : 'protect';
+        if (settings.scopeTagMode === mode) return renderScopeTagsModal();
+        settings.scopeTagMode = mode;
+        saveAndRender();
+    }
+
+    function bind(type, selector, handler) {
+        $(document).off(type, selector).on(type, selector, handler);
+    }
+
+    bind('click', '#blai-scope-group-add', addGroup);
+    bind('click', '#blai-scope-group-manage-open', () => {
+        $('#blai-scope-tags-list').toggleClass('blai-is-group-manage-mode');
+        renderScopeTagsModal();
+    });
+    bind('click', '.blai-clean-tag-group-header', toggleGroupCollapsed);
+    bind('click', '.blai-clean-group-switch', toggleGroupTags);
+    bind('input', '.blai-clean-group-name-input', renameGroup);
+    bind('blur', '.blai-clean-group-name-input', restoreEmptyGroupName);
+    bind('keydown', '.blai-clean-group-name-input', function(event) {
+        if (event.key !== 'Enter') return;
+        event.preventDefault();
+        $(this).trigger('blur');
+    });
+    bind('click', '.blai-clean-group-move-up', function() { moveGroup($(this).attr('data-group-id'), -1); });
+    bind('click', '.blai-clean-group-move-down', function() { moveGroup($(this).attr('data-group-id'), 1); });
+    bind('click', '.blai-clean-group-delete', deleteGroup);
+    bind('click', '#blai-scope-mode-protect, #blai-scope-mode-cleanse', setScopeTagMode);
+    bind('click', '#blai-scope-tag-add-quick', saveQuickTag);
+    bind('keydown', '#blai-scope-quick-input', saveQuickTag);
+    bind('click', '#blai-scope-tag-reset', resetScopeTagEditor);
+    bind('click', '#blai-scope-tag-save', saveEditor);
+    bind('keydown', '#blai-scope-tag-input, #blai-scope-tag-label-input', event => {
+        if (event.key !== 'Enter') return;
+        event.preventDefault();
+        saveEditor();
+    });
+    bind('click', '.blai-clean-tag-copy, .blai-clean-tag-edit', editTag);
+    bind('change', '.blai-clean-tag-toggle-input', toggleTag);
+    bind('click', '.blai-clean-tag-delete', deleteTag);
 }

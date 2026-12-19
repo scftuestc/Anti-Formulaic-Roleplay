@@ -5,6 +5,8 @@ import { readFileSync } from 'node:fs';
 const aiEvents = readFileSync(new URL('../src/aiRewrite/settingsEvents.js', import.meta.url), 'utf8');
 const presetEvents = readFileSync(new URL('../src/presets/events.js', import.meta.url), 'utf8');
 const scopeEvents = readFileSync(new URL('../src/scope/events.js', import.meta.url), 'utf8');
+const scopeView = readFileSync(new URL('../src/scope/view.js', import.meta.url), 'utf8');
+const shell = readFileSync(new URL('../src/ui/shell.js', import.meta.url), 'utf8');
 const diffEvents = readFileSync(new URL('../src/diff/events.js', import.meta.url), 'utf8');
 const topLevelEvents = readFileSync(new URL('../src/events.js', import.meta.url), 'utf8');
 const markup = readFileSync(new URL('../templates/purifier.html', import.meta.url), 'utf8');
@@ -42,16 +44,15 @@ test('Scope bindings omit removed modal triggers but retain current mode and res
     for (const selector of [
         '#blai-scope-tags-btn',
         '#blai-scope-tag-menu-open',
+        '#blai-scope-tag-action-menu',
         '#blai-scope-tag-mode-toggle',
         '#blai-scope-tags-close',
         '#blai-scope-tags-modal',
     ]) {
         assert.doesNotMatch(markup, new RegExp(`id="${selector.slice(1)}"`, 'u'));
-        assert.doesNotMatch(
-            scopeEvents,
-            new RegExp(`\\$\\(document\\)\\.off\\('click', '${selector.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}'\\)`, 'u'),
-            selector,
-        );
+        for (const source of [scopeEvents, scopeView, shell]) {
+            assert.ok(!source.includes(selector), selector);
+        }
     }
     assert.match(scopeEvents, /#blai-scope-mode-protect, #blai-scope-mode-cleanse/u);
     assert.match(topLevelEvents, /closeScopeTagsModal\(\{ reset: true \}\)/u);

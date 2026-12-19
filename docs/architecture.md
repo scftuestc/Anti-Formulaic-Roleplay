@@ -10,7 +10,7 @@
 |---|---|---|---|
 | 规则语法/替换 | `rules/engine.js`、`regex.js`、`model.js`、`events.js` | C-12～C-13，P-13、P-18 | `rules-input`、`diff-related-rules` |
 | 规则卡片、批量操作、编辑与搜索 | `rules/view.js`、`batch.js`、`editorView.js`、`events.js`、`search.js` | C-12、C-13、C-19 | `ui-flows`、`rules-focus`、`rules-input`、`preset-save-state`、`diff-related-rules` |
-| 范围标签/正文保护 | `scope/model.js`、`rules/engine.js`、`aiRewrite/matching.js`、`aiRewrite/planning.js`、`deepClean/aiPlanning.js`、`scope/view.js`、`dom/protection.js` | [缺测区](testing.md#已知缺测区) | `scope-tags`、`rules-input`、`rewrite-targets`、`deep-clean-planning`、`diff-button-live` |
+| 范围标签/正文保护 | `scope/model.js`、`rules/engine.js`、`aiRewrite/matching.js`、`aiRewrite/planning.js`、`deepClean/aiPlanning.js`、`scope/events.js`、`scope/view.js`、`dom/protection.js` | [缺测区](testing.md#已知缺测区) | `scope-tags`、`rules-input`、`rewrite-targets`、`deep-clean-planning`、`diff-button-live` |
 | 句子切分/AI 目标 | `text/sentences.js`、`aiRewrite/matching.js` | C-05；P-14 | `text-sentences`、`manual-rebase`、`rewrite-targets`、`boundary-*` |
 | AI Prompt/响应协议 | `aiRewrite/planning.js`、`response.js`、`requestOptions.js`，默认全局提示词在 `settings/defaults.js`，默认规则集附加约束在 `presets/builtinPrompt.js` | C-14、C-26 | `request-options`、`boundary-writeback`、`privacy`、`ai-prompt`、`builtin-preset`、`deep-clean-planning`、`deep-clean-execution` |
 | 宿主识别/AI 传输/模型列表 | `integrations/luker.js`、`tavernHelper.js`、`aiRewrite/generation.js`、`isolatedRequest.js`、`modelList.js`、`settingsEvents.js`、`apiPresetEvents.js` | [硬边界](#硬边界) 6，C-25、C-28，P-21、P-23 | `luker-host`、`tavern-helper-boundary`、`streaming`、`ai-transport`、`sillytavern-lifecycle` |
@@ -92,6 +92,8 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/rules/search.js` | 搜索、结果菜单与搜索状态，选中结果后交回编辑入口 | `bindRuleSearchEvents`、`openRuleSearchModal`、`closeRuleSearchModal` |
 | `src/text/sentences.js` | 唯一句子边界实现，AI 目标选择和 Diff 共用 | `splitTextRangeIntoSentences` |
 | `src/text/variableUpdates.js` | `<UpdateVariable>` 范围收集与剔除 | `collectVariableUpdateRanges`、`omitVariableUpdates` |
+| `src/scope/events.js` | 标签及分组编辑、模式切换和保存。快捷输入失败时提示并保留草稿，编辑器内就地显示校验错误 | `bindScopeEvents`、`persistScopeTags`、`persistGroups` |
+| `src/scope/view.js` | 渲染标签与分组，管理编辑器打开和重置 | `renderScopeTagsModal`、`openScopeTagEditor`、`resetScopeTagEditor`、`closeScopeTagsModal` |
 | `src/scope/model.js` | 范围标签解析、内置标签合并、COT/MVU 判定。Program 计数、替换与 AI 共用标签边界。启用的标签按名称从内向外配对，标签本身保留。未配对的标记不改变后文的处理范围 | `parseScopeTagInput`、`mergeScopeTagsWithBuiltins`、`resolveScopeRanges` |
 
 ### AI 改写

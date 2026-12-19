@@ -2,9 +2,14 @@
 import { extensionName } from '../settings/defaults.js';
 import { getAppContext } from '../host/appContext.js';
 import { showResponsivePage } from '../ui/shell.js';
-import { closeModal } from '../ui/modal.js';
+import { closeModal, openModal } from '../ui/modal.js';
 import { safeHtml } from '../ui/html.js';
-import { COT_SCOPE_TAG_DISPLAY_TEXT, DEFAULT_SCOPE_TAG_GROUP_ID, DEFAULT_SCOPE_TAG_GROUP_NAME, isCotScopeTagEntry, mergeScopeTagsWithBuiltins, normalizeScopeTagCollapsedGroupList, normalizeScopeTagGroupList } from './model.js';
+import {
+    COT_SCOPE_TAG_DISPLAY_TEXT, DEFAULT_SCOPE_TAG_GROUP_ID, DEFAULT_SCOPE_TAG_GROUP_NAME,
+    formatScopeTagInput, isCotScopeTagEntry, mergeScopeTagsWithBuiltins,
+    normalizeScopeTagCollapsedGroupList, normalizeScopeTagGroupList,
+} from './model.js';
+
 function getScopeTagGroupsForSettings(settings = {}) {
     return normalizeScopeTagGroupList(settings?.scopeTagGroups);
 }
@@ -179,18 +184,45 @@ export function renderScopeTagsModal() {
     $list.html(html || `<div class="blai-empty-state">${isCleanseInsideMode ? '当前没有标签，新增并启用后才会净化标签内内容。' : '当前没有标签，新增后即可保护对应标签内容。'}</div>`);
 }
 
-export function closeScopeTagsModal(options = {}) {
-    const { reset = false } = options;
+export function renderScopeTagGroupOptions(groups, selected = $('#blai-scope-tag-group-select').val()) {
+    const $select = $('#blai-scope-tag-group-select').empty();
+    for (const group of groups) $('<option>').val(group.id).text(group.name).appendTo($select);
+    $select.val(groups.some(group => group.id === selected) ? selected : DEFAULT_SCOPE_TAG_GROUP_ID);
+}
+
+export function setScopeTagError(message = '') {
+    const $input = $('#blai-scope-tag-input').toggleClass('blai-invalid', !!message);
+    $('#blai-scope-tag-error').toggleClass('is-visible', !!message).text(message);
+    if (message) $input.attr('aria-invalid', 'true').trigger('focus');
+    else $input.removeAttr('aria-invalid');
+}
+
+export function resetScopeTagEditor() {
+    $('#blai-scope-tag-input').val('').data('scope-edit-id', '');
+    $('#blai-scope-tag-label-input').val('');
+    $('#blai-scope-tag-group-select').val(DEFAULT_SCOPE_TAG_GROUP_ID);
+    setScopeTagError();
+    closeModal('#blai-scope-tag-editor-modal');
+    renderScopeTagsModal();
+}
+
+export function openScopeTagEditor(tag, groups) {
+    const [startTag] = formatScopeTagInput(tag).split('//');
+    renderScopeTagGroupOptions(groups, tag.groupId);
+    $('#blai-scope-tag-input').val(startTag.slice(1, -1)).data('scope-edit-id', tag.id);
+    $('#blai-scope-tag-label-input').val(tag.label);
+    setScopeTagError();
+    renderScopeTagsModal();
+    openModal('#blai-scope-tag-editor-modal', {
+        focusSelector: '#blai-scope-tag-input',
+        onClose: resetScopeTagEditor,
+    });
+}
+
+export function closeScopeTagsModal({ reset = false } = {}) {
     if (reset) {
-        $('#blai-scope-tag-input').val('').data('scope-edit-id', '');
-        $('#blai-scope-tag-label-input').val('');
-        $('#blai-scope-tag-error').removeClass('is-visible').text('');
-        $('#blai-scope-tag-input').removeClass('blai-invalid').removeAttr('aria-invalid');
-        closeModal('#blai-scope-tag-editor-modal');
         $('#blai-scope-tags-list').removeClass('blai-is-group-manage-mode');
-        $('#blai-scope-tag-action-menu').prop('hidden', true);
-        $('#blai-scope-tag-menu-open').attr('aria-expanded', 'false');
-        renderScopeTagsModal();
+        resetScopeTagEditor();
     }
     showResponsivePage('overview');
 }

@@ -28,7 +28,7 @@ node --test tests/persistence.mjs
 | 文件 | 覆盖重点 |
 |---|---|
 | [rules-input.mjs](../tests/rules-input.mjs) | 替换列表分隔符/空候选、简易规则 `\|`、`?`、`{}`、保存前校验、复用编译结果、跨正文段捕获与游标复位、sticky 正则、零宽拒绝与替换防护、Unicode 零宽匹配后的计数/AI/Diff 遍历和范围投影 |
-| [scope-tags.mjs](../tests/scope-tags.mjs) | 保护与仅处理标签内两种模式下的同名、异名嵌套，未闭合后接完整标签、空标签和相邻标签。核对 Deep Clean 扫描、Program 变长投影、AI 命中与目标边界、普通及 XML 正文提示词遮蔽，以及 AI 注释、变量块、代码和 MVU 占位符保护 |
+| [scope-tags.mjs](../tests/scope-tags.mjs) | 快捷添加与校验失败保留焦点，禁用项移组、删除分组后回退、合并思维链标签操作、模式切换保存与关闭重置。保护与仅处理标签内两种模式下的同名、异名嵌套，未闭合后接完整标签、空标签和相邻标签。核对 Deep Clean 扫描、Program 变长投影、AI 命中与目标边界、普通及 XML 正文提示词遮蔽，以及 AI 注释、变量块、代码和 MVU 占位符保护 |
 | [text-sentences.mjs](../tests/text-sentences.mjs) | 句末标点、闭合引号/括号、换行和省略号 |
 | [diff-compare.mjs](../tests/diff-compare.mjs) | Myers 操作、随机文本重建、片段投影、无共同字符快速路径 |
 | [diff-document.mjs](../tests/diff-document.mjs) | 全文阶段展示、未变化阶段省略 |
@@ -107,7 +107,7 @@ node --test tests/persistence.mjs
 | [ui-layers.mjs](../tests/ui-layers.mjs) | 按样式表一次提取含 `z-index` 的规则，核对基础样式中弹窗根节点、风险确认与 toast 的层级。功能样式和响应式规则不得覆盖弹窗层级，保留导览根节点、内联与工作区残留检查 |
 | [ui-flows.mjs](../tests/ui-flows.mjs) | 规则反序保留选择、批量启用风险确认、单选与多选删除、跨规则集转移保留 AI 配置、子规则排序随组保存。编辑器取消与来源返回、从搜索菜单触发直接编辑和合集编辑的保存事件，验证保存时机、映射内容和返回焦点、风险提示图标开关、可访问名和键盘焦点入口、主窗口与工作区焦点循环/恢复、延迟聚焦、宿主快捷键和组合输入隔离、嵌套 Esc、Luker 返回逐层处理和回调恢复、其他扩展接管与无回调降级、Deep Clean 关闭不停止活动运行、主窗口子弹窗清理、并发确认按序回答及程序关闭或重置时全部取消 |
 | [guided-tour.mjs](../tests/guided-tour.mjs) | 内置规则集/保存/透视入口文案，导览与底层工作区的 Escape 和 Luker 返回协调、首次返回记录已看状态、首次欢迎和错误层关闭后的焦点恢复 |
-| [event-bindings.mjs](../tests/event-bindings.mjs) | 静态检查废弃 Escape/Scope 绑定的移除，以及提示词保存、Enter 导入、Difference Escape 和主窗口重置等保留路径 |
+| [event-bindings.mjs](../tests/event-bindings.mjs) | 静态检查废弃 Escape 绑定、范围标签旧菜单和弹窗引用的移除，以及提示词保存、Enter 导入、Difference Escape 和主窗口重置等保留路径 |
 | [ui-motion.mjs](../tests/ui-motion.mjs) | `prefers-reduced-motion` |
 | [boot-guard.mjs](../tests/boot-guard.mjs) | 守卫内失败可重试，并发与重复调用被忽略。迁移模块可脱离宿主导入，静态检查 index 使用守卫且不直接调用旧脚本清理 |
 | [ai-prompt.mjs](../tests/ai-prompt.mjs) | 默认提示词的适用条件、保留例外和局部改写要求。规则与正文中的美元符号和占位符原样插入，分组示例使用实际 ID，多条目独立绑定。基础版与含附加约束的旧版分别迁移，自定义文本保留 |
@@ -175,7 +175,7 @@ node --test tests/persistence.mjs
 | 场景 | 要点 |
 |---|---|
 | 启动 | 首次加载、重复启动、守卫内初始化失败后再次触发、按钮同步失败后继续启动。设置迁移发生在守卫外 |
-| 范围标签 | 用同名嵌套标签和未闭合后接完整标签的文本，分别检查保护模式和仅处理标签内模式。核对流式预览、终稿、Deep Clean 扫描与审核。只发送 XML 正文时，在 AI 上下文中确认外层保护内容没有进入请求 |
+| 范围标签 | 先快捷添加重复或非法标签，核对可见提示和草稿保留。用同名嵌套标签和未闭合后接完整标签的文本，分别检查保护模式和仅处理标签内模式。核对流式预览、终稿、Deep Clean 扫描与审核。只发送 XML 正文时，在 AI 上下文中确认外层保护内容没有进入请求 |
 | 内置全局提示词 | 同句包含待改表达和规则明确保留的用法时，核对只改前者、返回完整目标。对比冗余否定铺垫和逐项陈述的否定事实，后者应逐项保留。Deep Clean 同批多条目时，核对各自的规则与上下文没有串用。自动化仅核对提示词和协议，模型执行效果需实测 |
 | 流式 AI | 高频预览与跨段正则、停止或切换后无旧帧回绘、提前请求、终稿所有权、取消、空响应、异常 JSON。在两宿主关闭自动改写，仅命中 AI 临时替换时核对终帧和重载后的正文。Luker 自动续写中间轮不提交或保存，合并终稿只处理一次。普通 SillyTavern 主聊天流式期间启动/取消插件 AI 不互相干扰，发送/停止按钮不被后台请求占用 |
 | 非流式 AI | 终稿事件上调度符合条件的 AI 任务，核对成功写回、失败回退 Program 和用户编辑后放弃旧结果。新 Swipe 槽未物化时延迟保存 |
