@@ -2,6 +2,7 @@
 // Lifecycle takes over the run before resource reads begin.
 import { defaultAiRewriteSettings, extensionName } from '../settings/defaults.js';
 import { getAppContext } from '../host/appContext.js';
+import { snapshotAiConnection } from '../aiRewrite/providers.js';
 import { logger } from '../log.js';
 import { normalizeOptionalXmlTagNameInput } from '../scope/model.js';
 import { loadDeepCleanResourceInventory } from './inventory.js';
@@ -208,14 +209,7 @@ export function freezeDeepCleanInput(selection) {
         aiBatchMode: selection.aiBatchMode,
         programApplyPolicy: selection.programApplyPolicy,
         messageAiScope: selection.messageAiScope,
-        aiConnection: {
-            baseUrl: String(globalAiSettings.baseUrl || '').trim(),
-            apiKey: String(globalAiSettings.apiKey || ''),
-            model: String(globalAiSettings.model || '').trim(),
-            excludedParameters: String(globalAiSettings.excludedParameters || ''),
-            additionalParameters: String(globalAiSettings.additionalParameters || ''),
-            streamingEnabled: globalAiSettings.streamingEnabled === true,
-        },
+        aiConnection: snapshotAiConnection(globalAiSettings),
         characterKeys: [...selection.characterKeys],
         chatKeys: [...selection.chatKeys],
         chats,

@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { parseAiRequestOptions } from '../src/aiRewrite/requestOptions.js';
 import { buildAiRewriteGenerateRawConfig } from '../src/aiRewrite/generation.js';
-import { snapshotAiRewriteTaskSettings } from '../src/aiRewrite/task.js';
+import { getAiConfigIssue, snapshotAiRewriteTaskSettings } from '../src/aiRewrite/task.js';
+import { getCurrentPresetAiRewriteSettings } from '../src/presets/model.js';
+import { normalizeAiModelOptions } from '../src/aiRewrite/apiPresets.js';
 import { initAppContext } from '../src/host/appContext.js';
 import { defaultSettings, extensionName } from '../src/settings/defaults.js';
 import { ensureSettingsShape } from '../src/settings/migration.js';
@@ -80,4 +82,55 @@ test('old and current API preset snapshots normalize new fields with compatible 
     assert.equal(old.additionalParameters, '');
     assert.equal(old.excludedParameters, '');
     assert.equal(old.streamingEnabled, false);
+});
+
+test('legacy connections stay custom even on official domains and API presets keep their own provider', () => {
+    const settings = structuredClone(defaultSettings);
+    const legacy = { ...connection, baseUrl: 'https://api.deepseek.com/v1' };
+    settings.aiRewrite = { ...legacy, apiPresets: {
+        legacy, unknown: { ...legacy, providerId: 'constructor' },
+        official: { providerId: 'openai', apiKey: 'fixture', model: 'model' },
+        mismatch: { ...connection, providerId: 'deepseek' },
+    } };
+    initAppContext({ extension_settings: { [extensionName]: settings } });
+    ensureSettingsShape();
+    const { apiPresets } = settings.aiRewrite;
+    for (const ai of [settings.aiRewrite, apiPresets.legacy, apiPresets.unknown]) {
+        assert.equal(ai.providerId, 'custom');
+        assert.equal(ai.baseUrl, legacy.baseUrl);
+        assert.equal(ai.apiKey, legacy.apiKey);
+    }
+    assert.equal(apiPresets.official.providerId, 'openai');
+    assert.equal(apiPresets.official.baseUrl, 'https://api.openai.com/v1');
+    assert.equal(apiPresets.official.apiKey, 'fixture');
+    assert.equal(apiPresets.mismatch.apiKey, '');
+    assert.equal(Object.hasOwn(getCurrentPresetAiRewriteSettings(apiPresets.official), 'providerId'), false);
+});
+
+test('connection snapshots bind the provider, endpoint and key without passing extra fields to the helper', () => {
+    const ai = { ...connection, providerId: 'deepseek', baseUrl: 'https://api.deepseek.com', apiKey: ' fixture ' };
+    const { aiSettings } = snapshotAiRewriteTaskSettings({}, ai);
+    Object.assign(ai, { providerId: 'openai', baseUrl: 'https://api.openai.com/v1' });
+    assert.equal(aiSettings.providerId, 'deepseek');
+    const { custom_api: api } = buildAiRewriteGenerateRawConfig('P', aiSettings);
+    assert.equal(api.apiurl, 'https://api.deepseek.com');
+    assert.equal(api.key, 'fixture');
+    assert.equal(Object.hasOwn(api, 'providerId'), false);
+    assert.equal(getAiConfigIssue({ ...ai, apiKey: '  ' }).code, 'incomplete-config');
+    assert.throws(() => buildAiRewriteGenerateRawConfig('P', { ...ai, baseUrl: connection.baseUrl }), /API Key/);
+});
+
+test('catalog-only templates cannot send a custom chat completion', () => {
+    for (const providerId of ['gemini', 'anthropic']) {
+        const ai = { ...connection, providerId };
+        assert.equal(getAiConfigIssue(ai).code, 'unsupported-provider');
+        assert.throws(() => buildAiRewriteGenerateRawConfig('P', ai), /拉取模型/);
+    }
+});
+
+test('official model lists skip non-text endpoints and leave custom model IDs alone', () => {
+    const models = ['chat-model', 'text-embedding-3-small', 'whisper-1', 'gpt-image-1', 'tts-1', 'gpt-realtime'];
+    assert.deepEqual(normalizeAiModelOptions(models, 'openai'), ['chat-model']);
+    assert.deepEqual(normalizeAiModelOptions(['models/gemini-text', 'gemini-text', 'gemini-2.5-flash-image'], 'gemini'), ['gemini-text']);
+    assert.deepEqual(normalizeAiModelOptions(models), models);
 });

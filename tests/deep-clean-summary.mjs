@@ -8,6 +8,16 @@ import { createDeepCleanSafeDiagnostic, getDeepCleanDiagnosticSlots, recordDeepC
 import { builtinPlanningRun } from './helpers/deep-clean-planning.mjs';
 import { installFakeHost, installTavernHelper, resetHostGlobals } from './helpers/host.mjs';
 
+test('Deep Clean diagnostics only retain a recognized template ID for AI runs', () => {
+    const mode = (providerId, processingMode = 'program-ai') => createDeepCleanSafeDiagnostic({
+        input: { processingMode, aiConnection: { providerId, apiKey: 'private', baseUrl: 'https://fixture.invalid' } },
+    }).mode;
+    assert.equal(mode('deepseek').providerId, 'deepseek');
+    assert.equal(mode('private').providerId, undefined);
+    assert.equal(mode('openai', 'program').providerId, undefined);
+    assert.doesNotMatch(JSON.stringify(mode('deepseek')), /private|fixture/);
+});
+
 test('Luker chat listing distinguishes a failed index from an empty catalog', async (t) => {
     resetHostGlobals();
     t.after(resetHostGlobals);

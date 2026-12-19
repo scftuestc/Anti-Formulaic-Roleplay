@@ -1,6 +1,7 @@
 // Owns privacy-safe Deep Clean diagnostic projection and its dedicated local retention slots.
 import { formatAiFailureReason, projectAiRequestDiagnostics, safeDiagnosticModel, safeDiagnosticTime } from '../diagnostics/fields.js';
 import { resolveDeepCleanAiBatchMode } from './aiPlanning.js';
+import { getAiProvider } from '../aiRewrite/providers.js';
 
 export const deepCleanDiagnosticsStorageKey = 'ultimate_purifier_ai_rewrite_deep_clean_diagnostics_v1';
 export const recentAiFailureLimit = 10;
@@ -116,6 +117,9 @@ export function projectDeepCleanSafeDiagnostic(record) {
         if (projected.mode.processingMode === 'program-ai' && ['balanced', 'preset'].includes(record.mode.aiBatchMode)) {
             projected.mode.aiBatchMode = record.mode.aiBatchMode;
         }
+        if (projected.mode.processingMode === 'program-ai' && getAiProvider(record.mode.providerId).id === record.mode.providerId) {
+            projected.mode.providerId = record.mode.providerId;
+        }
     }
     if (record.resources && typeof record.resources === 'object') {
         projected.resources = copyExistingNumbers(record.resources, [
@@ -157,6 +161,7 @@ export function createDeepCleanSafeDiagnostic({
             processingMode: String(input.processingMode || ''),
             programApplyPolicy: String(input.programApplyPolicy || ''),
             messageAiScope: String(input.messageAiScope || ''),
+            providerId: input.aiConnection?.providerId,
             model: input.aiConnection?.model,
         };
         if (input.processingMode === 'program-ai') record.mode.aiBatchMode = resolveDeepCleanAiBatchMode(input);

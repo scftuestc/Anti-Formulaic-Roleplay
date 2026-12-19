@@ -1,5 +1,7 @@
 import { buildAiRewriteGenerateRawConfig, callAiRewriteGenerateRaw, getAiRewriteTransport } from '../aiRewrite/generation.js';
 import { AiProxyResponseError } from '../aiRewrite/isolatedRequest.js';
+import { getAiProviderIssue } from '../aiRewrite/providers.js';
+import { getAiSettings } from '../aiRewrite/task.js';
 import { safeAiRequestError } from '../aiRewrite/debug.js';
 import { beginAiCommunication, snapshotAiCommunicationRequest } from '../aiRewrite/communicationMonitor.js';
 import { waitForTavernHelperGenerationApi } from '../integrations/tavernHelper.js';
@@ -35,12 +37,15 @@ function getFrozenAiSettings(run) {
 }
 
 export async function getDeepCleanAiTransportIssue(signal) {
-    if (getAiRewriteTransport() !== 'tavern-helper-custom-api' || await waitForTavernHelperGenerationApi({ signal })) return null;
+    const hasTransport = getAiRewriteTransport() !== 'tavern-helper-custom-api' || await waitForTavernHelperGenerationApi({ signal });
+    const providerIssue = getAiProviderIssue(getAiSettings().providerId);
+    if (providerIssue) return providerIssue;
+    if (hasTransport) return null;
     return '普通 SillyTavern 的程序 + AI 深度净化需要酒馆助手提供 generateRaw 和 stopGenerationById。请启用或更新酒馆助手，或改用“仅程序”模式。';
 }
 
 function hasCompleteConnection(aiSettings) {
-    return Boolean(aiSettings.baseUrl && aiSettings.apiKey && aiSettings.model);
+    return Boolean(aiSettings.baseUrl && aiSettings.apiKey?.trim() && aiSettings.model);
 }
 
 function classifyRequestFailure(error, fallback) {

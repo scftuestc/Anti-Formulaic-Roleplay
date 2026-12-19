@@ -9,6 +9,7 @@ import { compileProcessors } from '../rules/engine.js';
 import { recordAiRewriteDebug } from './debug.js';
 import { getAiRewriteTransport, getTavernHelperGenerationApi } from './generation.js';
 import { parseAiRequestOptions } from './requestOptions.js';
+import { getAiProviderIssue, snapshotAiConnection } from './providers.js';
 import { aiRewriteState } from './state.js';
 
 // Owns settings access/snapshots, configuration and message-id checks, task identity,
@@ -52,12 +53,7 @@ export function snapshotAiRewriteTaskSettings(settings, aiSettings) {
         programProcessors,
         aiSettings: {
             enabled: aiSettings?.enabled,
-            baseUrl: aiSettings?.baseUrl,
-            apiKey: aiSettings?.apiKey,
-            model: aiSettings?.model,
-            excludedParameters: String(aiSettings?.excludedParameters || ''),
-            additionalParameters: String(aiSettings?.additionalParameters || ''),
-            streamingEnabled: aiSettings?.streamingEnabled === true,
+            ...snapshotAiConnection(aiSettings),
             temperature: aiSettings?.temperature,
             topP: aiSettings?.topP,
             topK: aiSettings?.topK,
@@ -175,9 +171,11 @@ export function getAiConfigIssue(aiSettings) {
         };
     }
 
+    const providerIssue = getAiProviderIssue(aiSettings.providerId);
+    if (providerIssue) return { code: 'unsupported-provider', reason: providerIssue };
     const missingConfig = [];
     if (!String(aiSettings.baseUrl || '').trim()) missingConfig.push('Base URL');
-    if (!String(aiSettings.apiKey || '')) missingConfig.push('API Key');
+    if (!String(aiSettings.apiKey || '').trim()) missingConfig.push('API Key');
     if (!String(aiSettings.model || '').trim()) missingConfig.push('模型');
     if (missingConfig.length > 0) {
         return {

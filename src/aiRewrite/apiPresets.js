@@ -1,22 +1,23 @@
 // API presets include sampling settings shared with rulesets, but never own prompts or rules.
 import { defaultAiRewriteSettings, normalizeAiSamplingSettings } from '../settings/defaults.js';
 import { normalizeOptionalXmlTagNameInput } from '../scope/model.js';
+import { snapshotAiConnection } from './providers.js';
 
-export function normalizeAiModelOptions(options) {
+export function normalizeAiModelOptions(options, providerId) {
     if (!Array.isArray(options)) return [];
-    return [...new Set(options.map(value => String(value || '').trim()).filter(Boolean))];
+    let ids = options.map(value => typeof value === 'string' ? value.trim() : '').filter(Boolean);
+    if (providerId === 'gemini') ids = ids.map(id => id.replace(/^models\//, ''));
+    if (providerId === 'openai' || providerId === 'gemini') {
+        ids = ids.filter(id => id && !/(^|-)(embedding|whisper|tts|transcribe|image|imagen|dall-e|realtime|moderation|sora|veo)(-|$)/i.test(id));
+    }
+    return [...new Set(ids)];
 }
 
 export function normalizeAiApiPresetEntry(value) {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
     return {
-        baseUrl: String(value.baseUrl || '').trim(),
-        apiKey: String(value.apiKey || ''),
-        model: String(value.model || '').trim(),
-        modelOptions: normalizeAiModelOptions(value.modelOptions),
-        excludedParameters: String(value.excludedParameters || ''),
-        additionalParameters: String(value.additionalParameters || ''),
-        streamingEnabled: value.streamingEnabled === true,
+        ...snapshotAiConnection(value),
+        modelOptions: normalizeAiModelOptions(value.modelOptions, value.providerId),
         ...normalizeAiSamplingSettings(value),
         xmlScopeTag: normalizeOptionalXmlTagNameInput(value.xmlScopeTag, defaultAiRewriteSettings.xmlScopeTag),
     };

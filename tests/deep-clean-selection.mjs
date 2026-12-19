@@ -106,6 +106,23 @@ for (const [protect, skip] of [[true, true], [false, true], [true, false], [fals
     });
 }
 
+test('Deep Clean blocks catalog-only AI before reading, but still allows program-only cleaning', async t => {
+    const settings = makeSettings({ presets: { fixture: { rules: [] } } });
+    Object.assign(settings.aiRewrite, { providerId: 'gemini', apiKey: 'fixture', model: 'fixture' });
+    const paths = selectionHost(t, settings);
+    globalThis.Luker = { getContext() {} };
+    const selection = await startDeepCleanRun();
+    selection.processingMode = 'program-ai';
+    selection.characterKeys = ['fixture.png'];
+    await assert.rejects(runDeepCleanScan(), /Gemini.*拉取模型/u);
+    assert.equal(getDeepCleanInitialSelection(), selection);
+    assert.equal(paths.includes('/api/characters/get'), false);
+    selection.processingMode = 'program';
+    const { input } = await runDeepCleanScan();
+    assert.equal(input.aiConnection.providerId, 'gemini');
+    assert.ok(Object.isFrozen(input.aiConnection));
+});
+
 test('Deep Clean capability failure keeps the same selection without reading content', async (t) => {
     t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
     const paths = selectionHost(t);

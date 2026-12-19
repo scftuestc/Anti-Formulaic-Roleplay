@@ -81,6 +81,7 @@ function stripAiConnectionFields(value) {
         value.forEach(stripAiConnectionFields);
         return value;
     }
+    delete value.providerId;
     delete value.baseUrl;
     delete value.apiKey;
     delete value.model;

@@ -13,7 +13,7 @@
 | 范围标签/正文保护 | `scope/model.js`、`rules/engine.js`、`aiRewrite/matching.js`、`aiRewrite/planning.js`、`deepClean/aiPlanning.js`、`scope/events.js`、`scope/view.js`、`dom/protection.js` | [缺测区](testing.md#已知缺测区) | `scope-tags`、`rules-input`、`rewrite-targets`、`deep-clean-planning`、`diff-button-live` |
 | 句子切分/AI 目标 | `text/sentences.js`、`aiRewrite/matching.js` | C-05；P-14 | `text-sentences`、`manual-rebase`、`rewrite-targets`、`boundary-*` |
 | AI Prompt/响应协议 | `aiRewrite/planning.js`、`response.js`、`requestOptions.js`，默认全局提示词在 `settings/defaults.js`，默认规则集附加约束在 `presets/builtinPrompt.js` | C-14、C-26 | `request-options`、`boundary-writeback`、`privacy`、`ai-prompt`、`builtin-preset`、`deep-clean-planning`、`deep-clean-execution` |
-| 宿主识别/AI 传输/模型列表 | `integrations/luker.js`、`tavernHelper.js`、`aiRewrite/generation.js`、`isolatedRequest.js`、`modelList.js`、`settingsEvents.js`、`apiPresetEvents.js` | [硬边界](#硬边界) 6，C-25、C-28，P-21、P-23 | `luker-host`、`tavern-helper-boundary`、`streaming`、`ai-transport`、`sillytavern-lifecycle` |
+| 宿主识别/AI 传输/模型列表 | `integrations/luker.js`、`tavernHelper.js`、`aiRewrite/generation.js`、`isolatedRequest.js`、`providers.js`、`modelList.js`、`settingsEvents.js`、`apiPresetEvents.js` | [硬边界](#硬边界) 6，C-25、C-28，P-21、P-23 | `luker-host`、`tavern-helper-boundary`、`streaming`、`ai-transport`、`sillytavern-lifecycle` |
 | 输入框按钮/旧脚本维护 | `aiRewrite/composerButton.js`、`chat/cleanse.js`、`integrations/legacyMaintenance.js`、`src/events.js` | [硬边界](#硬边界) 9，P-23 | `composer-button`、`legacy-maintenance`、`tavern-helper-boundary`、`boot-guard` |
 | AI 回抄/边界 | `aiRewrite/boundary*.js`、`narrationCopies.js`、`adjacentContinuation.js` | C-05、C-14；P-14 | `boundary-dialogue`、`boundary-writeback`、`narration-copies`、`adjacent-continuation` |
 | 流式视觉预览 | `host/streaming.js`、`host/generationLifecycle.js`、`rules/engine.js`、`dom/streaming.js` | C-03、C-28，P-01 | `streaming-final-text`、`sillytavern-lifecycle`、`finalization` |
@@ -111,6 +111,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/aiRewrite/generation.js` | 改写请求编排、传输选择和按 ID 取消，Deep Clean 复用底层调用 | `getAiRewriteTransport`、`requestAiRewrite`、`callAiRewriteGenerateRaw` |
 | `src/aiRewrite/responseDiagnostics.js` | 从 JSON、流式增量和助手结果提取有限的响应类型、结束原因、长度和令牌用量，不保存正文或推理内容 | `collectAiResponseDiagnostics`、`projectAiResponseDiagnostics` |
 | `src/aiRewrite/isolatedRequest.js` | quiet chat-completions 代理、SSE 处理和 Luker 的 custom 模型列表 | `hasRuleRouter`、`requestAiRewriteViaProxy`、`requestAiModelListViaProxy` |
+| `src/aiRewrite/providers.js` | 供应商模板、固定地址与改写能力。API 预设、迁移、普通改写任务和 Deep Clean 共用连接快照。旧配置保留自定义地址，规则集不保存供应商 | `getAiProvider`、`getAiProviderIssue`、`resolveAiEndpoint`、`snapshotAiConnection` |
 | `src/aiRewrite/settingsEvents.js` | AI 设置输入仅刷新相关字段和保存提示。切换 API 预设后同步表单和规则集保存提示 | `bindAiSettingsEvents`、`updateAiRewriteSetting`、`syncAiRewriteSettingsUI` |
 | `src/aiRewrite/modelList.js` | 模型拉取、连接状态与手填模型。按请求序号、启用状态、地址和密钥核对响应，切换 API 预设时即使连接相同也废弃旧请求 | `runAiModelsHealthCheck`、`resetAiApiCheckState`、`syncAiModelControl` |
 | `src/aiRewrite/apiPresetEvents.js` | API 预设选择、另存、重命名和删除。覆盖、放弃修改和删除共用确认队列，操作前复核 AI 设置、当前选择和目标预设 | `bindAiApiPresetEvents`、`syncAiApiPresetSelect` |
@@ -252,7 +253,7 @@ index.js（唯一直接导入宿主模块的组合根）
 
 ### 6. Deep Clean
 
-`startDeepCleanRun` → 选择资源 → 冻结输入 → 读取与扫描 → Program 处理（可选 AI）→ 审核或直接应用 → 分单元写入 → 汇总。仅助手传输需预检生成与取消能力，失败时保留初始选择，不冻结或读取资源（C-25、C-28）。
+`startDeepCleanRun` → 选择资源 → 冻结输入 → 读取与扫描 → Program 处理（可选 AI）→ 审核或直接应用 → 分单元写入 → 汇总。程序 + AI 先检查模板是否支持改写，助手传输还需预检生成与取消能力，失败时保留初始选择，不冻结或读取资源（C-25、C-28）。
 
 两种应用方式共用 `persistApplyBatch`，无全局回滚。各资源写前复核见 [P-09](pitfalls.md#p-09-deep-clean-只校验目标条目就整文件写回)。服务端已接受写入但校验或实时同步失败时提示复核。写入中停止会进入 `stopping`，取消 AI 预处理、阻止后续保存，等当前回执返回后汇总并释放运行。被替换的运行只能收集自己的回执，不能更新新工作区或写终态诊断。
 

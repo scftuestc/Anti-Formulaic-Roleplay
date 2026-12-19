@@ -3,6 +3,7 @@ import { normalizeAiSamplingSettings } from '../settings/defaults.js';
 import { logger } from '../log.js';
 import { recordAiRewriteDebug, safeAiRequestError } from './debug.js';
 import { parseAiRequestOptions } from './requestOptions.js';
+import { getAiProviderIssue, resolveAiEndpoint } from './providers.js';
 import { AiProxyResponseError, aiRewriteProxyEndpoint, buildAiRewriteProxyBody, hasRuleRouter, requestAiRewriteViaProxy } from './isolatedRequest.js';
 import { isLukerHost } from '../integrations/luker.js';
 import { getTavernHelperGenerationApi, getTavernHelperRawGenerationApi, waitForTavernHelperGenerationApi, waitForTavernHelperRawGenerationApi } from '../integrations/tavernHelper.js';
@@ -15,13 +16,17 @@ export function getAiRewriteTransport() {
 }
 
 export function buildAiRewriteGenerateRawConfig(prompt, aiSettings = {}, generationId = '') {
+    const { providerId, baseUrl, apiKey } = resolveAiEndpoint(aiSettings);
+    const providerIssue = getAiProviderIssue(providerId);
+    if (providerIssue) throw new Error(providerIssue);
+    if (providerId !== 'custom' && !apiKey) throw new Error('请为当前供应商填写 API Key。');
     const sampling = normalizeAiSamplingSettings(aiSettings);
     const customIncludeBody = {
         response_format: { type: 'json_object' },
     };
     const customApi = {
-        apiurl: String(aiSettings.baseUrl || '').trim(),
-        key: String(aiSettings.apiKey || ''),
+        apiurl: baseUrl,
+        key: apiKey,
         model: String(aiSettings.model || '').trim(),
         source: 'custom',
         temperature: sampling.temperature,

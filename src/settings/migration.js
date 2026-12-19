@@ -3,6 +3,7 @@
  */
 import { getAppContext } from '../host/appContext.js';
 import { normalizeAiApiPresetEntry, normalizeAiModelOptions } from '../aiRewrite/apiPresets.js';
+import { snapshotAiConnection } from '../aiRewrite/providers.js';
 
 import { aiRewritePromptProtocolVersion, applyGemini31TemperatureMigration, defaultAiRewriteSettings, defaultSettings, extensionName, modifiedExtensionName, legacyExtensionName, isKnownBuiltInAiRewritePrompt, migrateKnownAiRewritePrompt, needsCustomGlobalPromptMigrationConfirmation, normalizeAiSamplingSettings, normalizeDiffTrackedMessageLimit, normalizeShujukuAutoProgramRewriteEnabled, resolveCustomGlobalPromptMigration } from './defaults.js';
 import { markRulesDataDirty } from '../rules/state.js';
@@ -55,15 +56,10 @@ function normalizeAiRewriteSettings(settings) {
     next.autoTriggerEnabled = next.autoTriggerEnabled === true;
     next.enabledDefaultApplied = next.enabledDefaultApplied === true;
     delete next.streamingRoughPreview;
-    next.baseUrl = String(next.baseUrl || '').trim();
-    next.apiKey = String(next.apiKey || '');
-    next.model = String(next.model || '').trim();
-    next.modelOptions = normalizeAiModelOptions(next.modelOptions);
+    Object.assign(next, snapshotAiConnection(next));
+    next.modelOptions = normalizeAiModelOptions(next.modelOptions, next.providerId);
     next.apiPresets = normalizeAiApiPresets(next.apiPresets);
     next.activeApiPreset = String(next.activeApiPreset || '').trim();
-    next.excludedParameters = String(next.excludedParameters || '');
-    next.additionalParameters = String(next.additionalParameters || '');
-    next.streamingEnabled = next.streamingEnabled === true;
     if (!Object.prototype.hasOwnProperty.call(next.apiPresets, next.activeApiPreset)) next.activeApiPreset = '';
     next.gemini31TemperatureMigrationApplied = current.gemini31TemperatureMigrationApplied === true;
     applyGemini31TemperatureMigration(next);
