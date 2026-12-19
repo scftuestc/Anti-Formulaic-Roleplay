@@ -36,10 +36,10 @@
 
 ## P-01 流式预览被当成终稿写回
 
-- **现象**：AI 规则候选或流式临时替换进入聊天正文，刷新后仍在。
+- **现象**：AI 规则候选或流式临时替换进入聊天正文，或仅残留在界面，导致显示与保存的正文不一致。
 - **根因**：把 `streamingFrame.programText` 直接当成最终 Program 结果；流式 frame 只是视觉投影，包含临时替换和 AI 候选。
-- **当前防护**：`chat/cleanse.js` 的 `cleanseMessageDataAtIndex` 始终从源文本调用 `applyScopedReplacements`。绘制前复核当前生成、processor、消息、Swipe 和原文，终稿或宿主报错撤销待绘制帧。Luker 自动续写中间轮也会传 `isFinal: true`，`host/streaming.js` 按外层 `suppressEmit` 将这帧限制为预览。真正终稿也会传 `deferEmit`，不能据此跳过终稿。
-- **回归**：`tests/streaming-final-text.mjs` 模拟两轮生成，使用跨轮匹配、重复执行会再次改变正文的规则，核对原文、Swipe、Diff 和插件保存次数。
+- **当前防护**：`chat/cleanse.js` 的 `cleanseMessageDataAtIndex` 始终从源文本调用 `applyScopedReplacements`。绘制前复核当前生成、processor、消息、Swipe 和原文，终稿或宿主报错撤销待绘制帧。Luker 自动续写中间轮也会传 `isFinal: true`，`host/streaming.js` 按外层 `suppressEmit` 将这帧限制为预览。真正终稿也会传 `deferEmit`，不能据此跳过终稿。此时宿主已重绘正文，禁止再次绘制预览，避免正文没变时临时替换残留。
+- **回归**：`tests/streaming-final-text.mjs` 模拟两轮生成，使用跨轮匹配、重复执行会再次改变正文的规则，核对原文、Swipe、Diff 和插件保存次数。另模拟两宿主关闭自动改写、仅命中 AI 候选时的终帧显示。
 - **禁止**：为了“保持流式视觉一致”直接提交预览帧；在 UI/流式模块里另跑终稿规则。
 - **剩余风险**：宿主 processor 的补丁与宿主版本耦合，仍需真机验证。
 

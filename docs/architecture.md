@@ -209,7 +209,7 @@ index.js（唯一直接导入宿主模块的组合根）
 
 - 目标失效或用户已改动正文时，保留原有 Diff，丢弃本次自动任务。
 - 校验通过且 AI 不拥有终稿时，`performIncrementalCleanse` → `applyScopedReplacements` → `commitCurrentMessageText` → 写 Program 阶段元数据 → 裁剪 → 有变化时合并入队（C-10）。
-- 流式期间，普通进度在同一动画帧内只对宿主最新提交的完整正文执行一次 `applyStreamingProgram`，仅更新视觉预览。AI 范围检测随宿主进度执行。`isFinal` 先撤销待绘制帧，再同步处理宿主提交的文本。无 `requestAnimationFrame` 时也同步预览。
+- 流式期间，普通进度在同一动画帧内只对宿主最新提交的完整正文执行一次 `applyStreamingProgram`，仅更新视觉预览。AI 范围检测随宿主进度执行。无 `requestAnimationFrame` 时同步预览。`isFinal` 先撤销待绘制帧，真正终帧保留宿主刚渲染的正文，不再覆盖为临时候选。
 - Luker 自动续写中间轮的 `suppressEmit` 限制该轮末帧只做预览。续写沿用同一消息和 Swipe，换用新的生成会话与流式处理器。末轮以宿主拼接的完整正文为准，随后收到的 `MESSAGE_RECEIVED` 不重复净化（P-01）。
 
 ### 3. 自动 AI 改写

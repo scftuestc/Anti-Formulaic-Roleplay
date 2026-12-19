@@ -48,7 +48,7 @@ node --test tests/persistence.mjs
 | [finalization.mjs](../tests/finalization.mjs) | 终稿归属、延迟提交与失败回退、编辑和任务过期保护、独立手动任务隔离、重置后解除绑定、AI 目标消失时只提交一次 Program。切换 Swipe 或删除消息只取消目标任务，删除中间 Swipe 后重排 Diff 并保存一次 |
 | [finalization-requests.mjs](../tests/finalization-requests.mjs) | 模拟时钟验证调度到期前 1 毫秒取消、到期不发请求，以及在途请求取消、用户编辑后禁止回退、分组重试、格式错误回退和原样响应的写入日志 |
 | [finalization-progress.mjs](../tests/finalization-progress.mjs) | 进度提示终止延迟响应、关闭提示后继续执行、旧提示不能终止当前任务 |
-| [streaming-final-text.mjs](../tests/streaming-final-text.mjs) | 同帧合并、过期帧失效、无帧回退、XML 提前调度、Program 终稿排除 AI 候选。模拟 Luker 自动续写更换处理器、中间轮不保存、合并终稿只写一次及延后回执，覆盖异常退出与普通宿主结束回调 |
+| [streaming-final-text.mjs](../tests/streaming-final-text.mjs) | 同帧合并、过期帧失效、无帧回退、XML 提前调度、Program 终稿排除 AI 候选。两宿主关闭自动改写后，纯 AI 命中的终帧显示与正文、Swipe 和 Diff 一致。模拟 Luker 自动续写更换处理器、中间轮不保存、合并终稿只写一次及延后回执，覆盖异常退出与普通宿主结束回调 |
 | [manual-rebase.mjs](../tests/manual-rebase.mjs) | 手动改写、编辑后 rebase、取消/过期、空正文、三种 Swipe 形态 |
 
 ### 传输、参数、隐私与日志
@@ -177,7 +177,7 @@ node --test tests/persistence.mjs
 | 启动 | 首次加载、重复启动、守卫内初始化失败后再次触发、按钮同步失败后继续启动。设置迁移发生在守卫外 |
 | 范围标签 | 用同名嵌套标签和未闭合后接完整标签的文本，分别检查保护模式和仅处理标签内模式。核对流式预览、终稿、Deep Clean 扫描与审核。只发送 XML 正文时，在 AI 上下文中确认外层保护内容没有进入请求 |
 | 内置全局提示词 | 同句包含待改表达和规则明确保留的用法时，核对只改前者、返回完整目标。对比冗余否定铺垫和逐项陈述的否定事实，后者应逐项保留。Deep Clean 同批多条目时，核对各自的规则与上下文没有串用。自动化仅核对提示词和协议，模型执行效果需实测 |
-| 流式 AI | 高频预览与跨段正则、停止或切换后无旧帧回绘、提前请求、终稿所有权、取消、空响应、异常 JSON。Luker 自动续写中间轮不提交或保存，合并终稿只处理一次。普通 SillyTavern 主聊天流式期间启动/取消插件 AI 不互相干扰，发送/停止按钮不被后台请求占用 |
+| 流式 AI | 高频预览与跨段正则、停止或切换后无旧帧回绘、提前请求、终稿所有权、取消、空响应、异常 JSON。在两宿主关闭自动改写，仅命中 AI 临时替换时核对终帧和重载后的正文。Luker 自动续写中间轮不提交或保存，合并终稿只处理一次。普通 SillyTavern 主聊天流式期间启动/取消插件 AI 不互相干扰，发送/停止按钮不被后台请求占用 |
 | 非流式 AI | 终稿事件上调度符合条件的 AI 任务，核对成功写回、失败回退 Program 和用户编辑后放弃旧结果。新 Swipe 槽未物化时延迟保存 |
 | 用户编辑 | 自动任务 stale；手动改写保留编辑尾部 |
 | Swipe | 切换、删除、Difference 元数据重编号。新建非流式分支，延长渲染监听时间，分别核对普通净化、AI 成功与回退的保存快照和重载后的分支正文 |

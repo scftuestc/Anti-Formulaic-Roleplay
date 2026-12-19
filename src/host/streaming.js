@@ -59,8 +59,8 @@ function createStreamingPreview(processor, session) {
         projectStreamingDiffButton(messageId);
     }
 
-    function update(messageId, text, swipeId, isFinal) {
-        if (isFinal || typeof globalThis.requestAnimationFrame !== 'function') {
+    function update(messageId, text, swipeId, intermediate) {
+        if (intermediate || typeof globalThis.requestAnimationFrame !== 'function') {
             render(messageId, text);
             return;
         }
@@ -157,9 +157,13 @@ function installStreamingProcessorProgram(finalizeCommittedMessage) {
                 generationId: processorGenerationId, chatId: processorChatId, chat, source: 'streaming-committed',
             });
             if (!resolution.ok) return result;
-            preview.update(numericMessageId, committedText, committedMessage.swipe_id, isFinal === true);
-            if (intermediate) return result;
-            if (isFinal === true) processorSession.streamingChoices.length = 0;
+            // Both hosts already rendered the final text. An unchanged commit won't repaint it.
+            if (isFinal === true && !intermediate) {
+                processorSession.streamingChoices.length = 0;
+            } else {
+                preview.update(numericMessageId, committedText, committedMessage.swipe_id, intermediate);
+                if (intermediate) return result;
+            }
             if (committedText) {
                 maybeNotifyAiRewriteReadyFromStreamingText(numericMessageId, committedText, {
                     generationId: processorGenerationId,

@@ -97,7 +97,11 @@ function previewFixture(t, withFrames = true) {
         },
     });
     const processor = {
-        async onProgressStreaming(id, text) { chat[id].mes = text.trim(); return text; },
+        async onProgressStreaming(id, text) {
+            chat[id].mes = text.trim();
+            surface.innerHTML = chat[id].mes;
+            return text;
+        },
         async finalizeIntermediaryMessage(id, text) {
             await this.onProgressStreaming(id, text, true);
             const msg = chat[id];
@@ -121,7 +125,7 @@ function previewFixture(t, withFrames = true) {
         frames.clear();
         pending.forEach(callback => callback());
     }
-    return { chat, host, settings, processor, rendered, frames, paint };
+    return { chat, host, settings, processor, rendered, frames, paint, surface };
 }
 
 function previewHost(t, withFrames) {
@@ -213,6 +217,42 @@ test('stream previews coalesce on the latest full host text without delaying the
     assert.deepEqual(rendered, ['X X?', 'X X? X']);
 });
 
+for (const [name, options] of [
+    ['Luker', { unlockUI: false, deferEmit: true }],
+    ['SillyTavern', { unlockUI: true }],
+]) {
+    test(`${name} leaves the host final visible after an AI-only preview with automatic rewriting off`, async t => {
+        const { chat, host, settings, processor, surface, rendered, paint } = previewFixture(t);
+        const events = installHostEvents(t, ['GENERATION_STARTED', 'STREAM_TOKEN_RECEIVED']);
+        settings.aiRewrite.autoTriggerEnabled = false;
+        host.updateMessageBlock = t.mock.fn();
+        initAppContext({ getStreamingProcessor: () => processor });
+        t.after(() => {
+            resetIncrementalChatSaveState();
+            resetAiRewriteRuntimeState();
+        });
+        bindHostLifecycleEvents();
+        chat[0] = { is_user: true, mes: 'start' };
+        events.emit('GENERATION_STARTED', 'normal', {}, false);
+        const msg = { ...makeAssistantMessage(''), swipe_id: 0, swipes: [''], swipe_info: [{}] };
+        chat.push(msg);
+        events.emit('STREAM_TOKEN_RECEIVED', 'Hi!');
+        await processor.onProgressStreaming(1, 'Hi!');
+        paint();
+        assert.equal(surface.innerHTML, 'Hi?');
+        await processor.finalizeIntermediaryMessage(1, 'Hi!', options);
+        paint();
+        assert.equal(msg.mes, 'Hi!');
+        assert.deepEqual(msg.swipes, [msg.mes]);
+        assert.equal(surface.innerHTML, msg.mes);
+        assert.deepEqual(rendered, ['Hi?']);
+        assert.equal(host.updateMessageBlock.mock.callCount(), 0);
+        assert.deepEqual(getMessageDiffMeta(msg), {
+            originalMes: msg.mes, programMes: msg.mes, aiMes: null, reverted: false,
+        });
+    });
+}
+
 test('Luker auto-continue and the actual final frame supersede queued previews immediately', async t => {
     const { processor, rendered, finals, paint } = previewHost(t);
     await processor.onProgressStreaming(0, 'ab old');
@@ -223,7 +263,7 @@ test('Luker auto-continue and the actual final frame supersede queued previews i
     await processor.finalizeIntermediaryMessage(0, 'ab done!', { deferEmit: true });
     assert.deepEqual(finals, ['ab done!']);
     paint();
-    assert.deepEqual(rendered, ['X round', 'X done?']);
+    assert.deepEqual(rendered, ['X round']);
 });
 
 test('a final host callback cancels the pending preview before awaiting the host', async t => {
@@ -232,7 +272,7 @@ test('a final host callback cancels the pending preview before awaiting the host
     const finishing = processor.onProgressStreaming(0, 'ab', true);
     paint();
     await finishing;
-    assert.deepEqual(rendered, ['X']);
+    assert.deepEqual(rendered, []);
 });
 
 test('closing the AI scope schedules the request before the next visual frame', async t => {
