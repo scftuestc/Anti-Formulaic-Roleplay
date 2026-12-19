@@ -1,33 +1,43 @@
 /** Owns host DOM observation, Diff-button projection, and chat-input rewriting. Finalized message text is not mutated here. */
-import { getAppContext } from '../host/appContext.js';
 import { streamingRuntimeState } from '../host/streamingState.js';
 import { applyScopedReplacementsWithTrackedRanges, buildProcessors } from '../rules/engine.js';
 import { isAllowedChatInputElement, isProtectedNode } from './protection.js';
 import { syncPersonaDescriptionProtectionControl } from '../ui/personaProtection.js';
-import { getLatestTrackableDiffIndices, isAssistantMessage } from '../diff/tracking.js';
 import { resolveMessageIndexFromDomNode } from './message.js';
 
-let isPurifying = false;
+const subtreeChanges = { childList: true, subtree: true };
 
-export function initPersonaProtectionObserver() {
-    syncPersonaDescriptionProtectionControl();
-    const personaProtectionIntervalId = setInterval(syncPersonaDescriptionProtectionControl, 1000);
-    window.addEventListener('beforeunload', () => clearInterval(personaProtectionIntervalId), { once: true });
+function containsMatch(nodes, selector) {
+    for (const node of nodes) {
+        if (node.nodeType === 1 && (node.matches(selector) || node.querySelector(selector))) return true;
+    }
+    return false;
 }
 
-function collectMessageNodes(node, bucket) {
-    if (!node || node.nodeType !== 1) return;
-    if (node.matches?.('.mes')) bucket.push(node);
-    node.querySelectorAll?.('.mes').forEach((mes) => bucket.push(mes));
-}
-
-function collectDiffButtonIndex(messageNode, retainedDiffIndices, touchedMessageIndices) {
-    const { chat } = getAppContext();
-    const index = resolveMessageIndexFromDomNode(messageNode);
-    if (index < 0 || !Array.isArray(chat) || !isAssistantMessage(chat[index])) return -1;
-    if (!retainedDiffIndices.has(index) || touchedMessageIndices.has(index)) return -1;
-    touchedMessageIndices.add(index);
-    return index;
+function collectDiffButtonIndices(mutations) {
+    const indices = new Set();
+    const addMessage = node => {
+        const index = resolveMessageIndexFromDomNode(node);
+        if (index >= 0) indices.add(index);
+    };
+    for (const { target, addedNodes, removedNodes = [] } of mutations) {
+        const owner = target.closest?.('.mes');
+        if (owner) {
+            if (target.closest('.mes_text, .mes_reasoning')) continue;
+            // The host may replace a toolbar, its contents or the swipe block independently.
+            const rebuilt = target.closest('.mes_buttons')
+                ? Array.from(addedNodes).some(node => node.nodeType === 1 && !node.matches('.blai-diff-btn'))
+                : containsMatch(addedNodes, '.mes_buttons, .swipeRightBlock');
+            if (rebuilt || containsMatch(removedNodes, '.blai-diff-btn')) addMessage(owner);
+            continue;
+        }
+        for (const node of addedNodes) {
+            if (node.nodeType !== 1) continue;
+            if (node.matches?.('.mes')) addMessage(node);
+            else node.querySelectorAll?.('.mes').forEach(addMessage);
+        }
+    }
+    return indices;
 }
 
 function rewriteChatInput(field) {
@@ -73,53 +83,78 @@ function observeChatInput() {
 }
 
 export function initDomObserver({ injectDiffButtons }) {
-    const chatObserver = new MutationObserver((mutations) => {
-        if (isPurifying || streamingRuntimeState.isStreamingGeneration === true) return;
+    function project(mutations) {
+        if (streamingRuntimeState.isStreamingGeneration) return;
+        const indices = collectDiffButtonIndices(mutations);
+        if (indices.size) injectDiffButtons([...indices]);
+    }
 
-        const retainedDiffIndices = new Set(getLatestTrackableDiffIndices());
-        const touchedMessageIndices = new Set();
-        isPurifying = true;
-        try {
-            for (let mi = 0; mi < mutations.length; mi++) {
-                const m = mutations[mi];
-                // A host can replace only a message's toolbar, without adding
-                // another .mes node. Restore its controls after that render.
-                const owner = (m.target.nodeType === 1 ? m.target : m.target.parentElement)?.closest?.('.mes');
-                if (owner) collectDiffButtonIndex(owner, retainedDiffIndices, touchedMessageIndices);
-                for (let ni = 0; ni < m.addedNodes.length; ni++) {
-                    const node = m.addedNodes[ni];
-                    if (node.nodeType === 1) {
-                        const messageNodes = [];
-                        collectMessageNodes(node, messageNodes);
-                        messageNodes.forEach((mesNode) => {
-                            collectDiffButtonIndex(mesNode, retainedDiffIndices, touchedMessageIndices);
-                        });
-                    }
-                }
-            }
-        } finally {
-            chatObserver.takeRecords();
-            if (touchedMessageIndices.size > 0) injectDiffButtons([...touchedMessageIndices]);
-            isPurifying = false;
-        }
+    const chatObserver = new MutationObserver(project);
+    const shadowObserver = new MutationObserver(project);
+    const personaObserver = new MutationObserver(mutations => {
+        const needsControl = mutations.some(({ addedNodes, removedNodes }) =>
+            containsMatch(addedNodes, '[data-for="persona_description"], #persona_description, [name="persona_description"]')
+            || containsMatch(removedNodes, '.blai-persona-description-protect-toggle'));
+        if (needsControl) syncPersonaDescriptionProtectionControl();
     });
 
-    const chatEl = document.getElementById('chat');
-    if (chatEl) chatObserver.observe(chatEl, { childList: true, subtree: true, characterData: true });
-
-    let currentTheaterShadow = null;
-    const theaterIntervalId = setInterval(() => {
-        const theaterHost = document.querySelector('#t-output-content .t-shadow-host');
-        if (theaterHost && theaterHost.shadowRoot) {
-            if (currentTheaterShadow !== theaterHost) {
-                chatObserver.observe(theaterHost.shadowRoot, { childList: true, subtree: true, characterData: true });
-                currentTheaterShadow = theaterHost;
-            }
-        } else {
-            currentTheaterShadow = null;
+    let chat, drawer, theater, shadowHost, shadowTimer;
+    function connectShadow() {
+        // attachShadow does not fire a childList mutation. Probe only the waiting host.
+        const root = shadowHost.shadowRoot;
+        if (!root) {
+            shadowTimer = setTimeout(connectShadow, 800);
+            return;
         }
-    }, 800);
-    window.addEventListener('beforeunload', () => clearInterval(theaterIntervalId), { once: true });
+        shadowObserver.observe(root, subtreeChanges);
+        project([{ target: root, addedNodes: root.children }]);
+    }
+    function syncShadowHost() {
+        const next = theater?.querySelector('.t-shadow-host');
+        if (next === shadowHost) return;
+        clearTimeout(shadowTimer);
+        shadowObserver.disconnect();
+        shadowHost = next;
+        if (shadowHost) connectShadow();
+    }
 
+    const theaterObserver = new MutationObserver(syncShadowHost);
+    const mounts = new MutationObserver(syncMounts);
+    function syncMounts() {
+        const nextChat = document.getElementById('chat');
+        const nextDrawer = document.getElementById('persona-management-button');
+        const nextTheater = document.getElementById('t-output-content');
+        if (nextChat !== chat) {
+            chatObserver.disconnect();
+            if (nextChat) {
+                chatObserver.observe(nextChat, subtreeChanges);
+                if (chat !== undefined) project([{ target: nextChat, addedNodes: nextChat.children }]);
+            }
+            chat = nextChat;
+        }
+        if (nextDrawer !== drawer) {
+            personaObserver.disconnect();
+            drawer = nextDrawer;
+            if (drawer) personaObserver.observe(drawer, subtreeChanges);
+            syncPersonaDescriptionProtectionControl();
+        }
+        if (nextTheater !== theater) {
+            theaterObserver.disconnect();
+            theater = nextTheater;
+            if (theater) theaterObserver.observe(theater, subtreeChanges);
+            syncShadowHost();
+        }
+
+        // Watch only direct child changes at mount points, never the entire body subtree.
+        mounts.disconnect();
+        for (const parent of [document.body, document.getElementById('sheld'), document.getElementById('top-settings-holder'), theater?.parentElement]) {
+            if (parent) mounts.observe(parent, { childList: true });
+        }
+    }
+    syncMounts();
+    window.addEventListener('beforeunload', () => {
+        clearTimeout(shadowTimer);
+        for (const observer of [mounts, chatObserver, personaObserver, theaterObserver, shadowObserver]) observer.disconnect();
+    }, { once: true });
     observeChatInput();
 }

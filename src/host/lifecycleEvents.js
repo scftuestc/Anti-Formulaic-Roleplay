@@ -18,7 +18,7 @@ import { getMvuIntegrationSignal } from '../integrations/mvu.js';
 import { discardAutomaticAiRewriteTask, getActiveAiRewriteBranchKeyForMessage, handleAiRewriteGenerationStarted, hasInvalidAiRewriteTarget, isLiveAiRewriteTargetMessage, markAiRewriteFinalCleanseReady, markAiRewriteTargetEdited, recordAiRewriteRuntimeDebug, resetAiRewriteRuntimeState, validateAiRewriteMessageTarget } from '../aiRewrite/index.js';
 import { classifyHostGenerationStart, generationLifecycle } from './generationLifecycle.js';
 import { handleStreamingToken, injectDiffButtonsStreamingSafe, resetStreamingProcessorInstallFailureState } from './streaming.js';
-import { initDomObserver, initPersonaProtectionObserver } from '../dom/observer.js';
+import { initDomObserver } from '../dom/observer.js';
 import { clearPendingShujukuRewrite, markLatestMessageShujukuRewritePending } from '../shujuku/realtime.js';
 import { logger } from '../log.js';
 
@@ -28,7 +28,6 @@ export function initRealtimeInterceptor() {
         getCurrentChat: () => getAppContext().chat,
         onLog: (stage, details) => recordAiRewriteRuntimeDebug(stage, details),
     });
-    initPersonaProtectionObserver();
     initDomObserver({
         injectDiffButtons: injectDiffButtonsStreamingSafe,
     });

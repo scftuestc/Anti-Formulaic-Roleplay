@@ -18,7 +18,7 @@
 | 流式视觉预览 | `host/streaming.js`、`host/generationLifecycle.js`、`rules/engine.js`、`dom/streaming.js` | C-03、C-28，P-01 | `streaming-final-text`、`sillytavern-lifecycle`、`finalization` |
 | AI 终稿/取消/写回保存 | `aiRewrite/runtime.js`、`targets.js`、`execution.js`、`finalization.js`、`task.js`、`apply.js`、`host/lifecycleEvents.js`、`chat/cleanse.js` | C-03～C-06、C-10、C-28，P-01～P-04、P-07、P-23 | `finalization`、`finalization-requests`、`finalization-progress`、`streaming-final-text`、`incremental-save-count`、`streaming`、`ai-transport`、`sillytavern-lifecycle` |
 | 消息/Swipe | `chat/messageBranch.js`、`chat/display.js`、`host/lifecycleEvents.js` | C-01、C-05、C-09、C-21、C-22，P-03、P-06 | `message-branch`、`host-order`、`finalization`、`manual-rebase`、`display-notification-identity`、`diff-button-live` |
-| 消息栏透视按钮 | `diff/view.js`、`dom/observer.js`、`host/lifecycleEvents.js`、`styles/diff.css` | P-22 | `diff-button-live` |
+| 消息栏透视按钮 | `diff/view.js`、`dom/observer.js`、`dom/message.js`、`host/lifecycleEvents.js`、`styles/diff.css` | P-22 | `diff-button-live` |
 | 聊天保存 | `host/context.js`、`chat/persistence.js`、`host/lifecycleEvents.js` | C-08～C-10；P-05～P-08 | `persistence`、`incremental-save-count`、`host-order` |
 | Difference/撤回 | `diff/events.js`、`messageMeta.js`、`state.js`、`compare.js`、`background.js`、`relatedRules.js`、`retention.js` | C-02、C-07、C-10，P-07、P-15 | `diff-compare`、`diff-document`、`diff-related-rules`、`unchanged-targets`、`manual-rebase`、`incremental-save-count` |
 | Deep Clean | `deepClean/lifecycle.js`、`batches.js`、`summary.js`，其他入口见[模块所有权](#deep-clean-与-shujuku) | C-11、C-15～C-18、C-25、C-28，P-09～P-12、P-21、P-23 | `deep-clean-inventory`、`deep-clean-selection`、`deep-clean-planning`、`deep-clean-execution`、`deep-clean-summary`、`deep-clean-view`、`deep-clean-write-safety`、`deep-clean-write-chat`、`deep-clean-write-lifecycle`、`deep-clean-v1-retry`、`streaming`、`ai-transport` |
@@ -127,8 +127,9 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/diff/background.js`、`worker.js` | Difference 文档渲染和 Deep Clean 审核共用的 Worker 调度与取消 | `renderDiffDocumentInBackground`、`compareTextPairsInBackground` |
 | `src/diff/relatedRules.js` | 根据选区和上下文查找相关规则 | `findRelatedRulesForDiffChange` |
 | `src/diff/tracking.js`、`retention.js` | 选出窗口内最近的非用户消息，裁剪窗口外的阶段记录 | `getLatestAssistantMessageIndices`、`maintainDiffRetention` |
-| `src/dom/observer.js`、`src/dom/protection.js` | 观察消息 DOM 变化，筛选允许处理的节点和输入框。聊天输入框组合输入期间暂停替换，结束后优先处理末次 `input`，没有该事件时只补处理仍连接且内容未变的输入框。通过 `applyScopedReplacementsWithTrackedRanges` 校正光标和选区 | `initDomObserver`、`isProtectedNode`、`isAllowedChatInputElement` |
-| `src/diff/view.js` | 在消息栏创建、更新和清理透视按钮 | `ensureMessageDiffButton`、`injectDiffButtons` |
+| `src/dom/observer.js`、`src/dom/protection.js` | 按宿主挂载点重绑聊天区、人设抽屉和 Theater。只在已有 Theater 容器等待 Shadow Root 时每 800 毫秒检查该节点，连接后停止，卸载时解除观察。聊天输入框组合输入期间暂停替换，结束后优先处理末次 `input`，没有该事件时只补处理仍连接且内容未变的输入框。通过 `applyScopedReplacementsWithTrackedRanges` 校正光标和选区 | `initDomObserver`、`isProtectedNode`、`isAllowedChatInputElement` |
+| `src/diff/view.js` | 消息、工具栏或 Swipe 控件重建后更新透视按钮，同轮共用追踪集合。正文变化及自身按钮插入不触发刷新 | `ensureMessageDiffButton`、`injectDiffButtons` |
+| `src/dom/message.js` | 按 `mesid`、`data-mesid`、`messageid`、`data-message-id` 依次识别消息，忽略空值，缺少有效标识时才按聊天区顺序定位 | `getMessageDomNode`、`resolveMessageIndexFromDomNode` |
 
 ### Deep Clean 与 Shujuku
 

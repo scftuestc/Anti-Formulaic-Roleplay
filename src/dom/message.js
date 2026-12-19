@@ -1,11 +1,12 @@
 /** Owns rendered message-node identity and atomic visual message swapping. It does not own message data mutation, Diff state, or persistence. */
 
+const messageIdAttributes = ['mesid', 'data-mesid', 'messageid', 'data-message-id'];
+
 export function getMessageDomNode(index) {
     const chatEl = document.getElementById('chat');
     if (!chatEl || !Number.isInteger(index) || index < 0) return null;
-    const selectors = [`.mes[mesid="${index}"]`, `.mes[data-mesid="${index}"]`, `.mes[messageid="${index}"]`, `.mes[data-message-id="${index}"]`];
-    for (const selector of selectors) {
-        const node = chatEl.querySelector(selector);
+    for (const name of messageIdAttributes) {
+        const node = chatEl.querySelector(`.mes[${name}="${index}"]`);
         if (node) return node;
     }
     const allMes = Array.from(chatEl.querySelectorAll('.mes'));
@@ -18,7 +19,7 @@ function removeSnapshotIdentifiers(root) {
     if (!root?.removeAttribute) return;
     root.removeAttribute('id');
     root.querySelectorAll?.('[id]').forEach((node) => node.removeAttribute('id'));
-    ['mesid', 'data-mesid', 'messageid', 'data-message-id'].forEach((name) => root.removeAttribute(name));
+    messageIdAttributes.forEach(name => root.removeAttribute(name));
 }
 
 /**
@@ -94,14 +95,9 @@ export function resolveMessageIndexFromDomNode(node) {
     const mesNode = node.matches?.('.mes') ? node : node.closest?.('.mes');
     if (!mesNode) return -1;
 
-    const attrs = [
-        mesNode.getAttribute('mesid'),
-        mesNode.getAttribute('data-mesid'),
-        mesNode.getAttribute('messageid'),
-        mesNode.getAttribute('data-message-id')
-    ];
-
-    for (const raw of attrs) {
+    for (const name of messageIdAttributes) {
+        const raw = mesNode.getAttribute(name);
+        if (!raw?.trim()) continue;
         const n = Number(raw);
         if (Number.isInteger(n) && n >= 0) return n;
     }

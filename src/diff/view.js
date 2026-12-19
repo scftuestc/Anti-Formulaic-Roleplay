@@ -4,9 +4,9 @@ import { getMessageDomNode, resolveMessageIndexFromDomNode, isTrackableMessageDo
 import { isAssistantMessage, getLatestTrackableDiffIndices } from './tracking.js';
 
 // Owns only live Diff-button DOM projection; visibility comes from tracking and settings.
-export function ensureMessageDiffButton(index, messageNode) {
+export function ensureMessageDiffButton(index, messageNode, trackedSet) {
     if (!messageNode || !Number.isInteger(index) || index < 0) return;
-    const { chat } = getAppContext();
+    const { chat, extension_settings } = getAppContext();
     const msg = Array.isArray(chat) ? chat[index] : null;
 
     if (!isAssistantMessage(msg) || !isTrackableMessageDomNode(messageNode)) {
@@ -20,11 +20,10 @@ export function ensureMessageDiffButton(index, messageNode) {
         return;
     }
 
-    const { extension_settings } = getAppContext();
     const isEnabled = extension_settings[extensionName]?.enableVisualDiff !== false;
     const isTopInExtra = extension_settings[extensionName]?.diffButtonInExtraMenu === true;
     const showBottomButton = extension_settings[extensionName]?.showBottomDiffButton !== false;
-    const shouldShow = isEnabled && getLatestTrackableDiffIndices().includes(index);
+    const shouldShow = isEnabled && (trackedSet ? trackedSet.has(index) : getLatestTrackableDiffIndices().includes(index));
 
     const buttonArea = messageNode.querySelector('.mes_buttons');
     if (buttonArea) {
@@ -105,6 +104,6 @@ export function injectDiffButtons(targetIndices = []) {
     cleanupStrayDiffButtons(latestSet);
     for (const index of indices) {
         const node = getMessageDomNode(index);
-        if (node) ensureMessageDiffButton(index, node);
+        if (node) ensureMessageDiffButton(index, node, latestSet);
     }
 }

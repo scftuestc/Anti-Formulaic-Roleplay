@@ -8,7 +8,7 @@ import { bindHostLifecycleEvents } from '../src/host/lifecycleEvents.js';
 import { initDomObserver } from '../src/dom/observer.js';
 import { isAllowedChatInputElement, isProtectedNode } from '../src/dom/protection.js';
 import { installFakeHost, installHostEvents, makeAssistantMessage } from './helpers/host.mjs';
-import { ensureMessageDiffButton } from '../src/diff/view.js';
+import { ensureMessageDiffButton, injectDiffButtons } from '../src/diff/view.js';
 import { streamingRuntimeState } from '../src/host/streamingState.js';
 import { markRegexDirty } from '../src/rules/state.js';
 
@@ -38,10 +38,17 @@ function makeElement(className = '', attributes = {}) {
             if (position >= 0) this.parentElement.children.splice(position, 1);
             this.parentElement = null;
         },
-        matches(selector) { return selector === '.mes' && this.className.split(/\s+/).includes('mes'); },
+        matches(selector) {
+            return selector.split(', ').some(part => part.startsWith('.')
+                ? this.className.split(/\s+/).includes(part.slice(1))
+                : part === '#' + this.id || part === this.tagName);
+        },
         closest(selector) { return this.matches(selector) ? this : this.parentElement?.closest?.(selector) || null; },
-        querySelector() { return null; },
-        querySelectorAll() { return []; },
+        querySelector(selector) { return this.querySelectorAll(selector)[0] ?? null; },
+        querySelectorAll(selector) {
+            return this.children.flatMap(child => [child, ...child.querySelectorAll(selector)]).filter(child => child.matches(selector));
+        },
+        get classList() { return { contains: name => this.matches('.' + name) }; },
         addEventListener() {},
     };
     Object.defineProperty(node, 'parentNode', { get() { return this.parentElement; } });
@@ -56,47 +63,29 @@ function makeChatFixture() {
     const swipeParent = makeElement('swipe_controls');
     buttonArea.appendChild(editButton);
     messageNode.appendChild(buttonArea);
-    messageNode.appendChild(swipeBlock);
+    messageNode.appendChild(swipeParent);
     swipeParent.appendChild(swipeBlock);
 
-    buttonArea.querySelector = (selector) => {
-        if (selector === '.mes_edit') return editButton;
-        if (selector === '.extraMesButtons') return null;
-        if (selector === '.blai-diff-btn-top') {
-            return buttonArea.children.find((child) => child.className.includes('blai-diff-btn-top')) || null;
-        }
-        return null;
-    };
-    swipeParent.querySelector = (selector) => {
-        if (selector === '.blai-diff-btn-bottom') {
-            return swipeParent.children.find((child) => child.className.includes('blai-diff-btn-bottom')) || null;
-        }
-        return null;
-    };
-    messageNode.querySelector = (selector) => {
-        if (selector === '.mes_buttons') return buttonArea;
-        if (selector === '.swipeRightBlock') return swipeBlock;
-        return null;
-    };
-
     const chatEl = makeElement('chat');
+    chatEl.appendChild(messageNode);
     chatEl.querySelector = (selector) => {
         if (/^\.mes\[(?:data-)?(?:mesid|messageid|data-message-id)="0"\]$/.test(selector)) return messageNode;
         return null;
     };
-    chatEl.querySelectorAll = (selector) => (selector === '.mes' ? [messageNode] : []);
 
     const listeners = new Map();
     const documentStub = {
-        getElementById: (id) => (id === 'chat' ? chatEl : null),
+        getElementById(id) { return this.body.querySelector('#' + id); },
         querySelector: () => null,
         querySelectorAll: () => [],
-        createElement: (tagName) => ({ ...makeElement(), tagName: String(tagName).toUpperCase() }),
+        createElement: (tagName) => Object.assign(makeElement(), { tagName: String(tagName).toUpperCase() }),
         addEventListener(type, handler) { listeners.set(type, handler); },
         emit(type, target, fields) { listeners.get(type)?.({ target, ...fields }); },
         body: makeElement('body'),
     };
-    return { messageNode, buttonArea, swipeParent, chatEl, document: documentStub };
+    const sheld = documentStub.body.appendChild(Object.assign(makeElement(), { id: 'sheld' }));
+    sheld.appendChild(Object.assign(chatEl, { id: 'chat' }));
+    return { messageNode, buttonArea, swipeParent, chatEl, sheld, document: documentStub };
 }
 
 function installLiveChat(t, message = makeAssistantMessage('answer'), eventTypes = []) {
@@ -108,21 +97,22 @@ function installLiveChat(t, message = makeAssistantMessage('answer'), eventTypes
     return { fixture, host, events, settings };
 }
 
-function observeButtons(t) {
+function observeButtons(t, project) {
     const { fixture, settings } = installLiveChat(t);
     const injected = [];
-    const callbacks = [];
+    const observed = new Map();
     t.after(installGlobals({
         MutationObserver: class {
-            constructor(callback) { callbacks.push(callback); }
-            observe() {}
-            takeRecords() { return []; }
+            constructor(callback) { this.callback = callback; }
+            observe(node, options) { observed.set(node, { owner: this, callback: this.callback, options }); }
+            disconnect() {
+                for (const [node, entry] of observed) if (entry.owner === this) observed.delete(node);
+            }
         },
-        setInterval: () => 0,
-        clearInterval() {},
+        setInterval: t.mock.fn(() => 0),
     }));
-    initDomObserver({ injectDiffButtons: indices => injected.push(indices) });
-    return { fixture, settings, injected, notify: callbacks[0] };
+    initDomObserver({ injectDiffButtons: project ?? (indices => injected.push(indices)) });
+    return { fixture, settings, injected, observed, notify: observed.get(fixture.chatEl).callback };
 }
 
 function observeComposer(t) {
@@ -236,11 +226,120 @@ test('input rewriting only accepts the composer and respects user and plugin pro
     assert.equal(isProtectedNode(composer), true);
 });
 
+test('message identity falls back to alternate IDs and chat order without mistaking blanks for zero', t => {
+    const { fixture, injected, notify } = observeButtons(t);
+    const nodes = [
+        fixture.chatEl.appendChild(makeElement('mes', { 'data-mesid': '12' })),
+        fixture.chatEl.appendChild(makeElement('mes', { mesid: ' ', messageid: '8' })),
+        fixture.chatEl.appendChild(makeElement('mes', { 'data-message-id': '9' })),
+        fixture.chatEl.appendChild(makeElement('mes')),
+        makeElement('mes'),
+        fixture.messageNode,
+    ];
+    notify([{ target: fixture.chatEl, addedNodes: nodes }]);
+    assert.deepEqual(injected, [[12, 8, 9, 4, 0]]);
+});
+
 test('observer projects the button after a toolbar-only replacement', t => {
     const { fixture, injected, notify } = observeButtons(t);
-    const toolbarReplacement = { nodeType: 1, parentElement: null };
+    const toolbarReplacement = makeElement('mes_edit');
     notify([{ target: fixture.buttonArea, addedNodes: [toolbarReplacement] }]);
+    notify([{ target: fixture.messageNode, addedNodes: [makeElement('mes_buttons')] }]);
+    notify([{ target: fixture.swipeParent, addedNodes: [makeElement('swipeRightBlock')] }]);
+    notify([{ target: fixture.buttonArea, addedNodes: [], removedNodes: [makeElement('blai-diff-btn')] }]);
+    streamingRuntimeState.isStreamingGeneration = true;
+    notify([{ target: fixture.messageNode, addedNodes: [makeElement('mes_buttons')] }]);
+    assert.deepEqual(injected, [[0], [0], [0], [0]]);
+});
+
+test('text, formatted content and our own button inserts do not refresh the tracking window', t => {
+    const { fixture, settings, injected, observed, notify } = observeButtons(t);
+    let reads = 0;
+    Object.defineProperty(settings, 'diffTrackedMessageLimit', { get() { reads++; return 1; } });
+    const content = fixture.messageNode.appendChild(makeElement('mes_text'));
+    notify([
+        { target: content, addedNodes: [{ nodeType: 3 }] },
+        { target: content, addedNodes: [makeElement('formatted')] },
+        { target: fixture.buttonArea, addedNodes: [makeElement('blai-diff-btn')] },
+    ]);
+    assert.deepEqual(injected, []);
+    assert.equal(reads, 0);
+    assert.ok(!observed.get(fixture.chatEl).options.characterData);
+});
+
+test('one projection shares a tracking window across nested messages and rebuilt controls', t => {
+    const { fixture, settings, notify } = observeButtons(t, injectDiffButtons);
+    let reads = 0;
+    Object.defineProperty(settings, 'diffTrackedMessageLimit', { get() { reads++; return 1; } });
+    const fragment = makeElement();
+    fragment.appendChild(fixture.messageNode);
+    notify([
+        { target: fixture.chatEl, addedNodes: [fragment] },
+        { target: fixture.messageNode, addedNodes: [makeElement('swipeRightBlock')] },
+    ]);
+    assert.ok(fixture.buttonArea.querySelector('.blai-diff-btn-top'));
+    assert.ok(fixture.swipeParent.querySelector('.blai-diff-btn-bottom'));
+    assert.equal(reads, 1);
+});
+
+test('chat and Theater observers follow replacement roots and stop waiting after shadow attachment or unload', t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const { fixture, observed, injected } = observeButtons(t);
+    assert.equal(setInterval.mock.callCount(), 0);
+    assert.equal(observed.get(document.body).options.subtree, undefined);
+    const chat = Object.assign(makeElement(), { id: 'chat' });
+    chat.appendChild(makeElement('mes', { mesid: '0' }));
+    fixture.chatEl.remove();
+    fixture.sheld.appendChild(chat);
+    observed.get(fixture.sheld).callback([{ target: fixture.sheld, addedNodes: [chat], removedNodes: [fixture.chatEl] }]);
+    assert.ok(observed.has(chat));
+    assert.ok(!observed.has(fixture.chatEl));
     assert.deepEqual(injected, [[0]]);
+
+    const output = document.body.appendChild(Object.assign(makeElement(), { id: 't-output-content' }));
+    const host = output.appendChild(makeElement('t-shadow-host'));
+    observed.get(document.body).callback([{ target: document.body, addedNodes: [output] }]);
+    assert.ok(observed.has(output));
+    let reads = 0;
+    const shadow = makeElement();
+    shadow.appendChild(makeElement('mes', { mesid: '0' }));
+    Object.defineProperty(host, 'shadowRoot', { get() { reads++; return shadow; } });
+    t.mock.timers.tick(1000);
+    assert.ok(observed.has(shadow));
+    assert.deepEqual(injected, [[0], [0]]);
+    const attached = reads;
+    t.mock.timers.tick(10000);
+    assert.equal(reads, attached);
+    const next = output.appendChild(makeElement('t-shadow-host'));
+    host.remove();
+    observed.get(output).callback([{ target: output, addedNodes: [next], removedNodes: [host] }]);
+    assert.ok(!observed.has(shadow));
+    assert.ok(observed.has(chat));
+    window.dispatchEvent(new Event('beforeunload'));
+    next.shadowRoot = makeElement();
+    t.mock.timers.tick(10000);
+    assert.equal(observed.size, 0);
+});
+
+test('late and rebuilt persona headings receive the current protection control once', t => {
+    const { observed, settings } = observeButtons(t);
+    settings.protectPersonaDescription = true;
+    const drawer = document.body.appendChild(Object.assign(makeElement(), { id: 'persona-management-button' }));
+    const anchor = makeElement();
+    let heading = Object.assign(makeElement(), { tagName: 'h4' });
+    heading.appendChild(anchor);
+    drawer.appendChild(heading);
+    document.querySelector = selector => selector === '[data-for="persona_description"]' ? anchor : null;
+    observed.get(document.body).callback([{ target: document.body, addedNodes: [drawer] }]);
+    const toggle = '.blai-persona-description-protect-toggle';
+    assert.equal(heading.querySelector(toggle).getAttribute('aria-pressed'), 'true');
+    const previous = heading;
+    heading.remove();
+    heading = drawer.appendChild(Object.assign(makeElement(), { tagName: 'h4' }));
+    heading.appendChild(anchor);
+    observed.get(drawer).callback([{ target: drawer, addedNodes: [heading], removedNodes: [previous] }]);
+    assert.equal(heading.querySelectorAll(toggle).length, 1);
+    assert.equal(heading.querySelector(toggle).getAttribute('aria-pressed'), 'true');
 });
 
 test('observer ignores mutations outside messages', t => {
