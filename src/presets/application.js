@@ -39,6 +39,11 @@ function applyPresetAiRewriteSettings(settings, presetEntry) {
     syncPresetAiRewriteGenerationSettingsUI(settings);
 }
 
+export function refreshPresetUI() {
+    updateToolbarUI();
+    renderTags();
+}
+
 export function applyPresetByName(name, options = {}) {
     const { extension_settings, saveSettingsDebounced } = getAppContext();
     const settings = extension_settings[extensionName];
@@ -52,10 +57,7 @@ export function applyPresetByName(name, options = {}) {
     markRulesDataDirty();
     saveSettingsDebounced();
     logger.info(`切换规则集: ${presetName || '(临时规则)'}, 存在=${presetExists}`);
-    if (!options.skipRender) {
-        updateToolbarUI();
-        renderTags();
-    }
+    if (!options.skipRender) refreshPresetUI();
 }
 
 function saveActivePresetSnapshot(settings) {

@@ -7,7 +7,10 @@ import { installGlobals } from './helpers/globals.mjs';
 import { buildPresetEntry } from '../src/presets/model.js';
 import { builtinPresetName } from '../src/presets/builtin.js';
 import { bindPresetEvents } from '../src/presets/events.js';
+import { hasActivePresetUnsavedChanges } from '../src/presets/application.js';
 import * as presetView from '../src/presets/view.js';
+import { markRulesDataDirty } from '../src/rules/state.js';
+import { applyRuleEnabledStateToDom } from '../src/rules/view.js';
 
 function installProjectionDom() {
     const nodes = new Map([
@@ -111,6 +114,53 @@ test('ruleset save state follows both rule and preset-owned AI snapshot changes'
     assert.equal(saveButton.attrs['aria-label'], '保存当前规则集');
 });
 
+test('AI edits reuse the rule comparison without weakening the check before a switch', () => {
+    const { settings, nodes } = makeProjectionFixture();
+    const state = nodes.get('#blai-preset-save-state');
+    let reads = 0;
+    for (const rule of [settings.rules[0], settings.presets.Active.rules[0]]) {
+        const name = rule.name;
+        Object.defineProperty(rule, 'name', { get() { reads++; return name; } });
+    }
+    presetView.syncPresetSaveStateUI();
+    assert.ok(reads > 0);
+    reads = 0;
+    for (const temperature of [0.9, 0.8, 0.2]) {
+        settings.aiRewrite.temperature = temperature;
+        presetView.syncPresetSaveStateUI({ aiOnly: true });
+        assert.equal(state.props.hidden, temperature === 0.2);
+    }
+    assert.equal(reads, 0);
+    settings.rules[0].enabled = false;
+    assert.equal(hasActivePresetUnsavedChanges(), true);
+    markRulesDataDirty();
+    presetView.syncPresetSaveStateUI({ aiOnly: true });
+    assert.equal(state.props.hidden, false);
+    settings.presets.Active = buildPresetEntry(settings.rules, settings.aiRewrite);
+    presetView.syncPresetSaveStateUI({ aiOnly: true });
+    assert.equal(state.props.hidden, true);
+});
+
+test('single and batch rule toggles synchronize the enabled AI count and save state', () => {
+    const { settings, nodes } = makeProjectionFixture();
+    globalThis.document = { querySelectorAll: () => [] };
+    const count = {};
+    nodes.set('#blai-ai-rule-count', count);
+    nodes.set('#blai-rule-group-count', {});
+    settings.rules = ['A', 'B'].map(name => ({
+        name, enabled: true, subRules: [{ rewriteMode: 'ai' }, { rewriteMode: 'ai', enabled: false }],
+    }));
+    settings.presets.Active = buildPresetEntry(settings.rules, settings.aiRewrite);
+    settings.rules[0].enabled = false;
+    applyRuleEnabledStateToDom([0], false);
+    assert.equal(count.text, '1');
+    assert.equal(nodes.get('#blai-preset-save-state').props.hidden, false);
+    settings.rules[0].enabled = true;
+    applyRuleEnabledStateToDom([0, 1], true);
+    assert.equal(count.text, '2');
+    assert.equal(nodes.get('#blai-preset-save-state').props.hidden, true);
+});
+
 function installPresetActions(t, name) {
     t.after(installGlobals({ prompt: () => name }));
     const projection$ = globalThis.$;
@@ -198,6 +248,18 @@ function installBindingActions(t, active) {
     const toggle = action => trigger('.blai-bind-menu-item', '#blai-bind-current-' + action);
     return { settings, nodes, toggle, trigger };
 }
+
+test('switching presets projects rule counts and save state once', t => {
+    const { nodes, trigger } = installBindingActions(t, 'Active');
+    let counts = 0;
+    let saves = 0;
+    nodes.set('#blai-ai-rule-count', { set text(value) { counts++; } });
+    Object.defineProperty(nodes.get('#blai-preset-save-state'), 'text', { set() { saves++; } });
+    nodes.get(presetSelect).value = 'Other';
+    trigger(presetSelect, presetSelect);
+    assert.equal(counts, 1);
+    assert.equal(saves, 1);
+});
 
 test('removing the completion binding leaves a simultaneous character binding intact', async t => {
     const { settings, nodes, toggle } = installBindingActions(t, 'Other');

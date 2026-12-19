@@ -49,18 +49,23 @@ export function getPresetAiRewriteSettings(presetEntry) {
     return normalizePresetAiRewriteSettings(presetEntry.aiRewrite);
 }
 
-function normalizeRulesForPresetComparison(rules) {
-    return (Array.isArray(rules) ? rules : []).map((rule) => deepClone(rule || {}));
+function serializeRules(rules) {
+    return JSON.stringify((Array.isArray(rules) ? rules : []).map(rule => rule || {}));
 }
 
-export function hasPresetContentChanges(currentRules, savedPresetEntry, currentAiRewrite) {
-    const rulesChanged = JSON.stringify(normalizeRulesForPresetComparison(currentRules))
-        !== JSON.stringify(normalizeRulesForPresetComparison(getPresetRules(savedPresetEntry)));
-    if (rulesChanged) return true;
+export function hasPresetRuleChanges(currentRules, savedPresetEntry) {
+    return serializeRules(currentRules) !== serializeRules(getPresetRules(savedPresetEntry));
+}
 
+export function hasPresetAiRewriteChanges(currentAiRewrite, savedPresetEntry) {
     const savedAiRewrite = getPresetAiRewriteSettings(savedPresetEntry);
     if (!savedAiRewrite) return false;
     return JSON.stringify(getCurrentPresetAiRewriteSettings(currentAiRewrite)) !== JSON.stringify(savedAiRewrite);
+}
+
+export function hasPresetContentChanges(currentRules, savedPresetEntry, currentAiRewrite) {
+    return hasPresetRuleChanges(currentRules, savedPresetEntry)
+        || hasPresetAiRewriteChanges(currentAiRewrite, savedPresetEntry);
 }
 
 export function buildPresetEntry(rules = [], aiRewriteSettings = null) {

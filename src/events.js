@@ -4,11 +4,11 @@ import { getAppContext } from './host/appContext.js';
 import { clearPendingShujukuRewrite } from './shujuku/realtime.js';
 import { openPurifierWindow, showResponsivePage, updateLegacyPurifierWarning } from './ui/shell.js';
 import { closeAllModals, closeModal } from './ui/modal.js';
-import { applyPresetByName, hasActivePresetUnsavedChanges } from './presets/application.js';
-import { refreshCharacterBindingUI, updateToolbarUI } from './presets/view.js';
+import { applyPresetByName, hasActivePresetUnsavedChanges, refreshPresetUI } from './presets/application.js';
+import { refreshCharacterBindingUI } from './presets/view.js';
 import { bindPresetEvents } from './presets/events.js';
 import { bindRuleEvents } from './rules/events.js';
-import { closeRuleSearchModal, renderTags } from './rules/view.js';
+import { closeRuleSearchModal } from './rules/view.js';
 import { syncPersonaDescriptionProtectionControl } from './ui/personaProtection.js';
 import { bindHostLifecycleEvents } from './host/lifecycleEvents.js';
 import { bindAiSettingsEvents } from './aiRewrite/settingsEvents.js';
@@ -28,10 +28,9 @@ import { bindTourEvents, offerMainTourFirstUse } from './ui/tour.js';
 export function bindEvents() {
     const { extension_settings, saveSettingsDebounced, eventSource } = getAppContext();
     const openPurifier = () => {
-        updateToolbarUI();
+        refreshPresetUI();
         updateLegacyPurifierWarning();
         showResponsivePage('overview');
-        renderTags();
         renderScopeTagsModal();
         openPurifierWindow(closePurifier);
         offerMainTourFirstUse();

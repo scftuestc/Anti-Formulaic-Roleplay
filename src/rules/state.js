@@ -1,4 +1,4 @@
-import { markPresetsUiDirty } from '../presets/state.js';
+import { markPresetsUiDirty, presetsRuntimeState } from '../presets/state.js';
 
 // Owns final Program and streaming processor sets under one invalidation boundary.
 // Persisted Rules remain in extension settings.
@@ -39,6 +39,9 @@ export function markRulesUiDirty(dirty = true) {
 export function markRulesDataDirty(options = {}) {
     const { rulesUi = true, presetsUi = false } = options;
     markRegexDirty(true);
-    if (rulesUi) markRulesUiDirty(true);
+    if (rulesUi) {
+        presetsRuntimeState.ruleComparison = null;
+        markRulesUiDirty(true);
+    }
     if (presetsUi) markPresetsUiDirty(true);
 }

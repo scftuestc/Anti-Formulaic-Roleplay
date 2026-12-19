@@ -8,8 +8,7 @@ import { presetsRuntimeState, markPresetsUiDirty } from './state.js';
 import { getCurrentCharacterContext, getCurrentChatCompletionPresetName } from '../host/context.js';
 import { getPresetBindingInspection, getPresetBindingResolution, getPresetBindingUsage } from './bindings.js';
 import { isBuiltinPreset } from './builtin.js';
-import { countEnabledAiSubRules } from '../rules/model.js';
-import { hasPresetContentChanges } from './model.js';
+import { hasPresetAiRewriteChanges, hasPresetRuleChanges } from './model.js';
 import { safeHtml } from '../ui/html.js';
 
 function getAiTimeoutSeconds(timeoutMs) {
@@ -164,15 +163,18 @@ export function refreshCharacterBindingUI() {
     }
 }
 
-export function syncPresetSaveStateUI() {
+export function syncPresetSaveStateUI({ aiOnly = false } = {}) {
     const { extension_settings } = getAppContext();
     const settings = extension_settings[extensionName];
-    const activePreset = String(settings.activePreset || '');
-    const hasUnsavedChanges = !!(activePreset && hasPresetContentChanges(
-        settings.rules || [],
-        settings.presets?.[activePreset] || [],
-        settings.aiRewrite,
-    ));
+    const { activePreset, rules, aiRewrite } = settings;
+    const saved = settings.presets?.[activePreset];
+    // Only AI input may reuse this result. Switch and discard decisions always compare live data.
+    const previous = presetsRuntimeState.ruleComparison;
+    if (!aiOnly || !previous || previous.rules !== rules || previous.saved !== saved) {
+        presetsRuntimeState.ruleComparison = { rules, saved, changed: !!activePreset && hasPresetRuleChanges(rules, saved) };
+    }
+    const hasUnsavedChanges = !!activePreset
+        && (presetsRuntimeState.ruleComparison.changed || hasPresetAiRewriteChanges(aiRewrite, saved));
     const actionLabel = hasUnsavedChanges ? '保存当前规则集（有未保存改动）' : '保存当前规则集';
     $('#blai-preset-save-state')
         .text(hasUnsavedChanges ? '未保存' : '')
@@ -188,7 +190,6 @@ export function syncPresetSaveStateUI() {
 export function updateToolbarUI() {
     const { extension_settings } = getAppContext();
     const settings = extension_settings[extensionName];
-    syncPresetSaveStateUI();
     const selects = $('#blai-preset-select, #blai-tools-preset-select');
     if (!selects.length) return;
 
@@ -201,10 +202,6 @@ export function updateToolbarUI() {
         markPresetsUiDirty(false);
     }
     selects.val(settings.activePreset || '');
-    const rules = Array.isArray(settings.rules) ? settings.rules : [];
-    const aiRuleCount = countEnabledAiSubRules(rules);
-    $('#blai-rule-group-count').text(String(rules.length));
-    $('#blai-ai-rule-count').text(String(aiRuleCount));
 
     const builtinActive = isBuiltinPreset(settings.activePreset);
     const builtinActionTitle = builtinActive ? '内置规则集不能删除或重命名' : '';

@@ -162,9 +162,9 @@ index.js（唯一直接导入宿主模块的组合根）
 
 | 路径 | 职责 | 关键入口 |
 |---|---|---|
-| `src/presets/application.js` | 应用规则集及 AI 配置。手动切换和自动绑定切换共用工具栏、卡片与生成设置的刷新入口 | `applyPresetByName`、`applyCharacterPresetBinding` |
+| `src/presets/application.js` | 应用规则集及 AI 配置。切换、绑定、导入预览及新建和删除后统一刷新工具栏和规则卡片。`rules/view.js` 在整页刷新或局部开关时同步合集数、启用的 AI 项数及保存提示 | `applyPresetByName`、`applyCharacterPresetBinding`、`refreshPresetUI` |
 | `src/presets/model.js` | 预设序列化、AI 配置归一、规则/AI 快照比较、导入格式兼容 | `buildPresetEntry`、`hasPresetContentChanges`、`normalizePresetAiRewriteSettings` |
-| `src/presets/view.js` | 规则集选择、绑定和未保存状态的 DOM 投影；状态比较复用 model，不拥有保存或切换决策 | `syncPresetSaveStateUI`、`updateToolbarUI`、`refreshCharacterBindingUI` |
+| `src/presets/view.js` | 规则集选择、绑定和未保存状态的 DOM 投影；仅编辑 AI 生成设置时可复用上次规则比较结果，规则变更或保存快照替换后重新比较。切换和放弃改动前始终核对当前内容 | `syncPresetSaveStateUI`、`updateToolbarUI`、`refreshCharacterBindingUI` |
 | `src/presets/builtin.js` | 内置默认预设身份、构造、补建与删除/重命名保护 | `builtinPresetName`、`buildBuiltinPresetEntry`、`ensureBuiltinPreset`、`isBuiltinPreset`、`getPresetMutationBlockReason` |
 | `src/presets/builtinPrompt.js` | 默认规则集附加约束，供预设构造和旧版提示词识别共用 | `withBuiltinPresetConstraints` |
 | `src/presets/builtinRules.js` | 由 `rule set/Default rule set.json` 生成的内置规则与 AI 采样数据，不手改 | `builtinDefaultRules`、`builtinDefaultAiRewrite` |

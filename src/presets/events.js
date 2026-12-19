@@ -12,9 +12,8 @@ import { normalizeRuleActivationSafety } from '../rules/model.js';
 import { buildImportedPresetEntry, buildPresetEntry, getCurrentPresetAiRewriteSettings, normalizeImportedRulesPayload, normalizePresetAiRewriteSettings } from './model.js';
 import { getPresetMutationBlockReason } from './builtin.js';
 import { getPresetBindingUsage } from './bindings.js';
-import { applyCharacterPresetBinding, applyPresetByName, hasActivePresetUnsavedChanges } from './application.js';
+import { applyCharacterPresetBinding, applyPresetByName, hasActivePresetUnsavedChanges, refreshPresetUI } from './application.js';
 import { refreshCharacterBindingUI, syncPresetAiRewriteGenerationSettingsUI, syncPresetSaveStateUI, updateToolbarUI } from './view.js';
-import { renderTags } from '../rules/view.js';
 import { confirmAction, showRiskConfirmModal, showToast } from '../ui/notifications.js';
 import { closeModal, openModal } from '../ui/modal.js';
 import { logger } from '../log.js';
@@ -240,8 +239,7 @@ function importPresetAndSwitch() {
     applyImportDraftAiRewriteSettings();
     markRulesDataDirty({ presetsUi: true });
     saveSettingsDebounced();
-    updateToolbarUI();
-    renderTags();
+    refreshPresetUI();
     closeImportChoiceModal();
     showToast(`已导入并切换：${name}`);
 }
@@ -259,8 +257,7 @@ function importPresetAsTemporaryPreview() {
     applyImportDraftAiRewriteSettings();
     markRulesDataDirty();
     saveSettingsDebounced();
-    updateToolbarUI();
-    renderTags();
+    refreshPresetUI();
     closeImportChoiceModal();
 }
 
@@ -396,8 +393,7 @@ export function bindPresetEvents() {
             settings.rules = [];
             markRulesDataDirty({ presetsUi: true });
             saveSettingsDebounced();
-            renderTags();
-            updateToolbarUI();
+            refreshPresetUI();
             showToast('删除成功');
         }
     });
@@ -425,8 +421,7 @@ export function bindPresetEvents() {
             markRulesDataDirty({ presetsUi: true });
         }
         saveSettingsDebounced();
-        updateToolbarUI();
-        if (!saveTemporary) renderTags();
+        refreshPresetUI();
         showToast(saveTemporary ? `已另存为规则集：${name}` : `已新建规则集：${name}`);
     }
 

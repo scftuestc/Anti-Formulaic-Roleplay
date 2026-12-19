@@ -398,6 +398,14 @@ export function getSingleRuleReplacementValues(mode) {
     return parseInputToWords(rawValue, mode === 'text' ? 'text' : 'regex', { isTarget: false });
 }
 
+function syncRuleSummaryUI() {
+    const rules = getAppContext().extension_settings[extensionName]?.rules || [];
+    $('#blai-rule-group-count').text(String(rules.length));
+    $('#blai-ai-rule-count').text(String(countEnabledAiSubRules(rules)));
+    syncPresetSaveStateUI();
+    return rules;
+}
+
 export function applyRuleEnabledStateToDom(indexes, enabled) {
     const selected = new Set((Array.isArray(indexes) ? indexes : [indexes]).map(Number));
     document.querySelectorAll('#blai-home-rule-grid .blai-home-card').forEach((card) => {
@@ -407,16 +415,15 @@ export function applyRuleEnabledStateToDom(indexes, enabled) {
         const input = card.querySelector('.blai-rule-toggle');
         if (input) input.checked = enabled;
     });
-    syncPresetSaveStateUI();
+    syncRuleSummaryUI();
 }
 
 export function renderTags() {
+    const rules = syncRuleSummaryUI();
     const container = $('#blai-home-rule-grid');
     if (!container.length) return;
     if (!rulesUiState.rulesUiDirty && container.children().length > 0) return;
 
-    const { extension_settings } = getAppContext();
-    const rules = extension_settings[extensionName]?.rules || [];
     const html = rules.map((r, i) => {
         const name = safeHtml(r.name) || `未命名合集 ${i + 1}`;
         const subRules = r.subRules || [];
@@ -494,10 +501,6 @@ export function renderTags() {
     }).join('');
 
     container.html(html || '<div class="blai-home-empty-state"><i class="fas fa-folder-open" aria-hidden="true"></i><strong>当前没有规则合集</strong><span>点击“添加”创建第一个合集</span></div>');
-    const aiRuleCount = countEnabledAiSubRules(rules);
-    $('#blai-rule-group-count').text(String(rules.length));
-    $('#blai-ai-rule-count').text(String(aiRuleCount));
-    syncPresetSaveStateUI();
     markRulesUiDirty(false);
 }
 
