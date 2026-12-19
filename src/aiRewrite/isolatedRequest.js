@@ -1,6 +1,7 @@
 import { getSillyTavernContextSnapshot } from '../host/context.js';
 import { getAppContext } from '../host/appContext.js';
 import { collectAiResponseDiagnostics } from './responseDiagnostics.js';
+import { getAiProvider, resolveAiEndpoint } from './providers.js';
 
 export const aiRewriteProxyEndpoint = '/api/backends/chat-completions/generate';
 export const aiModelListProxyEndpoint = '/api/backends/chat-completions/status';
@@ -126,20 +127,29 @@ async function readStreamedRewrite(response, signal, diagnostics) {
 }
 
 export async function requestAiModelListViaProxy(connection, context = getSillyTavernContextSnapshot()) {
+    const { providerId, baseUrl, apiKey } = resolveAiEndpoint({
+        providerId: connection?.providerId, baseUrl: connection?.apiurl, apiKey: connection?.key,
+    });
+    // Luker falls back to host credentials when proxy_password is empty.
+    if (!baseUrl || !apiKey.trim()) throw new Error('需要先填写 API 地址和 API Key。');
+    const { lukerSource } = getAiProvider(providerId);
+    const body = lukerSource
+        ? { chat_completion_source: lukerSource, base_url: baseUrl, proxy_password: apiKey }
+        : {
+            chat_completion_source: 'custom',
+            custom_url: normalizeBaseUrl(baseUrl),
+            custom_include_headers: buildCustomAuthorizationHeaders(apiKey),
+        };
     let response;
     try {
         response = await fetch(aiModelListProxyEndpoint, {
             method: 'POST',
             headers: getHostRequestHeaders(context),
-            body: JSON.stringify({
-                chat_completion_source: 'custom',
-                custom_url: normalizeBaseUrl(connection?.apiurl),
-                custom_include_headers: buildCustomAuthorizationHeaders(connection?.key),
-            }),
+            body: JSON.stringify(body),
             cache: 'no-cache',
         });
-    } catch (error) {
-        throw new Error(`模型列表拉取失败：${error?.message || '网络请求失败'}`);
+    } catch {
+        throw new Error('模型列表拉取失败，请检查连接和宿主配置');
     }
     if (!response.ok) {
         const error = new Error(`模型列表拉取失败：HTTP ${response.status}`);
@@ -149,10 +159,11 @@ export async function requestAiModelListViaProxy(connection, context = getSillyT
     let data;
     try { data = await response.json(); }
     catch { throw new Error('模型列表返回格式错误'); }
-    if (data?.error) throw new Error('模型列表接口返回错误，请检查改写接口配置');
+    if (data?.error || data?.bypass) throw new Error('模型列表接口返回错误，请检查改写接口配置');
     if (!Array.isArray(data?.data)) throw new Error('模型列表格式错误');
     return [...new Set(data.data
-        .map(model => String(model?.id ?? model?.name ?? '').trim())
+        .map(model => model?.id ?? model?.name)
+        .map(id => typeof id === 'string' ? id.trim() : '')
         .filter(Boolean))]
         .sort();
 }

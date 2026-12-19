@@ -6,6 +6,7 @@ import { requestAiModelListViaProxy } from './isolatedRequest.js';
 import { isLukerHost } from '../integrations/luker.js';
 import { waitForTavernHelperModelApi } from '../integrations/tavernHelper.js';
 import { normalizeAiModelOptions, syncAiApiPresetLabel } from './apiPresets.js';
+import { getAiProvider, resolveAiEndpoint } from './providers.js';
 
 let aiApiCheckSequence = 0;
 
@@ -34,13 +35,12 @@ function checkConnection(aiSettings) {
         setAiApiCheckState('disabled', 'AI 改写未启用，开启后再拉取模型列表。');
         return null;
     }
-    const apiurl = String(aiSettings.baseUrl || '').trim();
-    const key = String(aiSettings.apiKey || '');
-    if (!apiurl || !key) {
+    const { providerId, baseUrl: apiurl, apiKey: key } = resolveAiEndpoint(aiSettings);
+    if (!apiurl || !key.trim()) {
         setAiApiCheckState('missing', '需要先填写 API 地址和 API Key。');
         return null;
     }
-    return { apiurl, key };
+    return { providerId, apiurl, key };
 }
 
 export function resetAiApiCheckState(aiSettings) {
@@ -54,13 +54,14 @@ export function syncAiModelControl(aiSettings, { rebuild = false } = {}) {
     const { modelOptions } = aiSettings;
     const editing = $manual.is(':focus');
     if (rebuild) {
-        if (modelOptions.length && !aiSettings.model && !editing) {
+        const custom = getAiProvider(aiSettings.providerId).id === 'custom';
+        if (custom && modelOptions.length && !aiSettings.model && !editing) {
             aiSettings.model = modelOptions[0];
             getAppContext().saveSettingsDebounced();
         }
         const fragment = document.createDocumentFragment();
         modelOptions.forEach(model => fragment.appendChild(new Option(model, model)));
-        if (modelOptions.length) fragment.appendChild(new Option('手动填写其他模型…', ''));
+        if (modelOptions.length) fragment.appendChild(new Option(aiSettings.model ? '手动填写其他模型…' : '请选择模型或手动填写…', ''));
         $select.empty().append(fragment).prop('hidden', !modelOptions.length);
     }
     const selected = !editing && modelOptions.includes(aiSettings.model);
@@ -72,16 +73,16 @@ export function syncAiModelControl(aiSettings, { rebuild = false } = {}) {
 export async function runAiModelsHealthCheck(settings) {
     const connection = checkConnection(settings.aiRewrite);
     if (!connection) return false;
-    const { apiurl, key } = connection;
+    const { providerId, apiurl, key } = connection;
     const usesNativeModelList = isLukerHost();
     const requestId = ++aiApiCheckSequence;
     // Ruleset switches can replace aiRewrite without changing the connection.
     const isCurrentCheck = () => {
         if (requestId !== aiApiCheckSequence) return false;
         const current = settings.aiRewrite;
-        if (current?.enabled === true
-            && String(current.baseUrl || '').trim() === apiurl
-            && String(current.apiKey || '') === key) return true;
+        const endpoint = resolveAiEndpoint(current);
+        if (current?.enabled === true && endpoint.providerId === providerId
+            && endpoint.baseUrl === apiurl && endpoint.apiKey === key) return true;
         resetAiApiCheckState(current);
         return false;
     };
@@ -95,9 +96,13 @@ export async function runAiModelsHealthCheck(settings) {
     try {
         const options = usesNativeModelList
             ? await requestAiModelListViaProxy(connection)
-            : await tavernHelper.getModelList(connection);
+            : await tavernHelper.getModelList({ apiurl: getAiProvider(providerId).helperModelUrl || apiurl, key });
         if (!isCurrentCheck()) return false;
-        const modelIds = normalizeAiModelOptions(options);
+        const modelIds = normalizeAiModelOptions(options, providerId);
+        if (!modelIds.length) {
+            setAiApiCheckState('failed', '未拉取到可用模型，请检查配置或手动填写模型。');
+            return false;
+        }
         settings.aiRewrite.modelOptions = modelIds;
         getAppContext().saveSettingsDebounced();
         syncAiModelControl(settings.aiRewrite, { rebuild: true });

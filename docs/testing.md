@@ -57,7 +57,7 @@ node --test tests/persistence.mjs
 |---|---|
 | [request-options.mjs](../tests/request-options.mjs) | 旧配置保持自定义、供应商地址与密钥绑定、模型过滤、生成能力检查、provider 参数、false/0 保留、排除字段、流式开关、YAML 注入、请求快照 |
 | [streaming.mjs](../tests/streaming.mjs) | SSE 单字节分片下的 UTF-8 与 CRLF、宿主 JSON 和 CSRF 请求头、DONE、JSON fallback。流式解析器启动后中止未结束的流，限时核对请求拒绝和上游取消。普通改写与 Deep Clean 的响应错误分类、流式及非流式用量、截断和拒答，Deep Clean 流式开关、超时、429 跨批等待与取消、Retry-After 秒数和日期 |
-| [ai-transport.mjs](../tests/ai-transport.mjs) | 普通改写和 Deep Clean 在四种宿主组合下的传输选择、助手预检与读取次数、静默请求按 ID 停止、后台停止不打断主聊天、迟到响应不启动下一请求 |
+| [ai-transport.mjs](../tests/ai-transport.mjs) | 四个供应商模板的 Luker 模型列表来源和鉴权、普通改写和 Deep Clean 在四种宿主组合下的传输选择、助手预检与读取次数、静默请求按 ID 停止、后台停止不打断主聊天、迟到响应不启动下一请求 |
 | [sillytavern-lifecycle.mjs](../tests/sillytavern-lifecycle.mjs) | 插件后台 generation ID 的停止事件不清除宿主主流式状态；其他/无 ID 停止事件保留原行为 |
 | [privacy.mjs](../tests/privacy.mjs) | 无正文预览，异常 JSON、未知 ID、旧请求异常、取消原因和代理凭据在显示、复制、存储、DOM 和全局日志中不回显正文，清空同步移除全局记录，模型字段误填的连接地址不入日志，净化调试日志不序列化载荷，代理与助手快照遮蔽连接地址，助手请求失败保留 HTTP 状态码 |
 | [luker-host.mjs](../tests/luker-host.mjs) | 验证 AI 表单复用选项节点、手填模型名前缀保持焦点、数值回显、采样参数同步两处保存提示及流式参数校验。从设置页刷新按钮验证模型列表路由、拉取时编辑提示词和手填模型、更改连接或切换同连接 API 预设后旧响应不覆盖新列表和状态。核对另存与重命名保留未保存修改，提示词不进入 API 预设。覆盖和切换需明确确认，等待期间替换设置、目标预设或当前选择会使旧确认失效。Luker 有无助手均走宿主，SillyTavern 有无规则路由均走助手。另测宿主检测、生成路由、模型列表规范化与鉴权、请求头脱敏、integrity 和 Tauri 已移除 |

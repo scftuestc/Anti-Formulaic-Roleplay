@@ -13,8 +13,40 @@ import { buildAiRewriteGenerateRawConfig, callAiRewriteGenerateRaw, requestAiRew
 import { executeDeepCleanAiRequests, getDeepCleanAiTransportIssue } from '../src/deepClean/aiProcessing.js';
 import { deepCleanRuntimeState } from '../src/deepClean/state.js';
 import { requestDeepCleanStop } from '../src/deepClean/lifecycle.js';
+import { requestAiModelListViaProxy } from '../src/aiRewrite/isolatedRequest.js';
 
 const settings = makeRewriteSettings([], { streamingEnabled: true }).aiRewrite;
+
+test('official model discovery uses only the Luker status endpoint and each native provider source', async t => {
+    const { host } = installFakeHost();
+    const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ data: [{ id: 'fixture-model' }] }));
+    for (const [providerId, source, apiurl] of [
+        ['deepseek', 'deepseek', 'https://api.deepseek.com'],
+        ['openai', 'openai', 'https://api.openai.com/v1'],
+        ['gemini', 'makersuite', 'https://generativelanguage.googleapis.com'],
+        ['anthropic', 'claude', 'https://api.anthropic.com/v1'],
+    ]) {
+        const ids = await requestAiModelListViaProxy({ providerId, apiurl, key: ' fixture ' }, host);
+        assert.deepEqual(ids, ['fixture-model']);
+        const [path, options] = fetch.mock.calls.at(-1).arguments;
+        assert.equal(path, '/api/backends/chat-completions/status');
+        assert.deepEqual(JSON.parse(options.body), {
+            chat_completion_source: source, base_url: apiurl, proxy_password: 'fixture',
+        });
+    }
+    assert.equal(fetch.mock.callCount(), 4);
+});
+
+test('template discovery never falls back to host credentials, sends to a changed domain or accepts a bypass', async t => {
+    const { host } = installFakeHost();
+    const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ error: true, bypass: true, data: [] }));
+    const connection = { providerId: 'deepseek', apiurl: 'https://api.deepseek.com', key: 'fixture' };
+    await assert.rejects(requestAiModelListViaProxy({ ...connection, key: ' ' }, host));
+    await assert.rejects(requestAiModelListViaProxy({ ...connection, apiurl: 'https://fixture.invalid' }, host));
+    assert.equal(fetch.mock.callCount(), 0);
+    await assert.rejects(requestAiModelListViaProxy(connection, host));
+    assert.equal(fetch.mock.callCount(), 1);
+});
 
 test('proxy does not inspect or stop TavernHelper generations', async t => {
     installFakeHost();
