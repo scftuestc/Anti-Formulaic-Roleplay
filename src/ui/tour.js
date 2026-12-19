@@ -83,6 +83,7 @@ function createThemedTourLayer() {
     layer.id = 'blai-tour-layer';
     layer.className = 'blai-tour-layer blai-modal-shell blai-is-open';
     layer.setAttribute('data-theme', theme);
+    layer.addEventListener('cancel', finishOrSkip);
     document.body.append(layer);
     return layer;
 }

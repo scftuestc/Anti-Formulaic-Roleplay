@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { installGlobals } from './helpers/globals.mjs';
 import { readFileSync } from 'node:fs';
 import { bindTourEvents, closeGuidedTour, offerDeepCleanTourFirstUse } from '../src/ui/tour.js';
 import { isModalOpen, openModal, resetModalState } from '../src/ui/modal.js';
@@ -35,6 +36,7 @@ class FakeElement {
     setAttribute(name, value) { this.attributes[name] = String(value); }
     getAttribute(name) { return this.attributes[name] ?? null; }
     addEventListener(type, listener) { this.listeners.set(type, listener); }
+    dispatchEvent(event) { this.listeners.get(event.type)?.(event); }
     removeEventListener(type) { this.listeners.delete(type); }
     getClientRects() { return this.style.display === 'none' && !this.classes.has('blai-is-open') ? [] : [{}]; }
     getBoundingClientRect() { return { left: 400, top: 180, right: 700, bottom: 360, width: 300, height: 180 }; }
@@ -77,7 +79,7 @@ let documentListeners = [];
 let delegatedHandlers;
 let documentStub;
 
-function installFixture({ firstUse = false } = {}) {
+function installFixture({ firstUse = false, back } = {}) {
     elements.clear();
     documentListeners = [];
     delegatedHandlers = new Map();
@@ -140,6 +142,7 @@ function installFixture({ firstUse = false } = {}) {
     globalThis.Element = FakeElement;
     globalThis.document = documentStub;
     globalThis.window = {
+        __lukerHandleBack: back,
         innerWidth: 1280,
         innerHeight: 800,
         matchMedia: () => ({ matches: false }),
@@ -161,6 +164,7 @@ function installFixture({ firstUse = false } = {}) {
     openModal('#blai-deep-clean-workspace');
     bindTourEvents();
     return {
+        settings,
         elements,
         launcher,
         startTour() {
@@ -232,6 +236,22 @@ test('Escape dismisses the first-use welcome without closing its workspace', () 
         assert.equal(fixture.elements.has('blai-tour-layer'), false);
         assert.equal(isModalOpen('#blai-deep-clean-workspace'), true);
     } finally { fixture.restore(); }
+});
+
+test('Luker back dismisses the welcome and records first use before closing the workspace', t => {
+    t.after(installGlobals({ Luker: { getContext() {} } }));
+    const back = t.mock.fn(() => 'unhandled');
+    const fixture = installFixture({ firstUse: true, back });
+    t.after(fixture.restore);
+    fixture.offerFirstUse();
+    assert.equal(window.__lukerHandleBack(), 'consumed');
+    assert.equal(fixture.elements.has('blai-tour-layer'), false);
+    assert.equal(fixture.settings.guidedTourSeen.deepClean, true);
+    assert.equal(document.activeElement, fixture.launcher);
+    assert.equal(isModalOpen('#blai-deep-clean-workspace'), true);
+    assert.equal(window.__lukerHandleBack(), 'consumed');
+    assert.equal(window.__lukerHandleBack, back);
+    assert.equal(back.mock.callCount(), 0);
 });
 
 test('a tour target error retains Escape handling and launcher focus', () => {

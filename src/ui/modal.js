@@ -1,4 +1,6 @@
 // Owns modal/workspace focus management, Escape/backdrop dismissal and background scroll locking.
+import { bindLukerBackHandler } from '../integrations/luker.js';
+
 const focusableSelector = [
     'a[href]',
     'button:not([disabled])',
@@ -9,7 +11,8 @@ const focusableSelector = [
 ].join(', ');
 
 const modalStack = [];
-let globalKeydownBound = false;
+let globalHandlersBound = false;
+let releaseBackHandler;
 
 function toElement(root) {
     if (!root) return null;
@@ -63,16 +66,19 @@ function closeEntry(entry, { restoreFocus = true } = {}) {
 function syncGlobalState() {
     if (modalStack.length > 0) {
         document.body.classList.add('blai-modal-open');
-        if (!globalKeydownBound) {
+        if (!globalHandlersBound) {
             document.addEventListener('keydown', handleGlobalKeydown, true);
-            globalKeydownBound = true;
+            releaseBackHandler = bindLukerBackHandler(handleNativeBack);
+            globalHandlersBound = true;
         }
         return;
     }
     document.body.classList.remove('blai-modal-open');
-    if (globalKeydownBound) {
+    if (globalHandlersBound) {
         document.removeEventListener('keydown', handleGlobalKeydown, true);
-        globalKeydownBound = false;
+        releaseBackHandler?.();
+        releaseBackHandler = undefined;
+        globalHandlersBound = false;
     }
 }
 
@@ -85,6 +91,15 @@ function requestClose(entry) {
         return;
     }
     closeModal(entry.element);
+}
+
+function handleNativeBack() {
+    const entry = modalStack.at(-1);
+    if (!entry || document.querySelector('dialog[open]')) return false;
+    const tour = document.getElementById('blai-tour-layer');
+    if (tour) tour.dispatchEvent(new Event('cancel'));
+    else requestClose(entry);
+    return true;
 }
 
 function handleGlobalKeydown(event) {

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { installGlobals } from './helpers/globals.mjs';
 import { getAppContext, initAppContext } from '../src/host/appContext.js';
 import { extensionName } from '../src/settings/defaults.js';
 import { bindRuleEvents } from '../src/rules/events.js';
@@ -450,6 +451,67 @@ test('a delayed focus task cannot pull focus away from the tour or a newer modal
         assert.equal(document.activeElement, tour);
         assert.equal(fixture.tab().prevented, false);
     } finally { delete elements['blai-tour-layer']; }
+});
+
+test('Luker back consumes one layer at a time and restores the host when the main window closes', async t => {
+    const fixture = installFixture();
+    t.after(fixture.restore);
+    t.after(installGlobals({ Luker: { getContext() {} } }));
+    const original = window.__lukerHandleBack = t.mock.fn(() => 'unhandled');
+    const close = t.mock.fn(() => closeAllModals());
+    openPurifierWindow(close);
+    const back = window.__lukerHandleBack;
+    openDiagnosticsWorkspace();
+    const answer = confirmAction('confirm');
+    assert.equal(window.__lukerHandleBack, back);
+    assert.equal(back(), 'consumed');
+    assert.equal(await answer, false);
+    assert.equal(isModalOpen('#blai-diagnostics-workspace'), true);
+    assert.equal(back(), 'consumed');
+    assert.equal(isModalOpen('#blai-diagnostics-workspace'), false);
+    assert.equal(close.mock.callCount(), 0);
+    assert.equal(back(), 'consumed');
+    assert.equal(close.mock.callCount(), 1);
+    assert.equal(original.mock.callCount(), 0);
+    assert.equal(window.__lukerHandleBack, original);
+});
+
+test('Luker back yields to native dialogs, survives reset and respects a later extension hook', t => {
+    const fixture = installFixture();
+    t.after(fixture.restore);
+    t.after(installGlobals({ Luker: { getContext() {} } }));
+    const original = window.__lukerHandleBack = function (key) { return this[key]; };
+    const receiver = { result: 'noop' };
+    openDiagnosticsWorkspace();
+    const previous = window.__lukerHandleBack;
+    assert.notEqual(previous, original);
+    elements['dialog[open]'] = new FakeElement('native-dialog');
+    try {
+        assert.equal(previous.call(receiver, 'result'), 'noop');
+        assert.equal(isModalOpen('#blai-diagnostics-workspace'), true);
+    } finally { delete elements['dialog[open]']; }
+    const later = window.__lukerHandleBack = () => previous.call(receiver, 'result');
+    resetModalState();
+    assert.equal(window.__lukerHandleBack, later);
+    openDiagnosticsWorkspace();
+    assert.equal(later(), 'noop');
+    assert.equal(isModalOpen('#blai-diagnostics-workspace'), true);
+    resetModalState();
+    assert.equal(window.__lukerHandleBack, later);
+});
+
+test('non-Luker hosts and missing native back handlers are left untouched', t => {
+    const fixture = installFixture();
+    t.after(fixture.restore);
+    t.after(installGlobals({ Luker: undefined }));
+    const original = window.__lukerHandleBack = () => 'unhandled';
+    openDiagnosticsWorkspace();
+    assert.equal(window.__lukerHandleBack, original);
+    closeDiagnosticsWorkspace();
+    globalThis.Luker = { getContext() {} };
+    delete window.__lukerHandleBack;
+    openDiagnosticsWorkspace();
+    assert.equal('__lukerHandleBack' in window, false);
 });
 
 test('diagnostics traps Tab and restores the opener after Escape', () => {
