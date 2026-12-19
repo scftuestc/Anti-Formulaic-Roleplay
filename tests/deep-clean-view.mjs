@@ -612,6 +612,12 @@ test('completion escapes host resource labels once and preserves a zero key', t 
     assert.ok(content.html.includes('<strong>&lt;host&gt;</strong> 0：&quot;A&quot; &amp; &#39;B&#39;'));
 });
 
+test('completion explains that authentication failures stop subsequent requests', t => {
+    const { content } = installViewFixture(t);
+    renderDeepCleanComplete({ hasFailures: true, aiFailureCounts: { http_403: 1, auth_blocked: 3 } });
+    assert.match(content.html, /API Key.*权限/);
+});
+
 test('diagnostics distinguish write failures from AI failures without reclassifying older records', t => {
     const fixture = installViewFixture(t);
     const panel = fixture.register('#blai-diagnostics-workspace-content');

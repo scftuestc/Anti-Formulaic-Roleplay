@@ -3,6 +3,7 @@ import { projectAiResponseDiagnostics } from '../aiRewrite/responseDiagnostics.j
 
 const aiFailures = {
     missing_connection: '连接配置不完整',
+    auth_blocked: '鉴权失败后跳过',
     configuration: '请求参数错误',
     request_error: '请求异常',
     timeout: '超时',

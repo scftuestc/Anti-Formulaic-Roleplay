@@ -107,12 +107,14 @@ export function renderDeepCleanComplete(summary) {
         </dl>
     `;
     const hasAiSummary = Object.hasOwn(summary, 'totalAiRequestCount');
+    const authFailed = summary.aiFailureCounts?.http_401 || summary.aiFailureCounts?.http_403 || summary.aiFailureCounts?.auth_blocked;
     const outcome = summary.hasFailures ? '已完成，存在失败项' : '已完成';
     setDeepCleanWorkspaceHeader('', '', '');
     $('#blai-deep-clean-content').removeAttr('data-deep-clean-progress-key').html(`
         <section class="blai-deep-clean-state blai-deep-clean-complete-state" aria-label="深度净化${outcome}">
             <i class="fas ${summary.hasFailures ? 'fa-exclamation-triangle' : 'fa-check'}" aria-hidden="true"></i>
             <h3>深度净化 · ${outcome}</h3>
+            ${authFailed ? '<p>鉴权失败，本轮已停止后续 AI 请求。请检查 API Key 和模型访问权限。</p>' : ''}
             <p>所有批次均已处理。${summary.failedItemCount > 0
         ? `有 ${summary.failedItemCount} 项写入失败或需复核，详见下方资源列表。` : ''}
                 ${summary.aiFailedItemCount > 0 ? `有 ${summary.aiFailedItemCount} 项 AI 处理失败，最终写入结果单独统计。` : ''}</p>

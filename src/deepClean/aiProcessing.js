@@ -13,8 +13,8 @@ import { recentAiFailureLimit } from './diagnostics.js';
 
 let deepCleanGenerationSequence = 0;
 
-// Review batches share one frozen input. Only the next request waits, never a retry.
-const rateLimits = new WeakMap();
+// Review and lookahead batches share one frozen input and one request state.
+const requestStates = new WeakMap();
 
 function waitForRateLimit(ms, signal) {
     return new Promise(resolve => {
@@ -134,6 +134,8 @@ function buildProgramFallback(programCandidate, requestItem) {
 export async function executeDeepCleanAiRequests(run, { onProgress, shouldStop } = {}) {
     const requests = Array.isArray(run.aiRequestPlan?.requests) ? run.aiRequestPlan.requests : [];
     const aiSettings = getFrozenAiSettings(run);
+    if (!requestStates.has(run.input)) requestStates.set(run.input, {});
+    const state = requestStates.get(run.input);
     const connected = hasCompleteConnection(aiSettings);
     const aiProposedResults = [];
     let aiUnchangedItemCount = 0;
@@ -182,6 +184,13 @@ export async function executeDeepCleanAiRequests(run, { onProgress, shouldStop }
 
     for (const [requestIndex, request] of requests.entries()) {
         if (shouldStop?.()) return { ...result(), stopped: true };
+        if (state.authBlocked) {
+            countFailure('auth_blocked');
+            failedRequestIndexes.push(requestIndex);
+            request.requestItems.forEach(failItem);
+            onProgress?.({ completed: requestIndex + 1, planned: requests.length });
+            continue;
+        }
         const { prompt, requestItems } = renderDeepCleanAiRequest(run, request);
         aiRequestMax.itemCount = Math.max(aiRequestMax.itemCount, requestItems.length);
         const targetCount = requestItems.reduce((sum, item) => sum + item.rewriteItems.length, 0);
@@ -194,7 +203,7 @@ export async function executeDeepCleanAiRequests(run, { onProgress, shouldStop }
         if (connected) {
             const controller = new AbortController();
             const { signal } = controller;
-            const limit = rateLimits.get(run.input);
+            const limit = state.limit;
             let timeoutId;
             deepCleanRuntimeState.deepCleanAiController = controller;
             try {
@@ -205,7 +214,7 @@ export async function executeDeepCleanAiRequests(run, { onProgress, shouldStop }
                     if (signal.aborted || shouldStop?.()) return { ...result(), stopped: true };
                     onProgress?.({ completed: requestIndex, planned: requests.length });
                 }
-                if (limit) rateLimits.delete(run.input);
+                state.limit = null;
                 timeoutId = setTimeout(() => controller.abort('timeout'), aiSettings.timeoutMs);
                 const generationId = `veridis-deep-clean-${Date.now()}-${++deepCleanGenerationSequence}`;
                 failure = 'configuration';
@@ -231,11 +240,12 @@ export async function executeDeepCleanAiRequests(run, { onProgress, shouldStop }
                 if (timeoutId === undefined) throw error;
                 failure = signal.aborted ? 'timeout' : classifyRequestFailure(error, failure);
                 requestError = safeAiRequestError(error);
+                if (failure === 'http_401' || failure === 'http_403') state.authBlocked = true;
                 if (failure === 'http_429') {
                     const backoff = limit ? Math.min(limit.backoff * 2, 8000) : 1000;
                     const delay = Number.isFinite(error.retryAfterMs) && error.retryAfterMs > 0
                         ? Math.min(error.retryAfterMs, 60_000) : backoff;
-                    rateLimits.set(run.input, { until: Date.now() + delay, backoff });
+                    state.limit = { until: Date.now() + delay, backoff };
                 }
             } finally {
                 clearTimeout(timeoutId);

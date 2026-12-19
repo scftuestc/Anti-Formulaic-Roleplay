@@ -195,6 +195,34 @@ for (const failure of ['missing connection', 'rejection', 'timeout', 'stop']) {
     });
 }
 
+for (const status of [401, 403]) {
+    test('HTTP ' + status + ' stops later AI calls across batches of the same run only', async t => {
+        installFakeHost();
+        const run = planningRun(['A', 'B']);
+        run.input.aiConnection = aiConnection();
+        run.input.preset.aiRewrite.maxItemsPerRequest = 1;
+        run.programProposedResults[1].rewriteItems[0].matches.push({ projectedStart: 0, projectedEnd: 1, programFallbackText: 'F' });
+        run.aiRequestPlan = planDeepCleanAiRequests(run);
+        let calls = 0;
+        t.after(installTavernHelper(async () => {
+            calls++;
+            throw Object.assign(new Error('private'), { status });
+        }));
+        const first = await executeDeepCleanAiRequests(run);
+        assert.equal(first.aiAttemptCount, 1);
+        assert.deepEqual(first.aiFailureCounts, { ['http_' + status]: 1, auth_blocked: 1 });
+        assert.deepEqual(first.aiFailedRequestIndexes, [0, 1]);
+        assert.deepEqual(first.aiFailedItemIndexes, [0, 1]);
+        assert.equal(resolveDeepCleanFinalProposedText({ ...run, ...first }, 1), 'F');
+        const next = await executeDeepCleanAiRequests({ ...run });
+        assert.equal(next.aiAttemptCount, 0);
+        assert.deepEqual(next.aiFailureCounts, { auth_blocked: 2 });
+        assert.equal(calls, 1);
+        assert.equal((await executeDeepCleanAiRequests({ ...run, input: { ...run.input } })).aiAttemptCount, 1);
+        assert.equal(calls, 2);
+    });
+}
+
 test('helper 429 backoff doubles up to 8 seconds and resets after a different response', async t => {
     installFakeHost();
     t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 0 });
