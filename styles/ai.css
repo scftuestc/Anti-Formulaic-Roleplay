@@ -347,7 +347,7 @@ body #toast-container > .blai-ai-rewrite-toast.blai-ai-rewrite-progress-toast > 
     grid-template-columns: minmax(0, 1fr) !important;
 }}
 
-#blai-purifier-popup.blai-app-shell .blai-ai-control {
+#blai-purifier-popup.blai-app-shell .blai-ai-control:not([hidden]) {
     min-width: 0 !important;
     display: grid !important;
     align-content: start !important;

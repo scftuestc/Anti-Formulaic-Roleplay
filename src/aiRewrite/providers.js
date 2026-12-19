@@ -59,6 +59,7 @@ export function snapshotAiConnection(settings = {}) {
     return {
         ...resolveAiEndpoint(settings),
         ...getDeepSeekModes(settings),
+        preferStableBatch: settings.providerId === 'deepseek' && settings.preferStableBatch === true,
         model: String(settings.model || '').trim(),
         excludedParameters: String(settings.excludedParameters || ''),
         additionalParameters: String(settings.additionalParameters || ''),

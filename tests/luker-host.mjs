@@ -269,6 +269,66 @@ test('the provider selector describes its protocol and the refresh button keeps 
     assert.match(refresh, /grid-area:\s*1\s*\/\s*2/u);
 });
 
+test('DeepSeek exposes thinking and JSON controls with strict validation and retry guidance', () => {
+    const markup = readFileSync(new URL('../templates/purifier.html', import.meta.url), 'utf8');
+    const options = id => [...markup.split('id="blai-ai-' + id + '"')[1].split('</select>')[0].matchAll(/<option value="([^"]+)"/gu)].map(match => match[1]);
+    assert.deepEqual(options('thinking-mode'), ['off', 'low', 'high', 'max']);
+    assert.deepEqual(options('json-mode'), ['json_object', 'prompt']);
+    assert.match(markup, /严格校验 JSON/u);
+    assert.match(markup, /重试.*0.*不自动恢复/u);
+});
+
+test('DeepSeek options reset on provider changes, follow API presets and leave rules untouched', async t => {
+    const { settings, ui, apiSelect, badge } = bindSavedSettings(t);
+    t.after(installGlobals({ prompt: () => 'ds' }));
+    const fields = ui.field('.blai-ai-deepseek-option');
+    assert.equal(fields.hidden, true);
+    const stream = ui.field('#blai-ai-streaming-enabled');
+    stream.checked = true;
+    ui.input('#blai-ai-streaming-enabled', '', 'change');
+    const switching = ui.input('#blai-ai-provider', 'deepseek', 'change');
+    ui.click('#blai-risk-confirm-ok');
+    await switching;
+    assert.equal(fields.hidden, false);
+    assert.equal(stream.checked, false);
+    assert.equal(settings.aiRewrite.streamingEnabled, false);
+    assert.equal(settings.aiRewrite.preferStableBatch, true);
+    const thinking = '#blai-ai-thinking-mode', json = '#blai-ai-json-mode';
+    assert.equal(ui.field(thinking).value, 'off');
+    assert.equal(ui.field(json).value, 'json_object');
+    ui.input(thinking, 'high', 'change');
+    ui.input(json, 'prompt', 'change');
+    stream.checked = true;
+    ui.input('#blai-ai-streaming-enabled', '', 'change');
+    await ui.click('#blai-ai-api-preset-new');
+    const saved = settings.aiRewrite.apiPresets.ds;
+    assert.equal(saved.thinkingMode, 'high');
+    assert.equal(saved.jsonMode, 'prompt');
+    const writes = badge.writes;
+    ui.input(thinking, 'max', 'change');
+    assert.equal(apiSelect.selectedOptions[0].text, 'ds（未保存）');
+    ui.input(thinking, 'high', 'change');
+    assert.equal(apiSelect.selectedOptions[0].text, 'ds');
+    ui.input(json, 'json_object', 'change');
+    assert.equal(apiSelect.selectedOptions[0].text, 'ds（未保存）');
+    ui.input(json, 'prompt', 'change');
+    assert.equal(badge.writes, writes);
+    await ui.input('#blai-ai-provider', 'openai', 'change');
+    assert.equal(fields.hidden, true);
+    assert.equal(settings.aiRewrite.thinkingMode, 'off');
+    assert.equal(settings.aiRewrite.jsonMode, 'json_object');
+    assert.equal(settings.aiRewrite.preferStableBatch, false);
+    ui.input(thinking, 'low', 'change');
+    assert.equal(settings.aiRewrite.thinkingMode, 'off');
+    await ui.input('#blai-ai-api-preset', 'ds', 'change');
+    assert.equal(fields.hidden, false);
+    assert.equal(stream.checked, true);
+    assert.equal(settings.aiRewrite.preferStableBatch, true);
+    assert.equal(ui.field(thinking).value, 'high');
+    assert.equal(ui.field(json).value, 'prompt');
+    assert.equal(apiSelect.selectedOptions[0].text, 'ds');
+});
+
 test('provider changes require approval to clear connection inputs and leave both saved presets and rules intact', async t => {
     const { settings, ui, apiSelect, model } = bindSavedSettings(t);
     const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ data: [] }));
@@ -300,7 +360,7 @@ test('provider changes require approval to clear connection inputs and leave bot
     assert.match(url.value, /^https:\/\/api\.deepseek\.com(\/v1)?$/u);
     assert.deepEqual(settings.aiRewrite, {
         ...original, activeApiPreset: '', providerId: 'deepseek', baseUrl: url.value, apiKey: '', model: '', modelOptions: [],
-        excludedParameters: '', additionalParameters: '',
+        excludedParameters: '', additionalParameters: '', thinkingMode: 'off', jsonMode: 'json_object', preferStableBatch: true,
     });
     assert.equal(apiSelect.value, '');
     assert.equal(key.type, 'password');
@@ -406,6 +466,13 @@ test('Luker templates leave model choice explicit, preserve manual input on an e
     assert.equal(settings.aiRewrite.model, '');
     assert.match(ui.field('#blai-ai-model').selectedOptions[0].text, /请选择模型/u);
     assert.equal(ui.field('#blai-ai-model-manual').hidden, false);
+    fetch.mock.mockImplementationOnce(async () => Response.json({ data: [{ id: 'alpha' }, { id: 'deepseek-flash' }] }));
+    assert.equal(await ui.refresh(), true);
+    const model = ui.field('#blai-ai-model');
+    assert.equal(model.options[0].value, 'deepseek-flash');
+    assert.match(model.options[0].text, /推荐/u);
+    assert.equal(settings.aiRewrite.model, '');
+    assert.equal(model.options[1].value, 'alpha');
     ui.input('#blai-ai-model-manual', 'manual', 'change');
     fetch.mock.mockImplementationOnce(async () => Response.json({ data: [] }));
     assert.equal(await ui.refresh(), false);

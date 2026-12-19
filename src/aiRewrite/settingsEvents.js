@@ -12,7 +12,7 @@ import { getCurrentPresetAiRewriteSettings } from '../presets/model.js';
 import { normalizeAiApiPresetEntry, syncAiApiPresetLabel } from './apiPresets.js';
 import { bindAiApiPresetEvents, syncAiApiPresetSelect } from './apiPresetEvents.js';
 import { resetAiApiCheckState, runAiModelsHealthCheck, syncAiModelControl } from './modelList.js';
-import { aiProviders, getAiProvider, getAiProviderIssue, resolveAiEndpoint } from './providers.js';
+import { aiProviders, getAiProvider, getAiProviderIssue, getDeepSeekModes, resolveAiEndpoint, snapshotAiConnection } from './providers.js';
 import { parseAiRequestOptions } from './requestOptions.js';
 
 // Sampling fields belong to both snapshots. Derive membership from the same serializers used on save.
@@ -65,6 +65,10 @@ export function bindAiSettingsEvents() {
     const syncConnectionUI = (aiSettings) => {
         const provider = getAiProvider(aiSettings.providerId);
         $('#blai-ai-provider').val(provider.id);
+        $('.blai-ai-deepseek-option').prop('hidden', provider.id !== 'deepseek');
+        $('#blai-ai-thinking-mode').val(aiSettings.thinkingMode);
+        $('#blai-ai-json-mode').val(aiSettings.jsonMode);
+        $('#blai-ai-streaming-enabled').prop('checked', aiSettings.streamingEnabled);
         const issue = getAiProviderIssue(provider.id);
         $('#blai-ai-provider-protocol').text(issue ? `${provider.protocol}。${issue}` : provider.protocol);
         $('#blai-ai-base-url').prop('readOnly', provider.id !== 'custom').val(aiSettings.baseUrl);
@@ -81,7 +85,6 @@ export function bindAiSettingsEvents() {
         const aiSettings = settings.aiRewrite;
         $('#blai-ai-enabled').prop('checked', aiSettings.enabled);
         $('#blai-ai-auto-trigger-enabled').prop('checked', aiSettings.autoTriggerEnabled);
-        $('#blai-ai-streaming-enabled').prop('checked', aiSettings.streamingEnabled);
         syncConnectionUI(aiSettings);
         syncXmlScope();
         syncEnabledState();
@@ -176,6 +179,13 @@ export function bindAiSettingsEvents() {
         updateAiRewriteSetting('streamingEnabled', $(this).prop('checked') === true);
     });
 
+    $(document).off('change', '#blai-ai-thinking-mode, #blai-ai-json-mode').on('change', '#blai-ai-thinking-mode, #blai-ai-json-mode', function() {
+        const { providerId } = settings.aiRewrite;
+        if (providerId !== 'deepseek') return;
+        const key = this.id === 'blai-ai-thinking-mode' ? 'thinkingMode' : 'jsonMode';
+        updateAiRewriteSetting(key, getDeepSeekModes({ providerId, [key]: $(this).val() })[key]);
+    });
+
     $(document).off('input change', '#blai-ai-excluded-parameters, #blai-ai-additional-parameters').on('input change', '#blai-ai-excluded-parameters, #blai-ai-additional-parameters', function() {
         const key = this.id === 'blai-ai-excluded-parameters' ? 'excludedParameters' : 'additionalParameters';
         updateAiRewriteSetting(key, String($(this).val() || ''));
@@ -195,10 +205,11 @@ export function bindAiSettingsEvents() {
             if (settings.aiRewrite !== aiSettings || aiSettings.providerId !== providerId || aiSettings.activeApiPreset !== activeApiPreset) return;
         }
         // A new connection must not overwrite the last preset on save. Allow reselecting it directly.
-        Object.assign(aiSettings, {
-            activeApiPreset: '', providerId: next.id, baseUrl: next.baseUrl, apiKey: '', model: '', modelOptions: [],
-            additionalParameters: '', excludedParameters: '',
-        });
+        Object.assign(aiSettings, snapshotAiConnection({
+            providerId: next.id,
+            streamingEnabled: next.id !== 'deepseek' && aiSettings.streamingEnabled,
+            preferStableBatch: next.id === 'deepseek',
+        }), { activeApiPreset: '', modelOptions: [] });
         syncConnectionUI(aiSettings);
         syncAiApiPresetSelect(aiSettings);
         saveSettingsDebounced();

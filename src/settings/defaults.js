@@ -367,6 +367,7 @@ export const defaultAiRewriteSettings = {
     providerId: "custom",
     thinkingMode: "off",
     jsonMode: "json_object",
+    preferStableBatch: false,
     baseUrl: "",
     apiKey: "",
     model: "",

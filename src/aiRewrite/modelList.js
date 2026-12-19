@@ -60,7 +60,11 @@ export function syncAiModelControl(aiSettings, { rebuild = false } = {}) {
             getAppContext().saveSettingsDebounced();
         }
         const fragment = document.createDocumentFragment();
-        modelOptions.forEach(model => fragment.appendChild(new Option(model, model)));
+        const recommended = aiSettings.providerId === 'deepseek' ? 'deepseek-flash' : '';
+        if (modelOptions.includes(recommended)) fragment.appendChild(new Option(recommended + '（推荐）', recommended));
+        for (const model of modelOptions) {
+            if (model !== recommended) fragment.appendChild(new Option(model, model));
+        }
         if (modelOptions.length) fragment.appendChild(new Option(aiSettings.model ? '手动填写其他模型…' : '请选择模型或手动填写…', ''));
         $select.empty().append(fragment).prop('hidden', !modelOptions.length);
     }
