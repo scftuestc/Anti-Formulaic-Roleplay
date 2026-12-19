@@ -47,7 +47,7 @@ node --test tests/persistence.mjs
 | [rewrite-targets.mjs](../tests/rewrite-targets.mjs) | 多 XML 内容段的改写目标不跨段、目标缓存结果与原文范围一致 |
 | [finalization.mjs](../tests/finalization.mjs) | 终稿归属、延迟提交与失败回退、编辑和任务过期保护、独立手动任务隔离、重置后解除绑定、AI 目标消失时只提交一次 Program。切换 Swipe 或删除消息只取消目标任务，删除中间 Swipe 后重排 Diff 并保存一次 |
 | [finalization-requests.mjs](../tests/finalization-requests.mjs) | 模拟时钟验证调度到期前 1 毫秒取消、到期不发请求，以及在途请求取消、用户编辑后禁止回退、分组重试、格式错误回退和原样响应的写入日志 |
-| [finalization-progress.mjs](../tests/finalization-progress.mjs) | 进度提示终止延迟响应、关闭提示后继续执行、旧提示不能终止当前任务 |
+| [finalization-progress.mjs](../tests/finalization-progress.mjs) | 进度提示终止延迟响应、关闭提示后继续执行、旧提示不能终止当前任务。Luker 卡片内按钮、最小化后同一生成重试时就地更新、移除或更换任务后重建，传统 toastr 保留原布局 |
 | [streaming-final-text.mjs](../tests/streaming-final-text.mjs) | 同帧合并、过期帧失效、无帧回退、XML 提前调度、Program 终稿排除 AI 候选。两宿主关闭自动改写后，纯 AI 命中的终帧显示与正文、Swipe 和 Diff 一致。模拟 Luker 自动续写更换处理器、中间轮不保存、合并终稿只写一次及延后回执，覆盖异常退出与普通宿主结束回调 |
 | [manual-rebase.mjs](../tests/manual-rebase.mjs) | 手动改写、编辑后 rebase、取消/过期、空正文、三种 Swipe 形态 |
 
@@ -196,6 +196,7 @@ node --test tests/persistence.mjs
 | Luker 移动端返回 | 在安卓和鸿蒙客户端排除全屏和网页后退的优先处理后，依次退出导览、确认框、工作区和主窗口。核对聊天未关闭、深度净化任务未被终止、未保存提示有效，随后返回由宿主处理 |
 | 规则集绑定 | 给当前角色和补全预设分别绑定不同规则集，选择对应规则集后逐项解绑。核对另一项不受影响，回退后首页卡片、AI 参数与删除和重命名按钮同步 |
 | 工具页窄屏 | 宽度 320–600px 时，分别以 100% 和 160% 字号检查“旧版维护”和“诊断”。说明应正常换行，按钮在说明下方占满行宽，无重叠或横向溢出。超过 600px 后恢复左右排列 |
+| AI 进度通知 | Luker 拖动卡片并最小化，核对胶囊旁无独立按钮，跨批次或重试时不自动展开，恢复后可终止当前请求。两宿主分别验证关闭只隐藏、终止只触发一次 |
 | 模型列表 | 在两宿主拉取期间修改提示词和手填模型，核对列表与当前选择的提示。再切换连接并重新拉取，确认旧响应不覆盖新列表或状态 |
 | Luker | 有无酒馆助手都不读取助手全局。检查原生按钮、输入区局部和整体重建、快捷回复共存、模型列表与复制。工具页确认旧脚本维护后应提示不可用，不改脚本库 |
 | SillyTavern | 检查助手延迟就绪、按钮开关同步失败回滚、同 ID 用户脚本冲突。分别在有无规则路由时检查生成和模型列表，路径见[硬边界](architecture.md#硬边界)第 6 条 |

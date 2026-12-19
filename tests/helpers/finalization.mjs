@@ -64,23 +64,37 @@ export function installReply(t) {
     return counter;
 }
 
-export function installProgressToasts(t) {
+export function installProgressToasts(t, { luker = false } = {}) {
     const toasts = [];
     const element = () => ({
+        classList: new Set(),
+        isConnected: true,
         setAttribute() {},
         addEventListener(type, action) {
             if (type === 'click') this.click = () => action({ preventDefault() {}, stopPropagation() {} });
         },
         appendChild(child) { this.child = child; },
-        remove() { this.removed = true; },
+        remove() { this.removed = true; this.isConnected = false; },
     });
     document.createElement = element;
     globalThis.toastr = {
-        info() {
+        info(text, caption, options) {
             const close = element();
             const toast = element();
-            toast.querySelector = selector => selector === '.toast-close-button' ? close : null;
-            toasts.push({ toast, dismiss: () => close.click(), stop: () => toast.child.child.click() });
+            const surface = luker ? element() : null;
+            const body = luker ? element() : toast;
+            const title = { textContent: caption };
+            const message = { textContent: text };
+            if (surface) {
+                const nodes = { '.luker-toast-body': body, '.toast-title': title, '.toast-message': message };
+                surface.querySelector = selector => nodes[selector] || null;
+            }
+            toast.querySelector = selector => {
+                if (selector === '.toast-close-button') return close;
+                if (selector === '.luker-toast-surface') return surface;
+                return null;
+            };
+            toasts.push({ toast, body, title, message, options, dismiss: () => close.click(), stop: () => body.child.child.click() });
             return { jquery: true, 0: toast };
         },
     };

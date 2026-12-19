@@ -85,7 +85,7 @@ function dismissAiRewriteStatusToast(dismissedTask) {
     });
 }
 
-function attachAiRewriteDismissAction(toast, task) {
+function attachAiRewriteDismissAction(toast) {
     const toastElement = getToastElement(toast);
     const closeButton = toastElement?.querySelector?.('.toast-close-button');
     if (!toastElement || !closeButton || closeButton.dataset?.blaiDismissBound === 'true') return;
@@ -96,32 +96,48 @@ function attachAiRewriteDismissAction(toast, task) {
         event.preventDefault();
         event.stopPropagation();
         event.stopImmediatePropagation?.();
-        if (toast === statusToast) dismissAiRewriteStatusToast(task);
+        if (toast === statusToast) dismissAiRewriteStatusToast(statusTask);
     }, { capture: true });
 }
 
-function attachAiRewriteTerminateAction(toast, task, onTerminate) {
+function attachAiRewriteTerminateAction(toast, onTerminate, surface) {
     if (typeof document === 'undefined') return;
     const toastElement = getToastElement(toast);
-    if (!toastElement || !task || toastElement.querySelector('.blai-ai-toast-actions')) return;
+    if (!toastElement || toastElement.querySelector('.blai-ai-toast-actions')) return;
 
     const actions = document.createElement('div');
     actions.className = 'blai-ai-toast-actions';
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = 'blai-ai-toast-stop';
+    button.className = surface ? 'menu_button menu_button_small luker-toast-stop-button' : 'blai-ai-toast-stop';
     button.textContent = '终止';
     button.addEventListener('click', (event) => {
         event.preventDefault();
         event.stopPropagation();
-        if (toast !== statusToast) return;
+        if (toast !== statusToast || !statusTask) return;
+        const task = statusTask;
         button.disabled = true;
         button.textContent = '终止中';
         clearAiRewriteStatusToast();
         onTerminate(task);
     });
     actions.appendChild(button);
-    toastElement.appendChild(actions);
+    // Luker hides the full surface, not the root, when it shows the capsule.
+    const body = surface?.querySelector('.luker-toast-body') || surface || toastElement;
+    body.appendChild(actions);
+}
+
+function updateLukerProgress(title, message) {
+    const root = getToastElement(statusToast);
+    if (!root?.isConnected) return false;
+    const surface = root.querySelector('.luker-toast-surface');
+    const heading = surface?.querySelector('.toast-title');
+    const content = surface?.querySelector('.toast-message');
+    if (!heading || !content) return false;
+    // Luker observes the body to refresh its capsule. Keep drag position and minimized state.
+    heading.textContent = title;
+    content.textContent = message;
+    return true;
 }
 
 export function notifyAiRewriteStatus(type, title, message, options = {}) {
@@ -133,6 +149,10 @@ export function notifyAiRewriteStatus(type, title, message, options = {}) {
         const sticky = options.sticky === true;
         const task = sticky ? options.task || null : null;
         if (sticky && task && isSameAiRewriteTask(statusDismissedTask, task)) return;
+        if (task && isSameAiRewriteTask(statusTask, task) && updateLukerProgress(safeTitle, safeMessage)) {
+            statusTask = task;
+            return;
+        }
         if (options.replaceCurrent !== false) clearAiRewriteStatusToast(`status-${method}`);
         const toast = toastApi[method](safeMessage, safeTitle, {
             timeOut: sticky ? 0 : (options.timeOut ?? 5000),
@@ -143,13 +163,16 @@ export function notifyAiRewriteStatus(type, title, message, options = {}) {
             escapeHtml: true,
         });
         const toastElement = getToastElement(toast);
-        toastElement?.classList?.add('blai-ai-rewrite-toast');
-        if (sticky) toastElement?.classList?.add('blai-ai-rewrite-progress-toast');
+        const surface = toastElement?.querySelector?.('.luker-toast-surface');
+        if (!surface) {
+            toastElement?.classList?.add('blai-ai-rewrite-toast');
+            if (sticky) toastElement?.classList?.add('blai-ai-rewrite-progress-toast');
+        }
         statusToast = sticky ? toast : null;
         statusTask = task;
-        if (sticky) attachAiRewriteDismissAction(toast, task);
-        if (sticky && options.onTerminate) {
-            attachAiRewriteTerminateAction(toast, task, options.onTerminate);
+        if (sticky) attachAiRewriteDismissAction(toast);
+        if (task && options.onTerminate) {
+            attachAiRewriteTerminateAction(toast, options.onTerminate, surface);
         }
         return;
     }
