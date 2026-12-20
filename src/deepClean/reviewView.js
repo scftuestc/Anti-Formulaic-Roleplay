@@ -113,9 +113,9 @@ export function renderDeepCleanReview(session, lookaheadProgress = null) {
     const total = session.reviewItemIndexes.length;
     const stopAction = '<button id="blai-deep-clean-stop" class="blai-deep-clean-header-stop" type="button"><i class="fas fa-xmark" aria-hidden="true"></i><span>停止</span></button>';
     if (total === 0) {
-        setDeepCleanWorkspaceHeader('深度净化', '审核 0 / 0', '本批没有需要审核的文本变更。', stopAction);
+        setDeepCleanWorkspaceHeader('深度清理', '审核 0 / 0', '本批没有需要审核的文本变更。', stopAction);
         $('#blai-deep-clean-content').removeAttr('data-deep-clean-progress-key').html(`
-            <section class="blai-deep-clean-review-shell" aria-label="深度净化审核">
+            <section class="blai-deep-clean-review-shell" aria-label="深度清理审核">
                 <div class="blai-deep-clean-review-main">
                     <section class="blai-deep-clean-review-area"><p class="blai-deep-clean-empty">所有最终候选均与冻结原文相同。</p></section>
                     <aside id="blai-deep-clean-lookahead" class="blai-deep-clean-batch-summary" aria-live="polite">${deepCleanLookaheadHtml(lookaheadProgress)}</aside>
@@ -137,9 +137,9 @@ export function renderDeepCleanReview(session, lookaheadProgress = null) {
     const viewMode = ['review', 'original', 'cleaned', 'final'].includes(session.viewMode)
         ? session.viewMode
         : 'review';
-    setDeepCleanWorkspaceHeader('深度净化', `审核 ${position + 1} / ${total}`, '', stopAction);
+    setDeepCleanWorkspaceHeader('深度清理', `审核 ${position + 1} / ${total}`, '', stopAction);
     $('#blai-deep-clean-content').removeAttr('data-deep-clean-progress-key').html(`
-        <section class="blai-deep-clean-review-shell" aria-label="深度净化审核">
+        <section class="blai-deep-clean-review-shell" aria-label="深度清理审核">
             <div class="blai-deep-clean-review-main">
                 <section class="blai-deep-clean-review-area">
                     <header class="blai-deep-clean-review-head">

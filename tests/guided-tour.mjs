@@ -214,6 +214,13 @@ test('guided tour copy explains the built-in ruleset, save scope and Difference 
     assert.match(source, /不能删除或重命名/u);
     assert.match(source, /未保存/u);
     assert.match(source, /净化前文透视/u);
+    assert.match(source, /深度清理规则集/u);
+    assert.match(source, /已保存的生成参数/u);
+    assert.match(source, /深度清理诊断/u);
+    const template = readFileSync(new URL('../templates/purifier.html', import.meta.url), 'utf8');
+    assert.match(template, /<span>启动深度清理<\/span>/u);
+    assert.match(template, /id="blai-deep-clean-title">深度清理</u);
+    assert.doesNotMatch(source + template, /深度净化|Deep Clean|Deepclean/u);
     assert.doesNotMatch(source, /帖子内已提供/u);
 });
 
@@ -232,6 +239,7 @@ test('Escape dismisses the first-use welcome without closing its workspace', () 
     const fixture = installFixture({ firstUse: true });
     try {
         fixture.offerFirstUse();
+        assert.match(fixture.elements.get('blai-tour-layer').innerHTML, /深度清理导览/u);
         fixture.escape();
         assert.equal(fixture.elements.has('blai-tour-layer'), false);
         assert.equal(isModalOpen('#blai-deep-clean-workspace'), true);

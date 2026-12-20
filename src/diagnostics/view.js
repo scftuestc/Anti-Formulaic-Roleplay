@@ -33,7 +33,7 @@ function aiContextPanel() {
                     <label>
                         <select id="blai-ai-monitor-source" class="blai-select-box" aria-label="AI 上下文来源">
                             <option value="rewrite">普通改写</option>
-                            <option value="deep-clean"${deepClean ? ' selected' : ''}>Deep Clean</option>
+                            <option value="deep-clean"${deepClean ? ' selected' : ''}>深度清理</option>
                         </select>
                     </label>
                     <button id="blai-ai-monitor-export" type="button">导出上下文</button>
@@ -120,7 +120,7 @@ function deepCleanPanel(slots = {}) {
     return `
         <section class="blai-diagnostics-panel" aria-labelledby="blai-diagnostics-deep-clean-title">
             <header class="blai-diagnostics-heading">
-                <div><h2 id="blai-diagnostics-deep-clean-title">Deep Clean 诊断</h2><p>导出最近两次本地失败记录，不含成功记录、模型名和资源名称。</p></div>
+                <div><h2 id="blai-diagnostics-deep-clean-title">深度清理诊断</h2><p>导出最近两次本地失败记录，不含成功记录、模型名和资源名称。</p></div>
                 <div class="blai-diagnostics-actions">
                     <button id="blai-diagnostics-export-failures" type="button">导出失败记录</button>
                     <button id="blai-diagnostics-clear-deep-clean" type="button">清除本地诊断</button>

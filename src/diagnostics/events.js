@@ -27,13 +27,13 @@ export function bindDiagnosticsEvents() {
     for (const [selector, kind, empty] of [
         ['#blai-diagnostics-export-log', 'runtime-log', '暂无可导出的运行日志'],
         ['#blai-ai-monitor-export', 'ai-context', '暂无可导出的 AI 上下文'],
-        ['#blai-diagnostics-export-failures', 'deep-clean-failures', '未读到本地 Deep Clean 失败记录'],
+        ['#blai-diagnostics-export-failures', 'deep-clean-failures', '未读到本地深度清理失败记录'],
     ]) {
         $(document).off('click', selector).on('click', selector, async () => {
             try {
                 const deepContext = kind === 'ai-context' && getAiCommunicationSource() === 'deep-clean';
                 if (!await downloadDiagnosticReport(deepContext ? 'deep-clean-ai-context' : kind)) {
-                    showToast(deepContext ? '暂无可导出的 Deep Clean 上下文' : empty);
+                    showToast(deepContext ? '暂无可导出的深度清理上下文' : empty);
                 }
             } catch {
                 showToast('无法启动下载，请检查宿主的下载支持和权限。');
@@ -65,7 +65,7 @@ export function bindDiagnosticsEvents() {
     $(document).off('click', '#blai-ai-monitor-clear').on('click', '#blai-ai-monitor-clear', () => {
         const source = getAiCommunicationSource();
         clearAiCommunicationRecords(source);
-        showToast(source === 'deep-clean' ? 'Deep Clean 上下文已清空' : 'AI 上下文已清空');
+        showToast(source === 'deep-clean' ? '深度清理上下文已清空' : 'AI 上下文已清空');
     });
 
     $(document).off('click', '[data-diagnostics-expand]').on('click', '[data-diagnostics-expand]', function() {
@@ -77,9 +77,9 @@ export function bindDiagnosticsEvents() {
     });
 
     $(document).off('click', '#blai-diagnostics-clear-deep-clean').on('click', '#blai-diagnostics-clear-deep-clean', async () => {
-        if (!await confirmAction('仅清除本地 Deep Clean 诊断记录？')) return;
+        if (!await confirmAction('仅清除本地深度清理诊断记录？')) return;
         if (!clearDeepCleanDiagnostics()) {
-            showToast('未能清除 Deep Clean 诊断', '请检查本地存储权限。');
+            showToast('未能清除深度清理诊断', '请检查本地存储权限。');
             return;
         }
         renderDiagnostics(getDeepCleanDiagnosticSlots());

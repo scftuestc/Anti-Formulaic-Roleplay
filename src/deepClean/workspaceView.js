@@ -6,12 +6,17 @@ export function deepCleanSafeHtml(value) {
     return safeHtml(String(value ?? ''));
 }
 
+// Localize only the error prefix. Resource names and review text may contain the same words.
+export function formatDeepCleanError(message) {
+    return String(message ?? '').replace(/^Deep Clean /u, '深度清理 · ');
+}
+
 export function setDeepCleanWorkspaceHeader(eyebrow, title, description, actionHtml = '', showTourHelp = false) {
     $('#blai-deep-clean-workspace .blai-deep-clean-eyebrow').text(eyebrow).prop('hidden', !eyebrow);
     $('#blai-deep-clean-title').text(title).prop('hidden', !title);
     $('#blai-deep-clean-description').text(description).prop('hidden', !description);
     const tourHelp = showTourHelp
-        ? '<button id="blai-deep-clean-tour-help" type="button" class="blai-deep-clean-header-stop" title="Deep Clean 导览" aria-label="Deep Clean 导览"><i class="fas fa-question" aria-hidden="true"></i></button>'
+        ? '<button id="blai-deep-clean-tour-help" type="button" class="blai-deep-clean-header-stop" title="深度清理导览" aria-label="深度清理导览"><i class="fas fa-question" aria-hidden="true"></i></button>'
         : '';
     $('#blai-deep-clean-header-actions').html(`${tourHelp}${actionHtml}`);
 }
@@ -24,7 +29,7 @@ export function openDeepCleanInitialSelection(options = {}) {
         onRequestClose: options.onRequestClose,
     });
     if (options.preserveContent === true) return;
-    setDeepCleanWorkspaceHeader('', '深度净化', '初始选择');
+    setDeepCleanWorkspaceHeader('', '深度清理', '初始选择');
     $('#blai-deep-clean-content').removeAttr('data-deep-clean-progress-key').html(`
         <section class="blai-deep-clean-state blai-deep-clean-loading-state" aria-label="正在读取可选资源" role="status" aria-live="polite">
             <i class="fas fa-spinner fa-spin" aria-hidden="true"></i>

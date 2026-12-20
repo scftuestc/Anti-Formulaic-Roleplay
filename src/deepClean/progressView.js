@@ -1,6 +1,6 @@
 // Progress and batch summaries reuse the current run's frozen presentation data.
 import { deepCleanRuntimeState } from './state.js';
-import { deepCleanReviewIdentity, deepCleanSafeHtml, setDeepCleanWorkspaceHeader } from './workspaceView.js';
+import { deepCleanReviewIdentity, deepCleanSafeHtml, formatDeepCleanError, setDeepCleanWorkspaceHeader } from './workspaceView.js';
 
 const deepCleanScanStageLabels = {
     prepare: '准备资源',
@@ -72,12 +72,12 @@ export function renderDeepCleanScanProgress(progress = {}) {
         detail, progress: measuredProgress,
     })) return;
     const summary = deepCleanScanSummary(frozenItems);
-    setDeepCleanWorkspaceHeader('深度净化 · 扫描', '深度净化进行中', '扫描冻结资源；不会写入正式数据。');
+    setDeepCleanWorkspaceHeader('深度清理 · 扫描', '深度清理进行中', '扫描冻结资源；不会写入正式数据。');
     $('#blai-deep-clean-content').attr('data-deep-clean-progress-key', viewKey).html(`
-        <div class="blai-deep-clean-processing" aria-label="深度净化扫描进度">
+        <div class="blai-deep-clean-processing" aria-label="深度清理扫描进度">
             <main class="blai-deep-clean-processing-main">
                 <div class="blai-deep-clean-processing-intro">
-                    <h3>深度净化进行中</h3>
+                    <h3>深度清理进行中</h3>
                     <p>正在读取并分析本次选择的真实内容项。</p>
                 </div>
                 <ol class="blai-deep-clean-pipeline">
@@ -184,7 +184,7 @@ export function deepCleanLookaheadHtml(progress = null) {
         title: '下一批',
         itemIndexes: progress.itemIndexes,
         sourceCharacterCount: progress.sourceCharacterCount,
-        status: progress.error || deepCleanBatchStageText(progress),
+        status: progress.error ? formatDeepCleanError(progress.error) : deepCleanBatchStageText(progress),
         emptyText: progress.stage === 'waiting' ? '正在确定下一批内容。' : '当前没有可显示的批次内容。',
     });
 }
@@ -221,8 +221,8 @@ export function renderDeepCleanBatchProgress(progress = {}) {
             : progress.stage)
     )), 0);
     setDeepCleanWorkspaceHeader(
-        '深度净化 · 处理中',
-        '深度净化进行中',
+        '深度清理 · 处理中',
+        '深度清理进行中',
         directProgramApply
             ? '按冻结后受影响内容项的原始顺序处理并直接应用当前批次。'
             : '按冻结后受影响内容项的原始顺序处理当前审核批次。',
@@ -239,10 +239,10 @@ export function renderDeepCleanBatchProgress(progress = {}) {
         progress: measuredProgress, batchIndexes,
     })) return;
     $('#blai-deep-clean-content').attr('data-deep-clean-progress-key', viewKey).html(`
-        <div class="blai-deep-clean-processing" aria-label="${directProgramApply ? '深度净化直接应用批次处理进度' : '深度净化审核批次处理进度'}">
+        <div class="blai-deep-clean-processing" aria-label="${directProgramApply ? '深度清理直接应用批次处理进度' : '深度清理审核批次处理进度'}">
             <main class="blai-deep-clean-processing-main">
                 <div class="blai-deep-clean-processing-intro">
-                    <h3>${directProgramApply ? '正在处理并直接应用' : '深度净化进行中'}</h3>
+                    <h3>${directProgramApply ? '正在处理并直接应用' : '深度清理进行中'}</h3>
                     <p data-deep-clean-progress-detail="">${deepCleanSafeHtml(deepCleanBatchProgressText(progress) + completedBatchText)}</p>
                 </div>
                 <ol class="blai-deep-clean-pipeline">
@@ -309,9 +309,9 @@ export function renderDeepCleanApplyProgress(progress = {}) {
         detail, stageDetail: `${completed} / ${total}`,
         progress: deepCleanMeasuredProgress({ current: completed, total }), batchIndexes,
     })) return;
-    setDeepCleanWorkspaceHeader('深度净化 · 正式应用', '正在正式应用', '进度按已完成的真实持久化单元计算。');
+    setDeepCleanWorkspaceHeader('深度清理 · 正式应用', '正在正式应用', '进度按已完成的真实持久化单元计算。');
     $('#blai-deep-clean-content').attr('data-deep-clean-progress-key', viewKey).html(`
-        <div class="blai-deep-clean-processing" aria-label="深度净化正式应用进度">
+        <div class="blai-deep-clean-processing" aria-label="深度清理正式应用进度">
             <main class="blai-deep-clean-processing-main">
                 <div class="blai-deep-clean-processing-intro"><h3>正式应用</h3><p data-deep-clean-progress-detail="">${deepCleanSafeHtml(detail)}</p></div>
                 <ol class="blai-deep-clean-pipeline"><li class="is-active"><span class="blai-deep-clean-pipeline-marker"></span><div><strong>正在持久化审核决定</strong><span data-deep-clean-progress-stage="">${completed} / ${total}</span>${total > 0 ? `<progress class="is-determinate" data-deep-clean-progress-value="" value="${completed}" max="${total}" aria-label="正式应用进度"></progress>` : ''}</div></li></ol>

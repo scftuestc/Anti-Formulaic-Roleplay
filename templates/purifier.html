@@ -186,7 +186,7 @@
                                                         <option value="prompt">提示词约束 JSON</option>
                                                     </select>
                                                 </span>
-                                                <span class="blai-ai-helper-row"><small>两种方式都严格校验 JSON。失败重试设为 0 时，深度净化不自动恢复。</small></span>
+                                                <span class="blai-ai-helper-row"><small>两种方式都严格校验 JSON。失败重试设为 0 时，深度清理不自动恢复。</small></span>
                                             </label>
                                             <label class="blai-ai-control blai-ai-xml-control">
                                                 <span class="blai-ai-control-label">XML 处理触发范围</span>
@@ -327,7 +327,7 @@
                                             <div class="blai-clean-setting-row">
                                                 <div>
                                                     <strong>跳过用户消息</strong>
-                                                    <p>跳过用户消息、发送输入框和编辑输入区。深度净化也会跳过用户消息。</p>
+                                                    <p>跳过用户消息、发送输入框和编辑输入区。深度清理也会跳过用户消息。</p>
                                                 </div>
                                                 <button id="blai-skip-user-toggle" type="button" class="blai-clean-switch" aria-pressed="false" aria-label="跳过用户消息">
                                                     <span class="blai-clean-switch-track" aria-hidden="true"><span></span></span>
@@ -337,7 +337,7 @@
                                             <div class="blai-clean-setting-row">
                                                 <div>
                                                     <strong>保护人设描述</strong>
-                                                    <p>保护 persona_description，深度净化时也不会改写。</p>
+                                                    <p>保护 persona_description，深度清理时也不会改写。</p>
                                                 </div>
                                                 <button type="button" class="blai-clean-switch blai-persona-description-protect-toggle" aria-pressed="false" aria-label="保护人设描述" title="点击保护用户设定描述">
                                                     <span class="blai-clean-switch-track" aria-hidden="true"><span></span></span>
@@ -362,15 +362,15 @@
                                             <h2 id="blai-clean-danger-title">危险操作</h2>
                                         </header>
                                         <div class="blai-clean-danger-content">
-                                            <h3>启动深度净化</h3>
-                                            <p>启动一个在正式应用前不写入正式数据的深度净化运行。</p>
+                                            <h3>启动深度清理</h3>
+                                            <p>批量清理已有内容。选择范围和扫描时不会写入数据。</p>
                                             <div class="blai-clean-warning" role="note">
                                                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2.8 19h18.4L12 3Z"/><path d="M12 9v4.5M12 17h.01"/></svg>
-                                                <span>当前运行仅进入初始选择；停止不会修改聊天、角色卡、世界书、人设或 Shujuku 数据。</span>
+                                                <span>请先备份。直接应用会在确认扫描结果后按批保存，停止不会撤销已保存的修改。</span>
                                             </div>
                                             <button id="blai-deep-clean-btn" type="button" class="blai-clean-danger-button">
                                                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 18 4-4 8 8H6a2 2 0 0 1-2-2v-2Z"/><path d="m9 13 6-9 5 3-5 9"/></svg>
-                                                <span>启动深度净化</span>
+                                                <span>启动深度清理</span>
                                             </button>
                                         </div>
                                     </section>
@@ -542,7 +542,7 @@
                                 <div class="blai-tools-diagnostics-entry blai-tools-action-row">
                                     <div class="blai-tools-diagnostics-copy">
                                         <strong>诊断中心</strong>
-                                        <p>查看运行日志、AI 上下文和 Deep Clean 诊断。</p>
+                                        <p>查看运行日志、AI 上下文和深度清理诊断。</p>
                                         <p class="blai-tools-diagnostics-privacy">不会自动读取或附加 API Key、聊天内容、提示词、AI 回复、角色卡正文或世界书正文。</p>
                                     </div>
                                     <button id="blai-tools-diagnostics-open" class="blai-tools-diagnostics-action" type="button">打开</button>
@@ -577,7 +577,7 @@
                 <header class="blai-deep-clean-header">
                     <div class="blai-deep-clean-heading">
                         <p class="blai-deep-clean-eyebrow" hidden></p>
-                        <h2 id="blai-deep-clean-title">深度净化</h2>
+                        <h2 id="blai-deep-clean-title">深度清理</h2>
                         <p id="blai-deep-clean-description">初始选择</p>
                     </div>
                     <div id="blai-deep-clean-header-actions" class="blai-deep-clean-header-actions"></div>

@@ -196,6 +196,14 @@ test('AI batch choices follow the selected preset and freeze only for the curren
     assert.equal(input.preset.aiRewrite.maxItemsPerRequest, 10);
 });
 
+test('深度清理 uses the same name for the workspace, tour, ruleset and scan action', t => {
+    const { content } = installViewFixture(t).render(makeSelection());
+    assert.equal($('#blai-deep-clean-title').text(), '深度清理');
+    assert.match($('#blai-deep-clean-header-actions').html(), /aria-label="深度清理导览"/u);
+    assert.match(content.html, /aria-label="深度清理规则集"/u);
+    assert.match(content.html, /开始深度清理/u);
+});
+
 test('resource selection updates only the active list and preserves search', t => {
     const fixture = installViewFixture(t);
     const selection = makeSelection();
@@ -549,8 +557,8 @@ test('an interrupted run shows prior writes, failed resources and missing receip
     assert.match(content.html, /&lt;book&gt;：A &amp; B/u);
     assert.doesNotMatch(content.html, /<book>|every unit|所有批次均已处理|保留原文|NaN/u);
 
-    showDeepCleanInitialSelectionError(new Error('读取 <失败>'));
-    assert.match(content.html, /读取 &lt;失败&gt;/u);
+    showDeepCleanInitialSelectionError(new Error('Deep Clean 读取 <失败>'));
+    assert.match(content.html, /深度清理 · 读取 &lt;失败&gt;/u);
     assert.doesNotMatch(content.html, /成功应用|回滚|&lt;book&gt;/u);
 });
 
@@ -568,7 +576,7 @@ test('completion reports failed items separately from applied and retained items
         ],
     };
     renderDeepCleanComplete(deriveDeepCleanCompletionSummary(lifecycle));
-    assert.match(content.html, /<h3>深度净化 · 已完成，存在失败项<\/h3>/u);
+    assert.match(content.html, /<h3>深度清理 · 已完成，存在失败项<\/h3>/u);
     assert.match(content.html, /有 2 项写入失败或需复核/u);
     assert.match(content.html, /成功应用<\/dt>\s*<dd>3<\/dd>/u);
     assert.match(content.html, /保留原文<\/dt>\s*<dd>1<\/dd>/u);
@@ -578,7 +586,7 @@ test('completion reports failed items separately from applied and retained items
 
     lifecycle.applyResults[1].unitResults[0].status = 'applied';
     renderDeepCleanComplete(deriveDeepCleanCompletionSummary(lifecycle));
-    assert.match(content.html, /<h3>深度净化 · 已完成<\/h3>/u);
+    assert.match(content.html, /<h3>深度清理 · 已完成<\/h3>/u);
     assert.match(content.html, /写入失败或需复核<\/dt>\s*<dd>0<\/dd>/u);
     assert.doesNotMatch(content.html, /存在失败项|fixture\.png|conflict/u);
 });
@@ -611,9 +619,11 @@ test('completion escapes host resource labels once and preserves a zero key', t 
     renderDeepCleanComplete({
         characterResourceCount: 1, chatBranchResourceCount: 0, scannedItemCount: 1, affectedItemCount: 1,
         hasFailures: true, appliedItemCount: 0, retainedOriginalItemCount: 0, failedItemCount: 1,
-        failedUnits: [{ resourceType: '<host>', resourceKey: 0, error: `"A" & 'B'` }],
+        failedUnits: [{ resourceType: '<host>', resourceKey: 0, error: `"A" & 'B'` },
+            { resourceType: 'chat', resourceKey: 'Deep Clean <book>', error: 'Deep Clean 读取失败' }],
     });
     assert.ok(content.html.includes('<strong>&lt;host&gt;</strong> 0：&quot;A&quot; &amp; &#39;B&#39;'));
+    assert.match(content.html, /Deep Clean &lt;book&gt;：深度清理 · 读取失败/u);
 });
 
 test('completion explains that authentication failures stop subsequent requests', t => {
@@ -665,7 +675,8 @@ test('diagnostics distinguish write failures from AI failures without reclassify
     assert.match(panel.innerHTML, /id="blai-ai-monitor-export" type="button">导出上下文/);
     assert.match(panel.innerHTML, /id="blai-ai-monitor-source"[^>]*aria-label="AI 上下文来源"/);
     assert.match(panel.innerHTML, /value="rewrite"[^>]*>普通改写/);
-    assert.match(panel.innerHTML, /value="deep-clean"[^>]*>Deep Clean/);
+    assert.match(panel.innerHTML, /value="deep-clean"[^>]*>深度清理<\/option>/u);
+    assert.match(panel.innerHTML, /id="blai-diagnostics-deep-clean-title">深度清理诊断/u);
     assert.match(panel.innerHTML, /导出文件.*聊天正文.*分享/);
     assert.match(panel.innerHTML, /id="blai-ai-monitor-clear" type="button">清除上下文/);
     assert.match(panel.innerHTML, /id="blai-diagnostics-export-failures"[^>]*>导出失败记录/);
@@ -696,6 +707,7 @@ test('scan progress patches fixed fields and rebuilds for a new stage', t => {
     }));
     deepCleanRuntimeState.deepCleanSelection = { run };
     renderDeepCleanScanProgress({ stage: 'analyze', current: 0, total: 2 });
+    assert.match(content.html, /aria-label="深度清理扫描进度"/u);
     syncSummary();
     const initialHtml = content.html;
     nodes.detail.text = '';
@@ -732,9 +744,12 @@ test('the review and next batch share escaped resource labels and the workspace 
     deepCleanRuntimeState.deepCleanSelection = { run };
     const next = { stage: 'prepared', itemIndexes: [1] };
     renderDeepCleanReview({ reviewItemIndexes: [] }, next);
+    assert.match(content.html, /aria-label="深度清理审核"/u);
     renderDeepCleanLookaheadProgress(next);
     assert.ok(content.html.includes(nodes.lookahead.html));
     assert.match(nodes.lookahead.html, /角色 · char&amp;b · 描述/u);
+    renderDeepCleanLookaheadProgress({ ...next, stage: 'failed', error: 'Deep Clean 下一批读取失败' });
+    assert.match(nodes.lookahead.html, /深度清理 · 下一批读取失败/u);
     renderDeepCleanReview({
         processedRun: run, reviewItemIndexes: [1], currentItemIndex: 1,
         reviewItems: [{ itemIndex: 1, blocks: [] }],

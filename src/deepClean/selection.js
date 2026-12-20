@@ -100,7 +100,7 @@ export async function startDeepCleanRun() {
         messageAiScope: 'body',
         ...selectedResourceKeys(inventory, '', []),
     };
-    logger.info('[Deep Clean] initial-selection');
+    logger.info('[深度清理] initial-selection');
     return deepCleanRuntimeState.deepCleanSelection;
 }
 

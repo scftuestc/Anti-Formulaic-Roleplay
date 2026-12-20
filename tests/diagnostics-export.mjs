@@ -276,13 +276,14 @@ test('Deep Clean context has its own log, view, download and clear revision', as
     const old = start();
     const ordinary = beginAiCommunication('{}', 'fixture');
     await click('#blai-ai-monitor-clear');
+    assert.match(messages.at(-1), /深度清理上下文已清空/u);
     old({ response: 'late' });
     ordinary({ response: 'new' });
     assert.deepEqual(getAiCommunicationRecords('deep-clean'), []);
     assert.equal(output.textContent, '暂无通信记录。');
     await click('#blai-ai-monitor-export');
     assert.equal(files.length, 3);
-    assert.match(messages.at(-1), /Deep Clean/);
+    assert.match(messages.at(-1), /暂无可导出的深度清理上下文/u);
     source.value = 'rewrite';
     change('#blai-ai-monitor-source');
     assert.match(output.textContent, /ordinary reply/);

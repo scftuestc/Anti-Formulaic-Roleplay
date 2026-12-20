@@ -119,28 +119,28 @@ function requiredTarget(step) {
 }
 
 const mainSteps = [
-    { title: 'AI八股智能替换 的四个区域', badge: '基础', body: '首页用于管理规则集和规则；AI 页面配置模型改写；净化页面包含标签作用范围和深度净化；工具页面包含按需使用的附加功能。', target: activeNavigationTarget },
+    { title: 'AI八股智能替换 的四个区域', badge: '基础', body: '首页用于管理规则集和规则；AI 页面配置模型改写；净化页面包含标签作用范围和深度清理；工具页面包含按需使用的附加功能。', target: activeNavigationTarget },
     { page: 'overview', title: '当前规则集', badge: '基础', body: '这里显示当前查看和使用的净化规则集。\n\n新安装默认启用内置「默认规则集」；它不能删除或重命名，部分风格子规则默认关闭，可按需启用。', target: currentRulesetTourTarget },
     { page: 'overview', title: '导入规则集', badge: '基础', body: '可导入包含规则和 AI 生成设置的规则集。下载规则集文件后，在这里导入即可。', target: '#blai-preset-import' },
     { page: 'overview', title: '编辑规则', badge: '基础', body: '「添加」用于建立新的规则组，现有规则显示在下方。\n\n「未保存」表示当前规则集的规则或其 AI 生成设置有改动；顶部保存按钮保存这两类内容。搜索、批量编辑和反序排序用于规则管理。', target: ruleToolsTourTarget },
     { page: 'ai', title: 'AI 改写', badge: '按需', body: '在 AI 页面开启「启用改写」，选择供应商，填入 API Key 后刷新并选择模型。自定义连接还需填写 Base URL。\n\n启用 AI 改写的规则会使用这里配置的连接和模型。\n\n内置规则集默认处理 <content> 范围；正文没有该标签时，将「XML 处理触发范围」留空可在消息结束后处理整条回复。', target: '#blai-ai-connection-title' },
     { page: 'ai', title: '其他生成参数', badge: '高级', body: '这里包含 Top P、Top K、Max Tokens、惩罚参数、重试、超时、单次条目和 Context 等生成与请求参数。\n\n它们分别控制采样范围、输出长度、请求行为和单次处理规模。', target: aiAdvancedGenerationTourTarget },
     { page: 'clean', title: '标签作用范围', badge: '可选', body: '这个设置用于限制 XML 标签内容的净化范围。\n\n「保护特定标签」会排除启用标签中的内容；「净化特定标签」只处理启用标签中的内容。\n\n在「保护特定标签」模式下，如果没有启用任何标签，不会额外限制净化范围，普通内容会照常净化。', target: '#blai-clean-scope-title' },
-    { page: 'clean', title: '深度净化', badge: '高级', body: '深度净化批量处理已有的角色、聊天分支、User 设定、世界书和相关数据。\n\n第一次打开深度净化时会显示独立导览。', target: deepCleanLaunchTourTarget },
+    { page: 'clean', title: '深度清理', badge: '高级', body: '深度清理批量处理已有的角色、聊天分支、User 设定、世界书和相关数据。\n\n第一次打开深度清理时会显示独立导览。', target: deepCleanLaunchTourTarget },
     { page: 'tools', title: '工具页', badge: '高级 / 按需', body: '这里包含规则集绑定解析、诊断、输入框 AI 改写快捷键、净化结果楼层数和 Shujuku 数据库自动净化等附加功能。', target: toolsPageTourTarget },
     { page: 'tools', title: '净化结果楼层数', badge: '按需', body: '这里设置可以查看多少个最近楼层的插件净化结果。\n\n例如设置为 5 条时，会保留最近 5 个可追踪楼层的结果。从助手消息旁的「净化前文透视」按钮进入，可查看处理差异。\n\n这个设置只控制净化结果的保留 / 查看范围，不会改变净化规则本身。', target: 'label[for="blai-diff-limit-input"]' },
-    { page: 'tools', title: '诊断', badge: '排查问题', body: '一个入口集中查看运行日志、AI 上下文和 Deep Clean 诊断。\n\n「AI 上下文」可切换普通改写和 Deep Clean，分别查看、导出或清除最近的通信。导出文件可能包含私人内容，请谨慎分享。', target: '.blai-tools-diagnostics-section' },
-    { title: 'AI八股智能替换 界面导览完成', body: '首页用于管理规则集和规则；\nAI 页面配置 AI 改写；\n净化页面包含标签作用范围和深度净化；\n工具页面包含附加设置、净化结果、诊断以及第三方集成。', centered: true, finish: '完成导览' },
+    { page: 'tools', title: '诊断', badge: '排查问题', body: '一个入口集中查看运行日志、AI 上下文和深度清理诊断。\n\n「AI 上下文」可切换普通改写和深度清理，分别查看、导出或清除最近的通信。导出文件可能包含私人内容，请谨慎分享。', target: '.blai-tools-diagnostics-section' },
+    { title: 'AI八股智能替换 界面导览完成', body: '首页用于管理规则集和规则；\nAI 页面配置 AI 改写；\n净化页面包含标签作用范围和深度清理；\n工具页面包含附加设置、净化结果、诊断以及第三方集成。', centered: true, finish: '完成导览' },
 ];
 
 const deepCleanSteps = [
-    { title: '深度净化的两种处理路径', body: '深度净化可以只运行程序规则，也可以在程序处理后继续执行 AI 改写和人工审查。', centered: true, extra: '<div class="blai-tour-paths"><div><strong>程序处理</strong><span>基础净化规则集 → 仅程序 → 直接应用 → 扫描确认 → 处理并保存</span><small>执行确定性的程序规则，例如格式整理、标签处理和固定替换。扫描确认后，处理结果会按批直接写入对应资源。</small></div><div><strong>程序 + AI</strong><span>创作类规则集 → 程序 + AI → 扫描 → 处理 → 审查 → 选择 / 手工修改 → 正式应用</span><small>程序处理后继续进行 AI 改写，并进入审查界面。审查中可以选择不同结果或直接修改最终文本。</small></div></div>' },
+    { title: '深度清理的两种处理路径', body: '深度清理可以只运行程序规则，也可以在程序处理后继续执行 AI 改写和人工审查。', centered: true, extra: '<div class="blai-tour-paths"><div><strong>程序处理</strong><span>基础净化规则集 → 仅程序 → 直接应用 → 扫描确认 → 处理并保存</span><small>执行确定性的程序规则，例如格式整理、标签处理和固定替换。扫描确认后，处理结果会按批直接写入对应资源。</small></div><div><strong>程序 + AI</strong><span>创作类规则集 → 程序 + AI → 扫描 → 处理 → 审查 → 选择 / 手工修改 → 正式应用</span><small>程序处理后继续进行 AI 改写，并进入审查界面。审查中可以选择不同结果或直接修改最终文本。</small></div></div>' },
     { title: '快速选择处理对象', body: '当前聊天、当前角色、指定角色和酒馆全部只是帮你快速建立处理范围。\n\n选择后，相关的角色、聊天分支、User 设定和世界书会反映到右侧资源列表。\n\n快速选择不是最终处理范围。', target: deepCleanQuickSelectionTourTarget },
-    { title: '右侧才是最终处理范围', body: '右侧资源列表中的最终勾选才是深度净化真正会处理的内容。\n\n快速选择之后，你仍然可以手动增加或取消角色、聊天分支、User 设定和世界书。\n\n开始扫描时会冻结这里的最终选择。', target: deepCleanFinalSelectionTourTarget },
-    { title: '深度净化规则集', body: '这里选择本次运行使用的规则集；可以先在首页选择或导入规则，再回到这里使用。\n\n规则集名称不会自动决定处理模式。请分别确认这里的规则集、「仅程序 / 程序 + AI」和应用方式。\n\n这些选项只属于当前运行，不会改变全局插件设置。', target: deepCleanPresetTourTarget },
+    { title: '右侧才是最终处理范围', body: '右侧资源列表中的最终勾选才是深度清理真正会处理的内容。\n\n快速选择之后，你仍然可以手动增加或取消角色、聊天分支、User 设定和世界书。\n\n开始扫描时会冻结这里的最终选择。', target: deepCleanFinalSelectionTourTarget },
+    { title: '深度清理规则集', body: '深度清理使用所选规则集已保存的生成参数。切换 API 预设后，如果想沿用新的 Max Tokens 等设置，请先点「保存当前规则集」。\n\n请分别确认规则集、处理模式和应用方式。这些选项只对本次运行生效。', target: deepCleanPresetTourTarget },
     { title: '处理模式与应用方式', body: '「仅程序」只执行程序规则。\n\n在仅程序模式下：\n\n「直接应用」会在扫描确认后处理并按批保存结果；\n\n「批改后应用」会先生成审查结果，再由审查界面确认最终内容。\n\n「程序 + AI」会在程序处理后继续执行 AI 改写，并进入审查流程。\n\n「消息 AI 范围」只影响 AI 对聊天消息读取和处理的范围。', target: deepCleanOptionsTourTarget },
-    { title: '扫描', body: '点击「开始深度净化」后，AI八股智能替换 会冻结当前资源选择并扫描受影响内容。\n\n扫描阶段不会写入角色、聊天、User 设定、世界书或 Shujuku。\n\n扫描结果会显示命中数量和受影响范围。\n\n「仅程序 + 直接应用」在扫描结果确认后进入处理，并从处理阶段开始按批保存。\n\n需要审查的模式会在处理后进入审查界面。', target: '#blai-deep-clean-scan' },
-    { title: '审查界面', body: '需要审查的处理模式会进入这个界面。\n\n「Review」在完整正文上下文中显示差异。原文和净化后片段可以切换选择；当前采用的片段以及未变化正文都可以直接编辑。\n\n「原版 / 净化后 / 最终」分别显示冻结原文、初始处理结果和当前最终全文。\n\n「上一个 / 下一个」切换当前批中的内容项，旁边显示下一批处理状态。\n\n「正式应用本批修改」将当前批的最终结果写回对应资源。', preview: 'review', centered: true, finish: '完成深度净化导览' },
+    { title: '扫描', body: '点击「开始深度清理」后，AI八股智能替换 会冻结当前资源选择并扫描受影响内容。\n\n扫描阶段不会写入角色、聊天、User 设定、世界书或 Shujuku。\n\n扫描结果会显示命中数量和受影响范围。\n\n「仅程序 + 直接应用」在扫描结果确认后进入处理，并从处理阶段开始按批保存。\n\n需要审查的模式会在处理后进入审查界面。', target: '#blai-deep-clean-scan' },
+    { title: '审查界面', body: '需要审查的处理模式会进入这个界面。\n\n「Review」在完整正文上下文中显示差异。原文和净化后片段可以切换选择；当前采用的片段以及未变化正文都可以直接编辑。\n\n「原版 / 净化后 / 最终」分别显示冻结原文、初始处理结果和当前最终全文。\n\n「上一个 / 下一个」切换当前批中的内容项，旁边显示下一批处理状态。\n\n「正式应用本批修改」将当前批的最终结果写回对应资源。', preview: 'review', centered: true, finish: '完成深度清理导览' },
 ];
 
 function previewHtml(kind) {
@@ -155,7 +155,7 @@ function cardHtml(step, index, total) {
 
 function welcomeHtml(kind) {
     const deepClean = kind === 'deep-clean';
-    return `<section class="blai-tour-card blai-modal-card blai-tour-centered" role="dialog" aria-modal="true" aria-labelledby="blai-tour-welcome-title"><p class="blai-tour-kicker">${deepClean ? '深度净化导览' : 'AI八股智能替换 导览'}</p><h2 id="blai-tour-welcome-title">第一次使用 ${deepClean ? '深度净化' : 'AI八股智能替换'}？</h2><div class="blai-tour-copy"><p>${deepClean ? '深度净化用于批量处理已有内容，包含程序处理、AI 改写和人工审查等处理路径。' : '导览说明 AI八股智能替换 的主要界面区域与相关设置。'}</p>${deepClean ? '<p>导览覆盖扫描和审查界面，不会运行深度净化或修改内容。</p>' : ''}</div><div class="blai-tour-actions"><button type="button" class="blai-tour-primary" data-tour-action="start">开始导览</button><button type="button" data-tour-action="direct">直接使用</button></div></section>`;
+    return `<section class="blai-tour-card blai-modal-card blai-tour-centered" role="dialog" aria-modal="true" aria-labelledby="blai-tour-welcome-title"><p class="blai-tour-kicker">${deepClean ? '深度清理导览' : 'AI八股智能替换 导览'}</p><h2 id="blai-tour-welcome-title">第一次使用 ${deepClean ? '深度清理' : 'AI八股智能替换'}？</h2><div class="blai-tour-copy"><p>${deepClean ? '深度清理用于批量处理已有内容，包含程序处理、AI 改写和人工审查等处理路径。' : '导览说明 AI八股智能替换 的主要界面区域与相关设置。'}</p>${deepClean ? '<p>导览覆盖扫描和审查界面，不会运行深度清理或修改内容。</p>' : ''}</div><div class="blai-tour-actions"><button type="button" class="blai-tour-primary" data-tour-action="start">开始导览</button><button type="button" data-tour-action="direct">直接使用</button></div></section>`;
 }
 
 function removeLayer() {
@@ -185,7 +185,7 @@ function onTourResize() {
     try {
         positionActiveTour();
     } catch (error) {
-        tourError(`${activeTour?.kind === 'deep-clean' ? '深度净化' : 'AI八股智能替换'} 导览无法继续`, error);
+        tourError(`${activeTour?.kind === 'deep-clean' ? '深度清理' : 'AI八股智能替换'} 导览无法继续`, error);
     }
 }
 
@@ -411,7 +411,7 @@ function onTourClick(event) {
         if (action === 'next') { activeTour.index += 1; renderActiveTourStep(); return; }
         if (action === 'start') { startTour(activeTour.kind, activeTour.launcher, true); return; }
     } catch (error) {
-        tourError(`${activeTour?.kind === 'deep-clean' ? '深度净化' : 'AI八股智能替换'} 导览无法继续`, error);
+        tourError(`${activeTour?.kind === 'deep-clean' ? '深度清理' : 'AI八股智能替换'} 导览无法继续`, error);
         return;
     }
     if (action === 'finish' || action === 'skip') { finishOrSkip(); return; }
@@ -433,7 +433,7 @@ function offerFirstUse(kind) {
         if (guidedTourSeen(kind) === true || activeTour) return;
         showWelcome(kind, kind === 'main' ? document.getElementById('blai-tour-help') : document.getElementById('blai-deep-clean-tour-help'));
     } catch (error) {
-        tourError(`${kind === 'main' ? 'AI八股智能替换' : '深度净化'} 首次导览无法显示`, error);
+        tourError(`${kind === 'main' ? 'AI八股智能替换' : '深度清理'} 首次导览无法显示`, error);
     }
 }
 
@@ -450,6 +450,6 @@ export function bindTourEvents() {
         try { startTour('main', this, false); } catch (error) { tourError('AI八股智能替换 界面导览无法开始', error); }
     });
     $(document).off('click', '#blai-deep-clean-tour-help').on('click', '#blai-deep-clean-tour-help', function() {
-        try { startTour('deep-clean', this, false); } catch (error) { tourError('深度净化导览无法开始', error); }
+        try { startTour('deep-clean', this, false); } catch (error) { tourError('深度清理导览无法开始', error); }
     });
 }

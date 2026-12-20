@@ -87,7 +87,7 @@ async function freezeDeepCleanRun(options = {}) {
             return null;
         }
         lifecycle.run = freezeDeepCleanValue({ input, contentItems });
-        logger.info(`[Deep Clean] frozen content items=${contentItems.length}`);
+        logger.info(`[深度清理] frozen content items=${contentItems.length}`);
         return lifecycle;
     } catch (error) {
         if (!isCurrentDeepCleanRun(lifecycle)) return null;
@@ -118,7 +118,7 @@ export async function runDeepCleanScan(options = {}) {
         options.onProgress?.({ stage: 'summarize' });
         lifecycle.run = freezeDeepCleanValue(scannedRun);
         if (!setDeepCleanPhase(lifecycle, 'scan-result')) return null;
-        logger.info(`[Deep Clean] scan complete items=${scanResult.scannedItemCount} affected=${scanResult.affectedItemCount}`);
+        logger.info(`[深度清理] scan complete items=${scanResult.scannedItemCount} affected=${scanResult.affectedItemCount}`);
         return lifecycle.run;
     } catch (error) {
         if (!lifecycle) throw error;
@@ -142,7 +142,7 @@ async function processNextDeepCleanBatch(lifecycle, onProgress) {
         }
         reportBatchProgress(onProgress, batch, 'proposed-ready');
         if (processed.reviewItemIndexes.length > 0) return processed;
-        logger.info(`[Deep Clean] skipped unchanged Batch items=${batch.itemIndexes.length}`);
+        logger.info(`[深度清理] skipped unchanged Batch items=${batch.itemIndexes.length}`);
     }
     return null;
 }
@@ -282,7 +282,7 @@ export async function runDeepCleanProgramProcessing(options = {}) {
                 if (!isCurrentDeepCleanRun(lifecycle)) return stoppedApplyResult(lifecycle, result);
                 const applied = result.unitResults.filter((unit) => unit.status === 'applied').length;
                 const failed = result.unitResults.length - applied;
-                logger.info(`[Deep Clean] direct apply complete applied=${applied} failed=${failed}`);
+                logger.info(`[深度清理] direct apply complete applied=${applied} failed=${failed}`);
                 if (shouldAbortDeepCleanDirectApply(result.unitResults)) {
                     directFailureCode = 'direct_apply_all_failed';
                     const partial = result.unitResults.filter(unit => unit.partialWrite);
@@ -312,7 +312,7 @@ export async function runDeepCleanProgramProcessing(options = {}) {
         if (!isCurrentDeepCleanRun(lifecycle)) return null;
         lifecycle.currentReviewSession = session;
         setDeepCleanPhase(lifecycle, 'review');
-        logger.info(`[Deep Clean] Review Batch sourceChars=${processed.batch.sourceCharacterCount} reviewItems=${session.reviewItemIndexes.length}`);
+        logger.info(`[深度清理] Review Batch sourceChars=${processed.batch.sourceCharacterCount} reviewItems=${session.reviewItemIndexes.length}`);
         startDeepCleanLookahead(lifecycle, options.onLookaheadProgress);
         return session;
     } catch (error) {
@@ -401,7 +401,7 @@ export function requestDeepCleanStop(onStopped) {
     lifecycle.onStopped = onStopped;
     deepCleanRuntimeState.deepCleanAiController?.abort('deep-clean-stopped');
     if (!lifecycle.applying) markDeepCleanStopped(lifecycle);
-    logger.info(`[Deep Clean] Stop requested phase=${deepCleanRuntimeState.deepCleanPhase}`);
+    logger.info(`[深度清理] Stop requested phase=${deepCleanRuntimeState.deepCleanPhase}`);
     return deepCleanRuntimeState.deepCleanPhase;
 }
 
@@ -432,7 +432,7 @@ export async function runDeepCleanApply(options = {}) {
         lifecycle.currentReviewSession = null;
         const applied = result.unitResults.filter((unit) => unit.status === 'applied').length;
         const failed = result.unitResults.length - applied;
-        logger.info(`[Deep Clean] apply complete applied=${applied} failed=${failed}`);
+        logger.info(`[深度清理] apply complete applied=${applied} failed=${failed}`);
         if (lookaheadPromise) await lookaheadPromise;
         if (!isCurrentDeepCleanRun(lifecycle)) return stoppedApplyResult(lifecycle, result);
         if (lifecycle.lookahead?.error) throw lifecycle.lookahead.error;

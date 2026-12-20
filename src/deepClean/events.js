@@ -4,6 +4,7 @@ import { getAppContext } from '../host/appContext.js';
 import { deepCleanRuntimeState } from './state.js';
 import { logger } from '../log.js';
 import { showToast } from '../ui/notifications.js';
+import { formatDeepCleanError } from './workspaceView.js';
 import {
     chooseDeepCleanQuickSelection,
     cancelDeepCleanInitialSelection,
@@ -48,7 +49,7 @@ import {
 export function bindDeepCleanEvents() {
 const showReviewError = (error, session) => {
     if (getDeepCleanReviewSession() !== session) return;
-    logger.error('[Deep Clean] Review comparison failed', error);
+    logger.error('[深度清理] Review comparison failed', error);
     requestDeepCleanStop(summary => showDeepCleanInitialSelectionError(error, summary));
 };
 const withReadyReview = async (action) => {
@@ -101,7 +102,7 @@ $(document).off('click', '#blai-deep-clean-btn').on('click', '#blai-deep-clean-b
         const selection = await startDeepCleanRun();
         if (selection && selection === getDeepCleanInitialSelection()) renderDeepCleanSelection(selection);
     } catch (error) {
-        logger.error('[Deep Clean] 读取 Initial Selection 资源失败', error);
+        logger.error('[深度清理] 读取 Initial Selection 资源失败', error);
         showDeepCleanInitialSelectionError(error);
     }
 });
@@ -120,10 +121,10 @@ $(document).off('click', '#blai-deep-clean-scan').on('click', '#blai-deep-clean-
     } catch (error) {
         if (getDeepCleanInitialSelection()) {
             renderDeepCleanSelection();
-            showToast('深度净化未开始', error.message);
+            showToast('深度清理未开始', formatDeepCleanError(error.message));
             return;
         }
-        logger.error('[Deep Clean] scan failed', error);
+        logger.error('[深度清理] scan failed', error);
         showDeepCleanInitialSelectionError(error);
     }
 });
@@ -137,7 +138,7 @@ $(document).off('click', '#blai-deep-clean-process-program').on('click', '#blai-
         if (result?.complete) renderDeepCleanComplete(result.summary);
         else if (result && !result.stopped) renderDeepCleanReview(result, getDeepCleanLookaheadProgress());
     } catch (error) {
-        logger.error('[Deep Clean] Batch processing failed', error);
+        logger.error('[深度清理] Batch processing failed', error);
         showDeepCleanInitialSelectionError(error);
     }
 });
@@ -232,7 +233,7 @@ $(document).off('click', '#blai-deep-clean-apply').on('click', '#blai-deep-clean
         if (result?.nextSession) renderDeepCleanReview(result.nextSession, getDeepCleanLookaheadProgress());
         else if (result?.complete) renderDeepCleanComplete(result.summary);
     } catch (error) {
-        logger.error('[Deep Clean] apply failed', error);
+        logger.error('[深度清理] apply failed', error);
         showDeepCleanInitialSelectionError(error);
     }
 });

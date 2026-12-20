@@ -106,7 +106,7 @@ function renderDeepCleanResourcePanel(options) {
     const { kind, title, items, selectionKeys, keyName, searchName, detailFor, hasCurrentSearchSelectionActions } = options;
     if (options.protectedPersona) {
         return `<section id="blai-deep-clean-persona-panel" class="blai-deep-clean-resource-panel" data-deep-clean-resource-panel="persona" role="tabpanel" aria-labelledby="blai-deep-clean-persona-tab">
-            <p class="blai-deep-clean-empty">已开启「保护人设描述」，本次深度净化将跳过所有人设。</p>
+            <p class="blai-deep-clean-empty">已开启「保护人设描述」，本次深度清理将跳过所有人设。</p>
         </section>`;
     }
     const query = deepCleanSearchValue(searchName);
@@ -211,7 +211,7 @@ export function renderDeepCleanInitialSelection(selection, presets = {}) {
     ];
 
     workspace.attr('data-deep-clean-active-resource', activeTab);
-    setDeepCleanWorkspaceHeader('', '深度净化', '初始选择', '', true);
+    setDeepCleanWorkspaceHeader('', '深度清理', '初始选择', '', true);
     $('#blai-deep-clean-content').removeAttr('data-deep-clean-progress-key').html(`
         <div class="blai-deep-clean-selection">
             <aside class="blai-deep-clean-side">
@@ -220,7 +220,7 @@ export function renderDeepCleanInitialSelection(selection, presets = {}) {
                     <div class="blai-deep-clean-side-inner">
                 <section class="blai-deep-clean-section" aria-labelledby="blai-deep-clean-quick-title">
                     <h3 id="blai-deep-clean-quick-title">快速选择</h3>
-                    <p>${inventory.current.groupChat ? '当前是群聊，深度净化不纳入群聊。' : '快速选择只更新最终资源勾选。右侧列表始终是权威范围。'}</p>
+                    <p>${inventory.current.groupChat ? '当前是群聊，深度清理不纳入群聊。' : '快速选择只更新最终资源勾选。右侧列表始终是权威范围。'}</p>
                     <div class="blai-deep-clean-quick-list">
                         <button class="blai-deep-clean-quick ${selection.quickSelection === 'current-chat' ? 'is-active' : ''}" type="button" data-deep-clean-quick="current-chat" ${currentChatUnavailable ? 'disabled' : ''}><span>当前聊天</span><i class="fas fa-arrow-right" aria-hidden="true"></i></button>
                         <button class="blai-deep-clean-quick ${selection.quickSelection === 'current-character' ? 'is-active' : ''}" type="button" data-deep-clean-quick="current-character" ${currentCharacterUnavailable ? 'disabled' : ''}><span>当前角色</span><i class="fas fa-arrow-right" aria-hidden="true"></i></button>
@@ -244,10 +244,10 @@ export function renderDeepCleanInitialSelection(selection, presets = {}) {
                     <h3 id="blai-deep-clean-options-title">运行设置</h3>
                     <p>这些选项只属于当前运行，不会改变全局插件设置。</p>
                     <div class="blai-deep-clean-options">
-                        <label class="blai-deep-clean-option"><span>深度净化规则集</span><select class="blai-deep-clean-select" data-deep-clean-option="presetName" aria-label="深度净化规则集">${presetNames.map((name) => `<option value="${deepCleanSafeHtml(name)}" ${name === selection.presetName ? 'selected' : ''}>${deepCleanSafeHtml(name)}</option>`).join('')}</select></label>
+                        <label class="blai-deep-clean-option"><span>深度清理规则集</span><select class="blai-deep-clean-select" data-deep-clean-option="presetName" aria-label="深度清理规则集">${presetNames.map((name) => `<option value="${deepCleanSafeHtml(name)}" ${name === selection.presetName ? 'selected' : ''}>${deepCleanSafeHtml(name)}</option>`).join('')}</select></label>
                         <fieldset class="blai-deep-clean-option">
                             <legend>处理模式</legend>
-                            <div class="blai-deep-clean-mode-options" aria-label="深度净化处理模式">
+                            <div class="blai-deep-clean-mode-options" aria-label="深度清理处理模式">
                                 <label class="blai-deep-clean-mode-option">
                                     <input type="radio" name="blai-deep-clean-processing-mode" data-deep-clean-option="processingMode" value="program" ${programModeSelected ? 'checked' : ''}>
                                     <span class="blai-deep-clean-mode-copy"><strong>仅程序</strong></span>
@@ -290,7 +290,7 @@ export function renderDeepCleanInitialSelection(selection, presets = {}) {
                 </div>
                 <footer class="blai-deep-clean-selection-actions">
                     <button id="blai-deep-clean-close" class="blai-deep-clean-secondary-action" type="button">取消并关闭</button>
-                    <button id="blai-deep-clean-scan" class="blai-deep-clean-primary-action" type="button">开始深度净化<i class="fas fa-arrow-right" aria-hidden="true"></i></button>
+                    <button id="blai-deep-clean-scan" class="blai-deep-clean-primary-action" type="button">开始深度清理<i class="fas fa-arrow-right" aria-hidden="true"></i></button>
                 </footer>
             </main>
         </div>
