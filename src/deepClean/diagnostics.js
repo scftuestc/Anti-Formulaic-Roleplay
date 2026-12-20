@@ -1,5 +1,5 @@
 // Owns privacy-safe Deep Clean diagnostic projection and its dedicated local retention slots.
-import { formatAiFailureReason, projectAiRequestDiagnostics, safeDiagnosticModel, safeDiagnosticTime } from '../diagnostics/fields.js';
+import { formatAiFailureReason, projectAiRequestDiagnostics, projectAiRequestSettings, safeDiagnosticModel, safeDiagnosticTime } from '../diagnostics/fields.js';
 import { resolveDeepCleanAiBatchMode } from './aiPlanning.js';
 import { deepSeekThinkingModes, getAiProvider } from '../aiRewrite/providers.js';
 
@@ -67,6 +67,8 @@ export function formatDeepCleanFailures(counts, source) {
 
 function projectCompletion(summary) {
     const result = copyExistingNumbers(summary, completionCounts);
+    const settings = projectAiRequestSettings(summary?.aiRequestSettings);
+    if (Object.keys(settings).length) result.aiRequestSettings = settings;
     const failures = safeFailureCounts(summary?.aiFailureCounts, formatAiFailureReason);
     if (Object.keys(failures).length) result.aiFailureCounts = failures;
     if (Array.isArray(summary?.recentAiFailures)) {

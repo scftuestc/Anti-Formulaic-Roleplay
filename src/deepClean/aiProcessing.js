@@ -10,6 +10,7 @@ import { getPresetAiRewriteSettings } from '../presets/model.js';
 import { deepCleanRuntimeState } from './state.js';
 import { indexDeepCleanCandidates, renderDeepCleanAiRequest } from './aiPlanning.js';
 import { recentAiFailureLimit } from './diagnostics.js';
+import { snapshotAiRequestSettings } from '../diagnostics/fields.js';
 
 let deepCleanGenerationSequence = 0;
 
@@ -164,6 +165,7 @@ export async function executeDeepCleanAiRequests(run, { onProgress, shouldStop }
     const partialRequestIndexes = [];
     const aiFailureCounts = {};
     const recentAiFailures = [];
+    let aiRequestSettings;
     let aiAttemptCount = 0;
     let aiRecoveryCount = 0;
     let aiRecoveredRequestCount = 0;
@@ -173,6 +175,7 @@ export async function executeDeepCleanAiRequests(run, { onProgress, shouldStop }
         aiProposedResults,
         aiUnchangedItemCount,
         aiFailureCounts,
+        aiRequestSettings,
         aiAttemptCount,
         aiRecoveryCount,
         aiRecoveredRequestCount,
@@ -236,6 +239,8 @@ export async function executeDeepCleanAiRequests(run, { onProgress, shouldStop }
                 const generationId = `veridis-deep-clean-${Date.now()}-${++deepCleanGenerationSequence}`;
                 failure = 'configuration';
                 const requestConfig = buildAiRewriteGenerateRawConfig(prompt, aiSettings, generationId);
+                aiRequestSettings = snapshotAiRequestSettings(requestConfig.custom_api, aiSettings.maxTokens);
+                Object.assign(diagnostics, aiRequestSettings);
                 failure = 'request_error';
                 // Keep the prompt in the private monitor only. Never attach the connection to the run summary.
                 const snapshot = snapshotAiCommunicationRequest({ ordered_prompts: requestConfig.ordered_prompts });

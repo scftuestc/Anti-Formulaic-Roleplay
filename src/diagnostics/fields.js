@@ -1,5 +1,6 @@
 // Owns validation of shared local diagnostic fields. Model names stay out of shared reports.
 import { projectAiResponseDiagnostics } from '../aiRewrite/responseDiagnostics.js';
+import { deepSeekThinkingModes } from '../aiRewrite/providers.js';
 
 const aiFailures = {
     missing_connection: '连接配置不完整',
@@ -38,8 +39,37 @@ export function getReasoningLimitHint(failures = []) {
     return exhausted ? '模型思考耗尽了输出额度，未返回改写正文。建议关闭思考模式后重试。' : '';
 }
 
+export function projectAiRequestSettings(value) {
+    const result = {};
+    for (const key of ['configuredMaxTokens', 'requestMaxTokens', 'requestMaxCompletionTokens']) {
+        if (Number.isSafeInteger(value?.[key]) && value[key] >= 0) result[key] = value[key];
+    }
+    if (value?.requestMaxTokens === 'unset') result.requestMaxTokens = 'unset';
+    if (deepSeekThinkingModes.includes(value?.thinkingMode) || ['default', 'enabled'].includes(value?.thinkingMode)) {
+        result.thinkingMode = value.thinkingMode;
+    }
+    return result;
+}
+
+// Read the prepared request, never the current form or the provider's inferred defaults.
+export function snapshotAiRequestSettings(api, configuredMaxTokens) {
+    const extra = api.custom_include_body;
+    const effort = api.reasoning_effort ?? extra.reasoning_effort;
+    let thinkingMode = effort === 'none' ? 'off' : effort;
+    if (extra.thinking?.type === 'disabled') thinkingMode = 'off';
+    else if (extra.thinking?.type === 'enabled' && !['low', 'high', 'max'].includes(effort)) thinkingMode = 'enabled';
+    else if (extra.thinking == null && effort == null) thinkingMode = 'default';
+    return projectAiRequestSettings({
+        configuredMaxTokens,
+        requestMaxTokens: api.custom_exclude_body?.includes('max_tokens') ? 'unset'
+            : Object.hasOwn(extra, 'max_tokens') ? extra.max_tokens : api.max_tokens,
+        requestMaxCompletionTokens: extra.max_completion_tokens,
+        thinkingMode,
+    });
+}
+
 export function projectAiRequestDiagnostics(value) {
-    const result = projectAiResponseDiagnostics(value);
+    const result = { ...projectAiResponseDiagnostics(value), ...projectAiRequestSettings(value) };
     if (formatAiFailureReason(value?.reason)) result.reason = value.reason;
     if (typeof value?.partial === 'boolean') result.partial = value.partial;
     if (value?.recovery === true) result.recovery = true;

@@ -336,6 +336,7 @@ test('recovered groups count as success while diagnostics retain the actual atte
     assert.equal(diagnostic.summary.aiAttemptCount, 4);
     assert.equal(diagnostic.summary.aiRecoveryCount, 2);
     assert.equal(diagnostic.summary.aiRecoveredRequestCount, 2);
+    assert.deepEqual(diagnostic.summary.aiRequestSettings, { configuredMaxTokens: 0, requestMaxTokens: 'unset', thinkingMode: 'default' });
     assert.deepEqual(diagnostic.summary.aiFailureCounts, { whitespace_response: 1, invalid_json: 1 });
 });
 

@@ -56,6 +56,14 @@ function diagnosticSummaryRows(record) {
         ['结果', record?.outcome || '—'],
     ];
     if (record?.failureCode) rows.push(['失败代码', record.failureCode]);
+    const settings = summary.aiRequestSettings;
+    if (settings) {
+        const modes = { default: '未指定', off: '关闭', enabled: '开启', low: '低', high: '高', max: '最高' };
+        if (settings.configuredMaxTokens != null) rows.push(['规则集 Max Tokens', settings.configuredMaxTokens]);
+        if (settings.requestMaxTokens != null) rows.push(['请求 max_tokens', settings.requestMaxTokens === 'unset' ? '未指定' : settings.requestMaxTokens]);
+        if (settings.requestMaxCompletionTokens != null) rows.push(['请求 max_completion_tokens', settings.requestMaxCompletionTokens]);
+        if (settings.thinkingMode) rows.push(['请求思考模式', modes[settings.thinkingMode]]);
+    }
     rows.push(
         ['扫描项', summary.scannedItemCount ?? '—'],
         ['受影响项', summary.affectedItemCount ?? '—'],

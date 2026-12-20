@@ -653,6 +653,7 @@ test('diagnostics distinguish write failures from AI failures without reclassify
             failedItemCount: 16, partialAiRequestCount: 1, failedAiRequestCount: 2, aiFailedItemCount: 3,
             totalAiRequestCount: 3, successfulAiRequestCount: 0, aiAttemptCount: 2,
             aiRecoveryCount: 1, aiRecoveredRequestCount: 0,
+            aiRequestSettings: { configuredMaxTokens: 0, requestMaxTokens: 'unset', thinkingMode: 'max' },
             writeFailureCounts: { http_409: 1, conflict: 1 }, partialWriteUnitCount: 1,
             aiFailureCounts: { timeout: 1, http_429: 1, id_mismatch: 1 },
         } },
@@ -669,6 +670,10 @@ test('diagnostics distinguish write failures from AI failures without reclassify
     assert.match(panel.innerHTML, /id="blai-ai-monitor-clear" type="button">清除上下文/);
     assert.match(panel.innerHTML, /id="blai-diagnostics-export-failures"[^>]*>导出失败记录/);
     assert.match(panel.innerHTML, /AI 计划请求<\/dt><dd>3/);
+    assert.match(panel.innerHTML, /规则集 Max Tokens<\/dt><dd>0/);
+    assert.match(panel.innerHTML, /请求 max_tokens<\/dt><dd>未指定/);
+    assert.match(panel.innerHTML, /请求思考模式<\/dt><dd>最高/);
+    assert.equal(panel.innerHTML.match(/请求 max_tokens/g)?.length, 1);
     assert.match(panel.innerHTML, /AI 尝试调用<\/dt><dd>2/);
     assert.equal(panel.innerHTML.match(/额外恢复请求<\/dt><dd>1/g)?.length, 1);
     assert.equal(panel.innerHTML.match(/恢复成功组数<\/dt><dd>0/g)?.length, 1);

@@ -8,6 +8,7 @@ import {
 } from '../src/deepClean/review.js';
 import { persistDeepCleanReview } from '../src/deepClean/apply/index.js';
 import { deepCleanRuntimeState } from '../src/deepClean/state.js';
+import { freezeDeepCleanInput } from '../src/deepClean/selection.js';
 import { deferred } from './helpers/async.mjs';
 import { builtinPlanningRun, planningRun } from './helpers/deep-clean-planning.mjs';
 import { installFakeHost, installTavernHelper } from './helpers/host.mjs';
@@ -271,6 +272,56 @@ test('Deep Clean records actual proxy calls independently and keeps only safe fa
     assert.deepEqual(result.recentAiFailures, [records[0].diagnostics]);
     assert.doesNotMatch(JSON.stringify([records, result.recentAiFailures]), /private/);
     assert.deepEqual(getAiCommunicationExportRecords(), []);
+});
+
+test('Deep Clean reports the saved ruleset limit separately from an unsaved zero and request overrides', async t => {
+    const preset = { aiRewrite: { maxTokens: 10000 } };
+    const aiRewrite = aiConnection({ providerId: 'deepseek', baseUrl: 'https://api.deepseek.com',
+        thinkingMode: 'max', maxTokens: 0, apiKey: 'private' });
+    installFakeHost({ settings: { presets: { fixture: preset }, aiRewrite } });
+    t.after(installGlobals({ Luker: { getContext() {} } }));
+    clearAiCommunicationRecords('deep-clean');
+    t.after(() => clearAiCommunicationRecords('deep-clean'));
+    const calls = [];
+    t.mock.method(globalThis, 'fetch', async (_, options) => {
+        calls.push(JSON.parse(options.body));
+        return Response.json({ choices: [proxyReply('{"item-0-hit-1":"B"}')] });
+    });
+    for (const [saved, additional, excluded, expected] of [
+        [10000, '', '', 10000], [0, '', '', 'unset'],
+        [0, '{"max_tokens":400,"max_completion_tokens":77}', '', 400],
+        [10000, '{"max_tokens":400}', 'max_tokens', 'unset'],
+    ]) {
+        preset.aiRewrite.maxTokens = saved;
+        Object.assign(aiRewrite, { additionalParameters: additional, excludedParameters: excluded });
+        const run = planningRun(['A']);
+        run.input = freezeDeepCleanInput({ ...run.input, presetName: 'fixture', characterKeys: [], chatKeys: [], personaKeys: [], worldBookKeys: [] });
+        run.aiRequestPlan = planDeepCleanAiRequests(run);
+        const result = await executeDeepCleanAiRequests(run);
+        const body = calls.at(-1);
+        assert.equal(JSON.parse(body.custom_include_body).max_tokens ?? body.max_tokens ?? 'unset', expected);
+        const [record] = getAiCommunicationExportRecords('deep-clean');
+        assert.equal(record.status, 'succeeded');
+        assert.equal(record.diagnostics.configuredMaxTokens, saved);
+        assert.equal(record.diagnostics.requestMaxTokens, expected);
+        assert.equal(record.diagnostics.thinkingMode, 'max');
+        assert.equal(record.diagnostics.requestMaxCompletionTokens, undefined);
+        assert.doesNotMatch(JSON.stringify(result.aiRequestSettings), /private|fixture/);
+    }
+});
+
+test('custom thinking and completion limits reflect explicit request fields without leaking extras', async t => {
+    const bodies = installProxyReplies(t, [proxyReply('x', 'length'), proxyReply('x', 'length')]);
+    for (const [extra, mode] of [['{}', 'default'], ['{"thinking":{"type":"disabled"},"max_completion_tokens":350,"secret":"private"}', 'off']]) {
+        const run = recoveryRun(['A']);
+        Object.assign(run.input.aiConnection, { providerId: 'custom', thinkingMode: 'off', additionalParameters: extra });
+        const result = await executeDeepCleanAiRequests(run);
+        const [failure] = result.recentAiFailures;
+        assert.equal(failure.thinkingMode, mode);
+        assert.equal(failure.requestMaxCompletionTokens, JSON.parse(extra).max_completion_tokens);
+        assert.doesNotMatch(JSON.stringify(failure), /private|secret/);
+    }
+    assert.equal(bodies.length, 2);
 });
 
 test('clearing Deep Clean during a helper request hides the late response and skips unsent requests', async t => {
