@@ -223,15 +223,93 @@ test('automatic character binding skips when the active preset changes while con
     assert.equal(settings.presets.Other.rules.length, 0);
 });
 
-test('automatic chat-completion preset binding honors unsaved changes', async () => {
-    const { settings, boundRule } = makeBindingFixture({ chatCompletion: true });
-    installFakeHost({ settings, context: { characters: [], characterId: '' } });
+test('automatic binding requires explicit discard of temporary rules without saving them', async () => {
+    const { settings, dirtyRule, boundRule } = makeBindingFixture();
+    settings.activePreset = '';
+    settings.aiRewrite.promptTemplate = defaultAiRewriteSettings.promptTemplate;
+    installFakeHost({ settings, context: { characters: [{ name: 'Fixture' }], characterId: 0 } });
+    const messages = [];
+    const confirmUnsaved = message => {
+        messages.push(message);
+        return messages.length === 2;
+    };
+
+    await applyCharacterPresetBinding(true, { confirmUnsaved });
+    assert.equal(settings.activePreset, '');
+    assert.deepEqual(settings.rules, [dirtyRule]);
+    assert.match(messages[0], /放弃.*临时规则/);
+    await applyCharacterPresetBinding(true, { confirmUnsaved });
+    assert.equal(messages.length, 2);
+    assert.equal(settings.activePreset, 'Bound');
+    assert.deepEqual(settings.rules, [boundRule]);
+    assert.equal(settings.aiRewrite.promptTemplate, 'Bound instructions');
+    assert.equal(settings.aiRewrite.temperature, 0.9);
+    assert.equal(Object.hasOwn(settings.presets, ''), false);
+    assert.equal(settings.presets.Active.rules[0].name, 'Saved rule');
+});
+
+test('automatic binding protects a custom prompt alone but skips confirmation for an empty initial draft', async () => {
+    const { settings } = makeBindingFixture();
+    settings.activePreset = '';
+    settings.rules = [];
+    installFakeHost({ settings, context: { characters: [{ name: 'Fixture' }], characterId: 0 } });
+    let prompts = 0;
+    const confirmUnsaved = () => { prompts++; return false; };
+    await applyCharacterPresetBinding(true, { confirmUnsaved });
+    assert.equal(settings.aiRewrite.promptTemplate, 'Draft instructions');
+    settings.aiRewrite.promptTemplate = defaultAiRewriteSettings.promptTemplate;
+    await applyCharacterPresetBinding(true, { confirmUnsaved });
+    assert.equal(prompts, 1);
+    assert.equal(settings.activePreset, 'Bound');
+});
+
+test('discard confirmation does not replace temporary edits made while waiting', async () => {
+    const { settings } = makeBindingFixture();
+    settings.activePreset = '';
+    installFakeHost({ settings, context: { characters: [{ name: 'Fixture' }], characterId: 0 } });
+    await applyCharacterPresetBinding(true, {
+        confirmUnsaved: () => {
+            settings.rules[0].name = 'Later draft';
+            return true;
+        },
+    });
+    assert.equal(settings.activePreset, '');
+    assert.equal(settings.rules[0].name, 'Later draft');
+});
+
+function installCompletionSelect() {
     globalThis.HTMLSelectElement = class {};
     const select = Object.assign(Object.create(globalThis.HTMLSelectElement.prototype), {
         selectedIndex: 0,
         options: [{ textContent: 'Fixture completion' }],
     });
     document.querySelector = (selector) => (selector === '#settings_preset_openai' ? select : null);
+    return select;
+}
+
+for (const change of ['character', 'completion']) {
+    test(`automatic binding skips a stale ${change} confirmation even with the same target`, async () => {
+        const { settings, dirtyRule } = makeBindingFixture();
+        settings.characterBindings['chid:1'] = 'Bound';
+        const { host } = installFakeHost({ settings, context: { characters: [{ name: 'A' }, { name: 'B' }], characterId: 0 } });
+        const select = installCompletionSelect();
+        await applyCharacterPresetBinding(true, {
+            confirmUnsaved: () => {
+                if (change === 'character') host.characterId = 1;
+                else select.options[0].textContent = 'Other completion';
+                return true;
+            },
+        });
+        assert.equal(settings.activePreset, 'Active');
+        assert.deepEqual(settings.rules, [dirtyRule]);
+        assert.equal(settings.presets.Active.rules[0].name, 'Saved rule');
+    });
+}
+
+test('automatic chat-completion preset binding honors unsaved changes', async () => {
+    const { settings, boundRule } = makeBindingFixture({ chatCompletion: true });
+    installFakeHost({ settings, context: { characters: [], characterId: '' } });
+    installCompletionSelect();
     let confirmCalls = 0;
 
     await applyCharacterPresetBinding(true, {

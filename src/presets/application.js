@@ -1,9 +1,9 @@
 /**
  * Owns application of a selected/effective Preset to authoritative Veridis settings,
- * including Rule/AI-generation snapshot application and persistence. It does not own
+ * including rule and prompt snapshots. It does not own
  * Preset event registration.
  */
-import { extensionName } from '../settings/defaults.js';
+import { defaultAiRewriteSettings, extensionName, isKnownBuiltInAiRewritePrompt } from '../settings/defaults.js';
 import { getAppContext } from '../host/appContext.js';
 import { markRulesDataDirty } from '../rules/state.js';
 import { markPresetsUiDirty, presetsRuntimeState } from './state.js';
@@ -52,14 +52,10 @@ export function applyPresetByName(name, options = {}) {
     if (!options.skipRender) refreshPresetUI();
 }
 
-function saveActivePresetSnapshot(settings) {
-    const active = String(settings.activePreset || '');
-    if (!active) return;
-    settings.presets[active] = buildPresetEntry(
-        settings.rules || [],
-        getCurrentPresetAiRewriteSettings(settings.aiRewrite)
-    );
-    markPresetsUiDirty(true);
+function hasTemporaryDraft(settings) {
+    if (settings.rules?.length) return true;
+    const prompt = settings.aiRewrite?.promptTemplate;
+    return Boolean(prompt) && prompt !== defaultAiRewriteSettings.promptTemplate && !isKnownBuiltInAiRewritePrompt(prompt);
 }
 
 async function applyCharacterPresetBindingNow(force, options) {
@@ -75,22 +71,22 @@ async function applyCharacterPresetBindingNow(force, options) {
     const presetName = getPresetForCharacter(context.key, { chatCompletionPresetName });
     const activePreset = String(settings.activePreset || '');
     if (presetName && presetName !== activePreset) {
-        if (hasActivePresetUnsavedChanges()) {
+        if (activePreset ? hasActivePresetUnsavedChanges() : hasTemporaryDraft(settings)) {
+            const draft = buildPresetEntry(settings.rules, getCurrentPresetAiRewriteSettings(settings.aiRewrite));
             const confirmUnsaved = typeof options?.confirmUnsaved === 'function'
                 ? options.confirmUnsaved
                 : showRiskConfirmModal;
-            let shouldSave = false;
+            const question = activePreset
+                ? `当前规则集 "${activePreset}" 有未保存的规则或提示词改动。\n\n是否先保存当前规则集，再自动切换到绑定规则集 "${presetName}"？`
+                : `是否放弃当前临时规则和提示词，切换到绑定规则集 "${presetName}"？\n\n临时内容不会另存。`;
+            let confirmed = false;
             try {
-                shouldSave = await confirmUnsaved(
-                    `当前规则集 "${activePreset}" 有未保存的规则或提示词改动。\n\n`
-                    + `是否先保存当前规则集，再自动切换到绑定规则集 "${presetName}"？\n`
-                    + '点击“确定”保存并切换；点击“取消”保留当前规则并跳过这次自动切换。'
-                );
+                confirmed = await confirmUnsaved(question + '\n点击“取消”保留当前内容并跳过这次自动切换。');
             } catch (error) {
                 logger.warn('自动规则集绑定确认失败，已保留当前规则', error);
             }
-            if (!shouldSave) {
-                logger.info(`自动绑定跳过：当前规则集 ${activePreset} 有未保存改动，目标=${presetName}`);
+            if (!confirmed) {
+                logger.info('自动绑定跳过：已保留当前规则和提示词');
                 refreshCharacterBindingUI();
                 return;
             }
@@ -99,13 +95,18 @@ async function applyCharacterPresetBindingNow(force, options) {
             const currentTargetPreset = getPresetForCharacter(currentContext.key, {
                 chatCompletionPresetName: currentChatCompletionPresetName,
             });
-            if (String(settings.activePreset || '') !== activePreset || currentTargetPreset !== presetName) {
-                logger.info('自动绑定跳过：确认期间当前规则集或绑定目标已变化');
+            if (currentContext.key !== context.key || currentChatCompletionPresetName !== chatCompletionPresetName
+                || extension_settings[extensionName] !== settings || String(settings.activePreset || '') !== activePreset
+                || currentTargetPreset !== presetName || hasPresetContentChanges(settings.rules, draft, settings.aiRewrite)) {
+                logger.info('自动绑定跳过：确认期间绑定上下文、规则集或草稿已变化');
                 refreshCharacterBindingUI();
                 return;
             }
-            saveActivePresetSnapshot(settings);
-            saveSettingsDebounced();
+            if (activePreset) {
+                settings.presets[activePreset] = draft;
+                markPresetsUiDirty(true);
+                saveSettingsDebounced();
+            }
         }
         applyPresetByName(presetName);
         return;
