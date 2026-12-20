@@ -55,6 +55,19 @@ function readCardTag(card) {
     return match[0];
 }
 
+test('ruleset instructions and advanced request options are always visible in their pages', () => {
+    for (const [title, fields] of [
+        ['规则集提示词', ['blai-ai-prompt', 'blai-ai-prompt-expand']],
+        ['高级请求参数', ['blai-ai-additional-parameters', 'blai-ai-excluded-parameters', 'blai-ai-request-options-error']],
+    ]) {
+        const section = markup.match(new RegExp('<section class="blai-ai-request-options" aria-labelledby="([^"]+)">\\s*<h[23] id="\\1">' + title + '</h[23]>([\\s\\S]*?)</section>'));
+        assert.ok(section, title);
+        assert.doesNotMatch(section[2], /<details|<summary/u);
+        for (const id of fields) assert.ok(section[2].includes('id="' + id + '"'), id);
+    }
+    assert.doesNotMatch(aiCss, /\.blai-ai-request-options\s*>\s*summary/u);
+});
+
 test('every modal card declares an accessible labelled dialog', () => {
     assert.equal((markup.match(/role="dialog"/gu) || []).length, modals.length + 3);
     for (const { id, card, title } of modals) {

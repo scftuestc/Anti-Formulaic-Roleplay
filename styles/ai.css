@@ -314,12 +314,12 @@ body #toast-container > .blai-ai-rewrite-toast.blai-ai-rewrite-progress-toast > 
     border-top: 1px solid var(--border-color) !important;
 }
 
-#blai-purifier-popup.blai-app-shell .blai-ai-request-options > summary {
+#blai-purifier-popup.blai-app-shell .blai-ai-request-options > :is(h2, h3) {
+    margin: 0 !important;
     padding: 12px 0 8px !important;
-    color: var(--text-secondary) !important;
+    color: var(--text-main) !important;
     font-size: calc(12px * var(--blai-ui-font-scale, 1)) !important;
     font-weight: 680 !important;
-    cursor: pointer !important;
 }
 
 #blai-purifier-popup.blai-app-shell .blai-ai-request-options-grid {

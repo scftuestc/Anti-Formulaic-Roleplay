@@ -63,14 +63,14 @@
                                     <button type="button" class="blai-home-danger-action" id="blai-preset-delete"><i class="fas fa-trash" aria-hidden="true"></i><span>删除</span></button>
                                 </div>
                             </div>
-                            <details class="blai-ai-request-options">
-                                <summary id="blai-ai-prompt-title">规则集提示词</summary>
+                            <section class="blai-ai-request-options" aria-labelledby="blai-ai-prompt-title">
+                                <h2 id="blai-ai-prompt-title">规则集提示词</h2>
                                 <div class="blai-ai-helper-row">
                                     <small>用于当前规则集中的所有 AI 改写，可在单条规则中补充要求。修改后请保存当前规则集。</small>
                                     <button id="blai-ai-prompt-expand" type="button" class="blai-ai-icon-button" title="全屏编辑规则集提示词" aria-label="全屏编辑规则集提示词"><i class="fas fa-expand" aria-hidden="true"></i></button>
                                 </div>
                                 <textarea id="blai-ai-prompt" class="blai-textarea blai-ai-prompt-input" rows="8" aria-labelledby="blai-ai-prompt-title"></textarea>
-                            </details>
+                            </section>
                         </section>
 
                         <div class="blai-home-sticky-controls">
@@ -211,8 +211,8 @@
                                                 <small>查看请求参数，调整采样、重试和批量设置。</small>
                                             </button>
                                         </div>
-                                        <details class="blai-ai-request-options">
-                                            <summary>高级请求参数</summary>
+                                        <section class="blai-ai-request-options" aria-labelledby="blai-ai-request-options-title">
+                                            <h3 id="blai-ai-request-options-title">高级请求参数</h3>
                                             <div class="blai-ai-request-options-grid">
                                                 <label class="blai-ai-control">
                                                     <span class="blai-ai-control-label">附加请求主体参数</span>
@@ -225,7 +225,7 @@
                                             </div>
                                             <p class="blai-ai-helper-row"><small>附加参数支持 JSON；在宿主提供 YAML 解析器时也支持 YAML。排除项优先于附加项。启用流式返回时，stream 字段由开关控制。</small></p>
                                             <p id="blai-ai-request-options-error" class="blai-ai-warning" role="alert" hidden></p>
-                                        </details>
+                                        </section>
                                         <p id="blai-ai-http-warning" class="blai-ai-warning" hidden>非本地 HTTP 地址不安全，建议使用 HTTPS 或本地代理。</p>
                                     </section>
                                 </main>
@@ -664,7 +664,7 @@
                         <h3 id="blai-ai-prompt-modal-title"><i class="fas fa-pen-to-square"></i> 规则集提示词</h3>
                         <p>用于当前规则集中的所有 AI 改写。单条规则可追加专用要求。</p>
                     </div>
-                    <button id="blai-ai-prompt-modal-close" type="button" class="blai-icon-btn" title="关闭" aria-label="关闭规则集提示词 编辑器">
+                    <button id="blai-ai-prompt-modal-close" type="button" class="blai-icon-btn" title="关闭" aria-label="关闭规则集提示词编辑器">
                         <i class="fas fa-times"></i>
                     </button>
                 </div>
