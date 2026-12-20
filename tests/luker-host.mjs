@@ -326,6 +326,13 @@ test('DeepSeek explains both output modes and the shared format check next to th
     assert.match(help, /JSON Object.*接口/u);
     assert.match(help, /提示词约束 JSON.*文字/u);
     assert.match(help, /两种方式.*检查.*格式/u);
+    const css = readFileSync(new URL('../styles/ai.css', import.meta.url), 'utf8');
+    assert.equal(help.match(/<span>/gu)?.length, 3);
+    assert.deepEqual([...help.matchAll(/<b>([^<]+)<\/b>/gu)].map(match => match[1]), ['JSON Object', '提示词约束 JSON']);
+    assert.match(css, /#blai-ai-json-mode-help b\s*\{[^}]*white-space:\s*nowrap\b/u);
+    const lines = css.match(/#blai-ai-json-mode-help > span\s*\{([^}]*)\}/u)?.[1];
+    assert.match(lines, /display:\s*block\b/u);
+    assert.match(lines, /text-wrap:\s*balance\b/u);
 });
 
 test('DeepSeek options reset on provider changes, follow API presets and leave rules untouched', async t => {
