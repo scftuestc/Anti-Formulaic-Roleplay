@@ -279,7 +279,7 @@ index.js（唯一直接导入宿主模块的组合根）
 - 表身份按隔离区解析。单表事件和整表替换唯一命中已有表时沿用其键，后续日志与待生效事件检查跟随重定向。隐藏事件移除同名或显式别名直接命中的全部表。活动表归属不明、隐藏只覆盖关联表的一部分或后续操作需要猜测保留键时，停止扫描和写入。历史帧保留原样。
 - 读写按 SQLite 校验的物理列定位，保留源列顺序。Shujuku 按 DDL 位置或表头隐藏的列、入库映射命中隐藏物理名的列均排除。`manual_crud` 的 `writeSet.columnKey` 使用显示表头。每次写入只为本次目标表建立行与可见列索引，逐格复核表、行、列和原值，同一行只生成一次更新。每个隔离区按本次写入的最终值重建 SQLite 快照，允许同批交换唯一值。所有目标隔离区校验通过后才把日志和版本更新写回分支副本。
 - Late-V1 只在一次重建内复用列映射和单元格。迁移前重新读取并重建证据，校验冻结目标后生成 V2 checkpoint。在迁移副本上预检整组修改，首次保存仅写迁移。随后按 C-16 校验分支，再应用修改。
-- 实时路径只处理 arm 后新增的日志。处理期间到达的 callback 会排空重跑，失败保留 pending 等待下次 callback，部分写入报告 `partial`。
+- 实时路径只处理登记后新增的日志。收集目标时若无法确认版本连续性，清除本次登记。写入中断与重试见 C-24、P-17。
 
 ### 8. 保存
 
@@ -314,7 +314,7 @@ Program、AI 和回退共用槽位检查。新 Swipe 数组已扩展、槽仍为
 | C-21 | Swipe extra 同步只允许镜像或删除 `display_text`，不得覆盖其他扩展的分支字段 | `chat/messageBranch.js` | `tests/message-branch.mjs` |
 | C-22 | 用户或角色的渲染通知与 `MESSAGE_UPDATED` 共用延迟调度，渲染通知优先。发送前复核聊天、消息、Swipe、正文和生成身份。过期跳过发送，监听器失败也要释放显示 | `chat/display.js` | `tests/display-notification-identity.mjs` |
 | C-23 | 跟随宿主主题时，插件主面板和模态卡必须使用不透明的宿主 tint，不得继承宿主玻璃表面的透明度；`auto` 的强调色、辅助文字和状态色必须向宿主正文色/实色背景收敛，不能假定宿主强调色本身可读；UI 建立后、迁移确认前必须通过共享入口应用持久化主题，modal shell 复用共享 class 接收主题 | 根目录 `index.js`、`src/ui/theme.js`、`styles/foundation.css` | `tests/theme-surfaces.mjs`、`tests/ui-contrast.mjs`、`tests/theme.mjs` |
-| C-24 | Shujuku 实时回调必须排空处理期间新增的 pending；失败保留待重试；部分写入必须报告 `partial`，不得报 `no-changes` | `shujuku/realtime.js` | `tests/shujuku-realtime.mjs` |
+| C-24 | Shujuku 实时写入失败后等待下一次回调重新校验。已有行写入成功时，中断须报告 `partial`。新登记的回调不能因旧任务失败而丢失 | `shujuku/realtime.js` | `tests/shujuku-realtime.mjs` |
 | C-25 | 深度清理 AI 使用冻结的 API 超时 `timeoutMs`。缺少连接、请求失败和超时统一回退，主动停止丢弃当前响应。每个请求必须有独立非空 `generation_id`，空 id 不得调用 `stopGenerationById` | `deepClean/aiProcessing.js`、`aiRewrite/generation.js` | `tests/streaming.mjs`、`tests/ai-transport.mjs`、`tests/deep-clean-execution.mjs` |
 | C-26 | 升级内置全局提示词时递增 `aiRewritePromptProtocolVersion` 并保留旧文本。按规范化后的完整文本精确识别，基础版与含默认规则集附加约束的版本分别升级，保留原有约束。未知且未决的自定义提示词只能通过一次性确认迁移，不得静默覆盖 | `settings/defaults.js`、`settings/migration.js`、`presets/model.js`、`presets/builtinPrompt.js` | `tests/ai-prompt.mjs`、`tests/builtin-preset.mjs` |
 | C-27 | 内置默认预设固定名为 `默认规则集`；新安装迁移激活它，升级只补建不覆盖用户预设；删除/重命名入口必须拒绝该名称；缺失时补建并在其仍为 active 时恢复规则 | `presets/builtin.js`、`settings/migration.js`、`presets/events.js` | `tests/builtin-preset.mjs` |

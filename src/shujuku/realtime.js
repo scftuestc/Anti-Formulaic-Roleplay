@@ -391,7 +391,7 @@ function isAutomaticShujukuRewriteEnabled() {
     return getAppContext().extension_settings?.[extensionName]?.shujukuAutoProgramRewriteEnabled === true;
 }
 
-async function rewriteEligibleShujukuCells(api, targets, messageIndex, messageRef) {
+async function rewriteEligibleShujukuCells(api, targets, messageIndex, messageRef, progress) {
     const chatRef = getAppContext().chat;
     const chatIdentity = getCurrentChatIdentity();
     const isolationKey = readPinnedShujukuActiveIsolationKey();
@@ -426,8 +426,7 @@ async function rewriteEligibleShujukuCells(api, targets, messageIndex, messageRe
         batch.changedCount++;
     }
 
-    let changes = 0;
-    let attemptedCount = 0;
+    progress.batchCount = rowBatches.length;
     let stoppedReason = '';
     for (const batch of rowBatches) {
         if (!isCurrent()) {
@@ -453,6 +452,7 @@ async function rewriteEligibleShujukuCells(api, targets, messageIndex, messageRe
             break;
         }
         // No await separates live identity/value validation from dispatch. Upstream owns the call thereafter.
+        progress.attemptedCount++;
         const saved = await api.updateRow({
             tableName: batch.tableName,
             rowIndex,
@@ -460,16 +460,9 @@ async function rewriteEligibleShujukuCells(api, targets, messageIndex, messageRe
             skipNotify: true,
         });
         if (saved !== true) throw new Error('shujuku updateRow 未能保存改写后的行');
-        attemptedCount += 1;
-        changes += batch.changedCount;
+        progress.changedCount += batch.changedCount;
     }
-    return {
-        changedCount: changes,
-        attemptedCount,
-        batchCount: rowBatches.length,
-        stopped: Boolean(stoppedReason),
-        reason: stoppedReason,
-    };
+    return stoppedReason;
 }
 
 export function markLatestMessageShujukuRewritePending(messageIndex, source = 'message-cleanse') {
@@ -535,21 +528,29 @@ async function processPendingShujukuRewrite() {
         return { pending, keepArmed: !hasPostArmEntries };
     }
 
-    const rewriteResult = await rewriteEligibleShujukuCells(api, targets, pending.messageIndex, message);
     const details = {
         source: 'shujuku-auto',
         messageId: pending.messageIndex,
         ...diagnostics,
         targetCount: targets.length,
-        changedCount: rewriteResult.changedCount,
-        attemptedCount: rewriteResult.attemptedCount,
-        batchCount: rewriteResult.batchCount,
-        stopped: rewriteResult.stopped,
-        reason: rewriteResult.reason,
+        changedCount: 0,
+        attemptedCount: 0,
+        batchCount: 0,
     };
-    if (rewriteResult.stopped) {
+    try {
+        details.reason = await rewriteEligibleShujukuCells(api, targets, pending.messageIndex, message, details);
+    } catch (error) {
+        if (details.changedCount > 0) {
+            recordAiRewriteDebug('shujuku-program-check', {
+                ...details, stopped: true, result: 'partial', reason: 'row-write-failed',
+            }, 'warn');
+        }
+        throw error;
+    }
+    details.stopped = Boolean(details.reason);
+    if (details.stopped) {
         recordAiRewriteDebug('shujuku-program-check', { ...details, result: 'partial' }, 'warn');
-    } else if (rewriteResult.changedCount > 0) {
+    } else if (details.changedCount > 0) {
         recordAiRewriteDebug('shujuku-program-commit', details);
     } else {
         recordAiRewriteDebug('shujuku-program-check', { ...details, result: 'no-changes' });
@@ -559,21 +560,23 @@ async function processPendingShujukuRewrite() {
 
 function startShujukuRewriteDrain() {
     if (activeShujukuRewritePromise || !pendingShujukuRewrite) return;
+    const started = pendingShujukuRewrite;
     let processed = null;
     let failed = false;
     activeShujukuRewritePromise = processPendingShujukuRewrite()
         .then((result) => {
             processed = result;
         })
-        .catch((error) => {
+        .catch(() => {
             failed = true;
-            logger.warn(`shujuku Program Rewrite 跳过: ${error?.message || error}`);
+            logger.warn('Shujuku 实时清理中断，未确认的写入请复核');
         })
         .finally(() => {
             activeShujukuRewritePromise = null;
             const drainRequested = shujukuRewriteDrainRequested;
             shujukuRewriteDrainRequested = false;
-            if (failed) return;
+            // A failed task waits for another callback. A newly armed task can already have one.
+            if (failed && pendingShujukuRewrite === started) return;
             if (drainRequested) {
                 if (pendingShujukuRewrite) startShujukuRewriteDrain();
                 return;

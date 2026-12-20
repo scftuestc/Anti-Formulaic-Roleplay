@@ -211,7 +211,7 @@
   - `logReplay.js` 分隔离区合并新旧单表时间线，结构事件按表头和 `row_id` 复用行。行和元数据操作只能指向已校验的 `sheet_` 表。连续行操作的索引仅在当前隔离区内复用，切换到 SQL、结构事件或替换表前必须先写回回放副本。无法确定旧列去向、事件序号重复或新日志会排在目标表事件之前时拒写。
   - `sheetIdentity.js` 以规范化显示名和 `sourceData.tableAliases` 判断表身份，排除作为键或自身 UID 的别名。结构事件沿用旧名，隐藏按身份处理。缺少模板依据时禁止按字典序挑选活动表。
   - `replay.js` 分开处理宿主可见性、物理列定位与手工写集，重排或缺列时只处理宿主与 SQL 映射都可见的列，写前检查行标识和原值。整批赋值后重新入库校验。`sqlRuntime.js` 装载快照时使用 `INSERT OR ABORT`，防止唯一约束冲突时静默丢行或覆盖行。
-  - `realtime.js` 只处理 arm 后新增日志并校验 revision 连续。处理期间到达的 callback 会排空重跑，`updateRow` 失败保留 pending，部分写入记录 `partial`。
+  - `realtime.js` 收集新增日志失败时清除本次登记。`updateRow` 抛错或未返回 `true` 时保留登记，等下一次回调重读并核对原值，不立即循环重试。此前已成功写入的行按 `partial` 报告。期间另有新任务登记并收到回调时继续处理新任务。
 - **回归**：`tests/shujuku-realtime.mjs` 覆盖 arm 后回调解交织、失败重试、partial 报告和切聊天清理；`tests/deep-clean-v1-retry.mjs` 覆盖 V1 迁移；`tests/shujuku-replay.mjs` 覆盖 V2 回放、迁移契约、冲突拒写与 revision 追加。新增表身份、结构事件与版本继承的用例见 `tests/shujuku-replay-timeline.mjs`。
 - **禁止**：用“本地 fixture 通过”宣布兼容；只读 `perSheetCheckpoints` 或按表名排序事件；简化 revision 校验；按行号或 DDL 列顺序猜测单元格位置；把部分写入记成 `no-changes`。
 - **剩余风险**：宿主可依赖当前模板区分共享别名的不同表，离线回放可能保守拒绝。复杂历史和新格式仍需在真实存档副本上验证。

@@ -257,7 +257,7 @@ const shareableCodes = {
     reason: ['no-text-change', 'dry-run', 'background-generation', 'already-completed', 'item-locate-failed',
         'invalid-message-id', 'message-not-bound', 'generation-inactive', 'generation-message-mismatch',
         'message-reverted', 'message-ref-changed', 'message-text-missing', 'message-stage-changed',
-        'generation-message-changed', 'stale', 'row-validation-failed', 'table-shape-changed'],
+        'generation-message-changed', 'stale', 'row-validation-failed', 'row-write-failed', 'table-shape-changed'],
 };
 
 export function getShareableRuntimeEvents() {

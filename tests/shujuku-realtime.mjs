@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setImmediate as settle } from 'node:timers/promises';
-import { clearAiRewriteDebugLog, getAiRewriteRuntimeLog } from '../src/aiRewrite/debug.js';
+import { clearAiRewriteDebugLog, getAiRewriteRuntimeLog, getShareableRuntimeEvents } from '../src/aiRewrite/debug.js';
 import { bindHostLifecycleEvents } from '../src/host/lifecycleEvents.js';
 import { clearPendingShujukuRewrite, markLatestMessageShujukuRewritePending } from '../src/shujuku/realtime.js';
 import { deferred } from './helpers/async.mjs';
@@ -111,7 +111,7 @@ function findCheckEvent(result) {
     ));
 }
 
-test('a callback during an active rewrite drains the pending follow-up', async () => {
+async function checkPendingFollowUp(firstFails) {
     const firstGate = deferred();
     const message = makeMessage('iso-a', initialFrame(0, 'row1', '极其认真'));
     const ctx = setup({
@@ -119,7 +119,7 @@ test('a callback during an active rewrite drains the pending follow-up', async (
         message,
         updateRow: async (payload, count) => {
             if (count === 1) await firstGate.promise;
-            return true;
+            return count !== 1 || !firstFails;
         },
     });
     try {
@@ -145,7 +145,10 @@ test('a callback during an active rewrite drains the pending follow-up', async (
         firstGate.resolve();
         ctx.restore();
     }
-});
+}
+
+test('a callback during an active rewrite drains the pending follow-up', () => checkPendingFollowUp(false));
+test('failure of an old rewrite does not drop a newly armed callback', () => checkPendingFollowUp(true));
 
 test('a failed row update keeps the rewrite armed for the next callback', async () => {
     const commits = () => getAiRewriteRuntimeLog().filter(event => event.stage === 'shujuku-program-commit');
@@ -176,6 +179,47 @@ test('a failed row update keeps the rewrite armed for the next callback', async 
         ctx.restore();
     }
 });
+
+for (const failure of ['throws', 'returns false']) {
+    test(`a second row that ${failure} reports partial and retries only unchanged targets`, async t => {
+        const message = makeMessage('iso-a', initialFrame(0, 'row1', '极其认真'));
+        const rows = [['row1', '极其认真'], ['row2', '极其认真2'], ['row3', '极其认真3']];
+        const ctx = setup({
+            rows, message,
+            updateRow({ rowIndex, data }, count, table) {
+                if (count === 2) {
+                    if (failure === 'throws') throw new Error('private fixture failure');
+                    return false;
+                }
+                table.sheet1.content[rowIndex][1] = data.content;
+                return true;
+            },
+        });
+        t.after(ctx.restore);
+        assert.equal(markLatestMessageShujukuRewritePending(0), true);
+        const frame = message.TavernDB_ACU_IsolatedData['iso-a'].storageFrame;
+        frame.logEntries.push(makeEntry(0, 'r1', 'r2', rows.map(row => makeRowUpsert('sheet1', row[0], row))));
+        frame.headRevision = 'r2';
+        ctx.callbacks[0]();
+        await settle();
+        assert.deepEqual(ctx.calls.map(call => call.rowIndex), [1, 2]);
+        const partial = findCheckEvent('partial');
+        assert.ok(partial);
+        assert.equal(partial.details.reason, 'row-write-failed');
+        assert.equal(partial.details.changedCount, 1);
+        assert.equal(partial.details.attemptedCount, 2);
+        assert.equal(partial.details.batchCount, 3);
+        const shared = getShareableRuntimeEvents().find(event => event.details.result === 'partial');
+        assert.equal(shared.details.reason, 'row-write-failed');
+        assert.doesNotMatch(JSON.stringify(shared), /private fixture failure/);
+        assert.equal(findCheckEvent('no-changes'), undefined);
+        assert.ok(!getAiRewriteRuntimeLog().some(event => event.stage === 'shujuku-program-commit'));
+        ctx.callbacks[0]();
+        await settle();
+        assert.deepEqual(ctx.calls.map(call => call.rowIndex), [1, 2, 2, 3]);
+        assert.equal(getAiRewriteRuntimeLog().find(event => event.stage === 'shujuku-program-commit').details.changedCount, 2);
+    });
+}
 
 function bindChatChanges(t) {
     const { AutoCardUpdaterAPI } = window;
