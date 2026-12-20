@@ -193,6 +193,23 @@ test('a length finish cannot override an explicit refusal or a reasoning-only re
     assert.equal(bodies.length, 2);
 });
 
+test('a verified reasoning-only truncation explains the exhausted output budget without changing recovery', async t => {
+    installFakeHost();
+    t.after(installGlobals({ Luker: { getContext() {} } }));
+    clearAiCommunicationRecords('deep-clean');
+    t.after(() => clearAiCommunicationRecords('deep-clean'));
+    t.mock.method(globalThis, 'fetch', async () => Response.json({
+        choices: [{ finish_reason: 'length', message: { content: '', reasoning_content: 'private' } }],
+        usage: { completion_tokens: 80, completion_tokens_details: { reasoning_tokens: 80 } },
+    }));
+    const result = await executeDeepCleanAiRequests(recoveryRun(['A', 'B']));
+    assert.deepEqual(result.aiFailureCounts, { output_truncated: 1 });
+    assert.equal(result.aiRecoveryCount, 0);
+    const [record] = getAiCommunicationExportRecords('deep-clean');
+    assert.match(record.error.message, /思考耗尽.*关闭思考/);
+    assert.doesNotMatch(JSON.stringify(record), /private/);
+});
+
 test('local target errors stay out of recovery even when a sibling is missing an ID, in either order', async t => {
     const bodies = installProxyReplies(t, [
         proxyReply('{"item-0-hit-1":"X"}'), proxyReply('{"item-1-hit-1":"Y"}'),

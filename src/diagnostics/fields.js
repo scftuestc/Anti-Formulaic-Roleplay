@@ -30,6 +30,14 @@ export function formatAiFailureReason(code) {
     return /^http_[1-5]\d{2}$/.test(code) ? 'HTTP ' + code.slice(5) : '';
 }
 
+export function getReasoningLimitHint(failures = []) {
+    // A length finish alone can also mean a partial answer or a full context window.
+    const exhausted = failures.some(entry => entry?.reason === 'output_truncated' && entry.finishReason === 'length'
+        && entry.contentType === 'reasoning_only' && entry.contentLength === 0
+        && entry.completionTokens > 0 && entry.reasoningTokenCount === entry.completionTokens);
+    return exhausted ? '模型思考耗尽了输出额度，未返回改写正文。建议关闭思考模式后重试。' : '';
+}
+
 export function projectAiRequestDiagnostics(value) {
     const result = projectAiResponseDiagnostics(value);
     if (formatAiFailureReason(value?.reason)) result.reason = value.reason;

@@ -2,6 +2,7 @@
 import { getAiRewriteDebugDisplayText } from './runtimeLog.js';
 import { getAiCommunicationRecords, getAiCommunicationSource, renderAiCommunicationMonitor } from '../aiRewrite/communicationMonitor.js';
 import { formatDeepCleanFailures } from '../deepClean/diagnostics.js';
+import { getReasoningLimitHint } from './fields.js';
 import { safeHtml as escapeHtml } from '../ui/html.js';
 import { closeModal, openModal } from '../ui/modal.js';
 
@@ -76,6 +77,8 @@ function diagnosticSummaryRows(record) {
     }
     const aiFailures = formatDeepCleanFailures(summary.aiFailureCounts, 'ai');
     if (aiFailures) rows.push(['AI 失败原因（按请求）', aiFailures]);
+    const hint = getReasoningLimitHint(summary.recentAiFailures);
+    if (hint) rows.push(['部分请求的处理建议', hint]);
     const writeFailures = formatDeepCleanFailures(summary.writeFailureCounts, 'write');
     if (writeFailures) rows.push(['写入失败原因（按写入单元）', writeFailures]);
     if (summary.partialWriteUnitCount) rows.push(['其中已写入需复核的单元', summary.partialWriteUnitCount]);

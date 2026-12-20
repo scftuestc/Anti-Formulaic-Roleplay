@@ -1,5 +1,6 @@
 // Scan checkpoint and terminal screens present counts and receipts supplied by the lifecycle.
 import { deepCleanRuntimeState } from './state.js';
+import { getReasoningLimitHint } from '../diagnostics/fields.js';
 import { deepCleanSafeHtml, setDeepCleanWorkspaceHeader } from './workspaceView.js';
 
 export function renderDeepCleanScanResult(scanResult = {}) {
@@ -108,6 +109,7 @@ export function renderDeepCleanComplete(summary) {
     `;
     const hasAiSummary = Object.hasOwn(summary, 'totalAiRequestCount');
     const authFailed = summary.aiFailureCounts?.http_401 || summary.aiFailureCounts?.http_403 || summary.aiFailureCounts?.auth_blocked;
+    const hint = getReasoningLimitHint(summary.recentAiFailures);
     const outcome = summary.hasFailures ? '已完成，存在失败项' : '已完成';
     setDeepCleanWorkspaceHeader('', '', '');
     $('#blai-deep-clean-content').removeAttr('data-deep-clean-progress-key').html(`
@@ -115,6 +117,7 @@ export function renderDeepCleanComplete(summary) {
             <i class="fas ${summary.hasFailures ? 'fa-exclamation-triangle' : 'fa-check'}" aria-hidden="true"></i>
             <h3>深度净化 · ${outcome}</h3>
             ${authFailed ? '<p>鉴权失败，本轮已停止后续 AI 请求。请检查 API Key 和模型访问权限。</p>' : ''}
+            ${hint ? `<p>部分 AI 请求中，${deepCleanSafeHtml(hint)}</p>` : ''}
             <p>所有批次均已处理。${summary.failedItemCount > 0
         ? `有 ${summary.failedItemCount} 项写入失败或需复核，详见下方资源列表。` : ''}
                 ${summary.aiFailedItemCount > 0 ? `有 ${summary.aiFailedItemCount} 项 AI 处理失败，最终写入结果单独统计。` : ''}</p>

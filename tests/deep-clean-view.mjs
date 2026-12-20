@@ -622,6 +622,27 @@ test('completion explains that authentication failures stop subsequent requests'
     assert.match(content.html, /API Key.*权限/);
 });
 
+test('only a confirmed reasoning budget exhaustion prompts advice in the result and diagnostics', t => {
+    const fixture = installViewFixture(t);
+    const panel = fixture.register('#blai-diagnostics-workspace-content');
+    fixture.register('#blai-ai-debug-log').parent = panel;
+    fixture.register('#blai-ai-monitor-output').parent = panel;
+    const failure = { reason: 'output_truncated', finishReason: 'length', contentType: 'reasoning_only',
+        contentLength: 0, completionTokens: 80, reasoningTokenCount: 80 };
+    const summary = { hasFailures: true, aiFailureCounts: { output_truncated: 3 },
+        recentAiFailures: [{ ...failure, contentType: 'text', contentLength: 10 }, failure] };
+    renderDeepCleanComplete(summary);
+    assert.match(fixture.content.html, /思考耗尽.*关闭思考/);
+    renderDiagnostics({ latestFailure: { summary } });
+    assert.match(panel.innerHTML, /输出达到长度限制 × 3/);
+    assert.match(panel.innerHTML, /思考耗尽.*关闭思考/);
+    for (const detail of [{ contentType: 'refusal' }, { contentLength: 1 }, { reasoningTokenCount: 45 },
+        { completionTokens: 0, reasoningTokenCount: 0 }, { finishReason: 'stop' }, { reasoningTokenCount: undefined }]) {
+        renderDeepCleanComplete({ ...summary, recentAiFailures: [{ ...failure, ...detail }] });
+        assert.doesNotMatch(fixture.content.html, /思考耗尽/);
+    }
+});
+
 test('diagnostics distinguish write failures from AI failures without reclassifying older records', t => {
     const fixture = installViewFixture(t);
     const panel = fixture.register('#blai-diagnostics-workspace-content');

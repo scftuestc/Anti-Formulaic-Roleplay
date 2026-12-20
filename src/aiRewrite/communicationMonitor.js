@@ -1,7 +1,7 @@
 import { formatLocalLogTime } from './logTime.js';
 import { safeAiRequestError } from './debug.js';
 import { isHostApiErrorResponse } from './response.js';
-import { formatAiFailureReason, projectAiRequestDiagnostics, safeDiagnosticModel } from '../diagnostics/fields.js';
+import { formatAiFailureReason, getReasoningLimitHint, projectAiRequestDiagnostics, safeDiagnosticModel } from '../diagnostics/fields.js';
 
 const maxAiCommunicationRecords = 10;
 const redactedCredentialValue = '[REDACTED]';
@@ -74,7 +74,7 @@ export function recordAiCommunicationSuccess(record) {
 
 export function recordAiCommunicationFailure(record) {
     const safe = safeAiRequestError(record.error);
-    const message = formatAiFailureReason(record.diagnostics?.reason) || safe.message;
+    const message = getReasoningLimitHint([record.diagnostics]) || formatAiFailureReason(record.diagnostics?.reason) || safe.message;
     appendAiCommunicationRecord(record, {
         status: record.diagnostics?.partial ? 'partial' : 'failed',
         error: { name: safe.name, message, status: safe.status },
