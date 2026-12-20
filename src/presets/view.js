@@ -4,12 +4,13 @@
  */
 import { defaultAiRewriteSettings, extensionName } from '../settings/defaults.js';
 import { syncAiApiPresetLabel } from '../aiRewrite/apiPresets.js';
+import { formatAiSamplingPreview } from '../aiRewrite/samplingPreview.js';
 import { getAppContext } from '../host/appContext.js';
 import { presetsRuntimeState, markPresetsUiDirty } from './state.js';
 import { getCurrentCharacterContext, getCurrentChatCompletionPresetName } from '../host/context.js';
 import { getPresetBindingInspection, getPresetBindingResolution, getPresetBindingUsage } from './bindings.js';
 import { isBuiltinPreset } from './builtin.js';
-import { hasPresetAiRewriteChanges, hasPresetRuleChanges } from './model.js';
+import { hasPresetAiRewriteChanges, hasPresetRuleChanges, resolveAiSamplingSettings } from './model.js';
 import { safeHtml } from '../ui/html.js';
 
 function getAiTimeoutSeconds(timeoutMs) {
@@ -19,23 +20,45 @@ function getAiTimeoutSeconds(timeoutMs) {
     return Math.min(Math.max(Math.round(normalizedMs / 1000), 1), 120);
 }
 
+export const samplingFields = {
+    'blai-ai-temperature': 'temperature',
+    'blai-ai-top-p': 'topP',
+    'blai-ai-top-k': 'topK',
+    'blai-ai-frequency-penalty': 'frequencyPenalty',
+    'blai-ai-presence-penalty': 'presencePenalty',
+    'blai-ai-repetition-penalty': 'repetitionPenalty',
+    'blai-ai-max-tokens': 'maxTokens',
+};
+
+function setValueIfNotFocused(selector, value) {
+    const $field = $(selector);
+    if (!$field.is(':focus')) $field.val(value);
+}
+
+export function syncAiSamplingUI(aiSettings, changedKey) {
+    const overrides = aiSettings.samplingOverrides ?? {};
+    for (const [id, key] of Object.entries(samplingFields)) {
+        if (!changedKey || changedKey === key) {
+            setValueIfNotFocused(`#${id}`, aiSettings[key]);
+            $(`#${id}-override`).attr('placeholder', aiSettings[key]);
+        }
+        if (!changedKey || changedKey === 'samplingOverrides') setValueIfNotFocused(`#${id}-override`, overrides[key] ?? '');
+    }
+    if (!changedKey || changedKey === 'samplingOverrides') {
+        const count = Object.keys(overrides).length;
+        $('#blai-ai-override-count').text(count ? `已覆盖 ${count} 项` : '全部跟随 API');
+        $('#blai-ai-follow-api').prop('disabled', !count);
+    }
+    $('#blai-ai-sampling-preview').text(formatAiSamplingPreview({ ...aiSettings, ...resolveAiSamplingSettings(aiSettings) }));
+}
+
 export function syncPresetAiRewriteGenerationSettingsUI(settings) {
     const aiSettings = {
         ...defaultAiRewriteSettings,
         ...(settings?.aiRewrite && typeof settings.aiRewrite === 'object' ? settings.aiRewrite : {}),
     };
-    const setValueIfNotFocused = (selector, value) => {
-        const $field = $(selector);
-        if (!$field.is(':focus')) $field.val(value);
-    };
     $('#blai-ai-protect-comments').prop('checked', aiSettings.protectXmlComments === true);
-    setValueIfNotFocused('#blai-ai-temperature', aiSettings.temperature);
-    setValueIfNotFocused('#blai-ai-top-p', aiSettings.topP);
-    setValueIfNotFocused('#blai-ai-top-k', aiSettings.topK);
-    setValueIfNotFocused('#blai-ai-frequency-penalty', aiSettings.frequencyPenalty);
-    setValueIfNotFocused('#blai-ai-presence-penalty', aiSettings.presencePenalty);
-    setValueIfNotFocused('#blai-ai-repetition-penalty', aiSettings.repetitionPenalty);
-    setValueIfNotFocused('#blai-ai-max-tokens', aiSettings.maxTokens);
+    syncAiSamplingUI(aiSettings);
     setValueIfNotFocused('#blai-ai-timeout', getAiTimeoutSeconds(aiSettings.timeoutMs));
     setValueIfNotFocused('#blai-ai-max-retries', aiSettings.maxRetries);
     setValueIfNotFocused('#blai-ai-max-items', aiSettings.maxItemsPerRequest);

@@ -10,7 +10,7 @@ import { markRulesDataDirty } from '../rules/state.js';
 import { logger } from '../log.js';
 import { cleanupInvalidPresetBindings } from '../presets/bindings.js';
 import { ensureBuiltinPreset } from '../presets/builtin.js';
-import { buildPresetEntry, getCurrentPresetAiRewriteSettings, getPresetAiRewriteSettings, getPresetRules } from '../presets/model.js';
+import { buildPresetEntry, getCurrentPresetAiRewriteSettings, getPresetAiRewriteSettings, getPresetRules, normalizeSamplingOverrides } from '../presets/model.js';
 import { normalizeRuleActivationSafety } from '../rules/model.js';
 import { mergeScopeTagsWithBuiltins, normalizeOptionalXmlTagNameInput, normalizeScopeTagBuiltinDismissedList, normalizeScopeTagCollapsedGroupList, normalizeScopeTagGroupList } from '../scope/model.js';
 import { cloneJson as clonePlain } from '../util/primitives.js';
@@ -61,8 +61,17 @@ function normalizeAiRewriteSettings(settings) {
     next.apiPresets = normalizeAiApiPresets(next.apiPresets);
     next.activeApiPreset = String(next.activeApiPreset || '').trim();
     if (!Object.prototype.hasOwnProperty.call(next.apiPresets, next.activeApiPreset)) next.activeApiPreset = '';
+    // Before separation the shared fields held the active ruleset, including unsaved edits.
+    const legacyPreset = !Object.hasOwn(current, 'samplingOverrides') && settings.presets?.[settings.activePreset];
+    next.samplingOverrides = legacyPreset
+        ? { ...normalizeSamplingOverrides(legacyPreset.aiRewrite), ...normalizeSamplingOverrides(current) }
+        : normalizeSamplingOverrides(current.samplingOverrides);
+    const previousTemperature = next.temperature;
     next.gemini31TemperatureMigrationApplied = current.gemini31TemperatureMigrationApplied === true;
     applyGemini31TemperatureMigration(next);
+    if (legacyPreset && next.temperature !== previousTemperature) next.samplingOverrides.temperature = next.temperature;
+    const apiDefaults = legacyPreset && next.apiPresets[next.activeApiPreset];
+    Object.assign(next, normalizeAiSamplingSettings(apiDefaults || next));
     delete next.promptScope;
     const savedPromptTemplate = String(current.promptTemplate || '');
     next.promptTemplate = migrateKnownAiRewritePrompt(savedPromptTemplate) || defaultAiRewriteSettings.promptTemplate;
@@ -71,7 +80,6 @@ function normalizeAiRewriteSettings(settings) {
         || isKnownBuiltInAiRewritePrompt(savedPromptTemplate)
         || savedPromptTemplate === defaultAiRewriteSettings.promptTemplate
         || current.globalPromptMigrationDecisionMade === true;
-    Object.assign(next, normalizeAiSamplingSettings(next));
     const normalizedTimeoutMs = Number.isFinite(Number(next.timeoutMs)) ? Math.min(Math.max(Math.round(Number(next.timeoutMs)), 1000), 120000) : defaultAiRewriteSettings.timeoutMs;
     next.timeoutMs = current.timeoutDefault120sApplied !== true && normalizedTimeoutMs === 20000
         ? defaultAiRewriteSettings.timeoutMs

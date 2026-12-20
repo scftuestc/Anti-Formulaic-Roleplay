@@ -4,7 +4,7 @@ export function planningRun(sources, promptTemplate) {
     return {
         input: {
             processingMode: 'program-ai', messageAiScope: 'whole-message',
-            preset: { aiRewrite: { promptTemplate } },
+            preset: { aiRewrite: { promptTemplate, maxTokens: 0 } },
         },
         contentItems: sources.map(originalText => ({ kind: 'user-message', aiEligible: true, originalText })),
         programProposedResults: sources.map((programCandidate, itemIndex) => ({

@@ -4,7 +4,7 @@
  */
 import { defaultAiRewriteSettings } from '../settings/defaults.js';
 import { cloneJson } from '../util/primitives.js';
-import { buildPresetEntry, getPresetAiRewriteSettings } from './model.js';
+import { applyPresetAiSettings, buildPresetEntry, getPresetAiRewriteSettings } from './model.js';
 import { builtinDefaultAiRewrite, builtinDefaultRules } from './builtinRules.js';
 import { withBuiltinPresetConstraints } from './builtinPrompt.js';
 
@@ -53,14 +53,7 @@ export function ensureBuiltinPreset(settings, options = {}) {
         settings.rules = cloneJson(presetEntry.rules || []);
         if (!settings.defaultPreset) settings.defaultPreset = builtinPresetName;
         const presetAiRewrite = getPresetAiRewriteSettings(presetEntry);
-        if (presetAiRewrite) {
-            settings.aiRewrite = {
-                ...defaultAiRewriteSettings,
-                ...(settings.aiRewrite && typeof settings.aiRewrite === 'object' ? settings.aiRewrite : {}),
-                ...presetAiRewrite,
-            };
-            settings.aiRewrite.globalPromptMigrationDecisionMade = true;
-        }
+        if (presetAiRewrite) applyPresetAiSettings(settings, presetAiRewrite);
     }
 
     return settings.presets[builtinPresetName];

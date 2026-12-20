@@ -234,7 +234,8 @@ test('ensureBuiltinPreset creates and activates the default for an empty install
     assert.equal(settings.activePreset, builtinPresetName);
     assert.equal(settings.defaultPreset, builtinPresetName);
     assert.deepEqual(settings.rules, entry.rules);
-    assert.equal(settings.aiRewrite.temperature, 0.4);
+    assert.equal(settings.aiRewrite.samplingOverrides.temperature, 0.4);
+    assert.equal(settings.aiRewrite.temperature, defaultAiRewriteSettings.temperature);
     assert.equal(settings.aiRewrite.globalPromptMigrationDecisionMade, true);
     assert.match(settings.aiRewrite.promptTemplate, /角色台词是人物原话/u);
 });
@@ -249,7 +250,7 @@ test('migration seeds the built-in preset for a new install', () => {
     assert.equal(settings.activePreset, builtinPresetName);
     assert.equal(settings.defaultPreset, builtinPresetName);
     assert.deepEqual(settings.rules, settings.presets[builtinPresetName].rules);
-    assert.equal(settings.aiRewrite.temperature, 0.4);
+    assert.equal(settings.aiRewrite.samplingOverrides.temperature, 0.4);
     assert.match(settings.aiRewrite.promptTemplate, /角色台词是人物原话/u);
 });
 

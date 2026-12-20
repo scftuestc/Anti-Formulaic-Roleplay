@@ -3,6 +3,7 @@
 import { defaultAiRewriteSettings, extensionName } from '../settings/defaults.js';
 import { getAppContext } from '../host/appContext.js';
 import { snapshotAiConnection } from '../aiRewrite/providers.js';
+import { resolveAiSamplingSettings } from '../presets/model.js';
 import { logger } from '../log.js';
 import { normalizeOptionalXmlTagNameInput } from '../scope/model.js';
 import { loadDeepCleanResourceInventory } from './inventory.js';
@@ -192,11 +193,18 @@ export function setDeepCleanLocalOption(option, value) {
     return selection;
 }
 
+export function resolveDeepCleanSampling(settings, presetName) {
+    const draft = settings.activePreset === presetName ? settings.aiRewrite?.samplingOverrides : null;
+    return resolveAiSamplingSettings(settings.aiRewrite, draft ?? settings.presets?.[presetName]?.aiRewrite ?? {});
+}
+
 export function freezeDeepCleanInput(selection) {
     const settings = getAppContext().extension_settings?.[extensionName] ?? {};
     const preset = settings?.presets?.[selection.presetName];
     if (!preset) throw new Error('Deep Clean selected preset no longer exists');
     const globalAiSettings = { ...defaultAiRewriteSettings, ...(settings.aiRewrite || {}) };
+    const frozenPreset = structuredClone(preset);
+    if (frozenPreset.aiRewrite) Object.assign(frozenPreset.aiRewrite, resolveDeepCleanSampling(settings, selection.presetName));
     const chatByKey = new Map();
     if (selection.chatKeys.length) {
         for (const chat of selection.inventory.chats) {
@@ -211,7 +219,7 @@ export function freezeDeepCleanInput(selection) {
     });
     return freezeDeepCleanValue({
         presetName: selection.presetName,
-        preset: structuredClone(preset),
+        preset: frozenPreset,
         processingMode: selection.processingMode,
         aiBatchMode: selection.aiBatchMode,
         programApplyPolicy: selection.programApplyPolicy,

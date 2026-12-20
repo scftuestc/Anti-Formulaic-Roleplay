@@ -125,7 +125,7 @@ test('prompt, timeout and sampling edits update their own save indicators withou
     assert.equal(api.text, 'test');
     ui.input('#blai-ai-timeout', '120');
     ui.input('#blai-ai-temperature', '1.2');
-    assert.equal(badge.hidden, false);
+    assert.equal(badge.hidden, true);
     assert.equal(api.text, 'test（未保存）');
     ui.input('#blai-ai-temperature', '0.3');
     assert.equal(badge.hidden, true);
@@ -138,7 +138,51 @@ test('prompt, timeout and sampling edits update their own save indicators withou
     assert.equal(api.text, 'test（未保存）');
 });
 
-test('committing normalized fields reflects stored values and switching API presets projects shared sampling settings', async t => {
+test('each API sampling field has a separate optional ruleset input with matching bounds', () => {
+    const markup = readFileSync(new URL('../templates/purifier.html', import.meta.url), 'utf8');
+    for (const field of ['temperature', 'top-p', 'top-k', 'frequency-penalty', 'presence-penalty', 'repetition-penalty', 'max-tokens']) {
+        const id = 'blai-ai-' + field;
+        const bounds = key => markup.match(new RegExp('id="' + key + '"[^>]*?(min="[^"]+" max="[^"]+" step="[^"]+")'))?.[1];
+        assert.ok(bounds(id), field);
+        assert.equal(bounds(id + '-override'), bounds(id));
+    }
+    assert.match(markup, /id="blai-ai-follow-api"/u);
+    assert.match(markup, /id="blai-ai-sampling-preview"/u);
+});
+
+test('editing an override never edits API defaults and clearing it restores inheritance, including zero', async t => {
+    const { settings, ui, apiSelect, badge } = bindSavedSettings(t);
+    const preview = ui.field('#blai-ai-sampling-preview');
+    const override = '#blai-ai-max-tokens-override';
+    ui.input(override, '0', 'change');
+    assert.equal(badge.hidden, false);
+    assert.equal(apiSelect.selectedOptions[0].text, 'test');
+    ui.input('#blai-ai-max-tokens', '3100', 'change');
+    assert.match(preview.text, /Max Tokens 接口默认/u);
+    assert.equal(Number(ui.field(override).placeholder), 3100);
+    await ui.click('#blai-ai-api-preset-save');
+    assert.equal(settings.aiRewrite.apiPresets.test.maxTokens, 3100);
+    assert.equal('samplingOverrides' in settings.aiRewrite.apiPresets.test, false);
+    ui.input(override, '', 'change');
+    assert.equal(badge.hidden, true);
+    assert.match(preview.text, /Max Tokens 3100/u);
+    ui.input('#blai-ai-temperature-override', '3', 'change');
+    assert.equal(settings.aiRewrite.samplingOverrides.temperature, 2);
+    await ui.input('#blai-ai-api-preset', 'other', 'change');
+    assert.match(preview.text, /温度 2/u);
+    assert.equal(apiSelect.selectedOptions[0].text, 'other');
+    assert.equal(badge.hidden, false);
+    ui.click('#blai-ai-follow-api');
+    assert.deepEqual(settings.aiRewrite.samplingOverrides, {});
+    assert.equal(badge.hidden, true);
+    assert.match(preview.text, /温度 0\.9/u);
+    ui.input('#blai-ai-additional-parameters', '{"max_tokens":500}');
+    assert.match(preview.text, /Max Tokens 500/u);
+    ui.input('#blai-ai-excluded-parameters', 'max_tokens');
+    assert.match(preview.text, /Max Tokens 接口默认/u);
+});
+
+test('committing normalized fields reflects stored values and switching API presets keeps a clean ruleset', async t => {
     const { settings, ui, model, apiSelect, badge } = bindSavedSettings(t);
     ui.input('#blai-ai-timeout', '150', 'change');
     assert.equal(Number(ui.field('#blai-ai-timeout').value), 120);
@@ -155,7 +199,7 @@ test('committing normalized fields reflects stored values and switching API pres
     ui.input('#blai-ai-temperature', '0.3');
     assert.equal(badge.hidden, true);
     ui.input('#blai-ai-api-preset', 'other', 'change');
-    assert.equal(badge.hidden, false);
+    assert.equal(badge.hidden, true);
     assert.equal(apiSelect.selectedOptions[0].text, 'other');
     assert.equal(model.value, 'beta');
     assert.equal(ui.field('#blai-ai-temperature').value, 0.9);

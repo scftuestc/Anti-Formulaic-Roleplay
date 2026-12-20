@@ -446,7 +446,7 @@ export const defaultSettings = {
         main: false,
         deepClean: false,
     },
-    aiRewrite: { ...defaultAiRewriteSettings },
+    aiRewrite: { ...defaultAiRewriteSettings, samplingOverrides: {} },
     legacySettingsCopied: false,
 };
 

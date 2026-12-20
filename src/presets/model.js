@@ -20,16 +20,44 @@ function normalizePositiveIntegerSetting(value, fallback) {
     return Number.isFinite(parsed) ? Math.max(Math.round(parsed), 1) : fallback;
 }
 
+// Persist only explicit fields. Missing values follow the API, including after export/import.
+export function normalizeSamplingOverrides(value) {
+    const normalized = normalizeAiSamplingSettings(value);
+    for (const key of Object.keys(normalized)) {
+        const raw = value?.[key];
+        const numeric = typeof raw === 'string' && raw.trim() ? Number(raw) : raw;
+        if (!Number.isFinite(numeric)) delete normalized[key];
+    }
+    return normalized;
+}
+
+export function resolveAiSamplingSettings(aiSettings, overrides = aiSettings?.samplingOverrides) {
+    return { ...normalizeAiSamplingSettings(aiSettings), ...normalizeSamplingOverrides(overrides) };
+}
+
 export function normalizePresetAiRewriteSettings(value) {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
     return {
-        ...normalizeAiSamplingSettings(value),
+        ...normalizeSamplingOverrides(value.samplingOverrides ?? value),
         timeoutMs: clampIntegerSetting(value.timeoutMs, 1000, 120000, defaultAiRewriteSettings.timeoutMs),
         maxRetries: clampIntegerSetting(value.maxRetries, 0, 5, defaultAiRewriteSettings.maxRetries),
         maxItemsPerRequest: normalizePositiveIntegerSetting(value.maxItemsPerRequest, defaultAiRewriteSettings.maxItemsPerRequest),
         maxContextChars: clampIntegerSetting(value.maxContextChars, 1000, 60000, defaultAiRewriteSettings.maxContextChars),
         promptTemplate: migrateKnownAiRewritePrompt(value.promptTemplate) || defaultAiRewriteSettings.promptTemplate,
         promptProtocolVersion: aiRewritePromptProtocolVersion,
+    };
+}
+
+// Live flat fields belong to the API draft. Rule entries use their historical flat format.
+export function applyPresetAiSettings(settings, presetAiRewrite) {
+    const current = settings.aiRewrite;
+    settings.aiRewrite = {
+        ...defaultAiRewriteSettings,
+        ...current,
+        ...presetAiRewrite,
+        ...normalizeAiSamplingSettings(current),
+        samplingOverrides: normalizeSamplingOverrides(presetAiRewrite),
+        globalPromptMigrationDecisionMade: true,
     };
 }
 

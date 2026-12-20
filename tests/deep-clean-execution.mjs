@@ -9,6 +9,7 @@ import {
 import { persistDeepCleanReview } from '../src/deepClean/apply/index.js';
 import { deepCleanRuntimeState } from '../src/deepClean/state.js';
 import { freezeDeepCleanInput } from '../src/deepClean/selection.js';
+import { getSettings, snapshotAiRewriteTaskSettings } from '../src/aiRewrite/task.js';
 import { deferred } from './helpers/async.mjs';
 import { builtinPlanningRun, planningRun } from './helpers/deep-clean-planning.mjs';
 import { installFakeHost, installTavernHelper } from './helpers/host.mjs';
@@ -272,6 +273,37 @@ test('Deep Clean records actual proxy calls independently and keeps only safe fa
     assert.deepEqual(result.recentAiFailures, [records[0].diagnostics]);
     assert.doesNotMatch(JSON.stringify([records, result.recentAiFailures]), /private/);
     assert.deepEqual(getAiCommunicationExportRecords(), []);
+});
+
+test('ordinary and Deep Clean requests freeze the same active overrides and inherit the remaining API settings', async t => {
+    const calls = installProxyReplies(t, [proxyReply('{"item-0-hit-1":"B"}')]);
+    const settings = getSettings();
+    settings.activePreset = 'active';
+    settings.presets = { active: { aiRewrite: { maxTokens: 10000 } }, other: { aiRewrite: { topK: 17 } } };
+    const ai = settings.aiRewrite;
+    Object.assign(ai, aiConnection({ maxTokens: 4200, topP: 0.7, samplingOverrides: { maxTokens: 0, temperature: 0 } }));
+    const ordinary = snapshotAiRewriteTaskSettings(settings, ai).aiSettings;
+    const run = planningRun(['A']);
+    const freeze = presetName => freezeDeepCleanInput({ ...run.input, presetName, characterKeys: [], chatKeys: [], personaKeys: [], worldBookKeys: [] });
+    const other = freeze('other').preset.aiRewrite;
+    assert.equal(other.maxTokens, 4200);
+    assert.equal(other.topK, 17);
+    run.input = freeze('active');
+    ai.topP = 0.4;
+    ai.samplingOverrides.maxTokens = 200;
+    for (const snapshot of [ordinary, run.input.preset.aiRewrite]) {
+        assert.equal(snapshot.maxTokens, 0);
+        assert.equal(snapshot.temperature, 0);
+        assert.equal(snapshot.topP, 0.7);
+    }
+    assert.equal(settings.presets.active.aiRewrite.maxTokens, 10000);
+    run.aiRequestPlan = planDeepCleanAiRequests(run);
+    const result = await executeDeepCleanAiRequests(run);
+    assert.equal(result.aiRequestSettings.configuredMaxTokens, 0);
+    assert.equal(result.aiRequestSettings.requestMaxTokens, 'unset');
+    const [body] = calls;
+    assert.equal(body.top_p, 0.7);
+    assert.equal(body.temperature, 0);
 });
 
 test('Deep Clean reports the saved ruleset limit separately from an unsaved zero and request overrides', async t => {

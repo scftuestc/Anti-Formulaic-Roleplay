@@ -236,7 +236,7 @@ function installBindingActions(t, active) {
     const completion = Object.assign(new HTMLSelectElement(), { selectedIndex: 0, options: [{ textContent: 'Completion' }] });
     document.querySelector = selector => selector === '#settings_preset_openai' ? completion : null;
     const register = (selector, attrs = {}) => nodes.set(selector, { attrs, classes: new Set(), props: {} });
-    for (const selector of [presetSelect, mutationButtons, '#blai-home-rule-grid', '#blai-ai-temperature',
+    for (const selector of [presetSelect, mutationButtons, '#blai-home-rule-grid', '#blai-ai-temperature', '#blai-ai-temperature-override',
         '#blai-default-toggle', '#blai-bind-current-character', '#blai-bind-current-chat-preset']) register(selector);
     presetView.updateToolbarUI();
     const toggle = action => trigger('#blai-bind-current-' + action);
@@ -297,7 +297,8 @@ test('removing the completion binding leaves a simultaneous character binding in
     assert.equal(settings.activePreset, 'Active');
     assert.equal(nodes.get(presetSelect).value, 'Active');
     assert.match(nodes.get('#blai-home-rule-grid').html, /Saved rule/);
-    assert.equal(nodes.get('#blai-ai-temperature').value, 0.2);
+    assert.equal(nodes.get('#blai-ai-temperature').value, 0.8);
+    assert.equal(nodes.get('#blai-ai-temperature-override').value, 0.2);
 });
 
 test('changing binding type requires confirmation for the same completion and active ruleset', async t => {
@@ -326,7 +327,8 @@ test('removing the character binding shows the completion rules and controls imm
     assert.equal(settings.activePreset, 'Other');
     assert.equal(nodes.get(presetSelect).value, 'Other');
     assert.match(nodes.get('#blai-home-rule-grid').html, /Other group/);
-    assert.equal(nodes.get('#blai-ai-temperature').value, 0.8);
+    assert.equal(nodes.get('#blai-ai-temperature').value, 0.2);
+    assert.equal(nodes.get('#blai-ai-temperature-override').value, 0.8);
     assert.equal(nodes.get('#blai-bind-current-chat-preset').attrs['aria-pressed'], 'true');
     await toggle('chat-preset');
     assert.equal(settings.activePreset, builtinPresetName);

@@ -619,6 +619,16 @@ body #toast-container > .blai-ai-rewrite-toast.blai-ai-rewrite-progress-toast > 
     gap: 12px !important;
 }
 
+#blai-purifier-popup.blai-app-shell #blai-ai-generation-section > h3 {
+    margin: 18px 0 0 !important;
+}
+
+#blai-purifier-popup.blai-app-shell #blai-ai-follow-api {
+    align-self: end !important;
+    min-width: 0 !important;
+    font-size: calc(12px * var(--blai-ui-font-scale, 1)) !important;
+}
+
 #blai-purifier-popup.blai-app-shell .blai-ai-parameter-grid .blai-ai-control-label {
     min-height: 32px !important;
     display: flex !important;

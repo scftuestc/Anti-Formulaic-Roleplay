@@ -3,15 +3,14 @@
  * including Rule/AI-generation snapshot application and persistence. It does not own
  * Preset event registration.
  */
-import { defaultAiRewriteSettings, extensionName } from '../settings/defaults.js';
+import { extensionName } from '../settings/defaults.js';
 import { getAppContext } from '../host/appContext.js';
 import { markRulesDataDirty } from '../rules/state.js';
 import { markPresetsUiDirty, presetsRuntimeState } from './state.js';
 import { logger } from '../log.js';
 import { getCurrentCharacterContext, getCurrentChatCompletionPresetName } from '../host/context.js';
-import { deepClone } from './model.js';
 import { renderTags } from '../rules/view.js';
-import { buildPresetEntry, getCurrentPresetAiRewriteSettings, getPresetAiRewriteSettings, getPresetRules, hasPresetContentChanges } from './model.js';
+import { applyPresetAiSettings, buildPresetEntry, deepClone, getCurrentPresetAiRewriteSettings, getPresetAiRewriteSettings, getPresetRules, hasPresetContentChanges } from './model.js';
 import { ensureBuiltinPreset } from './builtin.js';
 import { getPresetForCharacter } from './bindings.js';
 import { refreshCharacterBindingUI, syncPresetAiRewriteGenerationSettingsUI, updateToolbarUI } from './view.js';
@@ -28,14 +27,7 @@ export function hasActivePresetUnsavedChanges() {
 function applyPresetAiRewriteSettings(settings, presetEntry) {
     const presetAiRewrite = getPresetAiRewriteSettings(presetEntry);
     if (!presetAiRewrite) return;
-    settings.aiRewrite = {
-        ...defaultAiRewriteSettings,
-        ...(settings.aiRewrite && typeof settings.aiRewrite === 'object' ? settings.aiRewrite : {}),
-        ...presetAiRewrite,
-    };
-    // A preset with AI settings owns the prompt from this point on; do not ask
-    // again whether to replace the previous global prompt with the built-in one.
-    settings.aiRewrite.globalPromptMigrationDecisionMade = true;
+    applyPresetAiSettings(settings, presetAiRewrite);
     syncPresetAiRewriteGenerationSettingsUI(settings);
 }
 

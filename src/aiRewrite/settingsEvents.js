@@ -7,7 +7,7 @@ import { parseScopeTagInput } from '../scope/model.js';
 import { confirmAction, showToast } from '../ui/notifications.js';
 import { closeModal, openModal } from '../ui/modal.js';
 import { injectDiffButtons } from '../diff/view.js';
-import { syncPresetAiRewriteGenerationSettingsUI, syncPresetSaveStateUI } from '../presets/view.js';
+import { samplingFields, syncAiSamplingUI, syncPresetAiRewriteGenerationSettingsUI, syncPresetSaveStateUI } from '../presets/view.js';
 import { getCurrentPresetAiRewriteSettings } from '../presets/model.js';
 import { normalizeAiApiPresetEntry, syncAiApiPresetLabel } from './apiPresets.js';
 import { bindAiApiPresetEvents, syncAiApiPresetSelect } from './apiPresetEvents.js';
@@ -15,18 +15,12 @@ import { resetAiApiCheckState, runAiModelsHealthCheck, syncAiModelControl } from
 import { aiProviders, getAiProvider, getAiProviderIssue, getDeepSeekModes, resolveAiEndpoint, snapshotAiConnection } from './providers.js';
 import { parseAiRequestOptions } from './requestOptions.js';
 
-// Sampling fields belong to both snapshots. Derive membership from the same serializers used on save.
+// API defaults and explicit ruleset overrides have separate save indicators.
 const apiPresetKeys = new Set(Object.keys(normalizeAiApiPresetEntry(defaultAiRewriteSettings)));
-const rulesetKeys = new Set(Object.keys(getCurrentPresetAiRewriteSettings()));
-const samplingKeys = new Set(Object.keys(normalizeAiSamplingSettings()));
+const rulesetKeys = new Set([...Object.keys(getCurrentPresetAiRewriteSettings({})), 'samplingOverrides']);
+const samplingKeys = new Set(Object.values(samplingFields));
 const numericFields = {
-    'blai-ai-temperature': 'temperature',
-    'blai-ai-top-p': 'topP',
-    'blai-ai-top-k': 'topK',
-    'blai-ai-frequency-penalty': 'frequencyPenalty',
-    'blai-ai-presence-penalty': 'presencePenalty',
-    'blai-ai-repetition-penalty': 'repetitionPenalty',
-    'blai-ai-max-tokens': 'maxTokens',
+    ...samplingFields,
     'blai-ai-timeout': 'timeoutMs',
     'blai-ai-max-retries': 'maxRetries',
     'blai-ai-max-items': 'maxItemsPerRequest',
@@ -109,6 +103,9 @@ export function bindAiSettingsEvents() {
         }
         if (apiPresetKeys.has(key)) syncAiApiPresetLabel(aiSettings);
         if (rulesetKeys.has(key)) syncPresetSaveStateUI({ aiOnly: true });
+        if (samplingKeys.has(key) || ['samplingOverrides', 'model', 'thinkingMode', 'excludedParameters', 'additionalParameters', 'streamingEnabled'].includes(key)) {
+            syncAiSamplingUI(aiSettings, key);
+        }
         saveSettingsDebounced();
     };
     const openAiPromptEditor = () => {
@@ -138,7 +135,7 @@ export function bindAiSettingsEvents() {
         }
         closeAiGenerationEditor();
         $generationSection.appendTo($secondaryColumn);
-        $temperatureField.prependTo($generationSection.find('.blai-ai-parameter-grid'));
+        $temperatureField.prependTo('#blai-ai-api-defaults');
     };
     const openAiGenerationEditor = () => {
         if (!aiMobileLayoutMedia.matches) return;
@@ -212,6 +209,7 @@ export function bindAiSettingsEvents() {
         }), { activeApiPreset: '', modelOptions: [] });
         syncConnectionUI(aiSettings);
         syncAiApiPresetSelect(aiSettings);
+        syncAiSamplingUI(aiSettings);
         saveSettingsDebounced();
     });
 
@@ -262,6 +260,21 @@ export function bindAiSettingsEvents() {
     $(document).off('input change', '#blai-ai-model-manual').on('input change', '#blai-ai-model-manual', function(event) {
         updateAiRewriteSetting('model', String($(this).val() || '').trim());
         if (event.type === 'change') syncAiModelControl(settings.aiRewrite);
+    });
+
+    const overrideSelector = Object.keys(samplingFields).map(id => `#${id}-override`).join(', ');
+    $(document).off('input change', overrideSelector).on('input change', overrideSelector, function(event) {
+        const key = samplingFields[this.id.replace(/-override$/, '')];
+        const raw = $(this).val();
+        const overrides = { ...settings.aiRewrite.samplingOverrides };
+        if (raw === '') delete overrides[key];
+        else overrides[key] = normalizeAiSamplingSettings({ [key]: raw })[key];
+        if (event.type === 'change') $(this).val(overrides[key] ?? '');
+        if (overrides[key] !== settings.aiRewrite.samplingOverrides?.[key]) updateAiRewriteSetting('samplingOverrides', overrides);
+    });
+
+    $(document).off('click', '#blai-ai-follow-api').on('click', '#blai-ai-follow-api', function() {
+        updateAiRewriteSetting('samplingOverrides', {});
     });
 
     const numericSelector = Object.keys(numericFields).map(id => `#${id}`).join(', ');

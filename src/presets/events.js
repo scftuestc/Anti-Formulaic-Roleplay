@@ -2,14 +2,14 @@
  * Owns Preset user actions, import/export workflow, binding actions, and their
  * settings-save boundaries.
  */
-import { defaultAiRewriteSettings, extensionName } from '../settings/defaults.js';
+import { extensionName } from '../settings/defaults.js';
 import { getAppContext } from '../host/appContext.js';
 import { markRulesDataDirty } from '../rules/state.js';
 import { presetsRuntimeState, markPresetsUiDirty } from './state.js';
 import { getCurrentChatCompletionPresetName, getCurrentCharacterContext } from '../host/context.js';
 import { deepClone } from './model.js';
 import { normalizeRuleActivationSafety } from '../rules/model.js';
-import { buildImportedPresetEntry, buildPresetEntry, getCurrentPresetAiRewriteSettings, normalizeImportedRulesPayload, normalizePresetAiRewriteSettings } from './model.js';
+import { applyPresetAiSettings, buildImportedPresetEntry, buildPresetEntry, getCurrentPresetAiRewriteSettings, normalizeImportedRulesPayload, normalizePresetAiRewriteSettings } from './model.js';
 import { getPresetMutationBlockReason } from './builtin.js';
 import { getPresetBindingUsage } from './bindings.js';
 import { applyCharacterPresetBinding, applyPresetByName, hasActivePresetUnsavedChanges, refreshPresetUI } from './application.js';
@@ -200,11 +200,7 @@ function applyImportDraftAiRewriteSettings() {
     if (!aiRewriteSettings) return false;
     const { extension_settings } = getAppContext();
     const currentSettings = extension_settings[extensionName];
-    currentSettings.aiRewrite = {
-        ...defaultAiRewriteSettings,
-        ...(currentSettings.aiRewrite && typeof currentSettings.aiRewrite === 'object' ? currentSettings.aiRewrite : {}),
-        ...aiRewriteSettings,
-    };
+    applyPresetAiSettings(currentSettings, aiRewriteSettings);
     syncPresetAiRewriteGenerationSettingsUI(currentSettings);
     return true;
 }

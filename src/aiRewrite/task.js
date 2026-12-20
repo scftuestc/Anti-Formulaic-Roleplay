@@ -6,6 +6,7 @@ import { getMessageDiffBranchKey } from '../chat/messageBranch.js';
 import { isMessageDiffReverted } from '../diff/messageMeta.js';
 import { isAssistantMessage } from '../diff/tracking.js';
 import { compileProcessors } from '../rules/engine.js';
+import { resolveAiSamplingSettings } from '../presets/model.js';
 import { recordAiRewriteDebug } from './debug.js';
 import { getAiRewriteTransport, getTavernHelperGenerationApi } from './generation.js';
 import { parseAiRequestOptions } from './requestOptions.js';
@@ -54,13 +55,7 @@ export function snapshotAiRewriteTaskSettings(settings, aiSettings) {
         aiSettings: {
             enabled: aiSettings?.enabled,
             ...snapshotAiConnection(aiSettings),
-            temperature: aiSettings?.temperature,
-            topP: aiSettings?.topP,
-            topK: aiSettings?.topK,
-            frequencyPenalty: aiSettings?.frequencyPenalty,
-            presencePenalty: aiSettings?.presencePenalty,
-            repetitionPenalty: aiSettings?.repetitionPenalty,
-            maxTokens: aiSettings?.maxTokens,
+            ...resolveAiSamplingSettings(aiSettings),
             timeoutMs: aiSettings?.timeoutMs,
             maxRetries: aiSettings?.maxRetries,
             maxItemsPerRequest: aiSettings?.maxItemsPerRequest,
