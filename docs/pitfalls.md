@@ -140,7 +140,9 @@
   - `writeFailureCounts` 每个失败写入单元只计一次。一个单元可能涉及多项修改，`failedUnitCount` 与 `failedItemCount` 分开统计。`partialWriteUnitCount` 是其中服务端已接受写入、仍需核对的单元数，迁移后的错误可同时保留后续请求的 HTTP 状态。诊断页与安全 JSON 不持久化资源名称、定位信息或失败明细。
   - `shouldAbortDeepCleanDirectApply` 在当前批次写入全部失败时中止。直接写入与预处理错误由外层统一上报。异常中止与主动停止都在清理运行前汇总各批回执，单列无回执项，不将其计入保留原文。错误页保留此前已应用的项数和失败资源明细。诊断保留 `direct_apply_all_failed`，不保存资源明细。本地存储不可用或配额耗尽时仍返回汇总或错误。
   - 直接应用和审核应用停止时等待当前单元返回，按回执区分已应用、失败或需复核。因停止而取消的写入不计失败。停止时有失败才记 `stopped_with_failures`，主动停止不覆盖最近成功记录。
-- **回归**：`tests/deep-clean-summary.mjs`、`tests/deep-clean-view.mjs`、`tests/deep-clean-write-lifecycle.mjs`。
+- **排查“输出达到长度限制”**　若同一请求的 `finishReason=length`、`contentType=reasoning_only`、`contentLength=0`，且推理与输出 token 计数相等并大于零，说明本次生成只产生了推理，未返回改写正文。此时不会自动拆批。“稳定”限制每批内容和目标数量，无法限制推理用量。仅凭 `length` 或导出统计无法确定上限由哪一层设置。
+  - 核对 `mode.providerId` 和本轮规则集的 Max Tokens。使用 DeepSeek 官方接口时，可选 DeepSeek 模板并关闭思考后小范围复测。`custom` 连接不会按模型名自动套用模板，需核对附加参数及中转是否支持关闭思考。
+- **回归**：`tests/deep-clean-summary.mjs`、`tests/deep-clean-view.mjs`、`tests/deep-clean-write-lifecycle.mjs`、`tests/deep-clean-execution.mjs`、`tests/ai-transport.mjs`。
 - **禁止**：把写入失败归入保留原文，或把所有 AI 失败项都算成保留原文。
 - **剩余风险**：停止无法撤销已发请求。宿主长时间无响应时仍需等待，连接中断后应核对实际存档再决定是否重新扫描。见 [D-015](decisions.md#d-015-deep-clean-停止后保留写入回执)。
 
