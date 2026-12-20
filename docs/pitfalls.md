@@ -143,7 +143,7 @@
   - `shouldAbortDeepCleanDirectApply` 在当前批次写入全部失败时中止。直接写入与预处理错误由外层统一上报。异常中止与主动停止都在清理运行前汇总各批回执，单列无回执项，不将其计入保留原文。错误页保留此前已应用的项数和失败资源明细。诊断保留 `direct_apply_all_failed`，不保存资源明细。本地存储不可用或配额耗尽时仍返回汇总或错误。
   - 直接应用和审核应用停止时等待当前单元返回，按回执区分已应用、失败或需复核。因停止而取消的写入不计失败。停止时有失败才记 `stopped_with_failures`，主动停止不覆盖最近成功记录。
 - **排查“输出达到长度限制”**　若同一请求的 `finishReason=length`、`contentType=reasoning_only`、`contentLength=0`，且推理与输出 token 计数相等并大于零，说明本次生成只产生了推理，未返回改写正文。完成页和诊断根据最近失败记录提示关闭思考，AI 上下文按单次请求提示。保留 `output_truncated` 计数，不自动拆批。“稳定”限制每批内容和目标数量，无法限制推理用量。仅凭 `length` 或导出统计无法确定上限由哪一层设置。
-  - 切换 API 预设不会改写已保存的规则集。核对「深度清理规则集」并保存 Max Tokens 后重新扫描。对照[请求诊断](architecture.md#6-深度清理)中的规则集值和请求值，尤其注意附加参数覆盖与排除。旧记录缺少这些字段时不推算。
+  - 切换 API 预设只影响未覆盖的采样项。先核对「当前规则集覆盖」和深度清理的请求预览。Max Tokens 留空跟随 API，填 0 则不指定上限。旧规则集可能仍显式指定 10000。对照[请求诊断](architecture.md#6-深度清理)中的合并值和请求值，检查附加参数覆盖与排除。旧记录缺少这些字段时不推算。
   - 使用 DeepSeek 官方接口时，可选 DeepSeek 模板并关闭思考后小范围复测。`custom` 连接不会按模型名自动套用模板，需核对附加参数及中转是否支持关闭思考。
 - **回归**：`tests/deep-clean-summary.mjs`、`tests/deep-clean-view.mjs`、`tests/deep-clean-write-lifecycle.mjs`、`tests/deep-clean-execution.mjs`、`tests/ai-transport.mjs`。
 - **禁止**：把写入失败归入保留原文，或把所有 AI 失败项都算成保留原文。

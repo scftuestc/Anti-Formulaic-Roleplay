@@ -61,7 +61,7 @@ const withReadyReview = async (action) => {
     } catch (error) { showReviewError(error, session); }
 };
 const renderDeepCleanSelection = (selection = getDeepCleanInitialSelection()) => {
-    renderDeepCleanInitialSelection(selection, getAppContext().extension_settings[extensionName]?.presets || {});
+    renderDeepCleanInitialSelection(selection, getAppContext().extension_settings[extensionName]);
 };
 const updateDeepCleanFinalSelection = (kind, value, checked) => {
     const selection = getDeepCleanInitialSelection();
@@ -311,7 +311,7 @@ $(document).off('change', '[data-deep-clean-option]').on('change', '[data-deep-c
     if (option === 'processingMode' || option === 'programApplyPolicy') {
         renderDeepCleanSelection(selection);
     } else if (option === 'presetName' && selection.processingMode === 'program-ai') {
-        updateDeepCleanAiBatchChoices(selection, getAppContext().extension_settings[extensionName]?.presets?.[selection.presetName]);
+        updateDeepCleanAiBatchChoices(selection, getAppContext().extension_settings[extensionName]);
     }
 });
 

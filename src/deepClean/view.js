@@ -1,5 +1,7 @@
 // Public Deep Clean view entry and initial resource selection. Lifecycle and writes stay outside the views.
 import { getPresetAiRewriteSettings } from '../presets/model.js';
+import { formatAiSamplingPreview } from '../aiRewrite/samplingPreview.js';
+import { resolveDeepCleanSampling } from './selection.js';
 import { balancedBatch, resolveDeepCleanAiBatchMode, stableBatch } from './aiPlanning.js';
 import { offerDeepCleanTourFirstUse } from '../ui/tour.js';
 import { deepCleanSafeHtml, setDeepCleanWorkspaceHeader } from './workspaceView.js';
@@ -175,22 +177,30 @@ function renderAiBatchChoices(selection, preset) {
         <option value="preset" ${mode === 'preset' ? 'selected' : ''}>按预设${limit ? `（${limit} 个目标）` : ''}</option>`;
 }
 
-export function updateDeepCleanAiBatchChoices(selection, preset) {
-    $('#blai-deep-clean-content').find('[data-deep-clean-option="aiBatchMode"]').html(renderAiBatchChoices(selection, preset));
+function samplingPreview(selection, settings) {
+    const sampling = resolveDeepCleanSampling(settings, selection.presetName);
+    return formatAiSamplingPreview({ ...settings.aiRewrite, ...sampling });
 }
 
-function renderAiBatchOption(selection, preset) {
+export function updateDeepCleanAiBatchChoices(selection, settings) {
+    $('#blai-deep-clean-content').find('[data-deep-clean-option="aiBatchMode"]').html(renderAiBatchChoices(selection, settings.presets?.[selection.presetName]));
+    $('#blai-deep-clean-sampling-preview').text(samplingPreview(selection, settings));
+}
+
+function renderAiBatchOption(selection, settings) {
     return `
         <label class="blai-deep-clean-option">
             <span>AI 请求批量</span>
             <select class="blai-deep-clean-select" data-deep-clean-option="aiBatchMode" aria-label="AI 请求批量">
-                ${renderAiBatchChoices(selection, preset)}
+                ${renderAiBatchChoices(selection, settings.presets?.[selection.presetName])}
             </select>
+            <small id="blai-deep-clean-sampling-preview">${deepCleanSafeHtml(samplingPreview(selection, settings))}</small>
         </label>`;
 }
 
-export function renderDeepCleanInitialSelection(selection, presets = {}) {
+export function renderDeepCleanInitialSelection(selection, settings = {}) {
     if (!selection) return;
+    const presets = settings.presets || {};
     const { inventory } = selection;
     const specifiedSearch = deepCleanSearchValue('specified-characters');
     const presetNames = Object.keys(presets);
@@ -270,7 +280,7 @@ export function renderDeepCleanInitialSelection(selection, presets = {}) {
                                 </label>
                             </div>
                         </fieldset>
-                        ${programModeSelected ? '' : renderAiBatchOption(selection, presets[selection.presetName])}
+                        ${programModeSelected ? '' : renderAiBatchOption(selection, settings)}
                         <fieldset class="blai-deep-clean-option"><legend>消息 AI 范围</legend><div class="blai-deep-clean-option-choices" role="group" aria-label="消息 AI 范围"><button type="button" data-deep-clean-option-choice="messageAiScope" data-deep-clean-option-value="body" aria-pressed="${selection.messageAiScope === 'body'}">仅正文</button><button type="button" data-deep-clean-option-choice="messageAiScope" data-deep-clean-option-value="whole-message" aria-pressed="${selection.messageAiScope === 'whole-message'}">整条消息</button></div></fieldset>
                     </div>
                 </section>

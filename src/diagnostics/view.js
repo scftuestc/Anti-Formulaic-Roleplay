@@ -59,7 +59,7 @@ function diagnosticSummaryRows(record) {
     const settings = summary.aiRequestSettings;
     if (settings) {
         const modes = { default: '未指定', off: '关闭', enabled: '开启', low: '低', high: '高', max: '最高' };
-        if (settings.configuredMaxTokens != null) rows.push(['规则集 Max Tokens', settings.configuredMaxTokens]);
+        if (settings.configuredMaxTokens != null) rows.push(['合并后 Max Tokens', settings.configuredMaxTokens]);
         if (settings.requestMaxTokens != null) rows.push(['请求 max_tokens', settings.requestMaxTokens === 'unset' ? '未指定' : settings.requestMaxTokens]);
         if (settings.requestMaxCompletionTokens != null) rows.push(['请求 max_completion_tokens', settings.requestMaxCompletionTokens]);
         if (settings.thinkingMode) rows.push(['请求思考模式', modes[settings.thinkingMode]]);
