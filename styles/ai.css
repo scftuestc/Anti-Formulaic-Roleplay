@@ -504,7 +504,8 @@ body #toast-container > .blai-ai-rewrite-toast.blai-ai-rewrite-progress-toast > 
     gap: 12px !important;
 }
 
-#blai-purifier-popup.blai-app-shell .blai-ai-helper-row small {
+#blai-purifier-popup.blai-app-shell .blai-ai-helper-row small,
+#blai-purifier-popup.blai-app-shell .blai-ai-control[title]:focus-within::after {
     color: var(--text-secondary) !important;
     font-size: calc(12px * var(--blai-ui-font-scale, 1)) !important;
     font-weight: 500 !important;
@@ -617,6 +618,11 @@ body #toast-container > .blai-ai-rewrite-toast.blai-ai-rewrite-progress-toast > 
 
 #blai-purifier-popup.blai-app-shell .blai-ai-parameter-grid {
     gap: 12px !important;
+}
+
+#blai-purifier-popup.blai-app-shell .blai-ai-control[title]:focus-within::after {
+    content: attr(title);
+    overflow-wrap: anywhere;
 }
 
 #blai-purifier-popup.blai-app-shell #blai-ai-generation-section > h3 {

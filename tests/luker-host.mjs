@@ -316,13 +316,16 @@ test('the provider selector describes its protocol and the refresh button keeps 
     assert.match(refresh, /grid-area:\s*1\s*\/\s*2/u);
 });
 
-test('DeepSeek exposes thinking and JSON controls with strict validation and retry guidance', () => {
+test('DeepSeek explains both output modes and the shared format check next to the selector', () => {
     const markup = readFileSync(new URL('../templates/purifier.html', import.meta.url), 'utf8');
     const options = id => [...markup.split('id="blai-ai-' + id + '"')[1].split('</select>')[0].matchAll(/<option value="([^"]+)"/gu)].map(match => match[1]);
     assert.deepEqual(options('thinking-mode'), ['off', 'low', 'high', 'max']);
     assert.deepEqual(options('json-mode'), ['json_object', 'prompt']);
-    assert.match(markup, /严格校验 JSON/u);
-    assert.match(markup, /重试.*0.*不自动恢复/u);
+    assert.match(markup, /<select id="blai-ai-json-mode"[^>]*aria-describedby="blai-ai-json-mode-help"/u);
+    const help = markup.match(/<small id="blai-ai-json-mode-help">([\s\S]*?)<\/small>/u)?.[1];
+    assert.match(help, /JSON Object.*接口/u);
+    assert.match(help, /提示词约束 JSON.*文字/u);
+    assert.match(help, /两种方式.*检查.*格式/u);
 });
 
 test('DeepSeek options reset on provider changes, follow API presets and leave rules untouched', async t => {

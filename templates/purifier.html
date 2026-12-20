@@ -192,12 +192,18 @@
                                             <label class="blai-ai-control blai-ai-deepseek-option" hidden>
                                                 <span class="blai-ai-control-label">输出方式</span>
                                                 <span class="blai-ai-compound-control">
-                                                    <select id="blai-ai-json-mode" class="blai-select-box" aria-label="输出方式">
+                                                    <select id="blai-ai-json-mode" class="blai-select-box" aria-label="输出方式" aria-describedby="blai-ai-json-mode-help">
                                                         <option value="json_object">JSON Object</option>
                                                         <option value="prompt">提示词约束 JSON</option>
                                                     </select>
                                                 </span>
-                                                <span class="blai-ai-helper-row"><small>两种方式都严格校验 JSON。失败重试设为 0 时，深度清理不自动恢复。</small></span>
+                                                <span class="blai-ai-helper-row">
+                                                    <small id="blai-ai-json-mode-help">
+                                                        首选「JSON Object」，由接口要求模型按指定格式回复。<br>
+                                                        如果接口提示不支持，可改用「提示词约束 JSON」，只用文字告诉模型该怎么回复。<br>
+                                                        两种方式下，插件都会检查回复格式。
+                                                    </small>
+                                                </span>
                                             </label>
                                             <label class="blai-ai-control blai-ai-xml-control">
                                                 <span class="blai-ai-control-label">XML 处理触发范围</span>
@@ -235,28 +241,28 @@
                                         <header class="blai-ai-section-header">
                                             <div>
                                                 <h2 id="blai-ai-generation-title">生成参数</h2>
-                                                <p>普通改写和深度清理共用。修改后请保存 API 预设。</p>
+                                                <p>普通改写和深度清理共用。悬停或点选参数可查看说明。修改后请保存 API 预设。</p>
                                             </div>
                                         </header>
-                                        <p class="blai-ai-helper-row"><small>本次请求 · <span id="blai-ai-sampling-preview"></span></small></p>
+                                        <p class="blai-ai-helper-row"><small>不同模型支持的参数有所不同。<br>本次请求 · <span id="blai-ai-sampling-preview"></span></small></p>
                                         <div id="blai-ai-api-defaults" class="blai-ai-parameter-grid">
-                                            <label class="blai-ai-control blai-temperature-field">
+                                            <label class="blai-ai-control blai-temperature-field" title="调低温度，用词更稳定。调高温度，表达更多样。">
                                                 <span class="blai-ai-control-label">温度</span>
                                                 <input type="number" id="blai-ai-temperature" class="blai-input" min="0" max="2" step="0.05">
                                             </label>
-                                            <label class="blai-ai-control" title="控制候选 token 的累计概率范围，越低越保守"><span class="blai-ai-control-label">Top P</span><input type="number" id="blai-ai-top-p" class="blai-input" min="0" max="1" step="0.01"></label>
-                                            <label class="blai-ai-control" title="只保留概率最高的前 K 个 token；0 表示不额外限制"><span class="blai-ai-control-label">Top K</span><input type="number" id="blai-ai-top-k" class="blai-input" min="0" max="500" step="1"></label>
-                                            <label class="blai-ai-control" title="发送给接口的最大输出 token；0 表示使用接口默认值"><span class="blai-ai-control-label">Max Tokens</span><input type="number" id="blai-ai-max-tokens" class="blai-input" min="0" max="65536" step="1"></label>
-                                            <label class="blai-ai-control" title="降低模型重复已经出现过的词；标准范围为 -2 到 2"><span class="blai-ai-control-label">Freq Pen (频率惩罚)</span><input type="number" id="blai-ai-frequency-penalty" class="blai-input" min="-2" max="2" step="0.01"></label>
-                                            <label class="blai-ai-control" title="降低模型谈论已经出现过的主题；标准范围为 -2 到 2"><span class="blai-ai-control-label">Pres Pen (存在惩罚)</span><input type="number" id="blai-ai-presence-penalty" class="blai-input" min="-2" max="2" step="0.01"></label>
-                                            <label class="blai-ai-control" title="部分兼容接口支持；1 表示不额外启用"><span class="blai-ai-control-label">Rep Pen (重复惩罚)</span><input type="number" id="blai-ai-repetition-penalty" class="blai-input" min="1" max="2" step="0.01"></label>
+                                            <label class="blai-ai-control" title="数值越小，模型越倾向于从最可能的几个词中选择。填 1 不额外限制。"><span class="blai-ai-control-label">Top P</span><input type="number" id="blai-ai-top-p" class="blai-input" min="0" max="1" step="0.01"></label>
+                                            <label class="blai-ai-control" title="每次选词只考虑最可能的前 K 个候选。填 0 不额外限制。"><span class="blai-ai-control-label">Top K</span><input type="number" id="blai-ai-top-k" class="blai-input" min="0" max="500" step="1"></label>
+                                            <label class="blai-ai-control" title="限制单次回复的长度。填 0 使用接口默认上限。开启思考时，思考过程也可能占用额度。"><span class="blai-ai-control-label">Max Tokens</span><input type="number" id="blai-ai-max-tokens" class="blai-input" min="0" max="65536" step="1"></label>
+                                            <label class="blai-ai-control" title="调高后，一个词出现的次数越多，就越不容易再次出现。填 0 不干预。"><span class="blai-ai-control-label">Freq Pen (频率惩罚)</span><input type="number" id="blai-ai-frequency-penalty" class="blai-input" min="-2" max="2" step="0.01"></label>
+                                            <label class="blai-ai-control" title="调高后，模型会尽量避开用过的词，无论用过几次。填 0 不干预。"><span class="blai-ai-control-label">Pres Pen (存在惩罚)</span><input type="number" id="blai-ai-presence-penalty" class="blai-input" min="-2" max="2" step="0.01"></label>
+                                            <label class="blai-ai-control" title="调高可减少重复用词。填 1 不干预。只有部分模型支持。"><span class="blai-ai-control-label">Rep Pen (重复惩罚)</span><input type="number" id="blai-ai-repetition-penalty" class="blai-input" min="1" max="2" step="0.01"></label>
                                         </div>
                                         <h3 class="blai-ai-control-label">请求设置</h3>
                                         <div class="blai-ai-parameter-grid">
-                                            <label class="blai-ai-control"><span class="blai-ai-control-label">失败重试 (次)</span><input type="number" id="blai-ai-max-retries" class="blai-input" min="0" max="5" step="1"></label>
-                                            <label class="blai-ai-control"><span class="blai-ai-control-label">超时时间 (s)</span><input type="number" id="blai-ai-timeout" class="blai-input" min="1" max="120" step="1"></label>
-                                            <label class="blai-ai-control"><span class="blai-ai-control-label">单次条目 (条)</span><input type="number" id="blai-ai-max-items" class="blai-input" min="1" step="1"></label>
-                                            <label class="blai-ai-control"><span class="blai-ai-control-label">Context (上下文上限)</span><input type="number" id="blai-ai-max-context" class="blai-input" min="1000" max="60000" step="500"></label>
+                                            <label class="blai-ai-control" title="普通改写遇到临时错误时，填 2 表示最多再试 2 次。填 0 时，深度清理也不自动恢复。"><span class="blai-ai-control-label">失败重试 (次)</span><input type="number" id="blai-ai-max-retries" class="blai-input" min="0" max="5" step="1"></label>
+                                            <label class="blai-ai-control" title="每次请求最多等待的秒数。模型回复较慢时可调高。"><span class="blai-ai-control-label">超时时间 (s)</span><input type="number" id="blai-ai-timeout" class="blai-input" min="1" max="120" step="1"></label>
+                                            <label class="blai-ai-control" title="一次请求最多处理的改写目标数。一条消息可有多个目标。深度清理仅在选择「按 AI 设置」时使用此值。"><span class="blai-ai-control-label">单次条目 (条)</span><input type="number" id="blai-ai-max-items" class="blai-input" min="1" step="1"></label>
+                                            <label class="blai-ai-control" title="普通改写按字符数截取目标附近的原文。数值越大，模型能看到的前后文越多。深度清理不受此项限制。"><span class="blai-ai-control-label">Context (上下文上限)</span><input type="number" id="blai-ai-max-context" class="blai-input" min="1000" max="60000" step="500"></label>
                                         </div>
                                     </section>
 
@@ -566,7 +572,7 @@
                     <div class="blai-ai-generation-modal-head">
                         <div>
                             <h3 id="blai-ai-generation-modal-title"><i class="fas fa-sliders" aria-hidden="true"></i>高级生成参数</h3>
-                            <p>修改后请返回 AI 页面保存 API 预设。</p>
+                            <p>点选参数可查看说明。修改后请返回 AI 页面保存 API 预设。</p>
                         </div>
                         <button id="blai-ai-generation-modal-close" type="button" class="blai-icon-btn" title="关闭" aria-label="关闭高级生成参数">
                             <i class="fas fa-times" aria-hidden="true"></i>

@@ -68,6 +68,24 @@ test('ruleset instructions and advanced request options are always visible in th
     assert.doesNotMatch(aiCss, /\.blai-ai-request-options\s*>\s*summary/u);
 });
 
+test('all generation and request fields explain their effect on hover and focus', () => {
+    const section = markup.match(/<section id="blai-ai-generation-section"[^>]*>([\s\S]*?)<\/section>/u)[1];
+    const hints = new Map();
+    for (const [, attributes, content] of section.matchAll(/<label\b([^>]*)>([\s\S]*?)<\/label>/gu)) {
+        const field = content.match(/<input type="number" id="blai-ai-([^"]+)"/u)?.[1];
+        if (!field) continue;
+        const hint = attributes.match(/title="([^"]+)"/u)?.[1];
+        assert.ok(hint?.trim(), field);
+        hints.set(field, hint);
+    }
+    assert.equal(hints.size, 11);
+    assert.match(hints.get('max-tokens'), /0.*默认/u);
+    assert.match(hints.get('max-retries'), /0.*深度清理.*不自动恢复/u);
+    assert.match(hints.get('max-items'), /目标.*按 AI 设置/u);
+    assert.match(hints.get('max-context'), /普通改写.*字符/u);
+    assert.match(aiCss, /\.blai-ai-control\[title\]:focus-within::after\s*\{[^}]*content:\s*attr\(title\)/u);
+});
+
 test('every modal card declares an accessible labelled dialog', () => {
     assert.equal((markup.match(/role="dialog"/gu) || []).length, modals.length + 3);
     for (const { id, card, title } of modals) {
