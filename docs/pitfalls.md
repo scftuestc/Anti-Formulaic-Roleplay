@@ -196,7 +196,7 @@
 
 - **现象**：合并/重构时重新加入 TauriTavern、匿名反馈、版本检查、manifest helper，或把 main 的全局 AI 预设语义带回 dev。
 - **根因**：上游 main 仍包含这些代码；只看文件差异会误以为 dev 缺失。
-- **当前防护**：`tests/removed-features.mjs` 检查模块不存在、工具页无反馈/版本入口；`tests/luker-host.mjs` 检查 Tauri 字符串消失；merge 计划要求逐项取舍。
+- **当前防护**：`tests/removed-features.mjs` 检查模块不存在、设置页无反馈/版本入口；`tests/luker-host.mjs` 检查 Tauri 字符串消失；merge 计划要求逐项取舍。
 - **回归**：上述两文件。
 - **禁止**：整文件采用 main；删除产品边界测试；把已删除模块作为“未使用代码”重新引入。
 - **剩余风险**：上游未来版本可能出现新功能，需要重新判断，不是永久黑名单。

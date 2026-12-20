@@ -42,12 +42,12 @@ export function updateLegacyPurifierWarning() {
 
 const responsivePageMetadata = {
     overview: {
-        title: '首页',
+        title: '规则',
         description: '管理规则集、查看统计并编辑规则。',
     },
     ai: {
         title: 'AI',
-        description: '配置 AI 改写引擎、连接参数和全局提示词。',
+        description: '管理 API 预设、模型和生成参数。',
     },
     clean: {
         title: '净化',
@@ -58,8 +58,8 @@ const responsivePageMetadata = {
         description: '',
     },
     tools: {
-        title: '工具',
-        description: '管理规则集绑定及其他扩展功能。',
+        title: '设置',
+        description: '管理规则集绑定、界面偏好、诊断和第三方集成。',
     },
 };
 

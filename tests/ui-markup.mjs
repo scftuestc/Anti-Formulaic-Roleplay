@@ -9,6 +9,17 @@ const homeCss = readFileSync(new URL('../styles/home.css', import.meta.url), 'ut
 const aiCss = readFileSync(new URL('../styles/ai.css', import.meta.url), 'utf8');
 const toolsCss = readFileSync(new URL('../styles/tools.css', import.meta.url), 'utf8');
 
+test('desktop and mobile navigation use the same four page names as the header and tour', () => {
+    const pages = [['overview', '规则'], ['ai', 'AI'], ['clean', '净化'], ['tools', '设置']];
+    const buttons = [...markup.matchAll(/data-page-target="(\w+)"><svg[^>]*>.*?<\/svg><span>([^<]+)<\/span>/gu)];
+    assert.deepEqual(buttons.map(([, key, text]) => [key, text]), [...pages, ...pages]);
+    assert.match(markup, /id="blai-responsive-title"[^>]*>规则<\/strong>/u);
+    const shell = readFileSync(new URL('../src/ui/shell.js', import.meta.url), 'utf8');
+    for (const [key, text] of pages) assert.match(shell, new RegExp(key + ": \\{\\s*title: '" + text + "'"));
+    const tour = readFileSync(new URL('../src/ui/tour.js', import.meta.url), 'utf8');
+    assert.doesNotMatch(tour, /首页|工具页/u);
+});
+
 const modals = [
     { id: 'blai-ai-generation-modal', card: 'blai-ai-generation-modal-card', title: 'blai-ai-generation-modal-title' },
     { id: 'blai-rule-edit-modal', card: 'blai-edit-modal-card', title: 'blai-edit-modal-title' },

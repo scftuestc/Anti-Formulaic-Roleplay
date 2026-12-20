@@ -393,6 +393,7 @@ test('plain SillyTavern retains canonical helper scripts and does not insert nat
         await syncComposerButton(true, helper);
         assert.equal(helper.updates.length, 1);
         assert.equal(helper.updates[0].next[0].id, composerButtonScriptId);
+        assert.match(helper.updates[0].next[0].info, /「设置」/u);
         assert.equal(fixture.document.getElementById(nativeComposerButtonBarId), null);
         await syncComposerButton(false, helper);
         assert.deepEqual(helper.updates[1].next, []);

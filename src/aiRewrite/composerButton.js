@@ -13,7 +13,8 @@ export const composerButtonName = 'AI 改写';
 export const composerButtonAiRewriteEvent = 'veridis-rewrite:manual-ai-rewrite-latest';
 
 const composerButtonScriptName = '[AI八股智能替换] 手动 AI 改写按钮';
-const composerButtonScriptInfo = '由 AI八股智能替换管理；请通过插件工具页设置启用或停用。';
+const composerButtonScriptInfo = '由 AI八股智能替换管理，请在插件的「设置」中启用或停用。';
+const legacyComposerButtonScriptInfo = '由 AI八股智能替换管理；请通过插件工具页设置启用或停用。';
 const composerButtonScriptContent = `eventOn(getButtonEvent('${composerButtonName}'), () => {
     eventEmit('${composerButtonAiRewriteEvent}');
 });`;
@@ -55,7 +56,9 @@ function matchesManagedValue(value, expected) {
 }
 
 function isCanonicalManagedScript(script) {
-    return matchesManagedValue(script, createManagedComposerButtonScript());
+    const expected = createManagedComposerButtonScript();
+    if (script.info === legacyComposerButtonScriptInfo) expected.info = legacyComposerButtonScriptInfo;
+    return matchesManagedValue(script, expected);
 }
 
 function updateManagedComposerButtonTree(scriptTrees, enabled) {

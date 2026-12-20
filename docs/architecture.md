@@ -86,8 +86,8 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/rules/engine.js` | Program/流式临时替换的唯一执行器：编译 processor、范围标签、替换候选、追踪范围 | `buildProcessors`、`applyScopedReplacements`、`applyScopedReplacementsWithTrackedRanges`、`applyStreamingProgram` |
 | `src/rules/regex.js` | 正则字面量解析、flags 规范化、空匹配拒绝、简易通配。规则计数、AI 匹配和 Diff 选区共用非空匹配遍历 | `compileRegexTarget`、`iterateRuleMatches`、`validateRegexTargetInput`、`buildSimpleWildcardPattern` |
 | `src/rules/model.js` | 规则输入文案解析、旧字段迁移、启用风险、启用 AI 子规则计数 | `parseInputToWords`、`normalizeRuleActivationSafety`、`countEnabledAiSubRules` |
-| `src/rules/view.js` | 首页规则卡片、统计与共用预览文案 | `renderTags`、`applyRuleEnabledStateToDom`、`focusLatestRuleCard` |
-| `src/rules/batch.js` | 从首页复选框读取选择，管理反序、风险确认、批量删除和跨规则集复制或移动 | `bindRuleBatchEvents` |
+| `src/rules/view.js` | 规则页卡片、统计与共用预览文案 | `renderTags`、`applyRuleEnabledStateToDom`、`focusLatestRuleCard` |
+| `src/rules/batch.js` | 从规则页复选框读取选择，管理反序、风险确认、批量删除和跨规则集复制或移动 | `bindRuleBatchEvents` |
 | `src/rules/editorView.js`、`events.js` | 规则组和子规则编辑器、输入校验与保存。启停子规则时原位更新卡片并保留复选框焦点，协调从搜索或透视进入编辑后的返回路径 | `openEditModal`、`openSingleRuleModal`、`renderSubrulesToModal`、`bindRuleEvents` |
 | `src/rules/search.js` | 搜索、结果菜单与搜索状态，选中结果后交回编辑入口 | `bindRuleSearchEvents`、`openRuleSearchModal`、`closeRuleSearchModal` |
 | `src/text/sentences.js` | 唯一句子边界实现，AI 目标选择和 Diff 共用 | `splitTextRangeIntoSentences` |
@@ -183,7 +183,7 @@ index.js（唯一直接导入宿主模块的组合根）
 |---|---|---|
 | `src/presets/application.js` | 应用规则集及 AI 配置。切换、绑定、导入预览及新建和删除后统一刷新工具栏和规则卡片。`rules/view.js` 在整页刷新或局部开关时同步合集数、启用的 AI 项数及保存提示 | `applyPresetByName`、`applyCharacterPresetBinding`、`refreshPresetUI` |
 | `src/presets/model.js` | 预设序列化、采样默认值与逐项覆盖合并、规则/AI 快照比较、导入格式兼容 | `buildPresetEntry`、`hasPresetContentChanges`、`normalizePresetAiRewriteSettings`、`resolveAiSamplingSettings` |
-| `src/presets/events.js` | 首页规则集操作和工具页绑定直接使用可见按钮。保存按钮和关闭前确认保存共用同一操作，临时规则仍走命名流程 | `bindPresetEvents`、`saveCurrentPreset` |
+| `src/presets/events.js` | 规则页的规则集操作和设置页绑定直接使用可见按钮。保存按钮和关闭前确认保存共用同一操作，临时规则仍走命名流程 | `bindPresetEvents`、`saveCurrentPreset` |
 | `src/presets/view.js` | 直接更新可见按钮的禁用、按下状态与提示。仅编辑 AI 生成设置时可复用上次规则比较结果，规则变更或保存快照替换后重新比较。切换和放弃改动前始终核对当前内容 | `syncPresetSaveStateUI`、`updateToolbarUI`、`refreshCharacterBindingUI` |
 | `src/presets/builtin.js` | 内置默认预设身份、构造、补建与删除/重命名保护 | `builtinPresetName`、`buildBuiltinPresetEntry`、`ensureBuiltinPreset`、`isBuiltinPreset`、`getPresetMutationBlockReason` |
 | `src/presets/builtinPrompt.js` | 默认规则集附加约束，供预设构造和旧版提示词识别共用 | `withBuiltinPresetConstraints` |
@@ -209,7 +209,7 @@ index.js（唯一直接导入宿主模块的组合根）
 6. **生成和模型列表分别选择传输。** 改写与深度清理经 `aiRewrite/generation.js`，Luker 或检测到 `CultivationRuleRouter` 时走 `isolatedRequest.js` 的 quiet 代理，其余走 TavernHelper。模型列表由 `aiRewrite/modelList.js` 分派，仅 Luker 走代理，其他宿主调用助手的 `getModelList`。Luker 的四个内置模板只向 `/status` 发送对应来源、固定地址和非空插件密钥，防止回退到宿主密钥。自定义连接沿用原鉴权。DeepSeek 在 Luker 上经原生 `deepseek` 来源生成，固定 `base_url` 并提供非空 `proxy_password`，在 SillyTavern 上仍走 `custom`。OpenAI 使用兼容对话补全生成，Gemini、Anthropic 仅开放模型列表。UI、深度清理和诊断不得自行向模型服务发起 HTTP 请求。全局助手发现统一经 `integrations/tavernHelper.js`，Luker 不读助手全局对象。
 7. **深度清理资源写入只允许 `deepClean/apply/*` 的 unit。** 不得在扫描、Review 或 UI 中直接写世界书/人设/角色/聊天。
 8. **Shujuku 持久结构只允许 `src/shujuku/**` 解释。** 上层只消费单元格读取/写入结果。
-9. **UI 只投影状态和转发动作，不决定净化、AI 或保存策略。** Luker 输入框按钮只管理自己的 `#blai-composer-button-bar`。普通 SillyTavern 在启动和切换开关时同步助手脚本。另有工具页旧脚本维护，须经用户确认。同步与维护都只删除完全匹配的自有脚本，保留同 ID 的用户修改。
+9. **UI 只投影状态和转发动作，不决定净化、AI 或保存策略。** Luker 输入框按钮只管理自己的 `#blai-composer-button-bar`。普通 SillyTavern 在启动和切换开关时同步助手脚本。另有设置页旧脚本维护，须经用户确认。同步与维护都只删除完全匹配的自有脚本，保留同 ID 的用户修改。
 10. **运行日志、错误诊断和深度清理持久诊断不得保存或展示原始提示词、响应正文片段、API Key、Authorization 或含凭据的 URL。** JSON 解析错误仅记录类别和长度，请求异常经 `aiRewrite/debug.js` 的 `safeAiRequestError` 提取取消状态或 HTTP 状态码，禁止透传外部异常文本。新旧请求失败记录共用 `sanitizeDebugDetails`，仅保留限定的标识、计数、状态码和已知原因。普通增量净化的调试日志只记录索引和预览开关。运行日志复制与导出共用 `getShareableRuntimeEvents`，仅保留已知阶段、受限标识、计数和枚举。深度清理导出仅读取最近两条失败记录，排除成功记录和模型名。这两种导出均不得读取界面正文或 AI 上下文。
 
     “AI 上下文”单独保存在内存中，不自动落盘或上传。普通改写面板快照按字段白名单遮蔽连接地址、密钥、请求头和附加参数。深度清理仅记录实际尝试的请求，快照只取提示词，按最终校验结果区分成功、部分成功和失败，只有成功才保留回复。仅用户点击「导出上下文」时，`getAiCommunicationExportRecords` 从两种传输的快照中提取提示词，按最新记录在前导出时间、耗时、状态及回复或安全错误信息。提示词与回复保留原文，操作区须提示隐私风险。禁止整份导出请求配置、任务标识、原始异常或宿主 `[API 错误]` 文本。
