@@ -31,6 +31,7 @@
 | P-21 | 深度清理超时必须用预设配置，停止必须用请求 id | `streaming`、`ai-transport` |
 | P-22 | 消息栏原生 button 会带出浏览器默认外观 | `diff-button-live` |
 | P-23 | SillyTavern 后台 AI 请求不得占用或干扰宿主生成状态 | `ai-transport`、`sillytavern-lifecycle`、`tavern-helper-boundary`、`composer-button` |
+| P-24 | 滚动后点击规则组，透明复选框获得焦点使整窗滚出视口 | `rules-focus` |
 
 索引中的测试名均位于 `tests/`。正文保留证据和剩余风险；不要仅凭这一行的摘要修改防护条件。
 
@@ -274,6 +275,14 @@
 - **回归**：`tests/ai-transport.mjs` 覆盖静默参数、完整请求单次取消、深度清理预检；`tests/sillytavern-lifecycle.mjs` 覆盖后台/宿主停止事件隔离；`tests/tavern-helper-boundary.mjs` 覆盖延迟就绪、超时和取消等待；`tests/composer-button.mjs` 覆盖异步同步、设置回滚与用户脚本保护。
 - **禁止**：为统一双宿主而把普通 SillyTavern 改成本插件裸 quiet 代理；恢复非静默后台请求；在两层重复注册停止；忽略所有 `GENERATION_STOPPED`；为开启按钮覆盖同 ID 用户脚本；用无界轮询等待酒馆助手。
 - **剩余风险**：真实 SillyTavern 1.19.1 / 酒馆助手 4.13.0 的按钮状态、并发主生成与插件取消、延迟加载、模型供应商差异和脚本树持久化均未实测；合成事件与 fake timers 不替代宿主验收。
+
+## P-24 滚动后点击规则组只剩背景色
+
+- **现象**　在长列表中滚动数屏后点击规则组名称或开关，连顶栏和导航都消失。批量选择框和编辑弹窗的子规则开关也受影响。
+- **根因**　可见标签随列表滚动，但绝对定位的透明复选框以外层窗口为定位基准。点击标签会聚焦复选框，浏览器为显示它而滚动外层窗口。`overflow: hidden` 仍允许这种滚动。
+- **当前防护**　`styles/home.css` 给这三类标签设置 `position: relative`，让真实输入框随标签滚动。新增同类控件时检查输入框的 `offsetParent` 与标签位置。
+- **回归**　`tests/rules-focus.mjs` 检查标签定位与键盘焦点样式。按[手工验收矩阵](testing.md#手工验收矩阵)在列表深处点选，核对开关状态、外层窗口和列表的 `scrollTop`。静态测试无法验证浏览器的自动滚动。
+- **禁止捷径**　不要用 `display: none`、强制失焦或点击后重置整窗滚动来掩盖定位错误。
 
 ## 维护这份手册
 

@@ -1435,6 +1435,11 @@
     display: inline-flex;
 }
 
+/* Keep focus on the visible row instead of scrolling the entire popup (P-24). */
+.blai-subrule-enable-label, #blai-purifier-popup .blai-home-selection-control, #blai-purifier-popup .blai-home-enabled-control {
+    position: relative;
+}
+
 .blai-subrule-enable-label input, #blai-purifier-popup .blai-home-selection-control input, #blai-purifier-popup .blai-home-enabled-control input {
     position: absolute;
     opacity: 0;

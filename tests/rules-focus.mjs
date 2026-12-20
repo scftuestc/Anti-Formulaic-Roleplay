@@ -115,6 +115,19 @@ test('rule mapping list exposes its own scrollbar instead of hiding it', () => {
     assert.match(homeCss, /#blai-edit-subrules-container::-webkit-scrollbar\s*\{[\s\S]*?display:\s*block/u);
 });
 
+test('rule labels contain their absolutely positioned checkboxes in scrolling lists', () => {
+    const blocks = [...homeCss.replace(/\/\*[\s\S]*?\*\//gu, '').matchAll(/([^{}]+)\{([^{}]*)\}/gu)];
+    for (const label of [
+        '#blai-purifier-popup .blai-home-enabled-control',
+        '#blai-purifier-popup .blai-home-selection-control',
+        '.blai-subrule-enable-label',
+    ]) {
+        assert.ok(blocks.some(([, selectors, declarations]) =>
+            selectors.split(',').some(selector => selector.trim() === label)
+            && /position:\s*relative\b/u.test(declarations)), label);
+    }
+});
+
 test('rule checkboxes stay focusable with a visible focus ring and selection only appears in batch mode', () => {
     const css = foundationCss + homeCss;
     const styles = selector => css.split(selector)[1]?.match(/^[^{]*\{([^}]*)\}/u)?.[1] ?? '';
