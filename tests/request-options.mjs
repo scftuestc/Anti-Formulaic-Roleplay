@@ -96,6 +96,25 @@ test('task snapshots freeze request options at request creation', () => {
     assert.equal(frozen.aiSettings.streamingEnabled, true);
 });
 
+test('API presets and ordinary requests use the same generation parameters without importing rule prompts or overrides', () => {
+    const input = { temperature: 0.6, maxTokens: 0, timeoutMs: 45000, maxRetries: 0,
+        maxItemsPerRequest: 12, maxContextChars: 3000, promptTemplate: 'rule prompt',
+        samplingOverrides: { temperature: 1, maxTokens: 10000 } };
+    const api = normalizeAiApiPresetEntry(input);
+    const task = snapshotAiRewriteTaskSettings({}, input).aiSettings;
+    for (const key of ['temperature', 'maxTokens', 'timeoutMs', 'maxRetries', 'maxItemsPerRequest', 'maxContextChars']) {
+        assert.equal(api[key], input[key], key);
+        assert.equal(task[key], input[key], key);
+    }
+    assert.equal('promptTemplate' in api, false);
+    assert.equal('samplingOverrides' in api, false);
+    const limited = normalizeAiApiPresetEntry({ timeoutMs: 1, maxRetries: 7, maxItemsPerRequest: 0, maxContextChars: 90000 });
+    assert.equal(limited.timeoutMs, 1000);
+    assert.equal(limited.maxRetries, 5);
+    assert.equal(limited.maxItemsPerRequest, 1);
+    assert.equal(limited.maxContextChars, 60000);
+});
+
 test('old and current API preset snapshots normalize new fields with compatible defaults', () => {
     const settings = structuredClone(defaultSettings);
     settings.aiRewrite.apiPresets = {

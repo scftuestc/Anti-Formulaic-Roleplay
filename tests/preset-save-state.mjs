@@ -60,7 +60,7 @@ function installProjectionDom() {
 
 function makeProjectionFixture() {
     const rules = [{ name: 'Saved rule', subRules: [] }];
-    const aiRewrite = { ...defaultAiRewriteSettings, temperature: 0.2 };
+    const aiRewrite = { ...defaultAiRewriteSettings, promptTemplate: 'First prompt' };
     const settings = makeSettings({
         activePreset: 'Active',
         rules: structuredClone(rules),
@@ -99,10 +99,13 @@ test('ruleset save state follows both rule and preset-owned AI snapshot changes'
     assert.equal(saveState.attrs.role, 'status');
     assert.equal(saveButton.classes.has('blai-has-unsaved-changes'), true);
     assert.match(saveButton.attrs['aria-label'], /未保存/u);
-    assert.match(saveButton.attrs.title, /规则或 AI 生成设置/u);
+    assert.match(saveButton.attrs.title, /规则或提示词/u);
 
     settings.rules = structuredClone(settings.presets.Active.rules);
     settings.aiRewrite.temperature = 0.9;
+    presetView.syncPresetSaveStateUI();
+    assert.equal(saveState.props.hidden, true);
+    settings.aiRewrite.promptTemplate = 'New prompt';
     presetView.syncPresetSaveStateUI();
     assert.equal(saveState.props.hidden, false, 'preset-owned AI edits must remain visible');
 
@@ -125,10 +128,10 @@ test('AI edits reuse the rule comparison without weakening the check before a sw
     presetView.syncPresetSaveStateUI();
     assert.ok(reads > 0);
     reads = 0;
-    for (const temperature of [0.9, 0.8, 0.2]) {
-        settings.aiRewrite.temperature = temperature;
+    for (const prompt of ['new', 'other', 'First prompt']) {
+        settings.aiRewrite.promptTemplate = prompt;
         presetView.syncPresetSaveStateUI({ aiOnly: true });
-        assert.equal(state.props.hidden, temperature === 0.2);
+        assert.equal(state.props.hidden, prompt === 'First prompt');
     }
     assert.equal(reads, 0);
     settings.rules[0].enabled = false;
@@ -223,7 +226,7 @@ const mutationButtons = '#blai-preset-delete, #blai-preset-rename';
 
 function installBindingActions(t, active) {
     const { settings, nodes } = makeProjectionFixture();
-    settings.presets.Other = buildPresetEntry([{ name: 'Other group', subRules: [] }], { ...settings.aiRewrite, temperature: 0.8 });
+    settings.presets.Other = buildPresetEntry([{ name: 'Other group', subRules: [] }], { ...settings.aiRewrite, promptTemplate: 'Second prompt' });
     settings.presets[builtinPresetName] = structuredClone(settings.presets.Active);
     settings.characterBindings = { 'chid:0': 'Active' };
     settings.chatCompletionPresetBindings = { Completion: 'Other' };
@@ -236,7 +239,7 @@ function installBindingActions(t, active) {
     const completion = Object.assign(new HTMLSelectElement(), { selectedIndex: 0, options: [{ textContent: 'Completion' }] });
     document.querySelector = selector => selector === '#settings_preset_openai' ? completion : null;
     const register = (selector, attrs = {}) => nodes.set(selector, { attrs, classes: new Set(), props: {} });
-    for (const selector of [presetSelect, mutationButtons, '#blai-home-rule-grid', '#blai-ai-temperature', '#blai-ai-temperature-override',
+    for (const selector of [presetSelect, mutationButtons, '#blai-home-rule-grid', '#blai-ai-prompt',
         '#blai-default-toggle', '#blai-bind-current-character', '#blai-bind-current-chat-preset']) register(selector);
     presetView.updateToolbarUI();
     const toggle = action => trigger('#blai-bind-current-' + action);
@@ -297,8 +300,7 @@ test('removing the completion binding leaves a simultaneous character binding in
     assert.equal(settings.activePreset, 'Active');
     assert.equal(nodes.get(presetSelect).value, 'Active');
     assert.match(nodes.get('#blai-home-rule-grid').html, /Saved rule/);
-    assert.equal(nodes.get('#blai-ai-temperature').value, 0.8);
-    assert.equal(nodes.get('#blai-ai-temperature-override').value, 0.2);
+    assert.equal(nodes.get('#blai-ai-prompt').value, 'First prompt');
 });
 
 test('changing binding type requires confirmation for the same completion and active ruleset', async t => {
@@ -327,8 +329,7 @@ test('removing the character binding shows the completion rules and controls imm
     assert.equal(settings.activePreset, 'Other');
     assert.equal(nodes.get(presetSelect).value, 'Other');
     assert.match(nodes.get('#blai-home-rule-grid').html, /Other group/);
-    assert.equal(nodes.get('#blai-ai-temperature').value, 0.2);
-    assert.equal(nodes.get('#blai-ai-temperature-override').value, 0.8);
+    assert.equal(nodes.get('#blai-ai-prompt').value, 'Second prompt');
     assert.equal(nodes.get('#blai-bind-current-chat-preset').attrs['aria-pressed'], 'true');
     await toggle('chat-preset');
     assert.equal(settings.activePreset, builtinPresetName);
@@ -349,7 +350,7 @@ test('switching from the built-in ruleset unlocks rename and delete on both cont
 test('manual save stores the current snapshot and clears the visible dirty state', (t) => {
     const { settings, nodes } = makeProjectionFixture();
     settings.rules[0].name = 'Manual save';
-    settings.aiRewrite.temperature = 0.7;
+    settings.aiRewrite.promptTemplate = 'Edited prompt';
     presetView.syncPresetSaveStateUI();
     assert.equal(nodes.get('#blai-preset-save-state').props.hidden, false);
 
@@ -357,7 +358,7 @@ test('manual save stores the current snapshot and clears the visible dirty state
     click('#blai-preset-save');
 
     assert.equal(settings.presets.Active.rules[0].name, 'Manual save');
-    assert.equal(settings.presets.Active.aiRewrite.temperature, 0.7);
+    assert.equal(settings.presets.Active.aiRewrite.promptTemplate, 'Edited prompt');
     assert.equal(nodes.get('#blai-preset-save-state').props.hidden, true);
     assert.equal(nodes.get('#blai-preset-save').classes.has('blai-has-unsaved-changes'), false);
 });
@@ -367,7 +368,7 @@ for (const selector of ['#blai-preset-save', '#blai-preset-new']) {
         const { settings } = makeProjectionFixture();
         settings.activePreset = '';
         settings.rules[0].name = 'Temporary edit';
-        settings.aiRewrite.temperature = 0.7;
+        settings.aiRewrite.promptTemplate = 'Edited prompt';
         const expected = buildPresetEntry(settings.rules, settings.aiRewrite);
         const click = installPresetActions(t, ' Draft ');
         await click(selector);
@@ -393,7 +394,7 @@ for (const name of [null, '  ', ' Active ']) {
 
 test('creating an empty ruleset saves pending AI changes only after confirmation', async (t) => {
     const { settings, nodes } = makeProjectionFixture();
-    settings.aiRewrite.temperature = 0.7;
+    settings.aiRewrite.promptTemplate = 'Edited prompt';
     const before = structuredClone(settings);
     const click = installPresetActions(t, 'New');
     const pending = click('#blai-preset-new');

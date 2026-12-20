@@ -76,7 +76,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/host/lifecycleEvents.js` | 宿主生成/流式/消息/Swipe/渲染/聊天切换/卸载事件路由；渲染后只投影 Diff 按钮，不重跑终稿 | `initRealtimeInterceptor`、`bindHostLifecycleEvents` |
 | `src/host/streaming.js` | 包装宿主 `streamingProcessor`，合并同帧视觉预览并转交终稿 | `handleStreamingToken`、`injectDiffButtonsStreamingSafe`、内部 processor 补丁 |
 | `src/host/bootGuard.js` | 可重试的 `idle → booting → ready` 启动状态机 | `createBootGuard` |
-| `src/settings/defaults.js` | 设置命名空间、默认值、AI 采样归一、内置提示词迁移识别与协议版本 | `extensionName`、`defaultSettings`、`defaultAiRewriteSettings` |
+| `src/settings/defaults.js` | 设置命名空间、默认值、AI 采样与请求限制归一、内置提示词迁移识别与协议版本 | `extensionName`、`defaultSettings`、`defaultAiRewriteSettings`、`normalizeAiGenerationSettings` |
 | `src/settings/migration.js` | 启动迁移、旧命名空间导入、形状修复 | `ensureSettingsShape`、`migrateOldData` |
 
 ### 规则与文本
@@ -114,10 +114,10 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/aiRewrite/deepSeek.js` | 仅官方 DeepSeek 模板应用思考、输出格式和采样约束。Luker 原生路径由宿主转换思考参数，兼容路径经附加主体传入 | `applyDeepSeekOptions` |
 | `src/aiRewrite/isolatedRequest.js` | quiet chat-completions 代理、SSE 处理和 Luker 的自定义及供应商模型列表 | `hasRuleRouter`、`requestAiRewriteViaProxy`、`requestAiModelListViaProxy` |
 | `src/aiRewrite/providers.js` | 供应商模板、固定地址与改写能力。DeepSeek 思考强度和 JSON 模式归连接所有，未配置时关闭思考并使用 JSON Object。API 预设、迁移、普通改写任务和深度清理共用连接快照。旧配置保留自定义地址，规则集不保存供应商 | `getAiProvider`、`getAiProviderIssue`、`resolveAiEndpoint`、`snapshotAiConnection` |
-| `src/aiRewrite/settingsEvents.js` | 切换供应商时退出当前 API 预设，有输入时先确认再清空密钥、模型和请求参数。AI 设置输入仅刷新相关字段和保存提示。切换 API 预设后同步表单和规则集保存提示 | `bindAiSettingsEvents`、`updateAiRewriteSetting`、`syncAiRewriteSettingsUI` |
+| `src/aiRewrite/settingsEvents.js` | 切换供应商时退出当前 API 预设，有输入时先确认再清空密钥、模型和请求参数。AI 设置输入仅刷新相关字段和保存提示。切换 API 预设后同步模型、生成参数和请求预览 | `bindAiSettingsEvents`、`updateAiRewriteSetting`、`syncAiRewriteSettingsUI` |
 | `src/aiRewrite/modelList.js` | 模型拉取、连接状态与手填模型。按请求序号、启用状态、供应商、地址和密钥核对响应，切换 API 预设时即使连接相同也废弃旧请求 | `runAiModelsHealthCheck`、`resetAiApiCheckState`、`syncAiModelControl` |
 | `src/aiRewrite/apiPresetEvents.js` | API 预设选择、另存、重命名和删除。覆盖、放弃修改和删除共用确认队列，操作前复核 AI 设置、当前选择和目标预设 | `bindAiApiPresetEvents`、`syncAiApiPresetSelect` |
-| `src/aiRewrite/apiPresets.js` | 迁移与表单共用 API 预设和模型列表归一化。仅更新选中项的未保存标签，仅比较 API 默认值，不计规则集覆盖 | `normalizeAiApiPresetEntry`、`normalizeAiModelOptions`、`syncAiApiPresetLabel` |
+| `src/aiRewrite/apiPresets.js` | 迁移与表单共用 API 预设和模型列表归一化。API 预设保存连接、模型、采样与请求限制，独立判断未保存状态 | `normalizeAiApiPresetEntry`、`normalizeAiModelOptions`、`syncAiApiPresetLabel` |
 | `src/aiRewrite/requestOptions.js` | 附加/排除参数、YAML/JSON、原型污染防护 | `parseAiRequestOptions` |
 | `src/aiRewrite/response.js` | 严格 JSON 响应协议；识别宿主 `[API 错误]` 文本，不把错误当改写结果 | `parseAiResponse`、`validateAiRewriteResponse` |
 | `src/aiRewrite/finalization.js` | 终稿归属、延迟提交、失败与取消时的 Program 回退。需要新请求时交回调度层 | `resolveAiRewriteFinalCleanse`、`finishAiRewriteRequest`、`failAiRewriteRequest` |
@@ -181,13 +181,13 @@ index.js（唯一直接导入宿主模块的组合根）
 
 | 路径 | 职责 | 关键入口 |
 |---|---|---|
-| `src/presets/application.js` | 应用规则集及 AI 配置。切换、绑定、导入预览及新建和删除后统一刷新工具栏和规则卡片。`rules/view.js` 在整页刷新或局部开关时同步合集数、启用的 AI 项数及保存提示 | `applyPresetByName`、`applyCharacterPresetBinding`、`refreshPresetUI` |
-| `src/presets/model.js` | 预设序列化、采样默认值与逐项覆盖合并、规则/AI 快照比较、导入格式兼容 | `buildPresetEntry`、`hasPresetContentChanges`、`normalizePresetAiRewriteSettings`、`resolveAiSamplingSettings` |
+| `src/presets/application.js` | 应用规则集及其提示词。切换、绑定、导入预览及新建和删除后统一刷新工具栏和规则卡片。`rules/view.js` 在整页刷新或局部开关时同步合集数、启用的 AI 项数及保存提示 | `applyPresetByName`、`applyCharacterPresetBinding`、`refreshPresetUI` |
+| `src/presets/model.js` | 规则集序列化、提示词归一、规则和提示词快照比较、导入格式兼容 | `buildPresetEntry`、`hasPresetContentChanges`、`normalizePresetAiRewriteSettings`、`applyPresetAiSettings` |
 | `src/presets/events.js` | 规则页的规则集操作和设置页绑定直接使用可见按钮。保存按钮和关闭前确认保存共用同一操作，临时规则仍走命名流程 | `bindPresetEvents`、`saveCurrentPreset` |
-| `src/presets/view.js` | 直接更新可见按钮的禁用、按下状态与提示。仅编辑 AI 生成设置时可复用上次规则比较结果，规则变更或保存快照替换后重新比较。切换和放弃改动前始终核对当前内容 | `syncPresetSaveStateUI`、`updateToolbarUI`、`refreshCharacterBindingUI` |
+| `src/presets/view.js` | 直接更新可见按钮的禁用、按下状态与提示。仅编辑规则集提示词时可复用上次规则比较结果，规则变更或保存快照替换后重新比较。切换和放弃改动前始终核对当前内容 | `syncPresetSaveStateUI`、`updateToolbarUI`、`refreshCharacterBindingUI` |
 | `src/presets/builtin.js` | 内置默认预设身份、构造、补建与删除/重命名保护 | `builtinPresetName`、`buildBuiltinPresetEntry`、`ensureBuiltinPreset`、`isBuiltinPreset`、`getPresetMutationBlockReason` |
 | `src/presets/builtinPrompt.js` | 默认规则集附加约束，供预设构造和旧版提示词识别共用 | `withBuiltinPresetConstraints` |
-| `src/presets/builtinRules.js` | 由 `rule set/Default rule set.json` 生成的内置规则与 AI 采样数据，不手改 | `builtinDefaultRules`、`builtinDefaultAiRewrite` |
+| `src/presets/builtinRules.js` | 由 `rule set/Default rule set.json` 生成的内置规则与提示词协议版本，不手改 | `builtinDefaultRules`、`builtinDefaultAiRewrite` |
 | `src/ui/shell.js` | 创建面板和投影当前页面。`styles/shell.css` 的 `.blai-app-shell` 按宿主 `--doc-height` 和四边安全区布局，缺省高度为 `100dvh`，以网格布局进入弹窗栈，Esc 与关闭按钮共用 `src/events.js` 的未保存检查 | `setupUI`、`openPurifierWindow`、`showResponsivePage` |
 | `src/ui/modal.js` | 统一主窗口、弹窗和全屏工作区的焦点、宿主快捷键隔离、用户取消、程序关闭和滚动锁。`onRequestClose` 处理来源返回，`onClose` 保持既有关闭回调语义，`onDispose` 在实际关闭或重置时清理等待中的操作。工作区不启用背景点击关闭，导览显示时将 Esc 和 Tab 让给导览。Luker 返回先让宿主原生对话框处理，再依次退出导览或栈顶窗口 | `openModal`、`closeModal`、`closeAllModals` |
 | `src/ui/notifications.js` | 普通 toast 与共享确认队列，每次只显示并结算一个请求，程序关闭时取消全部等待 | `showToast`、`confirmAction`、`showRiskConfirmModal` |
@@ -261,15 +261,15 @@ index.js（唯一直接导入宿主模块的组合根）
 
 仅发送 XML 正文时，`aiPlanning.js` 先在完整 Program 候选上计算提示词保护范围，再将保护范围和改写目标一起映射到各正文段。即使外层标签位于截取范围之外，`locked_context` 也会遮蔽受保护的内容。
 
-`selection.js` 在预览和冻结时共用 `resolveDeepCleanSampling`。选中当前规则集时，七项采样与普通改写共用正在编辑的覆盖值，其他规则集取各自保存的覆盖值。规则、提示词和请求限制仍取所选规则集保存的版本。合并值只写入本轮副本，规划、执行和诊断不重读表单。
+`selection.js` 冻结所选规则集的规则和提示词。普通改写和深度清理都用 `normalizeAiGenerationSettings` 从当前 AI 设置取七项采样、超时、重试、单次目标数和上下文限制。深度清理将它们和连接一起冻结在 `aiConnection` 中，规划、执行和诊断不重读表单。多条请求保留每项完整来源，仍由合批预算控制。
 
-`aiPlanning.js` 按顺序扩展候选组，提示词超限时二分查找能放下的最长前缀，请求串行执行。界面、规划和新诊断记录共用 `resolveDeepCleanAiBatchMode`。切换规则集重置 `aiBatchMode`，选择仅限本次运行，不改预设或普通聊天。
+`aiPlanning.js` 按顺序扩展候选组，提示词超限时二分查找能放下的最长前缀，请求串行执行。界面、规划和新诊断记录共用 `resolveDeepCleanAiBatchMode`。切换规则集保留 `aiBatchMode`，选择仅限本次运行，不改预设或普通聊天。
 
-- **合批**　新建的 DeepSeek 连接用 `preferStableBatch` 标记默认“稳定”，每组最多 10 条内容、20 个改写目标。旧连接保持原默认值。用户可在本轮手动切换。未标记时，内置默认规则集的 `maxItemsPerRequest` 为出厂值 10 时默认“均衡”，每组最多 20 条内容、40 个改写目标。其余默认“按预设”，目标上限取冻结的 `maxItemsPerRequest`。按投影后的 `rewriteItems` 计数，重复命中同一目标只算一次。
+- **合批**　新建的 DeepSeek 连接用 `preferStableBatch` 标记默认“稳定”，其余默认“按 AI 设置”（内部值 `preset`），后者按冻结的 `maxItemsPerRequest` 限制每组目标数。“稳定”每组最多 10 条内容、20 个改写目标，“均衡”每组最多 20 条内容、40 个改写目标。均按投影后的 `rewriteItems` 计数，重复命中同一目标只算一次。
 - **长度**　合批来源总长上限 40,000。`renderMultiItemPromptPure` 渲染的完整提示词上限 50,000，均按字符串 `length` 计。单条超过合批限制时独占请求，单条提示词超限则保留投影并回退 Program，不拆分。
 - **输出估算**　目标 ID 与原文组成紧凑 JSON，含转义和分隔符，按每个 UTF-16 码元 1 token 估算。`maxTokens` 对应 `max_tokens`，附加参数可覆盖，排除优先。DeepSeek 模板过滤 `max_completion_tokens`，其余连接与 `max_completion_tokens` 取最小正值，无正值则不限。只影响合批，不改请求参数。参数解析失败由执行阶段报告并回退。
-- **请求诊断**　`diagnostics/fields.js` 从冻结的合并值和构造好的请求提取 `configuredMaxTokens`、`requestMaxTokens`、可选的 `requestMaxCompletionTokens` 与 `thinkingMode`。AI 上下文和最近失败按次记录，`summary.aiRequestSettings` 保留最后一次调用的设置。`unset` 表示插件未指定 `max_tokens`，思考模式 `default` 表示未指定开关或强度。仅保留数值与已知枚举，无法据此推断宿主或服务端的最终限制。
-- **恢复**　冻结预设的 `maxRetries` 为 0 时禁用恢复。其余情况每个计划组最多恢复一轮，全程共享两次额外调用预算，预读与跨批不重置。空白、空响应、改写 JSON 或条目校验失败时只重发失败条目，沿用原 ID 和范围。明确截断且至少有两条内容、余下预算足两次时，按条目二分，两个子组依次发送，不递归拆分。每次尝试独立计时和记录，整组结束再回退并推进进度。拒答、过滤、仅推理、超时、用户停止和 HTTP 错误不重试。即使同时标记截断也不重发拒答或仅推理的响应。原文定位失配的条目直接回退，不影响同组可恢复的条目。
+- **请求诊断**　`diagnostics/fields.js` 从冻结的 API 参数和构造好的请求提取 `configuredMaxTokens`、`requestMaxTokens`、可选的 `requestMaxCompletionTokens` 与 `thinkingMode`。AI 上下文和最近失败按次记录，`summary.aiRequestSettings` 保留最后一次调用的设置。`unset` 表示插件未指定 `max_tokens`，思考模式 `default` 表示未指定开关或强度。仅保留数值与已知枚举，无法据此推断宿主或服务端的最终限制。
+- **恢复**　冻结的 API 参数 `maxRetries` 为 0 时禁用恢复。其余情况每个计划组最多恢复一轮，全程共享两次额外调用预算，预读与跨批不重置。空白、空响应、改写 JSON 或条目校验失败时只重发失败条目，沿用原 ID 和范围。明确截断且至少有两条内容、余下预算足两次时，按条目二分，两个子组依次发送，不递归拆分。每次尝试独立计时和记录，整组结束再回退并推进进度。拒答、过滤、仅推理、超时、用户停止和 HTTP 错误不重试。即使同时标记截断也不重发拒答或仅推理的响应。原文定位失配的条目直接回退，不影响同组可恢复的条目。
 - **鉴权**　HTTP 401 或 403 会停止同一冻结输入下的后续 AI 调用，包含预读批次。未发送的组记录 `auth_blocked` 并回退程序结果，不增加实际调用数。新一轮重新检查。
 - **限流**　`aiProcessing.js` 遇 HTTP 429 时该组失败并回退，不重发。下次请求前按 `Retry-After` 秒数或日期等待，最多 60 秒。无有效时长时，连续 429 依次等待 1、2、4、8 秒，之后保持 8 秒，遇其他结果重置。按冻结输入隔离，跨审核批次只等剩余时间，末组不空等。等待可停止，结束后才开始计算请求超时。
 
@@ -309,13 +309,13 @@ Program、AI 和回退共用槽位检查。新 Swipe 数组已扩展、槽仍为
 | C-16 | Shujuku V1 迁移只写一次。后续修改和重试均以迁移快照及回执版本为准，重读整分支并复核实时聊天。指纹不符或宿主拒写（400、409）立即停止，其他保存失败最多重试一次。迁移已写入但修改未确认时提示核对，禁止重复迁移 | `deepClean/apply/chat.js`、`shujuku/deepClean/v1.js` | `tests/deep-clean-v1-retry.mjs` |
 | C-17 | 深度清理分开统计 AI 请求（成功、部分成功、失败）和最终写入（应用、保留、失败或需复核），两组各自互斥。通过校验的 AI 条目与程序候选文本比较，按实际修改和原样返回分别计数，与审核采纳和写入结果无关。回退写入成功仍报告 AI 失败。安全诊断区分计划请求、实际尝试（含恢复）、额外恢复请求、完全恢复的原计划组数，跨批保留最近 10 次失败或部分成功的安全字段，按请求累计失败原因并记录单次请求规模峰值，按写入单元统计失败和部分写入，分类规则见 P-11。直接应用在当前批次写入全失败时中止。停止或异常中止时按跨批回执展示已应用、失败或需复核及无回执的项数，不推算保留原文的项数 | `deepClean/aiProcessing.js`、`deepClean/summary.js`、`deepClean/lifecycle.js` | `tests/deep-clean-summary.mjs`、`tests/deep-clean-view.mjs` |
 | C-18 | 初始选择取消或被替换时中止目录请求和助手预检。冻结前核对选择，读取、扫描、批处理、预处理与写入单元之间核对运行归属。每次实际保存前再次检查，包括 V1 迁移、后续修改和重试。旧任务不得开始下一次写入、发布进度、结果或覆盖新工作区 | `deepClean/selection.js`、`deepClean/state.js`、`deepClean/lifecycle.js`、`deepClean/apply/*` | `tests/deep-clean-summary.mjs`、`tests/deep-clean-selection.mjs`、`tests/deep-clean-write-safety.mjs`、`tests/deep-clean-write-lifecycle.mjs`、`tests/deep-clean-v1-retry.mjs` |
-| C-19 | 每套规则集保存规则、提示词、超时、重试、批量与上下文限制及显式采样覆盖。`aiRewrite` 顶层的七项采样是 API 默认值，`samplingOverrides` 保存当前规则集的覆盖草稿。规则集仍以原字段名保存和导出显式值，含 0，缺项继承 API。升级时保留旧规则集与未保存的采样编辑，两边独立判断未保存状态。连接地址、密钥、模型等不随规则集切换或导出。旧数组迁移或导入时继承当前生成设置。规则或生成设置偏离已保存快照时显示未保存，自动绑定覆盖前先检查，手动保存后复位。临时规则保存或非空时新建均另存当前快照。已有规则集存在改动时，新建须先确认保存，取消则保留现场。角色和补全预设分别解绑，按角色、补全预设、全局默认的顺序选择有效规则集 | `presets/application.js`、`presets/model.js`、`presets/view.js`、`presets/events.js` | `tests/presets.mjs`、`tests/preset-save-state.mjs`，导出见[缺测区](testing.md#已知缺测区) |
+| C-19 | 规则集只保存规则和改写提示词。导入、导出、切换及自动绑定不读写 API 预设的连接、模型、采样和请求限制。规则或提示词有改动时显示未保存，自动绑定覆盖前先确认，手动保存后复位。临时规则保存或非空时新建均另存当前快照。已有规则集存在改动时，新建须先确认保存，取消则保留现场。角色和补全预设分别解绑，按角色、补全预设、全局默认的顺序选择有效规则集 | `presets/application.js`、`presets/model.js`、`presets/view.js`、`presets/events.js` | `tests/presets.mjs`、`tests/preset-save-state.mjs`，导出见[缺测区](testing.md#已知缺测区) |
 | C-20 | 已移除的 TauriTavern、匿名反馈、版本检查、manifest helper 不得重新出现 | 产品边界 | `tests/removed-features.mjs`、`tests/luker-host.mjs` |
 | C-21 | Swipe extra 同步只允许镜像或删除 `display_text`，不得覆盖其他扩展的分支字段 | `chat/messageBranch.js` | `tests/message-branch.mjs` |
 | C-22 | 用户或角色的渲染通知与 `MESSAGE_UPDATED` 共用延迟调度，渲染通知优先。发送前复核聊天、消息、Swipe、正文和生成身份。过期跳过发送，监听器失败也要释放显示 | `chat/display.js` | `tests/display-notification-identity.mjs` |
 | C-23 | 跟随宿主主题时，插件主面板和模态卡必须使用不透明的宿主 tint，不得继承宿主玻璃表面的透明度；`auto` 的强调色、辅助文字和状态色必须向宿主正文色/实色背景收敛，不能假定宿主强调色本身可读；UI 建立后、迁移确认前必须通过共享入口应用持久化主题，modal shell 复用共享 class 接收主题 | 根目录 `index.js`、`src/ui/theme.js`、`styles/foundation.css` | `tests/theme-surfaces.mjs`、`tests/ui-contrast.mjs`、`tests/theme.mjs` |
 | C-24 | Shujuku 实时回调必须排空处理期间新增的 pending；失败保留待重试；部分写入必须报告 `partial`，不得报 `no-changes` | `shujuku/realtime.js` | `tests/shujuku-realtime.mjs` |
-| C-25 | 深度清理 AI 使用冻结预设规范化后的 `timeoutMs`。缺少连接、请求失败和超时统一回退，主动停止丢弃当前响应。每个请求必须有独立非空 `generation_id`，空 id 不得调用 `stopGenerationById` | `deepClean/aiProcessing.js`、`aiRewrite/generation.js` | `tests/streaming.mjs`、`tests/ai-transport.mjs`、`tests/deep-clean-execution.mjs` |
+| C-25 | 深度清理 AI 使用冻结的 API 超时 `timeoutMs`。缺少连接、请求失败和超时统一回退，主动停止丢弃当前响应。每个请求必须有独立非空 `generation_id`，空 id 不得调用 `stopGenerationById` | `deepClean/aiProcessing.js`、`aiRewrite/generation.js` | `tests/streaming.mjs`、`tests/ai-transport.mjs`、`tests/deep-clean-execution.mjs` |
 | C-26 | 升级内置全局提示词时递增 `aiRewritePromptProtocolVersion` 并保留旧文本。按规范化后的完整文本精确识别，基础版与含默认规则集附加约束的版本分别升级，保留原有约束。未知且未决的自定义提示词只能通过一次性确认迁移，不得静默覆盖 | `settings/defaults.js`、`settings/migration.js`、`presets/model.js`、`presets/builtinPrompt.js` | `tests/ai-prompt.mjs`、`tests/builtin-preset.mjs` |
 | C-27 | 内置默认预设固定名为 `默认规则集`；新安装迁移激活它，升级只补建不覆盖用户预设；删除/重命名入口必须拒绝该名称；缺失时补建并在其仍为 active 时恢复规则 | `presets/builtin.js`、`settings/migration.js`、`presets/events.js` | `tests/builtin-preset.mjs` |
 | C-28 | 使用助手的后台 AI 和深度清理请求须具备 `generateRaw` 与 `stopGenerationById`，静默运行并使用独立非空 generation ID。取消只在传输层按 ID 停止一次。插件后台停止事件不得清除宿主主流式状态。Luker 不探测也不等待助手 | `aiRewrite/generation.js`、`integrations/tavernHelper.js`、`host/lifecycleEvents.js` | `tests/ai-transport.mjs`、`tests/sillytavern-lifecycle.mjs`、`tests/tavern-helper-boundary.mjs` |
@@ -336,7 +336,7 @@ Program、AI 和回退共用槽位检查。新 Swipe 数组已扩展、槽仍为
 | 普通通知/确认 | `src/ui/notifications.js`，带终止按钮的常驻 AI 进度由 `src/aiRewrite/status.js` 管理 | 裸 `confirm`/`alert`（永久存盘失败提示除外） |
 | 规则执行 | `src/rules/engine.js` | 复制替换循环或自写 simpleregex |
 | 差异算法 | `src/diff/compare.js` | 手写 LCS/HTML diff |
-| 预设序列化 | `src/presets/model.js` | 自写 AI 配置归一 |
+| 预设序列化 | `src/presets/model.js` | 自写规则集配置归一 |
 | 深度清理 HTTP/CAS | `src/deepClean/apply/io.js` | 自写 header、stableStringify |
 | Shujuku 证据分类 | `src/shujuku/storageEvidence.js` | 凭字段猜 V1/V2 |
 | 测试宿主 | `tests/helpers/host.mjs` | 每个测试复制一套 fake settings/chat |

@@ -61,7 +61,7 @@ test('a new DeepSeek connection selects stable batching without exposing credent
     assert.doesNotMatch(JSON.stringify(selection), /private-key/);
     setDeepCleanLocalOption('aiBatchMode', 'preset');
     setDeepCleanLocalOption('presetName', 'b');
-    assert.equal(selection.aiBatchMode, 'stable');
+    assert.equal(selection.aiBatchMode, 'preset');
     setDeepCleanLocalOption('aiBatchMode', 'balanced');
     const { input } = await runDeepCleanScan();
     assert.equal(input.aiBatchMode, 'balanced');

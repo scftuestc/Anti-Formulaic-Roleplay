@@ -40,7 +40,7 @@ test('the built-in rule module mirrors the canonical JSON preset', () => {
     assert.equal(presetJson.name, builtinPresetName);
     assert.deepEqual(builtinDefaultRules, presetJson.rules);
     assert.deepEqual(builtinDefaultAiRewrite, presetJson.aiRewrite);
-    assert.equal(builtinDefaultAiRewrite.promptProtocolVersion, aiRewritePromptProtocolVersion);
+    assert.deepEqual(builtinDefaultAiRewrite, { promptProtocolVersion: aiRewritePromptProtocolVersion });
 });
 
 test('the built-in default enables only the curated core rules', () => {
@@ -190,13 +190,10 @@ test('built-in whole-sentence targets keep captures at XML and sentence boundari
     }
 });
 
-test('the built-in preset entry applies conservative AI settings and a guarded prompt', () => {
+test('the built-in preset entry supplies a guarded prompt without API parameters', () => {
     const entry = buildBuiltinPresetEntry();
     assert.deepEqual(entry.rules, builtinDefaultRules);
-    assert.equal(entry.aiRewrite.temperature, 0.4);
-    assert.equal(entry.aiRewrite.maxItemsPerRequest, 10);
-    assert.equal(entry.aiRewrite.maxContextChars, 12000);
-    assert.equal(entry.aiRewrite.timeoutMs, 120000);
+    assert.deepEqual(Object.keys(entry.aiRewrite).sort(), ['promptProtocolVersion', 'promptTemplate']);
     assert.equal(entry.aiRewrite.promptProtocolVersion, aiRewritePromptProtocolVersion);
     assert.match(entry.aiRewrite.promptTemplate, /角色台词是人物原话/u);
     assert.match(entry.aiRewrite.promptTemplate, /这意味着/u);
@@ -234,7 +231,7 @@ test('ensureBuiltinPreset creates and activates the default for an empty install
     assert.equal(settings.activePreset, builtinPresetName);
     assert.equal(settings.defaultPreset, builtinPresetName);
     assert.deepEqual(settings.rules, entry.rules);
-    assert.equal(settings.aiRewrite.samplingOverrides.temperature, 0.4);
+    assert.equal('samplingOverrides' in settings.aiRewrite, false);
     assert.equal(settings.aiRewrite.temperature, defaultAiRewriteSettings.temperature);
     assert.equal(settings.aiRewrite.globalPromptMigrationDecisionMade, true);
     assert.match(settings.aiRewrite.promptTemplate, /角色台词是人物原话/u);
@@ -250,7 +247,7 @@ test('migration seeds the built-in preset for a new install', () => {
     assert.equal(settings.activePreset, builtinPresetName);
     assert.equal(settings.defaultPreset, builtinPresetName);
     assert.deepEqual(settings.rules, settings.presets[builtinPresetName].rules);
-    assert.equal(settings.aiRewrite.samplingOverrides.temperature, 0.4);
+    assert.equal('samplingOverrides' in settings.aiRewrite, false);
     assert.match(settings.aiRewrite.promptTemplate, /角色台词是人物原话/u);
 });
 

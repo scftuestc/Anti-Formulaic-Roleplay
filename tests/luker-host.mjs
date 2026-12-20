@@ -6,7 +6,7 @@ import { getAiRewriteTransport } from '../src/aiRewrite/generation.js';
 import { requestAiModelListViaProxy } from '../src/aiRewrite/isolatedRequest.js';
 import { bindAiSettingsEvents } from '../src/aiRewrite/settingsEvents.js';
 import { buildPresetEntry } from '../src/presets/model.js';
-import { syncPresetAiRewriteGenerationSettingsUI } from '../src/presets/view.js';
+import { syncPresetPromptUI } from '../src/presets/view.js';
 import { ensureSettingsShape } from '../src/settings/migration.js';
 import { snapshotAiCommunicationRequest } from '../src/aiRewrite/communicationMonitor.js';
 import { applySavedChatIntegrity } from '../src/deepClean/apply/chat.js';
@@ -121,8 +121,8 @@ test('prompt, timeout and sampling edits update their own save indicators withou
     assert.equal(badge.hidden, true);
     ui.input('#blai-ai-timeout', '15');
     assert.equal(settings.aiRewrite.timeoutMs, 15000);
-    assert.equal(badge.hidden, false);
-    assert.equal(api.text, 'test');
+    assert.equal(badge.hidden, true);
+    assert.equal(api.text, 'test（未保存）');
     ui.input('#blai-ai-timeout', '120');
     ui.input('#blai-ai-temperature', '1.2');
     assert.equal(badge.hidden, true);
@@ -133,49 +133,52 @@ test('prompt, timeout and sampling edits update their own save indicators withou
     assert.equal(validation.writes, validations);
     assert.equal(model.options, options);
     assert.equal(apiSelect.selectedOptions[0], api);
-    settings.aiRewrite = { ...settings.aiRewrite, temperature: 0.7 };
-    syncPresetAiRewriteGenerationSettingsUI(settings);
-    assert.equal(api.text, 'test（未保存）');
+    settings.aiRewrite.promptTemplate = 'changed rule prompt';
+    document.activeElement = null;
+    syncPresetPromptUI(settings);
+    assert.equal(ui.field('#blai-ai-prompt').value, 'changed rule prompt');
+    assert.equal(api.text, 'test');
 });
 
-test('each API sampling field has a separate optional ruleset input with matching bounds', () => {
+test('generation controls appear once and no longer offer rule-level overrides', () => {
     const markup = readFileSync(new URL('../templates/purifier.html', import.meta.url), 'utf8');
-    for (const field of ['temperature', 'top-p', 'top-k', 'frequency-penalty', 'presence-penalty', 'repetition-penalty', 'max-tokens']) {
-        const id = 'blai-ai-' + field;
-        const bounds = key => markup.match(new RegExp('id="' + key + '"[^>]*?(min="[^"]+" max="[^"]+" step="[^"]+")'))?.[1];
-        assert.ok(bounds(id), field);
-        assert.equal(bounds(id + '-override'), bounds(id));
+    for (const field of ['temperature', 'top-p', 'top-k', 'frequency-penalty', 'presence-penalty', 'repetition-penalty', 'max-tokens',
+        'timeout', 'max-retries', 'max-items', 'max-context']) {
+        assert.equal(markup.split('id="blai-ai-' + field + '"').length, 2, field);
     }
-    assert.match(markup, /id="blai-ai-follow-api"/u);
+    assert.doesNotMatch(markup, /规则集覆盖|全部跟随 API|-override"|规则集请求设置/u);
     assert.match(markup, /id="blai-ai-sampling-preview"/u);
+    const rules = markup.slice(markup.indexOf('data-page="overview"'), markup.indexOf('data-page="ai"'));
+    assert.match(rules, /规则集提示词[\s\S]*id="blai-ai-prompt"/u);
+    assert.doesNotMatch(rules, /id="blai-ai-(?:timeout|temperature|max-tokens)"/u);
 });
 
-test('editing an override never edits API defaults and clearing it restores inheritance, including zero', async t => {
+test('API presets own generation limits and switching profiles leaves the rule prompt intact', async t => {
     const { settings, ui, apiSelect, badge } = bindSavedSettings(t);
     const preview = ui.field('#blai-ai-sampling-preview');
-    const override = '#blai-ai-max-tokens-override';
-    ui.input(override, '0', 'change');
-    assert.equal(badge.hidden, false);
-    assert.equal(apiSelect.selectedOptions[0].text, 'test');
-    ui.input('#blai-ai-max-tokens', '3100', 'change');
-    assert.match(preview.text, /Max Tokens 接口默认/u);
-    assert.equal(Number(ui.field(override).placeholder), 3100);
-    await ui.click('#blai-ai-api-preset-save');
-    assert.equal(settings.aiRewrite.apiPresets.test.maxTokens, 3100);
-    assert.equal('samplingOverrides' in settings.aiRewrite.apiPresets.test, false);
-    ui.input(override, '', 'change');
-    assert.equal(badge.hidden, true);
+    for (const [field, value] of [['max-tokens', 3100], ['timeout', 45], ['max-retries', 0], ['max-items', 14], ['max-context', 3500]]) {
+        ui.input('#blai-ai-' + field, String(value), 'change');
+        assert.equal(badge.hidden, true);
+    }
     assert.match(preview.text, /Max Tokens 3100/u);
-    ui.input('#blai-ai-temperature-override', '3', 'change');
-    assert.equal(settings.aiRewrite.samplingOverrides.temperature, 2);
+    assert.equal(apiSelect.selectedOptions[0].text, 'test（未保存）');
+    await ui.click('#blai-ai-api-preset-save');
+    const saved = settings.aiRewrite.apiPresets.test;
+    assert.equal(saved.maxTokens, 3100);
+    assert.equal(saved.timeoutMs, 45000);
+    assert.equal(saved.maxRetries, 0);
+    assert.equal(saved.maxItemsPerRequest, 14);
+    assert.equal(saved.maxContextChars, 3500);
+    ui.input('#blai-ai-prompt', 'custom prompt', 'change');
     await ui.input('#blai-ai-api-preset', 'other', 'change');
-    assert.match(preview.text, /温度 2/u);
-    assert.equal(apiSelect.selectedOptions[0].text, 'other');
+    assert.equal(settings.aiRewrite.promptTemplate, 'custom prompt');
     assert.equal(badge.hidden, false);
-    ui.click('#blai-ai-follow-api');
-    assert.deepEqual(settings.aiRewrite.samplingOverrides, {});
-    assert.equal(badge.hidden, true);
-    assert.match(preview.text, /温度 0\.9/u);
+    assert.match(preview.text, /Max Tokens 接口默认/u);
+    assert.equal(ui.field('#blai-ai-timeout').value, 120);
+    await ui.input('#blai-ai-api-preset', 'test', 'change');
+    assert.equal(ui.field('#blai-ai-timeout').value, 45);
+    assert.equal(ui.field('#blai-ai-max-retries').value, 0);
+    assert.match(preview.text, /Max Tokens 3100/u);
     ui.input('#blai-ai-additional-parameters', '{"max_tokens":500}');
     assert.match(preview.text, /Max Tokens 500/u);
     ui.input('#blai-ai-excluded-parameters', 'max_tokens');

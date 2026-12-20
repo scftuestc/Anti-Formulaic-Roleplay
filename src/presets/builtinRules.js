@@ -4192,16 +4192,5 @@ export const builtinDefaultRules = [
 ];
 
 export const builtinDefaultAiRewrite = {
-  "temperature": 0.4,
-  "topP": 1,
-  "topK": 0,
-  "frequencyPenalty": 0,
-  "presencePenalty": 0,
-  "repetitionPenalty": 1,
-  "maxTokens": 10000,
-  "timeoutMs": 120000,
-  "maxRetries": 2,
-  "maxItemsPerRequest": 10,
-  "maxContextChars": 12000,
   "promptProtocolVersion": 10
 };

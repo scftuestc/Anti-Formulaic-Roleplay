@@ -417,6 +417,21 @@ export function normalizeAiSamplingSettings(value = {}) {
     };
 }
 
+// One API profile owns the sampling and request limits used by both rewrite paths.
+export function normalizeAiGenerationSettings(value = {}) {
+    const limit = (key, min, max) => {
+        const parsed = Number(value?.[key]);
+        return Number.isFinite(parsed) ? Math.min(Math.max(Math.round(parsed), min), max) : defaultAiRewriteSettings[key];
+    };
+    return {
+        ...normalizeAiSamplingSettings(value),
+        timeoutMs: limit('timeoutMs', 1000, 120000),
+        maxRetries: limit('maxRetries', 0, 5),
+        maxItemsPerRequest: limit('maxItemsPerRequest', 1, Infinity),
+        maxContextChars: limit('maxContextChars', 1000, 60000),
+    };
+}
+
 export const defaultSettings = {
     rules: [],
     presets: {},
@@ -446,7 +461,7 @@ export const defaultSettings = {
         main: false,
         deepClean: false,
     },
-    aiRewrite: { ...defaultAiRewriteSettings, samplingOverrides: {} },
+    aiRewrite: { ...defaultAiRewriteSettings },
     legacySettingsCopied: false,
 };
 

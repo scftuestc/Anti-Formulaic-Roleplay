@@ -1,62 +1,25 @@
-import { aiRewritePromptProtocolVersion, defaultAiRewriteSettings, migrateKnownAiRewritePrompt, normalizeAiSamplingSettings } from '../settings/defaults.js';
+import { aiRewritePromptProtocolVersion, defaultAiRewriteSettings, migrateKnownAiRewritePrompt } from '../settings/defaults.js';
 import { cloneJson } from '../util/primitives.js';
 
 // Preset serialization and AI-setting snapshot semantics.
 
 export const deepClone = cloneJson;
 
-function clampNumberSetting(value, min, max, fallback) {
-    const parsed = Number(value);
-    if (!Number.isFinite(parsed)) return fallback;
-    return Math.min(Math.max(parsed, min), max);
-}
-
-function clampIntegerSetting(value, min, max, fallback) {
-    return Math.round(clampNumberSetting(value, min, max, fallback));
-}
-
-function normalizePositiveIntegerSetting(value, fallback) {
-    const parsed = Number(value);
-    return Number.isFinite(parsed) ? Math.max(Math.round(parsed), 1) : fallback;
-}
-
-// Persist only explicit fields. Missing values follow the API, including after export/import.
-export function normalizeSamplingOverrides(value) {
-    const normalized = normalizeAiSamplingSettings(value);
-    for (const key of Object.keys(normalized)) {
-        const raw = value?.[key];
-        const numeric = typeof raw === 'string' && raw.trim() ? Number(raw) : raw;
-        if (!Number.isFinite(numeric)) delete normalized[key];
-    }
-    return normalized;
-}
-
-export function resolveAiSamplingSettings(aiSettings, overrides = aiSettings?.samplingOverrides) {
-    return { ...normalizeAiSamplingSettings(aiSettings), ...normalizeSamplingOverrides(overrides) };
-}
-
 export function normalizePresetAiRewriteSettings(value) {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
     return {
-        ...normalizeSamplingOverrides(value.samplingOverrides ?? value),
-        timeoutMs: clampIntegerSetting(value.timeoutMs, 1000, 120000, defaultAiRewriteSettings.timeoutMs),
-        maxRetries: clampIntegerSetting(value.maxRetries, 0, 5, defaultAiRewriteSettings.maxRetries),
-        maxItemsPerRequest: normalizePositiveIntegerSetting(value.maxItemsPerRequest, defaultAiRewriteSettings.maxItemsPerRequest),
-        maxContextChars: clampIntegerSetting(value.maxContextChars, 1000, 60000, defaultAiRewriteSettings.maxContextChars),
         promptTemplate: migrateKnownAiRewritePrompt(value.promptTemplate) || defaultAiRewriteSettings.promptTemplate,
         promptProtocolVersion: aiRewritePromptProtocolVersion,
     };
 }
 
-// Live flat fields belong to the API draft. Rule entries use their historical flat format.
+// Rule sets own their instructions. Connection and generation settings stay with the API profile.
 export function applyPresetAiSettings(settings, presetAiRewrite) {
-    const current = settings.aiRewrite;
     settings.aiRewrite = {
         ...defaultAiRewriteSettings,
-        ...current,
-        ...presetAiRewrite,
-        ...normalizeAiSamplingSettings(current),
-        samplingOverrides: normalizeSamplingOverrides(presetAiRewrite),
+        ...settings.aiRewrite,
+        promptTemplate: presetAiRewrite.promptTemplate,
+        promptProtocolVersion: presetAiRewrite.promptProtocolVersion,
         globalPromptMigrationDecisionMade: true,
     };
 }

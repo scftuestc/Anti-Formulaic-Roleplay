@@ -63,6 +63,14 @@
                                     <button type="button" class="blai-home-danger-action" id="blai-preset-delete"><i class="fas fa-trash" aria-hidden="true"></i><span>删除</span></button>
                                 </div>
                             </div>
+                            <details class="blai-ai-request-options">
+                                <summary id="blai-ai-prompt-title">规则集提示词</summary>
+                                <div class="blai-ai-helper-row">
+                                    <small>用于当前规则集中的所有 AI 改写，可在单条规则中补充要求。修改后请保存当前规则集。</small>
+                                    <button id="blai-ai-prompt-expand" type="button" class="blai-ai-icon-button" title="全屏编辑规则集提示词" aria-label="全屏编辑规则集提示词"><i class="fas fa-expand" aria-hidden="true"></i></button>
+                                </div>
+                                <textarea id="blai-ai-prompt" class="blai-textarea blai-ai-prompt-input" rows="8" aria-labelledby="blai-ai-prompt-title"></textarea>
+                            </details>
                         </section>
 
                         <div class="blai-home-sticky-controls">
@@ -129,7 +137,7 @@
                                                     <select id="blai-ai-api-preset" class="blai-select-box" aria-label="API 预设"></select>
                                                     <span class="blai-ai-api-preset-actions">
                                                         <button type="button" id="blai-ai-api-preset-new" class="blai-ai-icon-button" title="将当前 API 配置另存为新 API 预设" aria-label="将当前 API 配置另存为新 API 预设"><i class="fas fa-plus" aria-hidden="true"></i></button>
-                                                        <button type="button" id="blai-ai-api-preset-save" class="blai-ai-icon-button" title="保存当前 API 配置" aria-label="保存当前 API 配置"><i class="fas fa-save" aria-hidden="true"></i></button>
+                                                        <button type="button" id="blai-ai-api-preset-save" class="blai-ai-icon-button" title="保存 API 预设" aria-label="保存 API 预设"><i class="fas fa-save" aria-hidden="true"></i></button>
                                                         <button type="button" id="blai-ai-api-preset-edit" class="blai-ai-icon-button" title="重命名当前 API 预设" aria-label="重命名当前 API 预设"><i class="fas fa-pen" aria-hidden="true"></i></button>
                                                         <button type="button" id="blai-ai-api-preset-delete" class="blai-ai-icon-button" title="删除当前 API 预设" aria-label="删除当前 API 预设"><i class="fas fa-trash" aria-hidden="true"></i></button>
                                                     </span>
@@ -200,7 +208,7 @@
                                             </label>
                                             <button id="blai-ai-generation-open" type="button" class="blai-ai-generation-open" aria-haspopup="dialog" aria-controls="blai-ai-generation-modal" aria-expanded="false">
                                                 <span><i class="fas fa-sliders" aria-hidden="true"></i>高级生成参数</span>
-                                                <small>查看生效参数，设置当前规则集的覆盖值。</small>
+                                                <small>查看请求参数，调整采样、重试和批量设置。</small>
                                             </button>
                                         </div>
                                         <details class="blai-ai-request-options">
@@ -220,18 +228,6 @@
                                         </details>
                                         <p id="blai-ai-http-warning" class="blai-ai-warning" hidden>非本地 HTTP 地址不安全，建议使用 HTTPS 或本地代理。</p>
                                     </section>
-
-                                    <section class="blai-ai-section" aria-labelledby="blai-ai-prompt-title">
-                                        <header class="blai-ai-section-header">
-                                            <div>
-                                                <h2 id="blai-ai-prompt-title">全局提示词</h2>
-                                                <p>应用于所有 AI 改写规则的全局提示，将与特定规则的提示词合并。</p>
-                                            </div>
-                                            <button id="blai-ai-prompt-expand" type="button" class="blai-ai-icon-button" title="展开编辑全局提示词" aria-label="展开编辑全局提示词"><i class="fas fa-expand" aria-hidden="true"></i></button>
-                                        </header>
-                                        <textarea id="blai-ai-prompt" class="blai-textarea blai-ai-prompt-input" rows="8" aria-label="全局提示词"></textarea>
-                                    </section>
-
                                 </main>
 
                                 <aside class="blai-ai-secondary-column">
@@ -239,28 +235,13 @@
                                         <header class="blai-ai-section-header">
                                             <div>
                                                 <h2 id="blai-ai-generation-title">生成参数</h2>
-                                                <p>规则集可单独调整参数，未填写的项跟随 API 默认值。</p>
+                                                <p>普通改写和深度清理共用。修改后请保存 API 预设。</p>
                                             </div>
                                         </header>
                                         <p class="blai-ai-helper-row"><small>本次请求 · <span id="blai-ai-sampling-preview"></span></small></p>
-                                        <details class="blai-ai-request-options">
-                                            <summary>当前规则集覆盖 · <span id="blai-ai-override-count"></span></summary>
-                                            <p class="blai-ai-helper-row"><small>留空跟随 API，灰字为默认值。Max Tokens 填 0 使用接口默认上限。修改后记得保存当前规则集。</small></p>
-                                            <div class="blai-ai-parameter-grid">
-                                                <label class="blai-ai-control"><span class="blai-ai-control-label">温度</span><input type="number" id="blai-ai-temperature-override" class="blai-input" min="0" max="2" step="0.05"></label>
-                                                <label class="blai-ai-control"><span class="blai-ai-control-label">Top P</span><input type="number" id="blai-ai-top-p-override" class="blai-input" min="0" max="1" step="0.01"></label>
-                                                <label class="blai-ai-control"><span class="blai-ai-control-label">Top K</span><input type="number" id="blai-ai-top-k-override" class="blai-input" min="0" max="500" step="1"></label>
-                                                <label class="blai-ai-control"><span class="blai-ai-control-label">Max Tokens</span><input type="number" id="blai-ai-max-tokens-override" class="blai-input" min="0" max="65536" step="1"></label>
-                                                <label class="blai-ai-control"><span class="blai-ai-control-label">频率惩罚</span><input type="number" id="blai-ai-frequency-penalty-override" class="blai-input" min="-2" max="2" step="0.01"></label>
-                                                <label class="blai-ai-control"><span class="blai-ai-control-label">存在惩罚</span><input type="number" id="blai-ai-presence-penalty-override" class="blai-input" min="-2" max="2" step="0.01"></label>
-                                                <label class="blai-ai-control"><span class="blai-ai-control-label">重复惩罚</span><input type="number" id="blai-ai-repetition-penalty-override" class="blai-input" min="1" max="2" step="0.01"></label>
-                                                <button type="button" id="blai-ai-follow-api" class="blai-secondary-btn">全部跟随 API</button>
-                                            </div>
-                                        </details>
-                                        <h3 class="blai-ai-control-label">API 默认值</h3>
                                         <div id="blai-ai-api-defaults" class="blai-ai-parameter-grid">
                                             <label class="blai-ai-control blai-temperature-field">
-                                                <span class="blai-ai-control-label">温度（API）</span>
+                                                <span class="blai-ai-control-label">温度</span>
                                                 <input type="number" id="blai-ai-temperature" class="blai-input" min="0" max="2" step="0.05">
                                             </label>
                                             <label class="blai-ai-control" title="控制候选 token 的累计概率范围，越低越保守"><span class="blai-ai-control-label">Top P</span><input type="number" id="blai-ai-top-p" class="blai-input" min="0" max="1" step="0.01"></label>
@@ -270,7 +251,7 @@
                                             <label class="blai-ai-control" title="降低模型谈论已经出现过的主题；标准范围为 -2 到 2"><span class="blai-ai-control-label">Pres Pen (存在惩罚)</span><input type="number" id="blai-ai-presence-penalty" class="blai-input" min="-2" max="2" step="0.01"></label>
                                             <label class="blai-ai-control" title="部分兼容接口支持；1 表示不额外启用"><span class="blai-ai-control-label">Rep Pen (重复惩罚)</span><input type="number" id="blai-ai-repetition-penalty" class="blai-input" min="1" max="2" step="0.01"></label>
                                         </div>
-                                        <h3 class="blai-ai-control-label">规则集请求设置</h3>
+                                        <h3 class="blai-ai-control-label">请求设置</h3>
                                         <div class="blai-ai-parameter-grid">
                                             <label class="blai-ai-control"><span class="blai-ai-control-label">失败重试 (次)</span><input type="number" id="blai-ai-max-retries" class="blai-input" min="0" max="5" step="1"></label>
                                             <label class="blai-ai-control"><span class="blai-ai-control-label">超时时间 (s)</span><input type="number" id="blai-ai-timeout" class="blai-input" min="1" max="120" step="1"></label>
@@ -585,7 +566,7 @@
                     <div class="blai-ai-generation-modal-head">
                         <div>
                             <h3 id="blai-ai-generation-modal-title"><i class="fas fa-sliders" aria-hidden="true"></i>高级生成参数</h3>
-                            <p>规则集覆盖优先，留空跟随 API 默认值。</p>
+                            <p>修改后请返回 AI 页面保存 API 预设。</p>
                         </div>
                         <button id="blai-ai-generation-modal-close" type="button" class="blai-icon-btn" title="关闭" aria-label="关闭高级生成参数">
                             <i class="fas fa-times" aria-hidden="true"></i>
@@ -680,14 +661,14 @@
             <div class="blai-modal-card blai-ai-prompt-modal-card" role="dialog" aria-modal="true" aria-labelledby="blai-ai-prompt-modal-title">
                 <div class="blai-ai-prompt-modal-head">
                     <div class="blai-ai-prompt-modal-title">
-                        <h3 id="blai-ai-prompt-modal-title"><i class="fas fa-pen-to-square"></i> 全局 Prompt template</h3>
-                        <p>用于所有 AI 改写项；单条规则可在编辑弹窗里追加专用要求。</p>
+                        <h3 id="blai-ai-prompt-modal-title"><i class="fas fa-pen-to-square"></i> 规则集提示词</h3>
+                        <p>用于当前规则集中的所有 AI 改写。单条规则可追加专用要求。</p>
                     </div>
-                    <button id="blai-ai-prompt-modal-close" type="button" class="blai-icon-btn" title="关闭" aria-label="关闭全局 Prompt template 编辑器">
+                    <button id="blai-ai-prompt-modal-close" type="button" class="blai-icon-btn" title="关闭" aria-label="关闭规则集提示词 编辑器">
                         <i class="fas fa-times"></i>
                     </button>
                 </div>
-                <textarea id="blai-ai-prompt-expanded" class="blai-textarea blai-ai-prompt-expanded" aria-label="全屏编辑全局 Prompt template"></textarea>
+                <textarea id="blai-ai-prompt-expanded" class="blai-textarea blai-ai-prompt-expanded" aria-label="全屏编辑规则集提示词"></textarea>
                 <div class="blai-modal-actions blai-ai-prompt-modal-actions">
                     <button id="blai-ai-prompt-modal-cancel" type="button" class="blai-secondary-btn">关闭</button>
                     <button id="blai-ai-prompt-modal-apply" type="button" class="blai-primary-btn"><i class="fas fa-check"></i> 应用</button>
@@ -879,7 +860,7 @@
 
                     <div id="blai-modal-sub-ai-prompt-field" class="blai-subrule-field" style="margin-bottom: 12px;" hidden>
                         <label class="blai-field-label" style="margin-bottom: 6px; font-weight: 600;">单条改写要求 (可选)</label>
-                        <textarea id="blai-modal-sub-ai-prompt" class="blai-textarea" rows="4" placeholder="只写这条规则命中时的特殊处理。可分情况说明：命中 A 组时只弱化不删除；命中 B 组时保留语气词；留空则只使用 AI 设置里的全局提示词。" style="background: var(--bg-surface) !important; border: none !important; border-radius: 8px !important; font-size: calc(14px * var(--blai-ui-font-scale, 1)) !important; padding: 10px 14px !important;"></textarea>
+                        <textarea id="blai-modal-sub-ai-prompt" class="blai-textarea" rows="4" placeholder="只写这条规则命中时的特殊处理。可分情况说明：命中 A 组时只弱化不删除；命中 B 组时保留语气词；留空则只使用规则集提示词。" style="background: var(--bg-surface) !important; border: none !important; border-radius: 8px !important; font-size: calc(14px * var(--blai-ui-font-scale, 1)) !important; padding: 10px 14px !important;"></textarea>
                         <div id="blai-modal-sub-ai-prompt-hint" class="blai-subrule-mode-hint" aria-live="polite"></div>
                     </div>
 

@@ -1,31 +1,38 @@
 /**
  * Owns AI provider and generation settings interactions.
  */
-import { defaultAiRewriteSettings, extensionName, normalizeAiSamplingSettings } from '../settings/defaults.js';
+import { defaultAiRewriteSettings, extensionName, normalizeAiGenerationSettings } from '../settings/defaults.js';
 import { getAppContext } from '../host/appContext.js';
 import { parseScopeTagInput } from '../scope/model.js';
 import { confirmAction, showToast } from '../ui/notifications.js';
 import { closeModal, openModal } from '../ui/modal.js';
 import { injectDiffButtons } from '../diff/view.js';
-import { samplingFields, syncAiSamplingUI, syncPresetAiRewriteGenerationSettingsUI, syncPresetSaveStateUI } from '../presets/view.js';
-import { getCurrentPresetAiRewriteSettings } from '../presets/model.js';
+import { syncPresetPromptUI, syncPresetSaveStateUI } from '../presets/view.js';
+import { formatAiSamplingPreview } from './samplingPreview.js';
 import { normalizeAiApiPresetEntry, syncAiApiPresetLabel } from './apiPresets.js';
 import { bindAiApiPresetEvents, syncAiApiPresetSelect } from './apiPresetEvents.js';
 import { resetAiApiCheckState, runAiModelsHealthCheck, syncAiModelControl } from './modelList.js';
 import { aiProviders, getAiProvider, getAiProviderIssue, getDeepSeekModes, resolveAiEndpoint, snapshotAiConnection } from './providers.js';
 import { parseAiRequestOptions } from './requestOptions.js';
 
-// API defaults and explicit ruleset overrides have separate save indicators.
 const apiPresetKeys = new Set(Object.keys(normalizeAiApiPresetEntry(defaultAiRewriteSettings)));
-const rulesetKeys = new Set([...Object.keys(getCurrentPresetAiRewriteSettings({})), 'samplingOverrides']);
-const samplingKeys = new Set(Object.values(samplingFields));
 const numericFields = {
-    ...samplingFields,
+    'blai-ai-temperature': 'temperature',
+    'blai-ai-top-p': 'topP',
+    'blai-ai-top-k': 'topK',
+    'blai-ai-frequency-penalty': 'frequencyPenalty',
+    'blai-ai-presence-penalty': 'presencePenalty',
+    'blai-ai-repetition-penalty': 'repetitionPenalty',
+    'blai-ai-max-tokens': 'maxTokens',
     'blai-ai-timeout': 'timeoutMs',
     'blai-ai-max-retries': 'maxRetries',
     'blai-ai-max-items': 'maxItemsPerRequest',
     'blai-ai-max-context': 'maxContextChars',
 };
+
+function syncSamplingPreview(aiSettings) {
+    $('#blai-ai-sampling-preview').text(formatAiSamplingPreview(aiSettings));
+}
 
 export function bindAiSettingsEvents() {
     const { extension_settings, saveSettingsDebounced } = getAppContext();
@@ -83,7 +90,13 @@ export function bindAiSettingsEvents() {
         syncXmlScope();
         syncEnabledState();
         syncAiApiPresetSelect(aiSettings);
-        syncPresetAiRewriteGenerationSettingsUI(settings);
+        $('#blai-ai-protect-comments').prop('checked', aiSettings.protectXmlComments === true);
+        for (const [id, key] of Object.entries(numericFields)) {
+            const field = $(`#${id}`);
+            if (!field.is(':focus')) field.val(key === 'timeoutMs' ? Math.round(aiSettings[key] / 1000) : aiSettings[key]);
+        }
+        syncSamplingPreview(aiSettings);
+        syncPresetPromptUI(settings);
         syncPresetSaveStateUI({ aiOnly });
     };
     const updateAiRewriteSetting = (key, value) => {
@@ -102,10 +115,8 @@ export function bindAiSettingsEvents() {
             syncRequestOptionsValidation(aiSettings);
         }
         if (apiPresetKeys.has(key)) syncAiApiPresetLabel(aiSettings);
-        if (rulesetKeys.has(key)) syncPresetSaveStateUI({ aiOnly: true });
-        if (samplingKeys.has(key) || ['samplingOverrides', 'model', 'thinkingMode', 'excludedParameters', 'additionalParameters', 'streamingEnabled'].includes(key)) {
-            syncAiSamplingUI(aiSettings, key);
-        }
+        if (key === 'promptTemplate') syncPresetSaveStateUI({ aiOnly: true });
+        if (apiPresetKeys.has(key) && !['baseUrl', 'apiKey', 'xmlScopeTag'].includes(key)) syncSamplingPreview(aiSettings);
         saveSettingsDebounced();
     };
     const openAiPromptEditor = () => {
@@ -209,7 +220,7 @@ export function bindAiSettingsEvents() {
         }), { activeApiPreset: '', modelOptions: [] });
         syncConnectionUI(aiSettings);
         syncAiApiPresetSelect(aiSettings);
-        syncAiSamplingUI(aiSettings);
+        syncSamplingPreview(aiSettings);
         saveSettingsDebounced();
     });
 
@@ -262,30 +273,12 @@ export function bindAiSettingsEvents() {
         if (event.type === 'change') syncAiModelControl(settings.aiRewrite);
     });
 
-    const overrideSelector = Object.keys(samplingFields).map(id => `#${id}-override`).join(', ');
-    $(document).off('input change', overrideSelector).on('input change', overrideSelector, function(event) {
-        const key = samplingFields[this.id.replace(/-override$/, '')];
-        const raw = $(this).val();
-        const overrides = { ...settings.aiRewrite.samplingOverrides };
-        if (raw === '') delete overrides[key];
-        else overrides[key] = normalizeAiSamplingSettings({ [key]: raw })[key];
-        if (event.type === 'change') $(this).val(overrides[key] ?? '');
-        if (overrides[key] !== settings.aiRewrite.samplingOverrides?.[key]) updateAiRewriteSetting('samplingOverrides', overrides);
-    });
-
-    $(document).off('click', '#blai-ai-follow-api').on('click', '#blai-ai-follow-api', function() {
-        updateAiRewriteSetting('samplingOverrides', {});
-    });
-
     const numericSelector = Object.keys(numericFields).map(id => `#${id}`).join(', ');
     $(document).off('input change', numericSelector).on('input change', numericSelector, function(event) {
         const key = numericFields[this.id];
         const value = Number($(this).val());
-        const normalizedValue = samplingKeys.has(key)
-            ? normalizeAiSamplingSettings({ [key]: value })[key]
-            : key === 'timeoutMs'
-            ? Math.min(Math.max(Math.round(value || 0), 1), 120) * 1000
-            : value;
+        const raw = key === 'timeoutMs' ? Math.round(value) * 1000 : value;
+        const normalizedValue = normalizeAiGenerationSettings({ [key]: raw })[key];
         updateAiRewriteSetting(key, normalizedValue);
         if (event.type === 'change') $(this).val(key === 'timeoutMs' ? normalizedValue / 1000 : normalizedValue);
     });

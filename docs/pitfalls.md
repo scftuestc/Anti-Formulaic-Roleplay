@@ -143,7 +143,7 @@
   - `shouldAbortDeepCleanDirectApply` 在当前批次写入全部失败时中止。直接写入与预处理错误由外层统一上报。异常中止与主动停止都在清理运行前汇总各批回执，单列无回执项，不将其计入保留原文。错误页保留此前已应用的项数和失败资源明细。诊断保留 `direct_apply_all_failed`，不保存资源明细。本地存储不可用或配额耗尽时仍返回汇总或错误。
   - 直接应用和审核应用停止时等待当前单元返回，按回执区分已应用、失败或需复核。因停止而取消的写入不计失败。停止时有失败才记 `stopped_with_failures`，主动停止不覆盖最近成功记录。
 - **排查“输出达到长度限制”**　若同一请求的 `finishReason=length`、`contentType=reasoning_only`、`contentLength=0`，且推理与输出 token 计数相等并大于零，说明本次生成只产生了推理，未返回改写正文。完成页和诊断根据最近失败记录提示关闭思考，AI 上下文按单次请求提示。保留 `output_truncated` 计数，不自动拆批。“稳定”限制每批内容和目标数量，无法限制推理用量。仅凭 `length` 或导出统计无法确定上限由哪一层设置。
-  - 切换 API 预设只影响未覆盖的采样项。先核对「当前规则集覆盖」和深度清理的请求预览。Max Tokens 留空跟随 API，填 0 则不指定上限。旧规则集可能仍显式指定 10000。对照[请求诊断](architecture.md#6-深度清理)中的合并值和请求值，检查附加参数覆盖与排除。旧记录缺少这些字段时不推算。
+  - 先核对「AI → 生成参数」与深度清理的请求预览。Max Tokens 填 0 时插件默认不指定上限，切换规则集不会改变它。对照[请求诊断](architecture.md#6-深度清理)中的设置值和请求值，检查附加参数与排除字段。旧记录缺少这些字段时不推算。
   - 使用 DeepSeek 官方接口时，可选 DeepSeek 模板并关闭思考后小范围复测。`custom` 连接不会按模型名自动套用模板，需核对附加参数及中转是否支持关闭思考。
 - **回归**：`tests/deep-clean-summary.mjs`、`tests/deep-clean-view.mjs`、`tests/deep-clean-write-lifecycle.mjs`、`tests/deep-clean-execution.mjs`、`tests/ai-transport.mjs`。
 - **禁止**：把写入失败归入保留原文，或把所有 AI 失败项都算成保留原文。
@@ -236,9 +236,9 @@
 
 ## P-20 自动预设绑定绕过未保存检查
 
-- **现象**：切换角色卡或 SillyTavern 对话补全预设时，自动绑定直接替换当前规则和 AI 配置，当前预设里尚未保存的改动被静默丢弃。
+- **现象**：切换角色卡或 SillyTavern 对话补全预设时，自动绑定直接替换当前规则和提示词，当前预设里尚未保存的改动被静默丢弃。
 - **根因**：`presets/application.js` 的 `applyCharacterPresetBinding` 只比较目标预设名，没有调用 `hasActivePresetUnsavedChanges`；手动切换有确认，自动路径没有。
-- **当前防护**：自动绑定在切换前检查未保存改动；有改动时用 `showRiskConfirmModal` 询问是否先保存。确认后复核当前预设和绑定目标未变化，再把当前规则和 AI 生成配置写回当前预设并保存，最后应用绑定；取消或确认期间上下文已变化则保留当前规则、跳过本次自动绑定，并更新绑定签名避免同一上下文反复提示。
+- **当前防护**：自动绑定在切换前检查未保存改动；有改动时用 `showRiskConfirmModal` 询问是否先保存。确认后复核当前预设和绑定目标未变化，再把当前规则和提示词写回当前预设并保存，最后应用绑定；取消或确认期间上下文已变化则保留当前规则、跳过本次自动绑定，并更新绑定签名避免同一上下文反复提示。
 - **回归**：`tests/presets.mjs` 覆盖保存后切换、取消保留、确认期间换预设、无改动直接切换和补全预设绑定。
 - **禁止**：静默覆盖未保存改动；在确认前先 `applyPresetByName`；在该路径新增裸 `confirm`。
 - **剩余风险**：确认期间快速连续切换聊天时，绑定按队列串行处理，后一次可能再次询问；真实宿主中模态与聊天切换事件的交互未实测。
@@ -247,8 +247,8 @@
 
 - **现象**：深度清理请求固定 300 秒超时，用户把 AI 超时调短也不生效；停止深度清理时用空 `generation_id` 调用 `stopGenerationById`，可能停错生成或停不掉。
 - **根因**：旧路径固定超时，生成配置没有携带请求 ID，取消时也未排除空 ID。
-- **当前防护**：`deepClean/aiProcessing.js` 取冻结预设的 `timeoutMs`（1–120 秒），每个请求生成独立 `veridis-deep-clean-*` ID。`aiRewrite/generation.js` 的 `callAiRewriteGenerateRaw` 仅在助手传输中按非空 ID 调用 `stopGenerationById`。
-- **回归**：`tests/streaming.mjs` 覆盖预设超时。`tests/ai-transport.mjs` 覆盖空 ID 不停止、按 ID 精确停止。主聊天生成期间通过 `requestDeepCleanStop` 停止后台请求，核对主聊天状态和下一请求是否发出。代理路径直接统计助手全局对象读取次数，避免访问异常被捕获后漏报。
+- **当前防护**：`deepClean/aiProcessing.js` 取冻结 API 设置的 `timeoutMs`（1–120 秒），每个请求生成独立 `veridis-deep-clean-*` ID。`aiRewrite/generation.js` 的 `callAiRewriteGenerateRaw` 仅在助手传输中按非空 ID 调用 `stopGenerationById`。
+- **回归**：`tests/streaming.mjs` 覆盖 API 预设超时。`tests/ai-transport.mjs` 覆盖空 ID 不停止、按 ID 精确停止。主聊天生成期间通过 `requestDeepCleanStop` 停止后台请求，核对主聊天状态和下一请求是否发出。代理路径直接统计助手全局对象读取次数，避免访问异常被捕获后漏报。
 - **禁止**：恢复固定 300 秒；用空 id 调 stop；在代理传输里依赖 `stopGenerationById`。
 - **剩余风险**：真实 TavernHelper 是否按 id 精确停止、超时后宿主是否立即中断上游均未实测；代理路径仍只依赖 fetch abort。
 

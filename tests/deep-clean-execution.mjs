@@ -22,8 +22,7 @@ function aiConnection(overrides = {}) {
 
 function recoveryRun(sources, maxRetries = 2) {
     const run = planningRun(sources);
-    run.input.aiConnection = aiConnection();
-    run.input.preset.aiRewrite.maxRetries = maxRetries;
+    run.input.aiConnection = aiConnection({ maxRetries });
     run.aiRequestPlan = planDeepCleanAiRequests(run);
     return run;
 }
@@ -247,9 +246,7 @@ test('Deep Clean records actual proxy calls independently and keeps only safe fa
     clearAiCommunicationRecords('deep-clean');
     t.after(() => clearAiCommunicationRecords('deep-clean'));
     const run = planningRun(['A', 'B']);
-    run.input.aiConnection = aiConnection({ apiKey: 'privateKey' });
-    run.input.preset.aiRewrite.maxRetries = 0;
-    run.input.preset.aiRewrite.maxItemsPerRequest = 1;
+    run.input.aiConnection = aiConnection({ apiKey: 'privateKey', maxRetries: 0, maxItemsPerRequest: 1 });
     run.aiRequestPlan = planDeepCleanAiRequests(run);
     const prompts = run.aiRequestPlan.requests.map(request => renderDeepCleanAiRequest(run, request).prompt);
     const reply = '{"item-0-hit-1":"X"}';
@@ -275,38 +272,42 @@ test('Deep Clean records actual proxy calls independently and keeps only safe fa
     assert.deepEqual(getAiCommunicationExportRecords(), []);
 });
 
-test('ordinary and Deep Clean requests freeze the same active overrides and inherit the remaining API settings', async t => {
+test('ordinary and Deep Clean requests freeze the same API settings while the selected ruleset supplies its own prompt', async t => {
     const calls = installProxyReplies(t, [proxyReply('{"item-0-hit-1":"B"}')]);
     const settings = getSettings();
     settings.activePreset = 'active';
-    settings.presets = { active: { aiRewrite: { maxTokens: 10000 } }, other: { aiRewrite: { topK: 17 } } };
+    settings.presets = {
+        active: { aiRewrite: { maxTokens: 10000 } },
+        other: { aiRewrite: { promptTemplate: 'selected prompt', topK: 17, maxRetries: 4 } },
+    };
     const ai = settings.aiRewrite;
-    Object.assign(ai, aiConnection({ maxTokens: 4200, topP: 0.7, samplingOverrides: { maxTokens: 0, temperature: 0 } }));
+    const generation = { maxTokens: 0, temperature: 0, topP: 0.7, topK: 8, frequencyPenalty: 0.2, presencePenalty: 0.1,
+        repetitionPenalty: 1.2, timeoutMs: 32000, maxRetries: 0, maxItemsPerRequest: 9, maxContextChars: 6400 };
+    Object.assign(ai, aiConnection(generation));
     const ordinary = snapshotAiRewriteTaskSettings(settings, ai).aiSettings;
     const run = planningRun(['A']);
     const freeze = presetName => freezeDeepCleanInput({ ...run.input, presetName, characterKeys: [], chatKeys: [], personaKeys: [], worldBookKeys: [] });
-    const other = freeze('other').preset.aiRewrite;
-    assert.equal(other.maxTokens, 4200);
-    assert.equal(other.topK, 17);
-    run.input = freeze('active');
+    const active = freeze('active');
+    run.input = freeze('other');
     ai.topP = 0.4;
-    ai.samplingOverrides.maxTokens = 200;
-    for (const snapshot of [ordinary, run.input.preset.aiRewrite]) {
-        assert.equal(snapshot.maxTokens, 0);
-        assert.equal(snapshot.temperature, 0);
-        assert.equal(snapshot.topP, 0.7);
+    ai.maxTokens = 200;
+    settings.presets.other.aiRewrite.promptTemplate = 'edited';
+    for (const snapshot of [ordinary, active.aiConnection, run.input.aiConnection]) {
+        for (const [key, value] of Object.entries(generation)) assert.equal(snapshot[key], value, key);
     }
+    assert.equal('temperature' in run.input.preset.aiRewrite, false);
     assert.equal(settings.presets.active.aiRewrite.maxTokens, 10000);
     run.aiRequestPlan = planDeepCleanAiRequests(run);
     const result = await executeDeepCleanAiRequests(run);
     assert.equal(result.aiRequestSettings.configuredMaxTokens, 0);
     assert.equal(result.aiRequestSettings.requestMaxTokens, 'unset');
     const [body] = calls;
+    assert.match(body.messages[0].content, /selected prompt/);
     assert.equal(body.top_p, 0.7);
     assert.equal(body.temperature, 0);
 });
 
-test('Deep Clean reports the saved ruleset limit separately from an unsaved zero and request overrides', async t => {
+test('Deep Clean diagnostics report the API output limit separately from request overrides and exclusions', async t => {
     const preset = { aiRewrite: { maxTokens: 10000 } };
     const aiRewrite = aiConnection({ providerId: 'deepseek', baseUrl: 'https://api.deepseek.com',
         thinkingMode: 'max', maxTokens: 0, apiKey: 'private' });
@@ -319,13 +320,12 @@ test('Deep Clean reports the saved ruleset limit separately from an unsaved zero
         calls.push(JSON.parse(options.body));
         return Response.json({ choices: [proxyReply('{"item-0-hit-1":"B"}')] });
     });
-    for (const [saved, additional, excluded, expected] of [
+    for (const [maxTokens, additional, excluded, expected] of [
         [10000, '', '', 10000], [0, '', '', 'unset'],
         [0, '{"max_tokens":400,"max_completion_tokens":77}', '', 400],
         [10000, '{"max_tokens":400}', 'max_tokens', 'unset'],
     ]) {
-        preset.aiRewrite.maxTokens = saved;
-        Object.assign(aiRewrite, { additionalParameters: additional, excludedParameters: excluded });
+        Object.assign(aiRewrite, { maxTokens, additionalParameters: additional, excludedParameters: excluded });
         const run = planningRun(['A']);
         run.input = freezeDeepCleanInput({ ...run.input, presetName: 'fixture', characterKeys: [], chatKeys: [], personaKeys: [], worldBookKeys: [] });
         run.aiRequestPlan = planDeepCleanAiRequests(run);
@@ -334,7 +334,7 @@ test('Deep Clean reports the saved ruleset limit separately from an unsaved zero
         assert.equal(JSON.parse(body.custom_include_body).max_tokens ?? body.max_tokens ?? 'unset', expected);
         const [record] = getAiCommunicationExportRecords('deep-clean');
         assert.equal(record.status, 'succeeded');
-        assert.equal(record.diagnostics.configuredMaxTokens, saved);
+        assert.equal(record.diagnostics.configuredMaxTokens, maxTokens);
         assert.equal(record.diagnostics.requestMaxTokens, expected);
         assert.equal(record.diagnostics.thinkingMode, 'max');
         assert.equal(record.diagnostics.requestMaxCompletionTokens, undefined);
@@ -374,11 +374,11 @@ test('clearing Deep Clean during a helper request hides the late response and sk
     assert.deepEqual(getAiCommunicationExportRecords('deep-clean'), []);
 });
 
-test('built-in Deep Clean packs 1232 targets in order and bounds the impact of one failed request', async t => {
+test('balanced Deep Clean packs 1232 targets in order and bounds the impact of one failed request', async t => {
     installFakeHost();
     const run = builtinPlanningRun([...Array(202).fill(3), ...Array(313).fill(2)]);
-    run.input.preset.aiRewrite.maxRetries = 0;
-    run.input.aiConnection = aiConnection();
+    run.input.aiBatchMode = 'balanced';
+    run.input.aiConnection = aiConnection({ maxRetries: 0, maxItemsPerRequest: 10 });
     run.aiRequestPlan = planDeepCleanAiRequests(run);
     const { requests } = run.aiRequestPlan;
     assert.equal(requests.length, 32);
@@ -396,15 +396,15 @@ test('built-in Deep Clean packs 1232 targets in order and bounds the impact of o
     assert.deepEqual(result.aiFailedItemIndexes, requests[0].itemIndexes);
     assert.equal(result.aiProposedResults.length, 515 - requests[0].itemIndexes.length);
     assert.deepEqual(result.aiFailureCounts, { invalid_json: 1 });
-    assert.equal(run.input.preset.aiRewrite.maxItemsPerRequest, 10);
+    assert.equal(run.input.aiConnection.maxItemsPerRequest, 10);
 });
 
 test('output grouping honors frozen provider overrides and exclusions without changing the sent limits', async t => {
     installFakeHost();
     const run = planningRun(['A', 'B']);
-    run.input.preset.aiRewrite.maxTokens = 100;
+    run.input.aiConnection = aiConnection({ maxTokens: 100 });
     const groups = (additionalParameters, excludedParameters = '') => {
-        run.input.aiConnection = aiConnection({ additionalParameters, excludedParameters });
+        Object.assign(run.input.aiConnection, { additionalParameters, excludedParameters });
         run.aiRequestPlan = planDeepCleanAiRequests(run);
         return run.aiRequestPlan.requests.map(request => request.itemIndexes);
     };
@@ -412,7 +412,7 @@ test('output grouping honors frozen provider overrides and exclusions without ch
     assert.deepEqual(groups('{"max_completion_tokens":25}'), [[0], [1]]);
     assert.deepEqual(groups('{"max_completion_tokens":25}', 'max_tokens'), [[0], [1]]);
     assert.deepEqual(groups('{"max_completion_tokens":25}', 'max_completion_tokens'), [[0, 1]]);
-    run.input.preset.aiRewrite.maxTokens = 25;
+    run.input.aiConnection.maxTokens = 25;
     assert.deepEqual(groups('{"max_completion_tokens":100}'), [[0], [1]]);
     assert.deepEqual(groups('{"max_tokens":25}', 'max_tokens'), [[0, 1]]);
     assert.deepEqual(groups('{"max_tokens":100}'), [[0, 1]]);
@@ -431,9 +431,7 @@ test('output grouping honors frozen provider overrides and exclusions without ch
 test('an indivisible item above the target limit runs alone and its failure stays in that request', async t => {
     installFakeHost();
     const run = planningRun(['A', 'BC', 'D']);
-    run.input.preset.aiRewrite.maxRetries = 0;
-    run.input.preset.aiRewrite.maxItemsPerRequest = 1;
-    run.input.aiConnection = aiConnection();
+    run.input.aiConnection = aiConnection({ maxRetries: 0, maxItemsPerRequest: 1 });
     const { rewriteItems } = run.programProposedResults[1];
     rewriteItems[0].matches.push({ projectedStart: 0, projectedEnd: 1, programFallbackText: 'F' });
     rewriteItems.push({ id: 'item-1-hit-2', text: 'C', start: 1, end: 2, matches: [] });
@@ -460,9 +458,8 @@ for (const failure of ['missing connection', 'rejection', 'timeout', 'stop']) {
         installFakeHost();
         t.mock.timers.enable({ apis: ['setTimeout'] });
         const run = planningRun(['A', 'B', 'C'.repeat(50_000)]);
-        run.input.preset.aiRewrite.timeoutMs = 1;
         if (failure !== 'missing connection') {
-            run.input.aiConnection = aiConnection();
+            run.input.aiConnection = aiConnection({ timeoutMs: 1000 });
         }
         for (const entry of run.programProposedResults) {
             entry.rewriteItems[0].matches.push({ projectedStart: 0, projectedEnd: 1, programFallbackText: 'F' });
@@ -506,8 +503,7 @@ for (const status of [401, 403]) {
     test('HTTP ' + status + ' stops later AI calls across batches of the same run only', async t => {
         installFakeHost();
         const run = planningRun(['A', 'B']);
-        run.input.aiConnection = aiConnection();
-        run.input.preset.aiRewrite.maxItemsPerRequest = 1;
+        run.input.aiConnection = aiConnection({ maxItemsPerRequest: 1 });
         run.programProposedResults[1].rewriteItems[0].matches.push({ projectedStart: 0, projectedEnd: 1, programFallbackText: 'F' });
         run.aiRequestPlan = planDeepCleanAiRequests(run);
         let calls = 0;
@@ -534,9 +530,7 @@ test('helper 429 backoff doubles up to 8 seconds and resets after a different re
     installFakeHost();
     t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 0 });
     const run = planningRun(Array(9).fill('A'));
-    run.input.preset.aiRewrite.maxRetries = 0;
-    run.input.preset.aiRewrite.maxItemsPerRequest = 1;
-    run.input.aiConnection = aiConnection();
+    run.input.aiConnection = aiConnection({ maxRetries: 0, maxItemsPerRequest: 1 });
     run.aiRequestPlan = planDeepCleanAiRequests(run);
     const times = [];
     t.after(installTavernHelper(async () => {
@@ -569,8 +563,7 @@ test('helper 429 backoff doubles up to 8 seconds and resets after a different re
 test('AI failure diagnostics distinguish transport, provider, response and target errors without retaining text', async t => {
     installFakeHost();
     const run = planningRun(['A', 'B']);
-    run.input.aiConnection = aiConnection({ apiKey: 'fixture-secret' });
-    run.input.preset.aiRewrite.maxRetries = 0;
+    run.input.aiConnection = aiConnection({ apiKey: 'fixture-secret', maxRetries: 0 });
     run.aiRequestPlan = planDeepCleanAiRequests(run);
     const prompt = renderDeepCleanAiRequest(run, run.aiRequestPlan.requests[0]).prompt;
     let reply;

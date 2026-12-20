@@ -18,10 +18,6 @@ export function isBuiltinPreset(name) {
     return String(name || '') === builtinPresetName;
 }
 
-export function usesBuiltinAiBatchSize(name, preset) {
-    return isBuiltinPreset(name) && preset?.aiRewrite?.maxItemsPerRequest === builtinDefaultAiRewrite.maxItemsPerRequest;
-}
-
 export function getPresetMutationBlockReason(name) {
     return isBuiltinPreset(name)
         ? `“${builtinPresetName}”是插件内置规则集，不能删除或重命名。`

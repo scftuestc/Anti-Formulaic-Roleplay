@@ -76,6 +76,7 @@ export function showResponsivePage(pageId = 'overview') {
         $(this).toggleClass('active', String($(this).attr('data-page-target') || '') === normalizedPage);
     });
     $popup.find('[data-title], #blai-responsive-title').text(title);
+    $popup.find('#blai-preset-save').prop('hidden', normalizedPage !== 'overview');
     $popup.find('#blai-responsive-description').text(description);
 }
 

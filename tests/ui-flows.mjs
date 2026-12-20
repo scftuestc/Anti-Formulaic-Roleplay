@@ -295,7 +295,7 @@ function installBatchFixture(t) {
     t.after(fixture.restore);
     const settings = getAppContext().extension_settings[extensionName];
     settings.rules = ['A', 'B', 'C'].map(name => ({ name, subRules: [] }));
-    settings.presets = { Other: { rules: [], aiRewrite: { temperature: 0.6 } } };
+    settings.presets = { Other: { rules: [], aiRewrite: { promptTemplate: 'Other instructions', temperature: 0.6 } } };
     const boxes = settings.rules.map((_, index) => ({ dataset: { index: String(index) }, checked: false }));
     document.querySelectorAll = selector => selector === '#blai-home-rule-grid .batch-item-checkbox' ? boxes : [];
     bindRuleEvents();
@@ -317,7 +317,8 @@ test('reversing groups keeps the selection for batch copy and move without repla
         $('#blai-transfer-target').val('Other');
         click('#blai-transfer-' + action);
         assert.equal(isModalOpen('#blai-rule-transfer-modal'), false);
-        assert.equal(settings.presets.Other.aiRewrite.temperature, 0.6);
+        assert.equal(settings.presets.Other.aiRewrite.promptTemplate, 'Other instructions');
+        assert.equal('temperature' in settings.presets.Other.aiRewrite, false);
     }
     assert.deepEqual(settings.rules.map(rule => rule.name), ['C']);
     assert.deepEqual(settings.presets.Other.rules.map(rule => rule.name), ['B', 'A', 'B', 'A']);

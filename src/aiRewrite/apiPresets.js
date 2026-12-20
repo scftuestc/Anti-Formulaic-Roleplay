@@ -1,5 +1,5 @@
 // API presets include sampling settings shared with rulesets, but never own prompts or rules.
-import { defaultAiRewriteSettings, normalizeAiSamplingSettings } from '../settings/defaults.js';
+import { defaultAiRewriteSettings, normalizeAiGenerationSettings } from '../settings/defaults.js';
 import { normalizeOptionalXmlTagNameInput } from '../scope/model.js';
 import { snapshotAiConnection } from './providers.js';
 
@@ -18,7 +18,7 @@ export function normalizeAiApiPresetEntry(value) {
     return {
         ...snapshotAiConnection(value),
         modelOptions: normalizeAiModelOptions(value.modelOptions, value.providerId),
-        ...normalizeAiSamplingSettings(value),
+        ...normalizeAiGenerationSettings(value),
         xmlScopeTag: normalizeOptionalXmlTagNameInput(value.xmlScopeTag, defaultAiRewriteSettings.xmlScopeTag),
     };
 }

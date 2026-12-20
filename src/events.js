@@ -78,7 +78,7 @@ export function bindEvents() {
 
     function closePurifier() {
         if (hasActivePresetUnsavedChanges()) {
-            if (confirm(`规则集 "${extension_settings[extensionName].activePreset}" 有未保存的规则或 AI 生成设置改动，是否保存？\n点击【确定】保存，点击【取消】直接关闭放弃改动。`)) {
+            if (confirm(`规则集 "${extension_settings[extensionName].activePreset}" 有未保存的规则或提示词改动，是否保存？\n点击【确定】保存，点击【取消】直接关闭放弃改动。`)) {
                 saveCurrentPreset();
             } else {
                 // 放弃保存时回滚到已保存状态，避免脏数据残留。

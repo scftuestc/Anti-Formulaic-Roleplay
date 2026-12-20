@@ -1,71 +1,22 @@
 /**
- * Owns Preset toolbar, binding, and preset-owned AI-generation DOM projection.
+ * Owns Preset toolbar, binding, and rule prompt projection.
  * This module does not own Preset selection, binding cleanup, or settings persistence.
  */
 import { defaultAiRewriteSettings, extensionName } from '../settings/defaults.js';
-import { syncAiApiPresetLabel } from '../aiRewrite/apiPresets.js';
-import { formatAiSamplingPreview } from '../aiRewrite/samplingPreview.js';
 import { getAppContext } from '../host/appContext.js';
 import { presetsRuntimeState, markPresetsUiDirty } from './state.js';
 import { getCurrentCharacterContext, getCurrentChatCompletionPresetName } from '../host/context.js';
 import { getPresetBindingInspection, getPresetBindingResolution, getPresetBindingUsage } from './bindings.js';
 import { isBuiltinPreset } from './builtin.js';
-import { hasPresetAiRewriteChanges, hasPresetRuleChanges, resolveAiSamplingSettings } from './model.js';
+import { hasPresetAiRewriteChanges, hasPresetRuleChanges } from './model.js';
 import { safeHtml } from '../ui/html.js';
 
-function getAiTimeoutSeconds(timeoutMs) {
-    const parsed = Number(timeoutMs);
-    const fallback = Number(defaultAiRewriteSettings.timeoutMs) || 120000;
-    const normalizedMs = Number.isFinite(parsed) ? parsed : fallback;
-    return Math.min(Math.max(Math.round(normalizedMs / 1000), 1), 120);
-}
-
-export const samplingFields = {
-    'blai-ai-temperature': 'temperature',
-    'blai-ai-top-p': 'topP',
-    'blai-ai-top-k': 'topK',
-    'blai-ai-frequency-penalty': 'frequencyPenalty',
-    'blai-ai-presence-penalty': 'presencePenalty',
-    'blai-ai-repetition-penalty': 'repetitionPenalty',
-    'blai-ai-max-tokens': 'maxTokens',
-};
-
-function setValueIfNotFocused(selector, value) {
-    const $field = $(selector);
-    if (!$field.is(':focus')) $field.val(value);
-}
-
-export function syncAiSamplingUI(aiSettings, changedKey) {
-    const overrides = aiSettings.samplingOverrides ?? {};
-    for (const [id, key] of Object.entries(samplingFields)) {
-        if (!changedKey || changedKey === key) {
-            setValueIfNotFocused(`#${id}`, aiSettings[key]);
-            $(`#${id}-override`).attr('placeholder', aiSettings[key]);
-        }
-        if (!changedKey || changedKey === 'samplingOverrides') setValueIfNotFocused(`#${id}-override`, overrides[key] ?? '');
+export function syncPresetPromptUI(settings) {
+    const prompt = settings.aiRewrite?.promptTemplate || defaultAiRewriteSettings.promptTemplate;
+    for (const selector of ['#blai-ai-prompt', '#blai-ai-prompt-expanded']) {
+        const field = $(selector);
+        if (!field.is(':focus')) field.val(prompt);
     }
-    if (!changedKey || changedKey === 'samplingOverrides') {
-        const count = Object.keys(overrides).length;
-        $('#blai-ai-override-count').text(count ? `已覆盖 ${count} 项` : '全部跟随 API');
-        $('#blai-ai-follow-api').prop('disabled', !count);
-    }
-    $('#blai-ai-sampling-preview').text(formatAiSamplingPreview({ ...aiSettings, ...resolveAiSamplingSettings(aiSettings) }));
-}
-
-export function syncPresetAiRewriteGenerationSettingsUI(settings) {
-    const aiSettings = {
-        ...defaultAiRewriteSettings,
-        ...(settings?.aiRewrite && typeof settings.aiRewrite === 'object' ? settings.aiRewrite : {}),
-    };
-    $('#blai-ai-protect-comments').prop('checked', aiSettings.protectXmlComments === true);
-    syncAiSamplingUI(aiSettings);
-    setValueIfNotFocused('#blai-ai-timeout', getAiTimeoutSeconds(aiSettings.timeoutMs));
-    setValueIfNotFocused('#blai-ai-max-retries', aiSettings.maxRetries);
-    setValueIfNotFocused('#blai-ai-max-items', aiSettings.maxItemsPerRequest);
-    setValueIfNotFocused('#blai-ai-max-context', aiSettings.maxContextChars);
-    setValueIfNotFocused('#blai-ai-prompt', aiSettings.promptTemplate || defaultAiRewriteSettings.promptTemplate);
-    setValueIfNotFocused('#blai-ai-prompt-expanded', aiSettings.promptTemplate || defaultAiRewriteSettings.promptTemplate);
-    syncAiApiPresetLabel(aiSettings);
 }
 
 function formatBindingList(names = []) {
@@ -166,7 +117,7 @@ export function syncPresetSaveStateUI({ aiOnly = false } = {}) {
     $('#blai-preset-save')
         .toggleClass('blai-has-unsaved-changes', hasUnsavedChanges)
         .attr('title', hasUnsavedChanges
-            ? '当前规则集有未保存的规则或 AI 生成设置改动；点击保存'
+            ? '当前规则集有未保存的规则或提示词改动；点击保存'
             : actionLabel)
         .attr('aria-label', actionLabel);
 }

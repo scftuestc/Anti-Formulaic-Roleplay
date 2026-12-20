@@ -210,7 +210,7 @@ test('ordinary rewrite and Deep Clean distinguish proxy stream and JSON response
 
 test('Deep Clean waits after proxy 429 across batches without retrying or using up the next timeout', async t => {
     t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 0 });
-    const input = { preset: { aiRewrite: { timeoutMs: 1000 } }, aiConnection: settings };
+    const input = { preset: { aiRewrite: {} }, aiConnection: { ...settings, timeoutMs: 1000 } };
     const run = { input, contentItems: [], programProposedResults: [], aiRequestPlan: { requests: [{ requestItems: [] }] } };
     const times = [];
     globalThis.fetch = async () => {
@@ -261,14 +261,14 @@ test('Deep Clean cancels a bounded HTTP-date wait and a new run starts immediate
     assert.equal(requests, 2);
 });
 
-test('Deep Clean uses the frozen preset timeout instead of a fixed duration', async (t) => {
+test('Deep Clean uses the frozen API timeout even when an old rule set specifies a different timeout', async (t) => {
     t.mock.timers.enable({ apis: ['setTimeout'] });
     let receivedSignal;
     globalThis.fetch = (_url, options) => new Promise((_resolve, reject) => {
         receivedSignal = options.signal;
         receivedSignal.addEventListener('abort', () => reject(receivedSignal.reason), { once: true });
     });
-    const run = { input: { preset: { aiRewrite: { timeoutMs: 45000 } }, aiConnection: { ...settings, streamingEnabled: false }, processingSemantics: {} },
+    const run = { input: { preset: { aiRewrite: { timeoutMs: 1000 } }, aiConnection: { ...settings, timeoutMs: 45000, streamingEnabled: false }, processingSemantics: {} },
         contentItems: [], programProposedResults: [], aiRequestPlan: { requests: [{ requestItems: [] }] } };
     const pending = executeDeepCleanAiRequests(run);
     await settle();

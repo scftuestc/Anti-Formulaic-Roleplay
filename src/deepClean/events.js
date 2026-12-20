@@ -33,7 +33,6 @@ import {
     closeDeepCleanWorkspace,
     openDeepCleanInitialSelection,
     renderDeepCleanInitialSelection,
-    updateDeepCleanAiBatchChoices,
     updateDeepCleanSelectionProjection,
     renderDeepCleanScanProgress,
     renderDeepCleanScanResult,
@@ -310,8 +309,6 @@ $(document).off('change', '[data-deep-clean-option]').on('change', '[data-deep-c
     if (!selection) return;
     if (option === 'processingMode' || option === 'programApplyPolicy') {
         renderDeepCleanSelection(selection);
-    } else if (option === 'presetName' && selection.processingMode === 'program-ai') {
-        updateDeepCleanAiBatchChoices(selection, getAppContext().extension_settings[extensionName]);
     }
 });
 

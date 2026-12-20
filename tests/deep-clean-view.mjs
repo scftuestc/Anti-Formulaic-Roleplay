@@ -151,14 +151,14 @@ function installViewFixture(t) {
     };
 }
 
-test('AI batch choices follow the selected preset and freeze only for the current run', t => {
+test('AI batch choices and previews follow the API and keep manual choices across ruleset switches', t => {
     const fixture = installViewFixture(t);
     const presets = {
         [builtinPresetName]: { aiRewrite: { maxItemsPerRequest: 10 } },
         small: { aiRewrite: { maxItemsPerRequest: 2, maxTokens: 1700 } },
     };
     getAppContext().extension_settings[extensionName].presets = presets;
-    getAppContext().extension_settings[extensionName].aiRewrite.maxTokens = 4500;
+    Object.assign(getAppContext().extension_settings[extensionName].aiRewrite, { maxTokens: 4500, maxItemsPerRequest: 7 });
     const selection = { ...makeSelection(), presetName: builtinPresetName };
     const { content } = fixture.render(selection);
     assert.doesNotMatch(content.html, /data-deep-clean-option="aiBatchMode"/u);
@@ -173,8 +173,7 @@ test('AI batch choices follow the selected preset and freeze only for the curren
     };
     change('processingMode', 'program-ai');
     assert.match(content.html, /Max Tokens 4500/u);
-    const preview = fixture.register('#blai-deep-clean-sampling-preview', 'small');
-    assert.match(content.html, /value="balanced" selected>均衡.*20 条.*40 个目标/u);
+    assert.match(content.html, /value="preset" selected>按 AI 设置.*7 个目标/u);
     change('aiBatchMode', 'stable');
     assert.equal(freezeDeepCleanInput(selection).aiBatchMode, 'stable');
     change('processingMode', 'program-ai');
@@ -182,24 +181,19 @@ test('AI batch choices follow the selected preset and freeze only for the curren
     change('aiBatchMode', 'preset');
     const input = freezeDeepCleanInput(selection);
     assert.equal(input.aiBatchMode, 'preset');
-    const batch = change('aiBatchMode', 'balanced');
-    batch.parent = content;
+    change('aiBatchMode', 'balanced');
     const contentWrites = content.htmlWrites;
     change('presetName', 'small');
-    assert.match(preview.text, /Max Tokens 1700/u);
     assert.equal(content.htmlWrites, contentWrites);
-    assert.match(batch.html, /value="preset" selected>按预设.*2 个目标/u);
-    change('presetName', builtinPresetName);
-    assert.match(preview.text, /Max Tokens 4500/u);
-    assert.equal(content.htmlWrites, contentWrites);
-    assert.match(batch.html, /value="balanced" selected>均衡.*20 条.*40 个目标/u);
-    change('presetName', 'small');
-    change('aiBatchMode', 'balanced');
+    change('processingMode', 'program-ai');
+    assert.match(content.html, /value="balanced" selected>均衡.*20 条.*40 个目标/u);
+    assert.match(content.html, /Max Tokens 4500/u);
+    assert.match(content.html, /按 AI 设置.*7 个目标/u);
     change('aiBatchMode', 'unknown');
     assert.equal(freezeDeepCleanInput(selection).aiBatchMode, 'balanced');
     assert.equal(presets.small.aiRewrite.maxItemsPerRequest, 2);
     assert.equal(input.aiBatchMode, 'preset');
-    assert.equal(input.preset.aiRewrite.maxItemsPerRequest, 10);
+    assert.equal(input.aiConnection.maxItemsPerRequest, 7);
 });
 
 test('深度清理 uses the same name for the workspace, tour, ruleset and scan action', t => {
@@ -687,7 +681,7 @@ test('diagnostics distinguish write failures from AI failures without reclassify
     assert.match(panel.innerHTML, /id="blai-ai-monitor-clear" type="button">清除上下文/);
     assert.match(panel.innerHTML, /id="blai-diagnostics-export-failures"[^>]*>导出失败记录/);
     assert.match(panel.innerHTML, /AI 计划请求<\/dt><dd>3/);
-    assert.match(panel.innerHTML, /合并后 Max Tokens<\/dt><dd>0/);
+    assert.match(panel.innerHTML, /设置的 Max Tokens<\/dt><dd>0/);
     assert.match(panel.innerHTML, /请求 max_tokens<\/dt><dd>未指定/);
     assert.match(panel.innerHTML, /请求思考模式<\/dt><dd>最高/);
     assert.equal(panel.innerHTML.match(/请求 max_tokens/g)?.length, 1);

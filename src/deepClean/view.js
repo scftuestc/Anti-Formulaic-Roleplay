@@ -1,7 +1,6 @@
 // Public Deep Clean view entry and initial resource selection. Lifecycle and writes stay outside the views.
-import { getPresetAiRewriteSettings } from '../presets/model.js';
+import { normalizeAiGenerationSettings } from '../settings/defaults.js';
 import { formatAiSamplingPreview } from '../aiRewrite/samplingPreview.js';
-import { resolveDeepCleanSampling } from './selection.js';
 import { balancedBatch, resolveDeepCleanAiBatchMode, stableBatch } from './aiPlanning.js';
 import { offerDeepCleanTourFirstUse } from '../ui/tour.js';
 import { deepCleanSafeHtml, setDeepCleanWorkspaceHeader } from './workspaceView.js';
@@ -168,33 +167,18 @@ export function updateDeepCleanSelectionProjection(selection, { kind = deepClean
     }
 }
 
-function renderAiBatchChoices(selection, preset) {
-    const mode = resolveDeepCleanAiBatchMode(selection, preset);
-    const limit = getPresetAiRewriteSettings(preset)?.maxItemsPerRequest;
-    return `
-        <option value="stable" ${mode === 'stable' ? 'selected' : ''}>稳定（${stableBatch.maxItems} 条 / ${stableBatch.maxTargets} 个目标）</option>
-        <option value="balanced" ${mode === 'balanced' ? 'selected' : ''}>均衡（${balancedBatch.maxItems} 条 / ${balancedBatch.maxTargets} 个目标）</option>
-        <option value="preset" ${mode === 'preset' ? 'selected' : ''}>按预设${limit ? `（${limit} 个目标）` : ''}</option>`;
-}
-
-function samplingPreview(selection, settings) {
-    const sampling = resolveDeepCleanSampling(settings, selection.presetName);
-    return formatAiSamplingPreview({ ...settings.aiRewrite, ...sampling });
-}
-
-export function updateDeepCleanAiBatchChoices(selection, settings) {
-    $('#blai-deep-clean-content').find('[data-deep-clean-option="aiBatchMode"]').html(renderAiBatchChoices(selection, settings.presets?.[selection.presetName]));
-    $('#blai-deep-clean-sampling-preview').text(samplingPreview(selection, settings));
-}
-
-function renderAiBatchOption(selection, settings) {
+function renderAiBatchOption(selection, aiSettings) {
+    const mode = resolveDeepCleanAiBatchMode({ aiBatchMode: selection.aiBatchMode, aiConnection: aiSettings });
+    const { maxItemsPerRequest } = normalizeAiGenerationSettings(aiSettings);
     return `
         <label class="blai-deep-clean-option">
             <span>AI 请求批量</span>
             <select class="blai-deep-clean-select" data-deep-clean-option="aiBatchMode" aria-label="AI 请求批量">
-                ${renderAiBatchChoices(selection, settings.presets?.[selection.presetName])}
+                <option value="stable" ${mode === 'stable' ? 'selected' : ''}>稳定（${stableBatch.maxItems} 条 / ${stableBatch.maxTargets} 个目标）</option>
+                <option value="balanced" ${mode === 'balanced' ? 'selected' : ''}>均衡（${balancedBatch.maxItems} 条 / ${balancedBatch.maxTargets} 个目标）</option>
+                <option value="preset" ${mode === 'preset' ? 'selected' : ''}>按 AI 设置（${maxItemsPerRequest} 个目标）</option>
             </select>
-            <small id="blai-deep-clean-sampling-preview">${deepCleanSafeHtml(samplingPreview(selection, settings))}</small>
+            <small id="blai-deep-clean-sampling-preview">${deepCleanSafeHtml(formatAiSamplingPreview(aiSettings))}</small>
         </label>`;
 }
 
@@ -280,7 +264,7 @@ export function renderDeepCleanInitialSelection(selection, settings = {}) {
                                 </label>
                             </div>
                         </fieldset>
-                        ${programModeSelected ? '' : renderAiBatchOption(selection, settings)}
+                        ${programModeSelected ? '' : renderAiBatchOption(selection, settings.aiRewrite)}
                         <fieldset class="blai-deep-clean-option"><legend>消息 AI 范围</legend><div class="blai-deep-clean-option-choices" role="group" aria-label="消息 AI 范围"><button type="button" data-deep-clean-option-choice="messageAiScope" data-deep-clean-option-value="body" aria-pressed="${selection.messageAiScope === 'body'}">仅正文</button><button type="button" data-deep-clean-option-choice="messageAiScope" data-deep-clean-option-value="whole-message" aria-pressed="${selection.messageAiScope === 'whole-message'}">整条消息</button></div></fieldset>
                     </div>
                 </section>

@@ -40,12 +40,12 @@ function makeBindingFixture({ chatCompletion = false } = {}) {
         },
         Bound: {
             rules: [structuredClone(boundRule)],
-            aiRewrite: { ...defaultAiRewriteSettings, temperature: 0.8 },
+            aiRewrite: { ...defaultAiRewriteSettings, temperature: 0.8, promptTemplate: 'Bound instructions' },
         },
     };
     settings.activePreset = 'Active';
     settings.rules = [structuredClone(dirtyRule)];
-    settings.aiRewrite = { ...defaultAiRewriteSettings, temperature: 0.9, timeoutMs: 45000 };
+    settings.aiRewrite = { ...defaultAiRewriteSettings, temperature: 0.9, timeoutMs: 45000, promptTemplate: 'Draft instructions' };
     if (chatCompletion) {
         settings.chatCompletionPresetBindings = { 'Fixture completion': 'Bound' };
     } else {
@@ -66,117 +66,60 @@ afterEach(() => {
     presetsRuntimeState.lastPresetBindingSignature = '';
 });
 
-test('switching rulesets only replaces explicit sampling overrides and never captures API defaults', () => {
+test('switching and saving rulesets keeps all sampling and request limits in the API profile', () => {
     const { settings } = installFakeHost();
-    const api = normalizeAiApiPresetEntry({ temperature: 0.6, maxTokens: 4200 });
+    const api = normalizeAiApiPresetEntry({ temperature: 0.6, maxTokens: 4200, timeoutMs: 45000,
+        maxRetries: 0, maxItemsPerRequest: 12, maxContextChars: 5000 });
     Object.assign(settings.aiRewrite, api, { activeApiPreset: 'base', apiPresets: { base: api } });
     settings.presets = {
-        A: buildPresetEntry([], { temperature: 0, maxTokens: 0 }),
-        B: buildPresetEntry([], { topK: 20 }),
+        A: { rules: [], aiRewrite: { ...defaultAiRewriteSettings, promptTemplate: 'First', temperature: 0, maxTokens: 0 } },
+        B: buildPresetEntry([], { promptTemplate: 'Second', topK: 20 }),
     };
     applyPresetByName('A', { skipRender: true });
     assert.equal(isActiveAiApiPresetDirty(settings.aiRewrite), false);
-    assert.deepEqual(settings.aiRewrite.samplingOverrides, { temperature: 0, maxTokens: 0 });
+    assert.equal(settings.aiRewrite.promptTemplate, 'First');
     settings.aiRewrite.maxTokens = 3000;
     assert.equal(hasPresetAiRewriteChanges(settings.aiRewrite, settings.presets.A), false);
     applyPresetByName('B', { skipRender: true });
-    assert.equal(settings.aiRewrite.maxTokens, 3000);
-    assert.deepEqual(settings.aiRewrite.samplingOverrides, { topK: 20 });
+    assert.equal(settings.aiRewrite.promptTemplate, 'Second');
+    assert.deepEqual(normalizeAiApiPresetEntry(settings.aiRewrite), { ...api, maxTokens: 3000 });
     const saved = buildPresetEntry([], settings.aiRewrite);
-    assert.equal('maxTokens' in saved.aiRewrite, false);
-    assert.equal('apiPresets' in saved.aiRewrite, false);
+    assert.deepEqual(Object.keys(saved.aiRewrite).sort(), ['promptProtocolVersion', 'promptTemplate']);
     assert.deepEqual(buildImportedPresetEntry([], saved.aiRewrite, settings.aiRewrite), saved);
-    settings.aiRewrite.samplingOverrides.maxTokens = 3000;
+    settings.aiRewrite.promptTemplate = 'Edited';
     assert.equal(hasPresetAiRewriteChanges(settings.aiRewrite, saved), true);
-    assert.equal('samplingOverrides' in normalizeAiApiPresetEntry(settings.aiRewrite), false);
 });
 
-test('legacy migration separates API defaults from the current draft and preserves sparse overrides across reloads', () => {
+test('normalization discards obsolete rule parameters without applying them or changing API edits', () => {
     const { settings } = installFakeHost();
-    settings.presets = { A: { rules: [], aiRewrite: { maxTokens: 10000 } } };
+    settings.presets = { A: { rules: [], aiRewrite: { maxTokens: 10000, promptTemplate: 'A' } } };
     settings.activePreset = 'A';
-    settings.aiRewrite = { activeApiPreset: 'base', apiPresets: { base: { maxTokens: 5000 } }, maxTokens: 0 };
+    settings.aiRewrite = { activeApiPreset: 'base', apiPresets: { base: { maxTokens: 5000 } },
+        maxTokens: 0, samplingOverrides: { maxTokens: 10000 }, model: 'gemini-3.1-pro-preview', temperature: 0.3 };
     migrateOldData();
-    assert.equal(settings.aiRewrite.maxTokens, 5000);
-    assert.deepEqual(settings.aiRewrite.samplingOverrides, { maxTokens: 0 });
-    assert.equal(settings.presets.A.aiRewrite.maxTokens, 10000);
-    assert.equal('temperature' in settings.presets.A.aiRewrite, false);
-    settings.aiRewrite.maxTokens = 4000;
-    settings.aiRewrite.samplingOverrides = { topP: 2, temperature: '', maxTokens: null, apiKey: 'invalid' };
-    migrateOldData();
-    assert.deepEqual(settings.aiRewrite.samplingOverrides, { topP: 1 });
-    assert.equal(settings.aiRewrite.maxTokens, 4000);
-    assert.equal(settings.aiRewrite.apiPresets.base.maxTokens, 5000);
-});
-
-test('legacy Gemini temperature migration reaches the draft once without changing saved ruleset values', () => {
-    const { settings } = installFakeHost();
-    settings.activePreset = 'old';
-    settings.presets = { old: { rules: [], aiRewrite: { temperature: 0.3, maxTokens: 1200 } } };
-    settings.aiRewrite = { model: 'gemini-3.1-pro-preview', temperature: 0.3 };
-    migrateOldData();
+    assert.equal(settings.aiRewrite.maxTokens, 0);
     assert.equal(settings.aiRewrite.temperature, 1);
-    assert.deepEqual(settings.aiRewrite.samplingOverrides, { temperature: 1, maxTokens: 1200 });
-    assert.equal(settings.presets.old.aiRewrite.temperature, 0.3);
-    settings.aiRewrite.samplingOverrides.temperature = 0.5;
+    assert.equal(settings.aiRewrite.apiPresets.base.maxTokens, 5000);
+    assert.equal('samplingOverrides' in settings.aiRewrite, false);
+    assert.equal('maxTokens' in settings.presets.A.aiRewrite, false);
+    assert.equal(settings.presets.A.aiRewrite.promptTemplate, 'A');
+    settings.aiRewrite.temperature = 0.5;
     migrateOldData();
-    assert.equal(settings.aiRewrite.samplingOverrides.temperature, 0.5);
+    assert.equal(settings.aiRewrite.temperature, 0.5);
 });
 
-test('legacy array preset migration inherits the current global AI generation settings', () => {
-    const legacyRule = { name: 'Legacy rule', subRules: [] };
-    const settings = structuredClone(defaultSettings);
-    settings.logLevel = 0;
-    settings.rules = [structuredClone(legacyRule)];
-    settings.activePreset = 'Legacy';
-    settings.presets = {
-        Legacy: [structuredClone(legacyRule)],
-        Modern: { rules: [], aiRewrite: { ...defaultAiRewriteSettings, temperature: 0.1 } },
-    };
-    settings.aiRewrite = {
-        ...defaultAiRewriteSettings,
-        temperature: 0.9,
-        timeoutMs: 45000,
-        maxRetries: 4,
-        promptTemplate: 'Custom global prompt',
-    };
-    installFakeHost({ settings });
-
+test('rule arrays keep the current prompt while explicit imports cannot supply API settings', () => {
+    const { settings } = installFakeHost();
+    const rule = { name: 'Legacy rule', subRules: [] };
+    settings.presets = { Legacy: [rule] };
+    settings.aiRewrite.promptTemplate = 'Current prompt';
     migrateOldData();
-
-    assert.equal(Array.isArray(settings.presets.Legacy), false);
     assert.equal(settings.presets.Legacy.rules.length, 1);
-    assert.equal(settings.presets.Legacy.aiRewrite.temperature, 0.9);
-    assert.equal(settings.presets.Legacy.aiRewrite.timeoutMs, 45000);
-    assert.equal(settings.presets.Legacy.aiRewrite.maxRetries, 4);
-    assert.equal(settings.presets.Legacy.aiRewrite.promptTemplate, 'Custom global prompt');
-    assert.equal(settings.presets.Modern.aiRewrite.temperature, 0.1);
-});
-
-test('importing a legacy rule array inherits the current global AI generation settings', () => {
-    const current = {
-        ...defaultAiRewriteSettings,
-        temperature: 0.9,
-        timeoutMs: 45000,
-        maxRetries: 4,
-    };
-
-    const inherited = buildImportedPresetEntry(
-        [{ name: 'Imported rule', subRules: [] }],
-        null,
-        current,
-    );
-    assert.equal(inherited.rules.length, 1);
-    assert.equal(inherited.aiRewrite.temperature, 0.9);
-    assert.equal(inherited.aiRewrite.timeoutMs, 45000);
-    assert.equal(inherited.aiRewrite.maxRetries, 4);
-
-    const explicit = buildImportedPresetEntry(
-        [{ name: 'Imported rule', subRules: [] }],
-        { temperature: 0.2 },
-        current,
-    );
-    assert.equal(explicit.aiRewrite.temperature, 0.2);
+    assert.equal(settings.presets.Legacy.aiRewrite.promptTemplate, 'Current prompt');
+    const inherited = buildImportedPresetEntry([rule], null, settings.aiRewrite);
+    assert.deepEqual(inherited.aiRewrite, settings.presets.Legacy.aiRewrite);
+    const explicit = buildImportedPresetEntry([rule], { promptTemplate: 'Imported', temperature: 0.2, apiKey: 'private' }, settings.aiRewrite);
+    assert.deepEqual(explicit.aiRewrite, { ...inherited.aiRewrite, promptTemplate: 'Imported' });
 });
 
 test('applying a preset with AI settings marks the global prompt migration decision made', () => {
@@ -219,8 +162,8 @@ test('automatic character binding saves unsaved changes before switching when co
     assert.equal(settings.activePreset, 'Bound');
     assert.deepEqual(settings.rules, [boundRule]);
     assert.equal(settings.presets.Active.rules[0].name, 'Dirty rule');
-    assert.equal(settings.presets.Active.aiRewrite.temperature, 0.9);
-    assert.equal(settings.aiRewrite.samplingOverrides.temperature, 0.8);
+    assert.equal(settings.presets.Active.aiRewrite.promptTemplate, 'Draft instructions');
+    assert.equal(settings.aiRewrite.promptTemplate, 'Bound instructions');
     assert.equal(settings.aiRewrite.temperature, 0.9);
 });
 

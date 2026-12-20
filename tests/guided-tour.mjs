@@ -215,8 +215,8 @@ test('guided tour copy explains the built-in ruleset, save scope and Difference 
     assert.match(source, /未保存/u);
     assert.match(source, /净化前文透视/u);
     assert.match(source, /深度清理规则集/u);
-    assert.match(source, /规则集覆盖/u);
-    assert.match(source, /API 默认值/u);
+    assert.doesNotMatch(source, /规则集覆盖|全部跟随 API/u);
+    assert.match(source, /保存 API 预设/u);
     assert.match(source, /深度清理诊断/u);
     const template = readFileSync(new URL('../templates/purifier.html', import.meta.url), 'utf8');
     assert.match(template, /<span>启动深度清理<\/span>/u);

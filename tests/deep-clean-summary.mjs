@@ -192,8 +192,8 @@ test('AI item validation distinguishes partial, failed and successful requests w
     });
     const run = {
         input: {
-            preset: { aiRewrite: { maxRetries: 0 } }, processingMode: 'program-ai', characterKeys: [], chats: [],
-            aiConnection: { baseUrl: 'https://fixture.invalid', apiKey: 'fixture', model: 'fixture' },
+            preset: { aiRewrite: {} }, processingMode: 'program-ai', characterKeys: [], chats: [],
+            aiConnection: { baseUrl: 'https://fixture.invalid', apiKey: 'fixture', model: 'fixture', maxRetries: 0 },
         },
         contentItems: [0, 1, 2, 3].map(() => ({ originalText: 'x' })),
         scanResult: { affectedItemIndexes: [0, 1, 2, 3], affectedItemCount: 4, scannedItemCount: 4 },
@@ -273,7 +273,7 @@ test('diagnostics retain effective AI batch mode and reject unsafe timestamps, m
             aiConnection: { model: 'https://private.invalid/?key=private' },
         },
     });
-    assert.equal(record.mode.aiBatchMode, 'balanced');
+    assert.equal(record.mode.aiBatchMode, 'preset');
     assert.doesNotMatch(JSON.stringify(record), /private/);
     const old = { ...record, startedAt: 'private', endedAt: ['private'], mode: { model: 'fixture/model-1:free' } };
     const storage = { getItem: () => JSON.stringify({

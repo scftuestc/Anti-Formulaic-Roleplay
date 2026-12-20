@@ -13,7 +13,7 @@ import { applyPresetAiSettings, buildImportedPresetEntry, buildPresetEntry, getC
 import { getPresetMutationBlockReason } from './builtin.js';
 import { getPresetBindingUsage } from './bindings.js';
 import { applyCharacterPresetBinding, applyPresetByName, hasActivePresetUnsavedChanges, refreshPresetUI } from './application.js';
-import { refreshCharacterBindingUI, syncPresetAiRewriteGenerationSettingsUI, syncPresetSaveStateUI, updateToolbarUI } from './view.js';
+import { refreshCharacterBindingUI, syncPresetPromptUI, syncPresetSaveStateUI, updateToolbarUI } from './view.js';
 import { confirmAction, showRiskConfirmModal, showToast } from '../ui/notifications.js';
 import { closeModal, openModal } from '../ui/modal.js';
 import { logger } from '../log.js';
@@ -135,7 +135,7 @@ function openImportChoiceModal(rules, defaultName, aiRewriteSettings = null) {
         aiRewrite: normalizePresetAiRewriteSettings(aiRewriteSettings),
     };
     $('#blai-import-preset-name').val(presetName);
-    const aiSummary = presetsRuntimeState.importPresetDraft.aiRewrite ? '，包含 AI 生成设置' : '';
+    const aiSummary = presetsRuntimeState.importPresetDraft.aiRewrite ? '，包含提示词' : '';
     $('#blai-import-choice-summary').text(`已读取 ${normalizedRules.length} 个规则分组${aiSummary}。只导入不会修改当前规则；切换使用和临时预览会替换当前规则并重新净化。`);
     const $modal = $('#blai-preset-import-choice-modal');
     $modal.detach().appendTo(document.body);
@@ -201,7 +201,7 @@ function applyImportDraftAiRewriteSettings() {
     const { extension_settings } = getAppContext();
     const currentSettings = extension_settings[extensionName];
     applyPresetAiSettings(currentSettings, aiRewriteSettings);
-    syncPresetAiRewriteGenerationSettingsUI(currentSettings);
+    syncPresetPromptUI(currentSettings);
     return true;
 }
 
@@ -277,7 +277,7 @@ export function bindPresetEvents() {
         const newPreset = $(this).val();
 
         if (oldPreset && newPreset !== oldPreset && hasActivePresetUnsavedChanges()) {
-            if (confirm(`规则集 "${oldPreset}" 有未保存的规则或 AI 生成设置改动，是否在切换前保存？\n点击【确定】保存，点击【取消】放弃改动。`)) {
+            if (confirm(`规则集 "${oldPreset}" 有未保存的规则或提示词改动，是否在切换前保存？\n点击【确定】保存，点击【取消】放弃改动。`)) {
                 settings.presets[oldPreset] = buildCurrentPresetEntry(settings.rules);
                 saveSettingsDebounced();
             }
@@ -393,7 +393,7 @@ export function bindPresetEvents() {
         if (settings.presets[name]) { showToast('规则集名称已存在。'); return; }
         if (active && hasActivePresetUnsavedChanges()) {
             const shouldSave = await showRiskConfirmModal(
-                `规则集「${active}」有未保存的规则或 AI 生成设置改动。是否先保存，再新建空规则集「${name}」？`
+                `规则集「${active}」有未保存的规则或提示词改动。是否先保存，再新建空规则集「${name}」？`
             );
             if (!shouldSave || settings.activePreset !== active || settings.presets[name]) return;
             settings.presets[active] = buildCurrentPresetEntry(settings.rules);

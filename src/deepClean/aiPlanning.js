@@ -1,7 +1,7 @@
 import { collectPromptProtectedRanges, renderMultiItemPromptPure } from '../aiRewrite/planning.js';
 import { collectAiXmlScopeSegments } from '../aiRewrite/matching.js';
 import { parseAiRequestOptions } from '../aiRewrite/requestOptions.js';
-import { usesBuiltinAiBatchSize } from '../presets/builtin.js';
+import { defaultAiRewriteSettings } from '../settings/defaults.js';
 import { getPresetAiRewriteSettings } from '../presets/model.js';
 import { getDeepCleanItemAiScopeSettings } from './scan.js';
 
@@ -11,10 +11,10 @@ export const stableBatch = Object.freeze({ maxItems: 10, maxTargets: 20 });
 export const balancedBatch = Object.freeze({ maxItems: 20, maxTargets: 40 });
 const frozenCandidateIndexes = new WeakMap();
 
-export function resolveDeepCleanAiBatchMode(input, preset = input.preset) {
+export function resolveDeepCleanAiBatchMode(input) {
     if (input.aiBatchMode) return input.aiBatchMode;
     if (input.aiConnection?.providerId === 'deepseek' && input.aiConnection.preferStableBatch === true) return 'stable';
-    return usesBuiltinAiBatchSize(input.presetName, preset) ? 'balanced' : 'preset';
+    return 'preset';
 }
 
 // Only lifecycle snapshots can be reused across planning, execution and review.
@@ -36,6 +36,7 @@ function getFrozenPromptSettings(input) {
     if (!aiSettings) throw new Error('Deep Clean frozen preset has no AI Prompt settings');
     return {
         ...aiSettings,
+        maxContextChars: input.aiConnection?.maxContextChars,
         protectXmlComments: input.processingSemantics?.aiProtectXmlComments === true,
     };
 }
@@ -159,7 +160,7 @@ function getOutputLimit(context) {
         // Execution owns configuration failures, diagnostics and Program fallback.
         return Infinity;
     }
-    const { max_tokens: maxTokens = context.promptSettings.maxTokens, max_completion_tokens: completionTokens } = options.additional;
+    const { max_tokens: maxTokens = context.input.aiConnection?.maxTokens, max_completion_tokens: completionTokens } = options.additional;
     const limits = context.input.aiConnection?.providerId === 'deepseek' ? [] : [completionTokens];
     if (!options.excluded.includes('max_tokens')) limits.push(maxTokens);
     return Math.min(...limits.filter(limit => Number.isFinite(limit) && limit > 0));
@@ -174,7 +175,7 @@ function estimateOutputCost(item) {
 function findBatchEnd(context, items, start, outputLimit, outputCosts) {
     const mode = resolveDeepCleanAiBatchMode(context.input);
     const batch = mode === 'stable' ? stableBatch : mode === 'balanced' ? balancedBatch : null;
-    const maxTargets = batch?.maxTargets ?? context.promptSettings.maxItemsPerRequest;
+    const maxTargets = batch?.maxTargets ?? context.input.aiConnection?.maxItemsPerRequest ?? defaultAiRewriteSettings.maxItemsPerRequest;
     const last = batch ? Math.min(start + batch.maxItems, items.length) : items.length;
 
     // A single item may exceed grouping limits, but always fits the prompt.

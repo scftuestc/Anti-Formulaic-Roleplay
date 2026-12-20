@@ -1,9 +1,8 @@
 // Owns inventory loading, editable initial selection and the frozen input snapshot.
 // Lifecycle takes over the run before resource reads begin.
-import { defaultAiRewriteSettings, extensionName } from '../settings/defaults.js';
+import { extensionName, normalizeAiGenerationSettings } from '../settings/defaults.js';
 import { getAppContext } from '../host/appContext.js';
 import { snapshotAiConnection } from '../aiRewrite/providers.js';
-import { resolveAiSamplingSettings } from '../presets/model.js';
 import { logger } from '../log.js';
 import { normalizeOptionalXmlTagNameInput } from '../scope/model.js';
 import { loadDeepCleanResourceInventory } from './inventory.js';
@@ -64,11 +63,6 @@ function selectedResourceKeys(inventory, quickSelection, specifiedCharacterKeys)
     };
 }
 
-// Keep only the displayed batch choice in the editable selection, never the connection.
-function defaultAiBatchMode(settings, presetName) {
-    return resolveDeepCleanAiBatchMode({ presetName, preset: settings.presets?.[presetName], aiConnection: settings.aiRewrite });
-}
-
 export async function startDeepCleanRun() {
     deepCleanRuntimeState.deepCleanInitialController?.abort();
     const controller = new AbortController();
@@ -96,7 +90,7 @@ export async function startDeepCleanRun() {
         specifiedCharacterKeys: [],
         presetName,
         processingMode: 'program',
-        aiBatchMode: defaultAiBatchMode(settings, presetName),
+        aiBatchMode: resolveDeepCleanAiBatchMode({ aiConnection: settings.aiRewrite }),
         programApplyPolicy: 'direct',
         messageAiScope: 'body',
         ...selectedResourceKeys(inventory, '', []),
@@ -173,10 +167,7 @@ export function setDeepCleanLocalOption(option, value) {
     if (option === 'presetName') {
         const presetName = String(value || '');
         const settings = getAppContext().extension_settings?.[extensionName] ?? {};
-        if (Object.hasOwn(settings.presets ?? {}, presetName) && presetName !== selection.presetName) {
-            selection.presetName = presetName;
-            selection.aiBatchMode = defaultAiBatchMode(settings, presetName);
-        }
+        if (Object.hasOwn(settings.presets ?? {}, presetName)) selection.presetName = presetName;
     }
     if (option === 'aiBatchMode' && ['stable', 'balanced', 'preset'].includes(value)) {
         selection.aiBatchMode = value;
@@ -193,18 +184,10 @@ export function setDeepCleanLocalOption(option, value) {
     return selection;
 }
 
-export function resolveDeepCleanSampling(settings, presetName) {
-    const draft = settings.activePreset === presetName ? settings.aiRewrite?.samplingOverrides : null;
-    return resolveAiSamplingSettings(settings.aiRewrite, draft ?? settings.presets?.[presetName]?.aiRewrite ?? {});
-}
-
 export function freezeDeepCleanInput(selection) {
     const settings = getAppContext().extension_settings?.[extensionName] ?? {};
     const preset = settings?.presets?.[selection.presetName];
     if (!preset) throw new Error('Deep Clean selected preset no longer exists');
-    const globalAiSettings = { ...defaultAiRewriteSettings, ...(settings.aiRewrite || {}) };
-    const frozenPreset = structuredClone(preset);
-    if (frozenPreset.aiRewrite) Object.assign(frozenPreset.aiRewrite, resolveDeepCleanSampling(settings, selection.presetName));
     const chatByKey = new Map();
     if (selection.chatKeys.length) {
         for (const chat of selection.inventory.chats) {
@@ -219,12 +202,15 @@ export function freezeDeepCleanInput(selection) {
     });
     return freezeDeepCleanValue({
         presetName: selection.presetName,
-        preset: frozenPreset,
+        preset: structuredClone(preset),
         processingMode: selection.processingMode,
         aiBatchMode: selection.aiBatchMode,
         programApplyPolicy: selection.programApplyPolicy,
         messageAiScope: selection.messageAiScope,
-        aiConnection: snapshotAiConnection(globalAiSettings),
+        aiConnection: {
+            ...snapshotAiConnection(settings.aiRewrite),
+            ...normalizeAiGenerationSettings(settings.aiRewrite),
+        },
         characterKeys: [...selection.characterKeys],
         chatKeys: [...selection.chatKeys],
         chats,

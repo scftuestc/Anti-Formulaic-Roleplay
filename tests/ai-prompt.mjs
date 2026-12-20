@@ -148,7 +148,7 @@ test('protocol 9 upgrades plain and guarded prompts separately without replacing
     assert.equal(settings.aiRewrite.globalPromptMigrationDecisionMade, true);
     assert.equal(settings.presets[builtinPresetName].aiRewrite.promptTemplate, current);
     assert.equal(settings.presets[builtinPresetName].aiRewrite.promptProtocolVersion, aiRewritePromptProtocolVersion);
-    assert.equal(settings.presets[builtinPresetName].aiRewrite.temperature, 0.7);
+    assert.equal('temperature' in settings.presets[builtinPresetName].aiRewrite, false);
     assert.equal(settings.presets.Plain.aiRewrite.promptTemplate, defaultAiRewritePrompt);
     assert.equal(settings.presets.Custom.aiRewrite.promptTemplate, edited);
     assert.equal(needsCustomGlobalPromptMigrationConfirmation({ ...previous, promptTemplate: edited }), true);

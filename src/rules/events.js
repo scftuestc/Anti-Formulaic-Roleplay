@@ -199,7 +199,7 @@ function applySubruleRewriteModeUI() {
         : '沿用当前本地替换逻辑，生成结束后直接写入消息数据。');
     $('#blai-modal-sub-ai-prompt-field').prop('hidden', !isAiMode);
     $('#blai-modal-sub-ai-prompt').prop('disabled', !isAiMode);
-    $('#blai-modal-sub-ai-prompt-hint').text('只填写这条规则命中时的特殊处理；通用风格仍由全局提示词控制。');
+    $('#blai-modal-sub-ai-prompt-hint').text('只填写这条规则命中时的特殊处理。通用风格由规则集提示词控制。');
 }
 
 export function bindRuleEvents() {

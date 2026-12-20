@@ -13,7 +13,7 @@ import { renderTags } from '../rules/view.js';
 import { applyPresetAiSettings, buildPresetEntry, deepClone, getCurrentPresetAiRewriteSettings, getPresetAiRewriteSettings, getPresetRules, hasPresetContentChanges } from './model.js';
 import { ensureBuiltinPreset } from './builtin.js';
 import { getPresetForCharacter } from './bindings.js';
-import { refreshCharacterBindingUI, syncPresetAiRewriteGenerationSettingsUI, updateToolbarUI } from './view.js';
+import { refreshCharacterBindingUI, syncPresetPromptUI, updateToolbarUI } from './view.js';
 import { showRiskConfirmModal } from '../ui/notifications.js';
 
 export function hasActivePresetUnsavedChanges() {
@@ -28,7 +28,7 @@ function applyPresetAiRewriteSettings(settings, presetEntry) {
     const presetAiRewrite = getPresetAiRewriteSettings(presetEntry);
     if (!presetAiRewrite) return;
     applyPresetAiSettings(settings, presetAiRewrite);
-    syncPresetAiRewriteGenerationSettingsUI(settings);
+    syncPresetPromptUI(settings);
 }
 
 export function refreshPresetUI() {
@@ -82,7 +82,7 @@ async function applyCharacterPresetBindingNow(force, options) {
             let shouldSave = false;
             try {
                 shouldSave = await confirmUnsaved(
-                    `当前规则集 "${activePreset}" 有未保存的规则或 AI 生成设置改动。\n\n`
+                    `当前规则集 "${activePreset}" 有未保存的规则或提示词改动。\n\n`
                     + `是否先保存当前规则集，再自动切换到绑定规则集 "${presetName}"？\n`
                     + '点击“确定”保存并切换；点击“取消”保留当前规则并跳过这次自动切换。'
                 );

@@ -6,7 +6,7 @@ import { safeAiRequestError } from '../aiRewrite/debug.js';
 import { beginAiCommunication, snapshotAiCommunicationRequest } from '../aiRewrite/communicationMonitor.js';
 import { waitForTavernHelperGenerationApi } from '../integrations/tavernHelper.js';
 import { AiRewriteResponseFormatError, parseAiRewriteResponseObject, validateAiRewriteEntries } from '../aiRewrite/response.js';
-import { getPresetAiRewriteSettings } from '../presets/model.js';
+import { normalizeAiGenerationSettings } from '../settings/defaults.js';
 import { deepCleanRuntimeState } from './state.js';
 import { indexDeepCleanCandidates, renderDeepCleanAiRequest } from './aiPlanning.js';
 import { recentAiFailureLimit } from './diagnostics.js';
@@ -44,13 +44,6 @@ function waitForRateLimit(ms, signal) {
         signal.addEventListener('abort', finish, { once: true });
         if (signal.aborted) finish();
     });
-}
-
-function getFrozenAiSettings(run) {
-    const presetSettings = getPresetAiRewriteSettings(run.input.preset);
-    if (!presetSettings) throw new Error('Deep Clean frozen preset has no AI Prompt settings');
-    // frozenRunInput owns connection fields, the preset owns sampling and timeout.
-    return { ...run.input.aiConnection, ...presetSettings };
 }
 
 export async function getDeepCleanAiTransportIssue(signal) {
@@ -150,7 +143,7 @@ function buildProgramFallback(programCandidate, requestItem) {
 
 export async function executeDeepCleanAiRequests(run, { onProgress, shouldStop } = {}) {
     const requests = Array.isArray(run.aiRequestPlan?.requests) ? run.aiRequestPlan.requests : [];
-    const aiSettings = getFrozenAiSettings(run);
+    const aiSettings = { ...run.input.aiConnection, ...normalizeAiGenerationSettings(run.input.aiConnection) };
     if (!requestStates.has(run.input)) requestStates.set(run.input, { remainingRecoveries: aiSettings.maxRetries > 0 ? 2 : 0 });
     const state = requestStates.get(run.input);
     const connected = hasCompleteConnection(aiSettings);

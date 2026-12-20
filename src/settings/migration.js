@@ -5,12 +5,12 @@ import { getAppContext } from '../host/appContext.js';
 import { normalizeAiApiPresetEntry, normalizeAiModelOptions } from '../aiRewrite/apiPresets.js';
 import { snapshotAiConnection } from '../aiRewrite/providers.js';
 
-import { aiRewritePromptProtocolVersion, applyGemini31TemperatureMigration, defaultAiRewriteSettings, defaultSettings, extensionName, modifiedExtensionName, legacyExtensionName, isKnownBuiltInAiRewritePrompt, migrateKnownAiRewritePrompt, needsCustomGlobalPromptMigrationConfirmation, normalizeAiSamplingSettings, normalizeDiffTrackedMessageLimit, normalizeShujukuAutoProgramRewriteEnabled, resolveCustomGlobalPromptMigration } from './defaults.js';
+import { aiRewritePromptProtocolVersion, applyGemini31TemperatureMigration, defaultAiRewriteSettings, defaultSettings, extensionName, modifiedExtensionName, legacyExtensionName, isKnownBuiltInAiRewritePrompt, migrateKnownAiRewritePrompt, needsCustomGlobalPromptMigrationConfirmation, normalizeAiGenerationSettings, normalizeDiffTrackedMessageLimit, normalizeShujukuAutoProgramRewriteEnabled, resolveCustomGlobalPromptMigration } from './defaults.js';
 import { markRulesDataDirty } from '../rules/state.js';
 import { logger } from '../log.js';
 import { cleanupInvalidPresetBindings } from '../presets/bindings.js';
 import { ensureBuiltinPreset } from '../presets/builtin.js';
-import { buildPresetEntry, getCurrentPresetAiRewriteSettings, getPresetAiRewriteSettings, getPresetRules, normalizeSamplingOverrides } from '../presets/model.js';
+import { buildPresetEntry, getCurrentPresetAiRewriteSettings, getPresetAiRewriteSettings, getPresetRules } from '../presets/model.js';
 import { normalizeRuleActivationSafety } from '../rules/model.js';
 import { mergeScopeTagsWithBuiltins, normalizeOptionalXmlTagNameInput, normalizeScopeTagBuiltinDismissedList, normalizeScopeTagCollapsedGroupList, normalizeScopeTagGroupList } from '../scope/model.js';
 import { cloneJson as clonePlain } from '../util/primitives.js';
@@ -61,17 +61,10 @@ function normalizeAiRewriteSettings(settings) {
     next.apiPresets = normalizeAiApiPresets(next.apiPresets);
     next.activeApiPreset = String(next.activeApiPreset || '').trim();
     if (!Object.prototype.hasOwnProperty.call(next.apiPresets, next.activeApiPreset)) next.activeApiPreset = '';
-    // Before separation the shared fields held the active ruleset, including unsaved edits.
-    const legacyPreset = !Object.hasOwn(current, 'samplingOverrides') && settings.presets?.[settings.activePreset];
-    next.samplingOverrides = legacyPreset
-        ? { ...normalizeSamplingOverrides(legacyPreset.aiRewrite), ...normalizeSamplingOverrides(current) }
-        : normalizeSamplingOverrides(current.samplingOverrides);
-    const previousTemperature = next.temperature;
+    delete next.samplingOverrides;
     next.gemini31TemperatureMigrationApplied = current.gemini31TemperatureMigrationApplied === true;
     applyGemini31TemperatureMigration(next);
-    if (legacyPreset && next.temperature !== previousTemperature) next.samplingOverrides.temperature = next.temperature;
-    const apiDefaults = legacyPreset && next.apiPresets[next.activeApiPreset];
-    Object.assign(next, normalizeAiSamplingSettings(apiDefaults || next));
+    Object.assign(next, normalizeAiGenerationSettings(next));
     delete next.promptScope;
     const savedPromptTemplate = String(current.promptTemplate || '');
     next.promptTemplate = migrateKnownAiRewritePrompt(savedPromptTemplate) || defaultAiRewriteSettings.promptTemplate;
@@ -80,18 +73,10 @@ function normalizeAiRewriteSettings(settings) {
         || isKnownBuiltInAiRewritePrompt(savedPromptTemplate)
         || savedPromptTemplate === defaultAiRewriteSettings.promptTemplate
         || current.globalPromptMigrationDecisionMade === true;
-    const normalizedTimeoutMs = Number.isFinite(Number(next.timeoutMs)) ? Math.min(Math.max(Math.round(Number(next.timeoutMs)), 1000), 120000) : defaultAiRewriteSettings.timeoutMs;
-    next.timeoutMs = current.timeoutDefault120sApplied !== true && normalizedTimeoutMs === 20000
-        ? defaultAiRewriteSettings.timeoutMs
-        : normalizedTimeoutMs;
+    if (current.timeoutDefault120sApplied !== true && next.timeoutMs === 20000) next.timeoutMs = defaultAiRewriteSettings.timeoutMs;
     next.timeoutDefault120sApplied = true;
-    next.maxRetries = Number.isFinite(Number(next.maxRetries)) ? Math.min(Math.max(Math.round(Number(next.maxRetries)), 0), 5) : defaultAiRewriteSettings.maxRetries;
-    const normalizedMaxItems = Number.isFinite(Number(next.maxItemsPerRequest)) ? Math.max(Math.round(Number(next.maxItemsPerRequest)), 1) : defaultAiRewriteSettings.maxItemsPerRequest;
-    next.maxItemsPerRequest = current.maxItemsDefault20Applied !== true && normalizedMaxItems === 8
-        ? defaultAiRewriteSettings.maxItemsPerRequest
-        : normalizedMaxItems;
+    if (current.maxItemsDefault20Applied !== true && next.maxItemsPerRequest === 8) next.maxItemsPerRequest = defaultAiRewriteSettings.maxItemsPerRequest;
     next.maxItemsDefault20Applied = true;
-    next.maxContextChars = Number.isFinite(Number(next.maxContextChars)) ? Math.min(Math.max(Math.round(Number(next.maxContextChars)), 1000), 60000) : defaultAiRewriteSettings.maxContextChars;
     next.xmlScopeTag = normalizeOptionalXmlTagNameInput(next.xmlScopeTag, defaultAiRewriteSettings.xmlScopeTag);
     next.protectXmlComments = next.protectXmlComments === true;
     settings.aiRewrite = next;

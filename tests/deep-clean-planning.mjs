@@ -96,7 +96,7 @@ test('body scope projects the program candidate and skips protected or ineligibl
 
 test('requests count projected rewrite targets, not matches or source items, in the selected order', () => {
     const run = planningRun(['A', 'BC', 'D', 'EF', 'G']);
-    run.input.preset.aiRewrite.maxItemsPerRequest = 3;
+    run.input.aiConnection.maxItemsPerRequest = 3;
     for (const index of [1, 3]) {
         const { rewriteItems, programCandidate } = run.programProposedResults[index];
         rewriteItems.push({ id: 'item-' + index + '-hit-2', text: programCandidate[1], start: 1, end: 2, matches: [] });
@@ -107,17 +107,18 @@ test('requests count projected rewrite targets, not matches or source items, in 
     assert.deepEqual(plan.oversizedItemIndexes, []);
 });
 
-test('short items use the default target limit when the preset omits it', () => {
+test('short items use the default target limit when the API settings omit it', () => {
     const run = planningRun(Array(41).fill('A'));
     const plan = planDeepCleanAiRequests(run);
     assert.deepEqual(plan.requests.map(request => request.itemIndexes.length), [20, 20, 1]);
 });
 
-test('built-in grouping limits sparse items, keeps dense items intact and respects smaller output budgets', () => {
+test('balanced grouping limits sparse items, keeps dense items intact and respects smaller output budgets', () => {
     const run = builtinPlanningRun([...Array(21).fill(1), 41, 39, 1, 1]);
+    run.input.aiBatchMode = 'balanced';
     const groups = () => planDeepCleanAiRequests(run).requests.map(request => request.itemIndexes.length);
     assert.deepEqual(groups(), [20, 1, 1, 2, 1]);
-    run.input.preset.aiRewrite.maxTokens = 25;
+    run.input.aiConnection.maxTokens = 25;
     assert.deepEqual(groups(), Array(25).fill(1));
 });
 
@@ -126,7 +127,7 @@ test('stable grouping caps items and targets independently, preserves indivisibl
     run.input.aiBatchMode = 'stable';
     const groups = () => planDeepCleanAiRequests(run).requests.map(request => request.itemIndexes.length);
     assert.deepEqual(groups(), [10, 1, 1, 2, 1]);
-    run.input.preset.aiRewrite.maxTokens = 25;
+    run.input.aiConnection.maxTokens = 25;
     assert.deepEqual(groups(), Array(15).fill(1));
     const long = planningRun(['x'.repeat(20_001), 'y'.repeat(20_000), 'z'.repeat(50_000)]);
     long.input.aiBatchMode = 'stable';
@@ -139,10 +140,10 @@ test('only new DeepSeek templates prefer stable grouping and explicit run choice
     const run = builtinPlanningRun(Array(21).fill(2));
     const groups = () => planDeepCleanAiRequests(run).requests.map(request => request.itemIndexes.length);
     run.input.aiConnection = { providerId: 'deepseek' };
-    assert.deepEqual(groups(), [20, 1]);
+    assert.deepEqual(groups(), [10, 10, 1]);
     run.input.aiConnection = { providerId: 'custom', preferStableBatch: true };
-    assert.deepEqual(groups(), [20, 1]);
-    run.input.aiConnection = { providerId: 'deepseek', preferStableBatch: true, additionalParameters: '{"max_completion_tokens":1}' };
+    assert.deepEqual(groups(), [10, 10, 1]);
+    run.input.aiConnection = { providerId: 'deepseek', preferStableBatch: true, maxItemsPerRequest: 10, additionalParameters: '{"max_completion_tokens":1}' };
     assert.deepEqual(groups(), [10, 10, 1]);
     run.input.aiBatchMode = 'balanced';
     assert.deepEqual(groups(), [20, 1]);
@@ -150,30 +151,31 @@ test('only new DeepSeek templates prefer stable grouping and explicit run choice
     assert.deepEqual(groups(), [5, 5, 5, 5, 1]);
 });
 
-test('custom presets and changed built-in request sizes keep their saved target limits', () => {
+test('custom and built-in rulesets use the same frozen API target limit regardless of old settings', () => {
     const run = builtinPlanningRun(Array(21).fill(1));
     const groups = () => planDeepCleanAiRequests(run).requests.map(request => request.itemIndexes.length);
+    run.input.preset.aiRewrite.maxItemsPerRequest = 3;
+    run.input.aiConnection.maxItemsPerRequest = 4;
     run.input.presetName = 'copy';
-    assert.deepEqual(groups(), [10, 10, 1]);
-    run.input.presetName = builtinPresetName;
-    run.input.preset.aiRewrite.maxItemsPerRequest = 4;
     assert.deepEqual(groups(), [4, 4, 4, 4, 4, 1]);
-    run.input.preset.aiRewrite.maxItemsPerRequest = 30;
+    run.input.presetName = builtinPresetName;
+    assert.deepEqual(groups(), [4, 4, 4, 4, 4, 1]);
+    run.input.aiConnection.maxItemsPerRequest = 30;
     assert.deepEqual(groups(), [21]);
 });
 
-test('a run can opt out of balanced batching or opt in without overwriting the preset or its output budget', () => {
+test('a run can opt in to balanced batching without overwriting the API settings or output budget', () => {
     const run = builtinPlanningRun(Array(21).fill(2));
     const groups = () => planDeepCleanAiRequests(run).requests.map(request => request.itemIndexes.length);
     run.input.aiBatchMode = 'preset';
+    run.input.aiConnection.maxItemsPerRequest = 10;
     assert.deepEqual(groups(), [5, 5, 5, 5, 1]);
-    run.input.presetName = 'copy';
-    run.input.preset.aiRewrite.maxItemsPerRequest = 2;
+    run.input.aiConnection.maxItemsPerRequest = 2;
     run.input.aiBatchMode = 'balanced';
     assert.deepEqual(groups(), [20, 1]);
-    run.input.aiConnection = { additionalParameters: '{"max_completion_tokens":50}' };
+    run.input.aiConnection.additionalParameters = '{"max_completion_tokens":50}';
     assert.deepEqual(groups(), Array(21).fill(1));
-    assert.equal(run.input.preset.aiRewrite.maxItemsPerRequest, 2);
+    assert.equal(run.input.aiConnection.maxItemsPerRequest, 2);
 });
 
 test('output estimates include escaped target values, keys and separators but no locked context', () => {
@@ -183,7 +185,7 @@ test('output estimates include escaped target values, keys and separators but no
     });
     const exact = JSON.stringify({ 'item-0-hit-1': '"', 'item-0-hit-2': '\n', 'item-1-hit-1': '\\' }).length;
     const groups = maxTokens => {
-        run.input.preset.aiRewrite.maxTokens = maxTokens;
+        run.input.aiConnection.maxTokens = maxTokens;
         return planDeepCleanAiRequests(run).requests.map(request => request.itemIndexes);
     };
     assert.deepEqual(groups(exact), [[0, 1], [2]]);
@@ -195,7 +197,7 @@ test('output estimates include escaped target values, keys and separators but no
 test('many short items form maximal ordered prompts without rescanning every rejected suffix', () => {
     const count = 400;
     const run = planningRun(Array(count).fill('A'));
-    run.input.preset.aiRewrite.maxItemsPerRequest = count;
+    run.input.aiConnection.maxItemsPerRequest = count;
     let ruleReads = 0;
     let candidateReads = 0;
     run.programProposedResults.forEach((candidate, index) => {
