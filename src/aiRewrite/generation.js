@@ -16,18 +16,13 @@ export function getAiRewriteTransport() {
     return isLukerHost() || hasRuleRouter() ? 'sillytavern-chat-completions-proxy' : 'tavern-helper-custom-api';
 }
 
-export function buildAiRewriteGenerateRawConfig(prompt, aiSettings = {}, generationId = '') {
-    const { providerId, baseUrl, apiKey } = resolveAiEndpoint(aiSettings);
-    const providerIssue = getAiProviderIssue(providerId);
-    if (providerIssue) throw new Error(providerIssue);
-    if (providerId !== 'custom' && !apiKey) throw new Error('请为当前供应商填写 API Key。');
+// Preview and generation share provider policy without passing credentials into the preview.
+export function buildAiRequestParameters(aiSettings) {
     const sampling = normalizeAiSamplingSettings(aiSettings);
     const customIncludeBody = {
         response_format: { type: 'json_object' },
     };
     const customApi = {
-        apiurl: baseUrl,
-        key: apiKey,
         model: String(aiSettings.model || '').trim(),
         source: 'custom',
         temperature: sampling.temperature,
@@ -44,14 +39,21 @@ export function buildAiRewriteGenerateRawConfig(prompt, aiSettings = {}, generat
     Object.assign(customIncludeBody, additional);
     for (const field of excluded) delete customIncludeBody[field];
     if (excluded.length) customApi.custom_exclude_body = excluded;
-    if (providerId === 'deepseek') applyDeepSeekOptions(customApi, aiSettings, isLukerHost());
+    if (aiSettings.providerId === 'deepseek') applyDeepSeekOptions(customApi, aiSettings, isLukerHost());
+    return customApi;
+}
 
+export function buildAiRewriteGenerateRawConfig(prompt, aiSettings = {}, generationId = '') {
+    const { providerId, baseUrl, apiKey } = resolveAiEndpoint(aiSettings);
+    const providerIssue = getAiProviderIssue(providerId);
+    if (providerIssue) throw new Error(providerIssue);
+    if (providerId !== 'custom' && !apiKey) throw new Error('请为当前供应商填写 API Key。');
     return {
         generation_id: String(generationId || ''),
         ordered_prompts: [{ role: 'user', content: String(prompt ?? '') }],
         should_stream: aiSettings.streamingEnabled === true,
         should_silence: true,
-        custom_api: customApi,
+        custom_api: { apiurl: baseUrl, key: apiKey, ...buildAiRequestParameters(aiSettings) },
     };
 }
 

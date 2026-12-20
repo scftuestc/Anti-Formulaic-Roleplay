@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { parseAiRequestOptions } from '../src/aiRewrite/requestOptions.js';
 import { buildAiRewriteGenerateRawConfig } from '../src/aiRewrite/generation.js';
+import { formatAiSamplingPreview } from '../src/aiRewrite/samplingPreview.js';
+import { installRewriteHost } from './helpers/host.mjs';
 import { getAiConfigIssue, snapshotAiRewriteTaskSettings } from '../src/aiRewrite/task.js';
 import { getCurrentPresetAiRewriteSettings } from '../src/presets/model.js';
 import { normalizeAiApiPresetEntry, normalizeAiModelOptions } from '../src/aiRewrite/apiPresets.js';
@@ -27,6 +29,35 @@ test('provider values including false and zero are retained; excluded fields win
     assert.deepEqual(config.custom_api.custom_exclude_body, ['frequency_penalty', 'presence_penalty', 'top_k', 'repetition_penalty']);
     assert.deepEqual(config.custom_api.custom_include_body, { response_format: { type: 'json_object' },
         reasoning_effort: 'none', thinking: { enabled: false, budget_tokens: 0 }, temperature: 0 });
+});
+
+test('sampling preview shows only request numbers after overrides and exclusions', () => {
+    const ai = {
+        ...connection, maxTokens: 10000, temperature: 0.9, repetitionPenalty: 1.2,
+        additionalParameters: '{"max_tokens":4096,"temperature":0,"top_p":0.8,"top_k":"private","note":"private"}',
+        excludedParameters: 'frequency_penalty presence_penalty',
+    };
+    assert.equal(formatAiSamplingPreview(ai), 'Max Tokens 4096 · 温度 0 · Top P 0.8 · 重复惩罚 1.2');
+    assert.equal(formatAiSamplingPreview({ ...ai, excludedParameters: 'max_tokens temperature top_p frequency_penalty presence_penalty repetition_penalty' }), 'Max Tokens 接口默认');
+    assert.match(formatAiSamplingPreview({ maxTokens: 0 }), /^Max Tokens 接口默认/u);
+    assert.match(formatAiSamplingPreview({ additionalParameters: '{"max_completion_tokens":512}' }), /Max Completion Tokens 512/u);
+    assert.match(formatAiSamplingPreview({ additionalParameters: '{' }), /请检查/u);
+    assert.match(formatAiSamplingPreview({ providerId: 'gemini' }), /仅支持拉取模型/u);
+});
+
+test('sampling preview applies DeepSeek restrictions before credentials are entered', () => {
+    const ai = { providerId: 'deepseek', model: 'deepseek-flash', temperature: 0.7, topP: 0.1, topK: 9,
+        additionalParameters: '{"max_completion_tokens":2048,"frequency_penalty":0.5}' };
+    assert.equal(formatAiSamplingPreview(ai), 'Max Tokens 接口默认 · 温度 0.7');
+    assert.equal(formatAiSamplingPreview({ ...ai, thinkingMode: 'high' }), 'Max Tokens 接口默认 · Top P 0.95');
+    assert.throws(() => buildAiRewriteGenerateRawConfig('', ai), /API Key/);
+});
+
+test('Luker sampling preview omits neutral proxy fields but keeps explicit additional parameters', t => {
+    const reads = installRewriteHost(t, { luker: true });
+    assert.equal(formatAiSamplingPreview({ temperature: 1, maxTokens: 4096, additionalParameters: '{"top_p":1}' }),
+        'Max Tokens 4096 · Top P 1');
+    assert.equal(reads(), 0);
 });
 
 for (const raw of ['{', '{"x":1,}', '[]', 'null', '"text"', '1', '{"nested":{"__proto__":{"polluted":true}}}']) {

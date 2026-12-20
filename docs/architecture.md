@@ -109,6 +109,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/aiRewrite/status.js` | 关闭只隐藏本次进度，仅当前通知能向调度层发出终止请求。Luker 的终止按钮放在完整卡片内，同一任务就地刷新以保留最小化状态和拖动位置。传统 toastr 沿用原布局 | `showAiRewriteProgress`、`notifyAiRewriteStatus`、`clearAiRewriteStatusToast` |
 | `src/aiRewrite/execution.js` | 普通消息分组执行、超时与取消、边界纠正、重试。每次运行独立保留已成功分组，协议错误不重试 | `executeAiRewriteRequests`、`cancelActiveAiRewriteRequest` |
 | `src/aiRewrite/generation.js` | 改写请求编排、传输选择和按 ID 取消，深度清理复用底层调用 | `getAiRewriteTransport`、`requestAiRewrite`、`callAiRewriteGenerateRaw` |
+| `src/aiRewrite/samplingPreview.js` | 复用请求构造与供应商过滤，仅展示允许的数值及输出上限。预览不发送请求，不推断服务端默认值 | `formatAiSamplingPreview`、`buildAiRequestParameters` |
 | `src/aiRewrite/responseDiagnostics.js` | 从 JSON、流式增量和助手结果提取有限的响应类型、结束原因、长度和令牌用量，不保存正文或推理内容 | `collectAiResponseDiagnostics`、`projectAiResponseDiagnostics` |
 | `src/aiRewrite/deepSeek.js` | 仅官方 DeepSeek 模板应用思考、输出格式和采样约束。Luker 原生路径由宿主转换思考参数，兼容路径经附加主体传入 | `applyDeepSeekOptions` |
 | `src/aiRewrite/isolatedRequest.js` | quiet chat-completions 代理、SSE 处理和 Luker 的自定义及供应商模型列表 | `hasRuleRouter`、`requestAiRewriteViaProxy`、`requestAiModelListViaProxy` |

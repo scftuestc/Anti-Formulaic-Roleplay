@@ -1,0 +1,32 @@
+import { snapshotAiRequestSettings } from '../diagnostics/fields.js';
+import { buildAiRequestParameters, getAiRewriteTransport } from './generation.js';
+import { buildAiRewriteProxyBody } from './isolatedRequest.js';
+import { getAiProviderIssue } from './providers.js';
+
+const labels = {
+    temperature: '温度', top_p: 'Top P', top_k: 'Top K',
+    frequency_penalty: '频率惩罚', presence_penalty: '存在惩罚', repetition_penalty: '重复惩罚',
+};
+
+export function formatAiSamplingPreview(aiSettings = {}) {
+    const issue = getAiProviderIssue(aiSettings.providerId);
+    if (issue) return issue;
+    try {
+        const api = buildAiRequestParameters(aiSettings);
+        const { requestMaxTokens, requestMaxCompletionTokens } = snapshotAiRequestSettings(api);
+        const parts = [`Max Tokens ${requestMaxTokens === 'unset' ? '接口默认' : requestMaxTokens ?? '请检查'}`];
+        if (requestMaxCompletionTokens !== undefined) parts.push(`Max Completion Tokens ${requestMaxCompletionTokens}`);
+        // The quiet proxy drops neutral defaults before applying the additional body.
+        const base = getAiRewriteTransport() === 'sillytavern-chat-completions-proxy'
+            ? buildAiRewriteProxyBody({ custom_api: api, ordered_prompts: [] }) : api;
+        const extra = api.custom_include_body;
+        for (const [field, label] of Object.entries(labels)) {
+            if (api.custom_exclude_body?.includes(field)) continue;
+            const value = Object.hasOwn(extra, field) ? extra[field] : base[field];
+            if (Number.isFinite(value)) parts.push(`${label} ${value}`);
+        }
+        return parts.join(' · ');
+    } catch {
+        return '无法预览，请检查高级请求参数。';
+    }
+}
