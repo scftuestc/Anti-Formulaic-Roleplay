@@ -34,11 +34,11 @@ function tableCells(row) {
 function relativeLinks(markdown) {
     const withoutFences = markdown.replace(/```[\s\S]*?```/g, '');
     const withoutInlineCode = withoutFences.replace(/`[^`\n]*`/g, '');
-    return [...withoutInlineCode.matchAll(/\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g)]
-        .map((match) => match[1])
-        .filter((target) => !target.startsWith('http://')
-            && !target.startsWith('https://')
-            && !target.startsWith('mailto:'));
+    const links = [...withoutInlineCode.matchAll(/\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g)]
+        .map((match) => match[1]);
+    const html = /<(?:a\b[^>]*?\shref|img\b[^>]*?\ssrc)\s*=\s*(["'])(.*?)\1/gi;
+    for (const [, , target] of withoutInlineCode.matchAll(html)) links.push(target);
+    return links.filter((target) => !/^(?:https?:\/\/|\/\/|mailto:)/i.test(target));
 }
 
 function githubHeadingAnchor(heading) {
@@ -92,6 +92,19 @@ test('current manuals and append-only records carry required metadata', () => {
     }
 });
 
+test('link checks include local HTML images and navigation but ignore examples and external links', () => {
+    const markdown = [
+        '[手册](docs/README.md)',
+        '<img width="80" src="images/logo.png">',
+        "<a href='#快速开始'>开始</a>",
+        '<a href="https://example.org/">外部</a>',
+        '<img data-src="lazy.png">',
+        '`<img src="example.png">`',
+        '```html\n<a href="#example">示例</a>\n```',
+    ].join('\n');
+    assert.deepEqual(relativeLinks(markdown), ['docs/README.md', 'images/logo.png', '#快速开始']);
+});
+
 test('documentation links resolve and do not leak local absolute paths', () => {
     const files = [
         'AGENTS.md',
@@ -136,7 +149,20 @@ test('manual tables keep the same column count, including pipes in inline code',
     }
 });
 
-test('module ownership tables point to existing sources and name identifiers found there', () => {
+function declaresEntry(source, name) {
+    const declaration = new RegExp(String.raw`^[ \t]*(?:export\s+(?:default\s+)?)?(?:(?:async\s+)?function\*?|class|const|let|var)\s+${name}\b`, 'm');
+    const method = new RegExp(String.raw`^[ \t]*(?:(?:static|async|get|set)\s+)*${name}\s*\([^;\n]*\)\s*\{`, 'm');
+    return declaration.test(source) || method.test(source);
+}
+
+test('owner checks distinguish declarations and methods from imports and calls', () => {
+    assert.equal(declaresEntry("import { build } from './request.js';\nbuild();", 'build'), false);
+    assert.equal(declaresEntry('export async function build() {}', 'build'), true);
+    assert.equal(declaresEntry('export const build = () => {};', 'build'), true);
+    assert.equal(declaresEntry('    build({ id } = {}) {', 'build'), true);
+});
+
+test('module ownership tables point to existing sources and declared entries', () => {
     const section = readDoc('architecture.md').split('## 模块所有权')[1].split('\n## ')[0];
     const rows = section.split('\n').filter((line) => line.startsWith('| `'));
     assert.ok(rows.length, 'missing module ownership rows');
@@ -144,13 +170,13 @@ test('module ownership tables point to existing sources and name identifiers fou
         const [paths, , entries] = tableCells(row);
         const files = Array.from(paths.matchAll(/`([^`]+)`/g), ([, file]) => file);
         const directory = path.dirname(files[0]);
-        if (files[0].endsWith('/*')) {
-            assert.ok(statSync(path.join(root, directory)).isDirectory(), paths);
-            continue;
-        }
-        const source = files.map((file) => read(file.includes('/') ? file : path.join(directory, file))).join('\n');
+        const sources = files[0].endsWith('/*')
+            ? readdirSync(path.join(root, directory)).filter((name) => name.endsWith('.js'))
+            : files;
+        assert.ok(sources.length, `missing sources for ${paths}`);
+        const source = sources.map((file) => read(file.includes('/') ? file : path.join(directory, file))).join('\n');
         for (const [, name] of entries.matchAll(/`(\w+)`/g)) {
-            assert.match(source, new RegExp(`\\b${name}\\b`), `${paths} missing identifier ${name}`);
+            assert.ok(declaresEntry(source, name), `${paths} missing declaration for ${name}`);
         }
     }
 });
@@ -192,25 +218,23 @@ test('task routing exposes section-level paths and stable lookup indexes', () =>
     assert.match(index, /普通修复不读历史和决策全文/u, 'cold records must stay out of routine reading');
 
     const navigation = architecture.split('## 修改导航')[1].split('\n## ')[0];
-    for (const row of navigation.split('\n').filter((line) => line.startsWith('|'))) {
+    const indexEntry = pitfalls.split('## 陷阱索引')[1].split('\n## ')[0];
+    for (const row of [...navigation.split('\n'), ...indexEntry.split('\n')]) {
+        if (!row.startsWith('|')) continue;
         const tests = tableCells(row).at(-1);
         for (const [, name] of tests.matchAll(/`([\w-]+\*?)`/g)) {
             const found = name.endsWith('*')
                 ? testFiles.some((file) => file.startsWith(name.slice(0, -1)))
                 : testFiles.includes(`${name}.mjs`);
-            assert.ok(found, `architecture navigation references missing test: ${name}`);
+            assert.ok(found, `manual navigation references missing test: ${name}`);
         }
     }
-    for (const reference of navigation.matchAll(/\bP-(\d{2})\b/g)) {
-        assert.match(pitfalls, new RegExp(`^## P-${reference[1]}\\b`, 'm'), `missing P-${reference[1]}`);
+    const manuals = architecture + '\n' + pitfalls;
+    for (const id of new Set(manuals.match(/\bP-\d{2}\b/g))) {
+        assert.match(pitfalls, new RegExp(`^## ${id}\\b`, 'm'), `missing ${id}`);
+        assert.ok(indexEntry.includes(`\n| ${id} |`), `pitfall index is missing ${id}`);
     }
-    for (const reference of architecture.matchAll(/\bC-(\d{2})\b/g)) {
-        assert.match(architecture, new RegExp(`\\| C-${reference[1]} \\|`), `missing C-${reference[1]}`);
-    }
-    const indexEntry = pitfalls.split('## 陷阱索引')[1].split('\n## ')[0];
-    const pitfallsBody = pitfalls.split('## 陷阱索引')[1];
-    for (const match of pitfallsBody.matchAll(/^## P-(\d{2})\b/gm)) {
-        const reference = `P-${match[1]}`;
-        assert.ok(indexEntry.includes(reference), `pitfall index is missing ${reference}`);
+    for (const id of new Set(manuals.match(/\bC-\d{2}\b/g))) {
+        assert.ok(architecture.includes(`\n| ${id} |`), `missing ${id}`);
     }
 });
