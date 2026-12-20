@@ -16,9 +16,9 @@
 | P-06 | Luker 新 Swipe 槽未物化时只写 `mes` 并延迟保存 | `host-order` |
 | P-07 | retention 与 cleanse/apply 不得重复入队 | `incremental-save-count` |
 | P-08 | 无异常不等于保存已确认 | `persistence` |
-| P-09 | Deep Clean 不得用局部校验覆盖整份资源 | `deep-clean-write-safety`、`deep-clean-write-chat` |
+| P-09 | 深度清理不得用局部校验覆盖整份资源 | `deep-clean-write-safety`、`deep-clean-write-chat` |
 | P-10 | Shujuku V1 迁移失败不得重复迁移 | `deep-clean-v1-retry` |
-| P-11 | Deep Clean 部分失败不得报告全部成功 | `deep-clean-summary`、`deep-clean-write-lifecycle` |
+| P-11 | 深度清理部分失败不得报告全部成功 | `deep-clean-summary`、`deep-clean-write-lifecycle` |
 | P-12 | 任意完整 EJS 模板必须跳过 | `deep-clean-summary` |
 | P-13 | 简易规则、空候选和 sticky flag 必须统一语义 | `rules-input` |
 | P-14 | 边界回抄只做有证据的裁剪，不能越修越激进 | `boundary-*`、`narration-copies` 等 |
@@ -28,7 +28,7 @@
 | P-18 | 用户正则没有 ReDoS 隔离，不得声称已有防护 | 无专项测试 |
 | P-19 | 顶层事件绑定和原生对话框是已知技术债 | `event-bindings`、`guided-tour`，命名空间冲突仍缺测 |
 | P-20 | 自动预设绑定不得绕过未保存检查 | `presets` |
-| P-21 | Deep Clean 超时必须用预设配置，停止必须用请求 id | `streaming`、`ai-transport` |
+| P-21 | 深度清理超时必须用预设配置，停止必须用请求 id | `streaming`、`ai-transport` |
 | P-22 | 消息栏原生 button 会带出浏览器默认外观 | `diff-button-live` |
 | P-23 | SillyTavern 后台 AI 请求不得占用或干扰宿主生成状态 | `ai-transport`、`sillytavern-lifecycle`、`tavern-helper-boundary`、`composer-button` |
 
@@ -104,7 +104,9 @@
 - **禁止**：只看函数是否抛错；把 `saveChat` 返回 undefined 当作成功；把 integrity 未变化直接认定为失败并反复重试；把诊断结果展示给用户时泄漏聊天正文。
 - **剩余风险**：无 integrity 环境只能报告 `unconfirmed`，无法得到强确认。
 
-## P-09 Deep Clean 只校验目标条目就整文件写回
+<a name="p-09-deep-clean-只校验目标条目就整文件写回"></a>
+
+## P-09 深度清理只校验目标条目就整文件写回
 
 - **现象**：写入世界书/人设/角色时，其他条目或字段的并发修改被整文件覆盖。
 - **根因**：读→修改→写之间没有重读完整文档并比较指纹；只校验目标 entry 不够。
@@ -112,7 +114,7 @@
   - 世界书 `deepClean/apply/worldBook.js` 写前重读完整文档并比较 `stableStringify`。Luker 在服务端检查目标条目，替换 `content` 后重读核对，用最新整本更新缓存。
   - 人设 `persona.js` 写前重读完整 settings，写前和回执后都复核实时人设条目与当前描述。Luker 条件更新目标描述，同时检查 `user_avatar` 和受影响的当前描述，缺失字段也要检查。
   - 聊天 `chat.js` 按来源重读整个分支，包含聊天头、非目标消息、其他 Swipe 和 Shujuku 数据。保存返回后再次核对实时分支指纹及消息引用，通过后才同步变更、清除对应 `display_text` 并更新 integrity。冲突用 `DeepCleanPartialWriteError` 提醒已写入、需复核，禁止自动重试。
-  - Deep Clean 仅将缺少 `swipes` 或 `swipes: null` 的助手消息视为主分支。数组中的空槽不能作为目标，其他畸形容器跳过。对象型 Swipe 原地修改 `mes`，保留其他扩展字段。清理目标槽与对应 `swipe_info` 的显示缓存，仅当前槽还需核对并同步消息正文和显示缓存。普通聊天的待分配槽仍按 P-06 处理。
+  - 深度清理仅将缺少 `swipes` 或 `swipes: null` 的助手消息视为主分支。数组中的空槽不能作为目标，其他畸形容器跳过。对象型 Swipe 原地修改 `mes`，保留其他扩展字段。清理目标槽与对应 `swipe_info` 的显示缓存，仅当前槽还需核对并同步消息正文和显示缓存。普通聊天的待分配槽仍按 P-06 处理。
   - 角色 `character.js` 按目标字段重读比对。备用开场白和内嵌世界书条目按整数组校验，忽略无关统计字段。Luker 写入时再次检查标量和受影响的整数组，只改目标位置。内嵌条目按唯一 ID 重新定位，不沿用扫描时的下标。精简角色镜像可能缺少正文，单独与自身快照比较。服务器接受请求后重新读取目标值，校验通过且本地未变才同步。
   - Luker 的 `/patch` 在一次请求内执行 `test` 和 `replace`。路径段转义 `~` 和 `/`。409 拒绝写入，成功响应缺少预期回执则报告需复核。接口不可用时也禁止转用无条件保存。
 - **回归**：`tests/deep-clean-write-safety.mjs`、`tests/deep-clean-write-chat.mjs`。
@@ -130,7 +132,7 @@
 - **禁止**：把“迁移保存成功”当作整个 apply 成功；失败后自动重新迁移；重试前跳过 live chat 比较。
 - **剩余风险**：真实 V1 样本和复杂聊天分支仍需要手工验证。
 
-## P-11 Deep Clean 部分失败却报告“全部完成”
+## P-11 深度清理部分失败却报告“全部完成”
 
 - **现象**：有 unit 失败，但完成页显示全部成功；applied/failed/retained 计数重叠。
 - **根因**：计数集合不互斥；`unprocessed` 被硬编码；Direct Apply 不检查全部失败。若在内层先记录失败并执行停止清理，外层会把错误误判为主动停止。
@@ -141,7 +143,7 @@
   - `shouldAbortDeepCleanDirectApply` 在当前批次写入全部失败时中止。直接写入与预处理错误由外层统一上报。异常中止与主动停止都在清理运行前汇总各批回执，单列无回执项，不将其计入保留原文。错误页保留此前已应用的项数和失败资源明细。诊断保留 `direct_apply_all_failed`，不保存资源明细。本地存储不可用或配额耗尽时仍返回汇总或错误。
   - 直接应用和审核应用停止时等待当前单元返回，按回执区分已应用、失败或需复核。因停止而取消的写入不计失败。停止时有失败才记 `stopped_with_failures`，主动停止不覆盖最近成功记录。
 - **排查“输出达到长度限制”**　若同一请求的 `finishReason=length`、`contentType=reasoning_only`、`contentLength=0`，且推理与输出 token 计数相等并大于零，说明本次生成只产生了推理，未返回改写正文。完成页和诊断根据最近失败记录提示关闭思考，AI 上下文按单次请求提示。保留 `output_truncated` 计数，不自动拆批。“稳定”限制每批内容和目标数量，无法限制推理用量。仅凭 `length` 或导出统计无法确定上限由哪一层设置。
-  - 切换 API 预设不会改写已保存的规则集。核对「深度净化规则集」并保存 Max Tokens 后重新扫描。对照[请求诊断](architecture.md#6-deep-clean)中的规则集值和请求值，尤其注意附加参数覆盖与排除。旧记录缺少这些字段时不推算。
+  - 切换 API 预设不会改写已保存的规则集。核对「深度清理规则集」并保存 Max Tokens 后重新扫描。对照[请求诊断](architecture.md#6-深度清理)中的规则集值和请求值，尤其注意附加参数覆盖与排除。旧记录缺少这些字段时不推算。
   - 使用 DeepSeek 官方接口时，可选 DeepSeek 模板并关闭思考后小范围复测。`custom` 连接不会按模型名自动套用模板，需核对附加参数及中转是否支持关闭思考。
 - **回归**：`tests/deep-clean-summary.mjs`、`tests/deep-clean-view.mjs`、`tests/deep-clean-write-lifecycle.mjs`、`tests/deep-clean-execution.mjs`、`tests/ai-transport.mjs`。
 - **禁止**：把写入失败归入保留原文，或把所有 AI 失败项都算成保留原文。
@@ -149,7 +151,7 @@
 
 ## P-12 EJS 模板被当作普通正文
 
-- **现象**：Deep Clean 修改了包含单个 `<%= ... %>` 的模板内容。
+- **现象**：深度清理修改了包含单个 `<%= ... %>` 的模板内容。
 - **根因**：旧启发式要求多个标签或代码占比阈值，单标签漏判。
 - **当前防护**：`deepClean/contentItems.js` 的 `isSuspectedEjsTemplate` 对任意完整 `<% ... %>` 跳过；Program 处理也复用该标记。
 - **回归**：`tests/deep-clean-summary.mjs`。
@@ -241,9 +243,9 @@
 - **禁止**：静默覆盖未保存改动；在确认前先 `applyPresetByName`；在该路径新增裸 `confirm`。
 - **剩余风险**：确认期间快速连续切换聊天时，绑定按队列串行处理，后一次可能再次询问；真实宿主中模态与聊天切换事件的交互未实测。
 
-## P-21 Deep Clean 超时与停止身份
+## P-21 深度清理超时与停止身份
 
-- **现象**：Deep Clean 请求固定 300 秒超时，用户把 AI 超时调短也不生效；停止 Deep Clean 时用空 `generation_id` 调用 `stopGenerationById`，可能停错生成或停不掉。
+- **现象**：深度清理请求固定 300 秒超时，用户把 AI 超时调短也不生效；停止深度清理时用空 `generation_id` 调用 `stopGenerationById`，可能停错生成或停不掉。
 - **根因**：旧路径固定超时，生成配置没有携带请求 ID，取消时也未排除空 ID。
 - **当前防护**：`deepClean/aiProcessing.js` 取冻结预设的 `timeoutMs`（1–120 秒），每个请求生成独立 `veridis-deep-clean-*` ID。`aiRewrite/generation.js` 的 `callAiRewriteGenerateRaw` 仅在助手传输中按非空 ID 调用 `stopGenerationById`。
 - **回归**：`tests/streaming.mjs` 覆盖预设超时。`tests/ai-transport.mjs` 覆盖空 ID 不停止、按 ID 精确停止。主聊天生成期间通过 `requestDeepCleanStop` 停止后台请求，核对主聊天状态和下一请求是否发出。代理路径直接统计助手全局对象读取次数，避免访问异常被捕获后漏报。
@@ -266,10 +268,10 @@
 - **当前防护**：
   - 助手请求显式设置 `should_silence: true`，取消只由传输层按非空 ID 停止一次。底层兼容空 ID 的调用，此时只要求 `generateRaw`，取消时不调用停止接口。
   - 宿主收到 `veridis-ai-rewrite-*` 或 `veridis-deep-clean-*` 的停止事件时保留主流式状态，其他或无 ID 事件照常处理。
-  - 普通消息的 `getAiConfigIssue` 同步检查生成和取消能力，未就绪时可在调度前返回。传输层和 Deep Clean 预检可等待助手就绪，默认超时 2 秒。Deep Clean 预检失败时保留初始选择。
+  - 普通消息的 `getAiConfigIssue` 同步检查生成和取消能力，未就绪时可在调度前返回。传输层和深度清理预检可等待助手就绪，默认超时 2 秒。深度清理预检失败时保留初始选择。
   - 启用输入框按钮时遇到同 ID 用户脚本会报错并保留原脚本。开关同步失败恢复原设置，启动同步失败只记录警告。关闭时若无脚本接口，直接返回成功，不保证外部脚本已删除。
   - 关闭按钮和旧版维护共用完整脚本匹配。只比较字段数量会把缺失 `data` 但新增用户字段的脚本误认成自有脚本。空数组、`null` 和缺失字段均不能代替标准的 `data: {}`。
-- **回归**：`tests/ai-transport.mjs` 覆盖静默参数、完整请求单次取消、Deep Clean 预检；`tests/sillytavern-lifecycle.mjs` 覆盖后台/宿主停止事件隔离；`tests/tavern-helper-boundary.mjs` 覆盖延迟就绪、超时和取消等待；`tests/composer-button.mjs` 覆盖异步同步、设置回滚与用户脚本保护。
+- **回归**：`tests/ai-transport.mjs` 覆盖静默参数、完整请求单次取消、深度清理预检；`tests/sillytavern-lifecycle.mjs` 覆盖后台/宿主停止事件隔离；`tests/tavern-helper-boundary.mjs` 覆盖延迟就绪、超时和取消等待；`tests/composer-button.mjs` 覆盖异步同步、设置回滚与用户脚本保护。
 - **禁止**：为统一双宿主而把普通 SillyTavern 改成本插件裸 quiet 代理；恢复非静默后台请求；在两层重复注册停止；忽略所有 `GENERATION_STOPPED`；为开启按钮覆盖同 ID 用户脚本；用无界轮询等待酒馆助手。
 - **剩余风险**：真实 SillyTavern 1.19.1 / 酒馆助手 4.13.0 的按钮状态、并发主生成与插件取消、延迟加载、模型供应商差异和脚本树持久化均未实测；合成事件与 fake timers 不替代宿主验收。
 

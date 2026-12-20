@@ -17,8 +17,8 @@
 - 不恢复 main 的 `localEdits`、片段编辑、AI 正文持久化、全局 AI 预设语义或 Playwright/YAML 栈。
 - 每套预设继续拥有自己的规则和 AI 配置；保持 Luker native quiet proxy / SillyTavern TavernHelper 路由。
 - 保持增量保存、防串聊、integrity 观测和卸载 flush；流式 AI 预览不得成为终稿。
-- 保持 Deep Clean 写前重读/指纹/CAS，并如实报告部分失败。
-- 按架构导航寻找唯一 owner；不得绕过消息写入、保存队列、Diff 元数据和 Deep Clean 写入边界。
+- 保持深度清理写前重读/指纹/CAS，并如实报告部分失败。
+- 按架构导航寻找唯一 owner；不得绕过消息写入、保存队列、Diff 元数据和深度清理写入边界。
 - 不引入运行时依赖、构建步骤，或依赖真实模型、网络、宿主源码 fixture、浏览器自动化的默认测试。
 - 不提交本机绝对路径、私有预设、聊天正文、API Key 或诊断正文。
 - 不修改 `vendor/`、`.zcode/` 或真实 Luker/SillyTavern 目录。

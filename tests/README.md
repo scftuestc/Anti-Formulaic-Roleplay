@@ -1,6 +1,6 @@
 # Regression tests
 
-The tests use Node's built-in runner with synthetic messages, mocked transports, and lightweight DOM/host fixtures. They cover rule/text processing, AI ownership and privacy, message/Swipe persistence, Deep Clean, and UI behavior. They do not install dependencies, call a model API, or require host source fixtures.
+The tests use Node's built-in runner with synthetic messages, mocked transports, and lightweight DOM/host fixtures. They cover rule/text processing, AI ownership and privacy, message/Swipe persistence, the “深度清理” workflow, and UI behavior. They do not install dependencies, call a model API, or require host source fixtures.
 
 From the repository root, run:
 

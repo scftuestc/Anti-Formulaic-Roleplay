@@ -51,8 +51,11 @@ function githubHeadingAnchor(heading) {
 
 function headingAnchors(markdown) {
     const withoutFences = markdown.replace(/```[\s\S]*?```/g, '');
-    return new Set([...withoutFences.matchAll(/^#{1,6}\s+(.+?)\s*#*\s*$/gm)]
+    const anchors = new Set([...withoutFences.matchAll(/^#{1,6}\s+(.+?)\s*#*\s*$/gm)]
         .map((match) => githubHeadingAnchor(match[1])));
+    // Standalone named anchors preserve links from append-only records after a heading is renamed.
+    for (const [, name] of withoutFences.matchAll(/^<a name="([^"\s]+)"><\/a>$/gm)) anchors.add(name);
+    return anchors;
 }
 
 test('the documentation set exists and is indexed', () => {
