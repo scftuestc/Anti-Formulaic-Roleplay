@@ -81,7 +81,7 @@ jQuery(() => {
                 }
                 bindEvents();
                 bindUiFontScaleEvents();
-                try { await syncComposerButton(extension_settings[extensionName].showComposerAiRewriteButton); }
+                try { syncComposerButton(extension_settings[extensionName].showComposerAiRewriteButton); }
                 catch (error) {
                     logger.warn('初始化输入框 AI 改写按钮失败，可在「设置」重新切换开关重试', error);
                 }

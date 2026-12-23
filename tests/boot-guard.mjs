@@ -36,5 +36,6 @@ test('index boot path uses the retryable guard', () => {
     const source = readFileSync(new URL('../index.js', import.meta.url), 'utf8');
     assert.match(source, /createBootGuard/u);
     assert.doesNotMatch(source, /let isBooted/u);
-    assert.doesNotMatch(source, /cleanupLegacyComposerButtonScript/u);
+    assert.match(source, /syncComposerButton\(extension_settings\[extensionName\]\.showComposerAiRewriteButton\)/u);
+    assert.doesNotMatch(source, /LegacyComposerButton|legacyMaintenance|syncComposerButtonScript/u);
 });

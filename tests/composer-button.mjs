@@ -3,19 +3,19 @@ import { test } from 'node:test';
 import { withGlobals } from './helpers/globals.mjs';
 import { readFileSync } from 'node:fs';
 import {
-    bindComposerButtonAiRewriteEvent,
-    cleanupLegacyComposerButtonScript,
-    composerButtonScriptId,
     nativeComposerButtonBarId,
     nativeComposerButtonId,
     requestLatestMessageRewrite,
     syncComposerButton,
-    syncNativeComposerButton,
     updateComposerButtonSetting,
 } from '../src/aiRewrite/composerButton.js';
+import { installToastStub, makeHelper, makeLegacyScript } from './helpers/legacy-composer.mjs';
+import { requestLegacyComposerButtonCleanup } from '../src/integrations/legacyMaintenance.js';
 import { initAppContext } from '../src/host/appContext.js';
 import { extensionName, defaultSettings } from '../src/settings/defaults.js';
-import { installFakeHost, installHostEvents, makeAssistantMessage } from './helpers/host.mjs';
+import { installFakeHost, installHostEvents, makeAssistantMessage, makeRewriteSettings } from './helpers/host.mjs';
+import { installReply } from './helpers/finalization.mjs';
+import { waitFor } from './helpers/async.mjs';
 
 function makeElement(id = '') {
     return {
@@ -58,10 +58,12 @@ function makeElement(id = '') {
 }
 
 function makeDocument() {
-    const root = makeElement('form_sheld');
+    const page = makeElement('html');
+    const root = page.appendChild(makeElement('form_sheld'));
     const form = root.appendChild(makeElement('send_form'));
     form.appendChild(makeElement('nonQRFormItems'));
     const document = {
+        documentElement: page,
         createElement: () => makeElement(),
         getElementById(id) {
             const find = (node) => {
@@ -72,44 +74,18 @@ function makeDocument() {
                 }
                 return null;
             };
-            return find(root);
+            return find(page);
         },
         querySelectorAll(selector) {
             if (selector !== `#${nativeComposerButtonBarId}`) return [];
-            const bar = this.getElementById(nativeComposerButtonBarId);
-            return bar ? [bar] : [];
+            const findBars = node => [
+                ...(node.id === nativeComposerButtonBarId ? [node] : []),
+                ...node.children.flatMap(findBars),
+            ];
+            return findBars(page);
         },
     };
     return { document, form, root };
-}
-
-function makeHelper(trees) {
-    const updates = [];
-    return {
-        updates,
-        getScriptTrees() { return trees; },
-        updateScriptTreesWith(updater, options) {
-            const next = updater(trees);
-            updates.push({ next, options });
-            trees = next;
-            return next;
-        },
-    };
-}
-
-// Historical script as stored by TavernHelper, independent of the current generator.
-function makeLegacyScript() {
-    return {
-        id: 'veridis-rewrite-composer-button',
-        name: '[AI八股智能替换] 手动 AI 改写按钮',
-        enabled: true,
-        type: 'script',
-        content: "eventOn(getButtonEvent('AI 改写'), () => {\n    eventEmit('veridis-rewrite:manual-ai-rewrite-latest');\n});",
-        info: '由 AI八股智能替换管理；请通过插件工具页设置启用或停用。',
-        button: { enabled: true, buttons: [{ name: 'AI 改写', visible: true }] },
-        export_with: { button: true, data: true },
-        data: {},
-    };
 }
 
 test('Luker projects an idempotent native text button without inspecting TavernHelper', async () => {
@@ -129,11 +105,11 @@ test('Luker projects an idempotent native text button without inspecting TavernH
         assert.match(first.className, /menu_button/u);
         assert.equal(fixture.form.children[0].id, nativeComposerButtonBarId);
         assert.equal(fixture.form.children[1].id, 'nonQRFormItems');
-        syncNativeComposerButton();
-        const buttons = fixture.document.getElementById(nativeComposerButtonBarId).children[0].children;
+        syncComposerButton(true);
+        const buttons = fixture.document.getElementById(nativeComposerButtonBarId).querySelectorAll('button');
         assert.equal(buttons.length, 1);
         assert.equal(fixture.document.getElementById(nativeComposerButtonId), first);
-        syncComposerButton(false, null);
+        syncComposerButton(false);
         assert.equal(fixture.document.getElementById(nativeComposerButtonBarId), null);
     });
 });
@@ -148,21 +124,15 @@ test('native button rewrites the latest assistant once, ignoring later user mess
         extension_settings: { [extensionName]: settings },
         saveSettingsDebounced() {},
     });
-    const listeners = new Map();
-    initAppContext({ eventSource: { emit(name) { listeners.get(name)?.(); } } });
-    await withGlobals({ Luker: { getContext() {} }, document: fixture.document, MutationObserver: undefined }, async () => {
-        requestLatestMessageRewrite(index => { requested.push(index); });
-        assert.deepEqual(requested, [1]);
-        bindComposerButtonAiRewriteEvent({ on(name, handler) { listeners.set(name, handler); } }, index => { requested.push(index); });
-        syncComposerButton(true, null);
+    await withGlobals({ Luker: { getContext() {} }, document: fixture.document, MutationObserver: undefined }, () => {
+        syncComposerButton(true, index => requested.push(index));
         const click = fixture.document.getElementById(nativeComposerButtonId).click();
         assert.equal(click.prevented, true);
         assert.equal(click.stopped, true);
-        assert.equal(requested.length, 2);
+        assert.deepEqual(requested, [1]);
         initAppContext({ chat: [{ is_user: true, mes: 'only user' }] });
         fixture.document.getElementById(nativeComposerButtonId).click();
-        assert.equal(listeners.get('veridis-rewrite:manual-ai-rewrite-latest')(), false);
-        assert.equal(requested.length, 2);
+        assert.deepEqual(requested, [1]);
     });
 });
 
@@ -198,7 +168,8 @@ test('composer toggle saves once and controls native visibility', async () => {
     });
 });
 
-test('Luker button sync and legacy cleanup never read the local or parent helper', async () => {
+test('Luker button sync and legacy cleanup never read the local or parent helper', async t => {
+    installToastStub(t);
     const fixture = makeDocument();
     let reads = 0;
     const readHelper = () => { reads++; return undefined; };
@@ -211,12 +182,12 @@ test('Luker button sync and legacy cleanup never read the local or parent helper
     }, async () => {
         assert.equal(syncComposerButton(true), true);
         assert.ok(fixture.document.getElementById(nativeComposerButtonId));
-        assert.equal(await cleanupLegacyComposerButtonScript(), null);
+        assert.equal((await requestLegacyComposerButtonCleanup(() => true)).status, 'unavailable');
         assert.equal(reads, 0);
     });
 });
 
-test('Luker restores one working button after local changes and complete send_form replacement', async t => {
+test('native button waits for a late form, survives DOM replacement and releases observers on disable or unload', async t => {
     const { document, form, root } = makeDocument();
     const observers = new Set();
     class Observer {
@@ -238,14 +209,25 @@ test('Luker restores one working button after local changes and complete send_fo
     }
     installFakeHost({ chat: [makeAssistantMessage('reply')] });
     const requests = [];
-    bindComposerButtonAiRewriteEvent(installHostEvents(t), index => requests.push(index));
+    installHostEvents(t);
+    const request = index => requests.push(index);
     await withGlobals({
-        Luker: { getContext() {} }, document, MutationObserver: Observer,
+        Luker: undefined, document, MutationObserver: Observer,
         addEventListener: window.addEventListener.bind(window),
+        removeEventListener: window.removeEventListener.bind(window),
     }, () => {
-        syncComposerButton(true);
+        form.remove();
+        syncComposerButton(true, request);
+        assert.equal(observers.size, 1);
+        root.appendChild(form);
+        notify(root, [], [form]);
+        assert.ok(document.getElementById(nativeComposerButtonId));
         const unrelated = form.appendChild(makeElement('external-button'));
         const bar = form.firstChild;
+        const quickReplies = form.insertBefore(makeElement('qr--bar'), bar);
+        notify(form, [], [quickReplies]);
+        assert.equal(form.firstChild, quickReplies);
+        assert.equal(document.getElementById(nativeComposerButtonBarId), bar);
         bar.remove();
         notify(form, [bar], [unrelated]);
         assert.equal(form.firstChild.id, nativeComposerButtonBarId);
@@ -267,142 +249,150 @@ test('Luker restores one working button after local changes and complete send_fo
         notify(parent, [button]);
         assert.equal(replacement.querySelectorAll('button').length, 1);
         assert.equal(replacement.children.length, 2);
+        button.click();
+        assert.deepEqual(requests, [0], 'detached button must not dispatch');
+        document.getElementById(nativeComposerButtonId).click();
+        assert.deepEqual(requests, [0, 0]);
+        syncComposerButton(false);
+        assert.equal(observers.size, 0);
+        assert.equal(document.getElementById(nativeComposerButtonId), null);
+        syncComposerButton(true, request);
+        assert.equal(observers.size, 1);
+        const clone = replacement.appendChild(makeElement(nativeComposerButtonBarId));
+        clone.appendChild(makeElement(nativeComposerButtonId)).type = 'button';
+        notify(replacement, [], [clone]);
+        assert.equal(replacement.querySelectorAll('button').length, 1);
+        document.getElementById(nativeComposerButtonId).click();
+        assert.deepEqual(requests, [0, 0, 0]);
+        root.remove();
+        const wrapper = document.documentElement.appendChild(makeElement('form_sheld'));
+        const freshForm = wrapper.appendChild(makeElement('send_form'));
+        notify(document.documentElement, [root], [wrapper]);
+        assert.equal(freshForm.querySelectorAll('button').length, 1);
+        document.getElementById(nativeComposerButtonId).click();
+        assert.deepEqual(requests, [0, 0, 0, 0]);
         window.dispatchEvent(new Event('pagehide'));
         assert.equal(observers.size, 0);
     });
 });
 
-test('explicit legacy cleanup removes only canonical managed scripts, including nested duplicates', async () => {
-    const fixture = makeDocument();
-    const canonical = makeLegacyScript();
-    const customized = { ...canonical, info: 'user-owned modification' };
-    const unrelated = { id: 'unrelated', type: 'script' };
-    const trees = [canonical, customized, { type: 'folder', scripts: [structuredClone(canonical), unrelated] }];
-    const helper = makeHelper(trees);
-    await withGlobals({ Luker: { getContext() {} }, TavernHelper: helper, document: fixture.document, MutationObserver: undefined }, async () => {
-        syncComposerButton(true, null);
-        assert.equal(await cleanupLegacyComposerButtonScript(helper), 2);
-    });
-    assert.equal(helper.updates[0].options.type, 'global');
-    assert.deepEqual(helper.getScriptTrees(), [customized, { type: 'folder', scripts: [unrelated] }]);
-    assert.ok(fixture.document.getElementById(nativeComposerButtonId));
-    await withGlobals({ Luker: { getContext() {} }, TavernHelper: helper, document: fixture.document, MutationObserver: undefined }, async () => {
-        assert.equal(await cleanupLegacyComposerButtonScript(helper), 0);
-    });
-    assert.equal(helper.updates.length, 1);
-    assert.equal(await cleanupLegacyComposerButtonScript({}), null);
-});
-
-for (const operation of ['cleanup', 'disable']) {
-    test(`SillyTavern ${operation} preserves same-ID scripts with replaced fields or noncanonical data`, async () => {
-        const canonical = makeLegacyScript();
-        const replacedField = { ...canonical, custom: true };
-        delete replacedField.data;
-        const modified = [null, [], '', false, { custom: true }, new Map([['user', 1]])]
-            .map(data => ({ ...canonical, data }));
-        const customButton = makeLegacyScript();
-        customButton.button.buttons[0].visible = false;
-        modified.push(customButton);
-        const folder = { type: 'folder', name: 'user', scripts: [canonical, ...modified] };
-        const expected = structuredClone([replacedField, { ...folder, scripts: modified }]);
-        const helper = makeHelper([canonical, replacedField, folder]);
-        await withGlobals({ Luker: undefined, TavernHelper: helper }, async () => {
-            if (operation === 'cleanup') assert.equal(await cleanupLegacyComposerButtonScript(), 2);
-            else await syncComposerButton(false);
-            assert.deepEqual(helper.getScriptTrees(), expected);
-            assert.equal(await cleanupLegacyComposerButtonScript(), 0);
-            assert.equal(helper.updates.length, 1);
-        });
-    });
-}
-
-test('explicit legacy cleanup rejects failures without removing the native control', async () => {
+test('explicit legacy cleanup handles failures without removing the native control', async t => {
+    installToastStub(t);
     const fixture = makeDocument();
     const canonical = makeLegacyScript();
     for (const helper of [
         { updateScriptTreesWith() {}, getScriptTrees() { throw new Error('legacy read unavailable'); } },
         { getScriptTrees() { return [canonical]; }, updateScriptTreesWith() { throw new Error('legacy cleanup unavailable'); } },
     ]) {
-        await withGlobals({ Luker: { getContext() {} }, document: fixture.document, MutationObserver: undefined }, async () => {
-            syncComposerButton(true, null);
-            await assert.rejects(cleanupLegacyComposerButtonScript(helper), /legacy (?:read|cleanup) unavailable/u);
+        await withGlobals({ Luker: undefined, TavernHelper: helper, document: fixture.document, MutationObserver: undefined }, async () => {
+            syncComposerButton(true);
+            assert.equal((await requestLegacyComposerButtonCleanup(() => true)).status, 'failed');
             assert.ok(fixture.document.getElementById(nativeComposerButtonId));
         });
     }
 });
 
-test('SillyTavern button sync awaits late helpers and preserves customized same-ID scripts', async t => {
-    t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
-    const fixture = makeDocument();
-    await withGlobals({ Luker: undefined, TavernHelper: undefined, document: fixture.document }, async () => {
-        const pending = syncComposerButton(true);
-        t.mock.timers.tick(50);
-        await Promise.resolve(); // The first poll still sees no helper.
-        const canonical = makeLegacyScript();
-        const customized = { ...canonical, content: '// user owned' };
-        const folderCustomized = { ...canonical, info: 'user owned' };
-        const helper = makeHelper([customized, { type: 'folder', scripts: [folderCustomized] }]);
-        const update = t.mock.method(helper, 'updateScriptTreesWith');
-        globalThis.TavernHelper = helper;
-        t.mock.timers.tick(50);
-        await assert.rejects(pending, /用户自定义脚本/u);
-        assert.equal(update.mock.callCount(), 1);
+test('SillyTavern startup and toggles never discover scripts, including disabled and customized copies', async () => {
+    const disabled = { ...makeLegacyScript(), enabled: false };
+    const custom = { ...makeLegacyScript(), content: '// user' };
+    const helper = makeHelper([disabled, custom]);
+    const { settings } = installFakeHost();
+    const { document } = makeDocument();
+    let reads = 0;
+    await withGlobals({
+        document, Luker: undefined,
+        get TavernHelper() { reads++; return helper; },
+        parent: { get TavernHelper() { reads++; return helper; } },
+    }, async () => {
+        await syncComposerButton(false);
+        assert.equal(await updateComposerButtonSetting(true), true);
+        const first = document.getElementById(nativeComposerButtonId);
+        assert.ok(first);
+        await syncComposerButton(settings.showComposerAiRewriteButton);
+        assert.equal(document.getElementById(nativeComposerButtonId), first);
+        assert.equal(await updateComposerButtonSetting(false), true);
+        assert.equal(document.getElementById(nativeComposerButtonId), null);
+        assert.equal(reads, 0);
+        assert.deepEqual(helper.getScriptTrees(), [disabled, custom]);
         assert.equal(helper.updates.length, 0);
-        await syncComposerButton(false, helper);
-        assert.deepEqual(helper.updates[0].next[0], customized);
-        assert.deepEqual(helper.updates[0].next[1].scripts, [folderCustomized]);
-        assert.equal(helper.updates[0].next.length, 2);
     });
 });
 
-test('failed SillyTavern button toggles restore saved intent and do not report success', async () => {
+test('native DOM failure keeps the previous setting without saving the failed change', async t => {
+    const messages = installToastStub(t);
     const fixture = makeDocument();
-    const settings = structuredClone(defaultSettings);
+    const { settings } = installFakeHost();
     let saves = 0;
-    const timers = new Set();
-    const $ = () => ({
-        attr: () => 'auto', remove() {}, find() { return this; }, detach() { return this; },
-        addClass() { return this; }, append() {}, text() { return this; }, on() {}, removeClass() {},
-    });
-    const window = {
-        setTimeout(callback) { const timer = setTimeout(callback, 3600000); timer.unref(); timers.add(timer); return timer; },
-        clearTimeout(timer) { clearTimeout(timer); timers.delete(timer); },
-    };
-    try {
-        initAppContext({ extension_settings: { [extensionName]: settings }, saveSettingsDebounced() { saves++; } });
-        await withGlobals({
-            $, window, Luker: undefined,
-            TavernHelper: { updateScriptTreesWith() { throw new Error('fixture script write failed'); } },
-            document: fixture.document,
-        }, async () => {
-            assert.equal(await updateComposerButtonSetting(true), false);
-            assert.equal(settings.showComposerAiRewriteButton, false);
-            assert.equal(saves, 2);
-            assert.equal(fixture.document.getElementById(nativeComposerButtonBarId), null);
-        });
-    } finally {
-        for (const timer of timers) clearTimeout(timer);
-    }
-});
-
-
-test('plain SillyTavern retains canonical helper scripts and does not insert native controls', async () => {
-    const fixture = makeDocument();
-    const helper = makeHelper([]);
-    return withGlobals({ Luker: undefined, TavernHelper: helper, document: fixture.document }, async () => {
-        await syncComposerButton(true, helper);
-        assert.equal(helper.updates.length, 1);
-        assert.equal(helper.updates[0].next[0].id, composerButtonScriptId);
-        assert.match(helper.updates[0].next[0].info, /「设置」/u);
+    initAppContext({ saveSettingsDebounced() { saves++; } });
+    await withGlobals({ Luker: undefined, TavernHelper: undefined, document: fixture.document }, () => {
+        fixture.form.insertBefore = () => { throw new Error('fixture DOM failure'); };
+        assert.equal(updateComposerButtonSetting(true), false);
+        assert.equal(settings.showComposerAiRewriteButton, false);
+        assert.equal(saves, 0);
         assert.equal(fixture.document.getElementById(nativeComposerButtonBarId), null);
-        await syncComposerButton(false, helper);
-        assert.deepEqual(helper.updates[1].next, []);
+        assert.ok(messages.some(message => /无法更新/u.test(message)));
     });
 });
 
-test('disabling the SillyTavern button without script APIs is a successful no-op', async () => {
-    await withGlobals({ Luker: undefined, TavernHelper: {}, document: makeDocument().document }, async () => {
-        assert.equal(await syncComposerButton(false), true);
+test('cleaning an enabled SillyTavern installation never recreates scripts across refresh or toggles', async t => {
+    installToastStub(t);
+    const { settings } = installFakeHost();
+    settings.showComposerAiRewriteButton = true;
+    const helper = makeHelper([{ ...makeLegacyScript(), enabled: false }]);
+    const requested = [];
+    const request = index => requested.push(index);
+    initAppContext({ chat: [makeAssistantMessage('reply')] });
+    await withGlobals({ Luker: undefined, TavernHelper: helper, document: makeDocument().document }, async () => {
+        syncComposerButton(settings.showComposerAiRewriteButton, request);
+        const button = document.getElementById(nativeComposerButtonId);
+        assert.ok(button);
+        assert.deepEqual(await requestLegacyComposerButtonCleanup(() => true), { status: 'cleaned', removed: 1 });
+        assert.equal(document.getElementById(nativeComposerButtonId), button);
+        assert.equal(settings.showComposerAiRewriteButton, true);
+        button.click();
+        globalThis.document = makeDocument().document;
+        syncComposerButton(settings.showComposerAiRewriteButton, request);
+        document.getElementById(nativeComposerButtonId).click();
+        assert.deepEqual(requested, [0, 0]);
+        await updateComposerButtonSetting(false);
+        await updateComposerButtonSetting(true);
+        assert.deepEqual(helper.getScriptTrees(), []);
+        assert.equal(helper.updates.length, 1);
+    });
+});
+
+test('SillyTavern can mount before helper readiness and the same button uses the live generation route once', async t => {
+    const settings = makeRewriteSettings([{
+        enabled: true, mode: 'text', rewriteMode: 'ai', targets: ['极其'],
+        replacements: ['认真'], aiPromptTemplate: 'Rewrite the marked sentence.',
+    }]);
+    const reply = makeAssistantMessage('极其认真。');
+    const user = { is_user: true, mes: '极其认真。' };
+    installFakeHost({ settings, chat: [reply, user] });
+    const errors = [];
+    const { document } = makeDocument();
+    await withGlobals({
+        document, Luker: undefined, TavernHelper: undefined,
+        toastr: { error(message) { errors.push(message); } },
+    }, async () => {
+        syncComposerButton(true);
+        const button = document.getElementById(nativeComposerButtonId);
+        button.click();
+        assert.equal(errors.length, 1);
+        assert.match(errors[0], /酒馆助手/u);
+        const counter = installReply(t);
+        let scriptReads = 0;
+        Object.defineProperty(globalThis.TavernHelper, 'updateScriptTreesWith', { get() { scriptReads++; } });
+        syncComposerButton(true);
+        assert.equal(document.getElementById(nativeComposerButtonId), button);
+        button.click();
+        await waitFor(() => reply.mes !== '极其认真。');
+        assert.equal(reply.mes, '认真');
+        assert.equal(counter.calls, 1);
+        assert.equal(scriptReads, 0);
+        assert.equal(errors.length, 1);
+        assert.equal(user.mes, '极其认真。');
+        syncComposerButton(false);
     });
 });
 

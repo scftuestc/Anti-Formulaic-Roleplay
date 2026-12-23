@@ -1,6 +1,6 @@
 # 当前架构与领域契约
 
-> 类型：手册 | 状态：current | 最后核对：2026-12-20 | 适用：本文所在分支
+> 类型：手册 | 状态：current | 最后核对：2026-12-23 | 适用：本文所在分支
 
 按[修改导航](#修改导航)查 owner、陷阱、契约和测试。以源码与可执行测试为准。
 
@@ -71,7 +71,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/host/extensionIdentity.js` | 从模块地址解析扩展标识和模板目录 | `resolveExtensionIdentity` |
 | `src/integrations/luker.js` | 识别 `Luker.getContext`。弹窗栈临时接入已有返回回调，仅消费插件返回 | `isLukerHost`、`getHostRuntimeLabel`、`bindLukerBackHandler` |
 | `src/integrations/tavernHelper.js` | 统一发现 TavernHelper，按能力即时检查或等待就绪（默认超时 2 秒）。Luker 直接返回空值 | `getTavernHelperGlobalApi`、`getTavernHelperGenerationApi`、`getTavernHelperModelApi`、`getTavernHelperScriptApi`、`waitForTavernHelper*Api` |
-| `src/integrations/legacyMaintenance.js` | 用户确认后的旧输入框脚本维护；不属于启动或常规运行路径 | `requestLegacyComposerButtonCleanup` |
+| `src/integrations/legacyMaintenance.js` | 用户确认后等待酒馆助手读写接口。按更新回调收到的最新脚本树递归清理，写后重读并报告残留或无法核实（P-23） | `requestLegacyComposerButtonCleanup` |
 | `src/integrations/baiBai.js`、`loreFrame.js`、`mvu.js` | 检测柏宝箱、LoreFrame 和 MVU 的集成信号 | `isBaiBaiToolkitInstalled`、`isLoreFrameInstalled`、`getMvuIntegrationSignal` |
 | `src/host/context.js` | 读取宿主上下文、聊天/角色/补全预设身份 | `getSillyTavernContextSnapshot`、`getCurrentChatIdentity`、`getCurrentCharacterContext` |
 | `src/host/generationLifecycle.js` | 一次生成的注册表：生成 ID、消息绑定、请求 claim、终稿去重、取消、内部写回确认 | `GenerationLifecycleRegistry`、`startGeneration`、`bindMessage`、`claimRequest`、`markFinalSource` |
@@ -126,7 +126,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/aiRewrite/finalization.js` | 终稿归属、延迟提交、失败与取消时的 Program 回退。需要新请求时交回调度层 | `resolveAiRewriteFinalCleanse`、`finishAiRewriteRequest`、`failAiRewriteRequest` |
 | `src/aiRewrite/apply.js` | 合成 AI/fallback 文本、重跑 Program、保留手写尾部、边界修剪、元数据与消息原子提交 | `applyAcceptedRewrites`、`applyProgramFallbackRewrites` |
 | `src/aiRewrite/boundaryDialogue.js`、`boundaryCompletion.js`、`narrationCopies.js`、`adjacentContinuation.js`、`boundaryRepair.js` | 回抄边界防护、锚定补全、二次纠正请求 | 各模块 `trim*` / `repair*` 入口 |
-| `src/aiRewrite/composerButton.js` | 输入框按钮、开关回滚和旧脚本识别（P-23）。Luker 观察 `send_form` 子树及父节点以恢复替换的表单。两宿主经 `chat/cleanse.js` 选择最近的助手回复，跳过用户和系统消息 | `syncComposerButton`、`updateComposerButtonSetting`、`cleanupLegacyComposerButtonScript`、`bindComposerButtonAiRewriteEvent` |
+| `src/aiRewrite/composerButton.js` | 两宿主共用原生按钮。`send_form` 出现后观察表单子树及各级祖先的直接子节点，兼容整个输入区重建。点击时经 `chat/cleanse.js` 选择最近的助手回复，跳过用户和系统消息 | `syncComposerButton`、`updateComposerButtonSetting`、`requestLatestMessageRewrite` |
 | `src/aiRewrite/debug.js`、`communicationMonitor.js` | 最近 60 条日志与 160 条关键事件按时间和同毫秒序号去重，旧记录用时间、阶段和详情。按任务展示。清除时作废待写日志，删除失败须报告并清空页面缓存。两类 AI 通信各留最近 10 条，按来源清除时拒绝迟到记录，不取消改写（硬边界 10） | `recordAiRewriteDebug`、`clearAiRewriteDebugLog`、`formatAiCommunicationRecords`、`getAiCommunicationExportRecords` |
 
 ### 聊天、差异与保存
@@ -215,7 +215,7 @@ index.js（唯一直接导入宿主模块的组合根）
    - DeepSeek 在 Luker 使用原生 `deepseek`、固定 `base_url` 与非空 `proxy_password`，在 SillyTavern 使用 `custom`。OpenAI 走兼容对话补全，Gemini 和 Anthropic 仅开放模型列表。
 7. **深度清理资源写入只允许 `deepClean/apply/*` 的 unit。** 不得在扫描、Review 或 UI 中直接写世界书/人设/角色/聊天。
 8. **Shujuku 持久结构只允许 `src/shujuku/**` 解释。** 上层只消费单元格读取/写入结果。
-9. **UI 仅投影与转发。** Luker 按钮只管理 `#blai-composer-button-bar`，普通 SillyTavern 启动和切换开关时同步助手脚本。旧脚本维护须确认。同步与维护均只删完全匹配的自有脚本（P-23）。
+9. **UI 仅投影与转发。** 两宿主的输入框按钮只管理 `#blai-composer-button-bar`，启动、开关和表单重建均不访问脚本库。点击直接进入手动改写流程。仅在用户确认旧版维护后才可清理匹配的自有脚本（P-23）。
 10. **日志与持久诊断不得包含正文、凭据、请求头及含凭据的 URL。** `safeAiRequestError` 仅提取取消或 HTTP 状态，JSON 错误保留类别和长度。新旧事件经 `sanitizeDebugDetails` 限定标识、计数和已知原因。普通净化调试仅记录索引和预览开关。复制与导出共用 `getShareableRuntimeEvents` 白名单。深度清理仅导出最近两次失败，不含模型名。两类安全导出均不得读取页面正文或 AI 上下文。
 
     **AI 上下文单独处理。** 通信仅存内存，不自动上传。普通改写遮蔽地址、密钥、请求头与附加参数。深度清理只取实际尝试的提示词，按最终校验记成功、部分成功或失败，仅成功保留回复。用户主动导出时须提示隐私风险。`getAiCommunicationExportRecords` 按时间倒序提取时间、耗时、状态、原始提示词、原始回复或安全错误，排除请求配置、任务标识、原始异常和宿主 API 错误正文。
@@ -339,7 +339,7 @@ Program、AI 和回退共用槽位检查。新 Swipe 数组已扩展、槽仍为
 | 句子边界 | `src/text/sentences.js` 的 `splitTextRangeIntoSentences` | 另起 `Intl.Segmenter` 或局部切句 |
 | 变量块 | `src/text/variableUpdates.js` | 新写 `<UpdateVariable>` 正则 |
 | 宿主对象 | `src/host/appContext.js`、`context.js`；TavernHelper 全局对象经 `integrations/tavernHelper.js` | 直接 import 宿主文件、在功能层散查 TavernHelper |
-| 输入框手动 AI 改写 | `src/aiRewrite/composerButton.js` | 新写请求、共享 `#qr--bar`、删除非 canonical 外部脚本 |
+| 输入框手动 AI 改写 | `src/aiRewrite/composerButton.js` | 新写请求、共享 `#qr--bar`、同步助手脚本或监听旧脚本事件 |
 | 弹窗 | `src/ui/modal.js` | 自己设置 `display:flex`、监听 Esc、锁定滚动；独立导览图层沿用 `ui/tour.js` 的 Escape 协调，不重复接管 |
 | 弹层根节点视觉层级 | `styles/foundation.css` 的 overlay-root 规则 | 在功能样式或移动端媒体查询中覆盖根节点 `z-index`；工作区内部层级仍可局部管理 |
 | 普通通知/确认 | `src/ui/notifications.js`，带终止按钮的常驻 AI 进度由 `src/aiRewrite/status.js` 管理 | 裸 `confirm`/`alert`（永久存盘失败提示除外） |

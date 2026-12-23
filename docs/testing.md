@@ -1,6 +1,6 @@
 # 测试与验收手册
 
-> 类型：手册 | 状态：current | 最后核对：2026-12-20 | 适用：本文所在分支
+> 类型：手册 | 状态：current | 最后核对：2026-12-23 | 适用：本文所在分支
 
 按 [architecture 的修改导航](architecture.md#修改导航)定位任务要跑的测试；完整 C-xx 契约到回归测试的映射集中在该文档的契约表，本页不重复。
 
@@ -61,7 +61,7 @@ node --test tests/persistence.mjs
 | [sillytavern-lifecycle.mjs](../tests/sillytavern-lifecycle.mjs) | 后台停止事件保留主流式状态，其他或无 ID 的停止事件沿用原行为 |
 | [privacy.mjs](../tests/privacy.mjs) | 异常、日志、DOM 与通信快照中的正文和凭据脱敏，全局日志清空及 HTTP 状态保留 |
 | [luker-host.mjs](../tests/luker-host.mjs) | AI 表单与手填模型焦点、DeepSeek 输出方式、API 预设与提示词隔离、零值和流式校验、切换确认失效、模型列表路由与迟到响应、integrity |
-| [tavern-helper-boundary.mjs](../tests/tavern-helper-boundary.mjs) | Luker 不读取助手，普通宿主在本窗口或父窗口发现助手，等待就绪、超时与取消 |
+| [tavern-helper-boundary.mjs](../tests/tavern-helper-boundary.mjs) | Luker 不读取助手，普通宿主在本窗口或父窗口发现助手，等待就绪、超时与取消，原生按钮与脚本接口隔离 |
 | [diagnostics-clipboard.mjs](../tests/diagnostics-clipboard.mjs) | 核对复制、下载与本地版本查询的宿主来源，模拟原生复制、旧宿主回退与不可用错误 |
 | [diagnostics-export.mjs](../tests/diagnostics-export.mjs) | 日志、深度清理与 AI 上下文分别清除和导出，最近两次失败、请求白名单与原文边界、旧请求不回填、下载失败 |
 | [log-time.mjs](../tests/log-time.mjs) | 跨时区本地时间显示、UTC 保留、连续手动改写日志分组 |
@@ -113,8 +113,8 @@ node --test tests/persistence.mjs
 | [ai-prompt.mjs](../tests/ai-prompt.mjs) | 提示词保留例外与局部改写、占位符字面量、示例 ID 和多条目绑定、内置迁移与自定义保留 |
 | [removed-features.mjs](../tests/removed-features.mjs) | 单一诊断入口、无版本检查/反馈、已删除模块保持不存在 |
 | [display-notification-identity.mjs](../tests/display-notification-identity.mjs) | 延迟显示通知复核聊天、消息、Swipe、正文及生成身份，异步失败后只释放一次 |
-| [composer-button.mjs](../tests/composer-button.mjs) | Luker 按钮重建与卸载、最近助手消息选择、SillyTavern 助手延迟就绪、同步失败回滚、旧脚本清理及用户脚本保护 |
-| [legacy-maintenance.mjs](../tests/legacy-maintenance.mjs) | 旧脚本清理的确认与取消、助手不可用、清理结果与失败提示、设置页绑定 |
+| [composer-button.mjs](../tests/composer-button.mjs) | 双宿主原生按钮、表单延迟挂载与外层容器重建、重复节点与卸载、最近助手消息选择、助手延迟就绪后的手动改写、挂载失败保护、旧脚本清理后刷新与切换开关 |
+| [legacy-maintenance.mjs](../tests/legacy-maintenance.mjs) | 确认与取消、历史模板与停用副本、嵌套文件夹、同 ID 修改保护、并发编辑、写后重读、部分失败与无法核实、设置页绑定 |
 | [diff-button-live.mjs](../tests/diff-button-live.mjs) | 聊天输入框与组合输入保护、光标选区、DOM 重建和按钮投影、键盘访问、渲染不改正文、编辑后清缓存 |
 | [presets.mjs](../tests/presets.mjs) | 规则集与 API 参数隔离、旧参数移除与提示词继承、Gemini 温度迁移、自动绑定时具名保存与临时草稿保护、确认失效 |
 | [preset-save-state.mjs](../tests/preset-save-state.mjs) | 未保存提示与 AI 计数、提示词比较、临时规则另存、新建确认、角色与补全预设解绑回退、切换期间防误操作 |
@@ -148,6 +148,7 @@ node --test tests/persistence.mjs
   - `rewriteHosts` 与 `installRewriteHost` 模拟四种传输环境，模型列表另见[硬边界](architecture.md#硬边界)第 6 条。
 - 深度清理请求规划和执行共用 [deep-clean-planning.mjs](../tests/helpers/deep-clean-planning.mjs)，分别按原文和内置预设的目标数量构造批次。
 - [deep-clean.mjs](../tests/helpers/deep-clean.mjs) 提供聊天、世界书与写入候选。`fakeFetch` 按 `avatar_url` 和 `file_name` 区分聊天，目录请求带 `metadata: true`。
+- [legacy-composer.mjs](../tests/helpers/legacy-composer.mjs) 提供独立的历史脚本样本、模拟脚本库和提示记录，供输入框与维护测试共用。
 - 用 [globals.mjs](../tests/helpers/globals.mjs) 的 `t.after(installGlobals(values))` 安装临时全局变量，或用 `await withGlobals(values, run)` 限定到单个操作。`undefined` 表示临时删除，恢复时使用原属性描述符，不触发 getter。
 - [async.mjs](../tests/helpers/async.mjs) 的 `deferred()` 控制完成时机，`waitFor` 等待外部状态，默认 500 毫秒超时并附最近改写阶段。
 - 验证定时触发和取消时优先使用 `t.mock.timers`，生产逻辑读取 `Date.now()` 时同步模拟 `Date`。推进时钟后按需等待 Promise 回调完成，避免在冻结的计时器上调用 `waitFor`。
@@ -198,8 +199,8 @@ node --test tests/persistence.mjs
 | AI 设置交互 | DeepSeek 关闭及三档思考、JSON Object 与提示词约束、流式与预设恢复。悬停、点击或 Tab 聚焦核对生成及请求设置说明，勿遮挡温度等输入框。窄屏大字号下检查输出方式名称和说明换行，避免末尾单字成行 |
 | 模型列表 | 两宿主拉取中编辑提示词和手填模型，检查刷新、选择提示及焦点。换连接重拉后忽略旧响应。两个 API 预设分别保存零与非零 Max Tokens，对照普通与深度清理预览。核对规则集与 API 参数隔离，Esc 和移动端返回可取消覆盖或放弃修改 |
 | Luker | 有无酒馆助手都不读取助手全局。检查原生按钮、输入区局部和整体重建、快捷回复共存、模型列表与复制。设置页确认旧脚本维护后应提示不可用，不改脚本库 |
-| SillyTavern | 检查助手延迟就绪、按钮开关同步失败回滚、同 ID 用户脚本冲突。分别在有无规则路由时检查生成和模型列表，路径见[硬边界](architecture.md#硬边界)第 6 条 |
-| SillyTavern 旧脚本维护 | 取消时不调用清理。分别关闭按钮和确认清理，核对只删除完全匹配的自有脚本。检查同 ID 用户脚本和文件夹内其他脚本完整保留，再次清理删除数量为零，缺少读写能力或失败时提示正确 |
+| SillyTavern | 新装时在有无助手、助手延迟就绪及同 ID 用户脚本存在时切换按钮并刷新，脚本库应保持原样。检查输入框重建后仅一个内置按钮，与快捷回复共存，单击只发起一次手动改写。分别在有无规则路由时检查生成和模型列表，路径见[硬边界](architecture.md#硬边界)第 6 条 |
+| SillyTavern 旧脚本维护 | 取消时不调用清理。开关不改脚本库。保持快捷键开启并确认清理，刷新、反复开关后脚本不应复原，内置按钮可用。分别验证已停用的脚本和按钮、文件夹内重复项可清理，同 ID 用户修改和其他脚本保留。再次清理应无写入。检查接口缺失、仍有残留和重读失败时的提示 |
 | 导览 | 主界面与深度清理动态目标、手机端可见性、正常/首次/错误层 Esc 只关闭导览并恢复入口焦点，不启动处理 |
 | 诊断 | 核对旧错误、级别 4 日志和复制导出一致性。清日志后全局及面板仅见新事件，另两类记录不变。禁用存储时清除失败须提示。模拟请求失败、冲突、部分写入，核对原因与计数，深度清理的安全 JSON 仅导出最近两次失败，无正文、会话名、模型或密钥。检查空记录、窄屏换行和不自动上传 |
 | AI 上下文 | 两类请求的成功与失败分别显示、清除和下载。用测试文本核对分享提示、时间、顺序、提示词、回复和安全错误，排除凭据、配置及原始异常。请求中清空后旧响应不回填，新请求可记录。检查空导出、桌面及移动端下载 |

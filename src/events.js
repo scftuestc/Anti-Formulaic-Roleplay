@@ -16,7 +16,7 @@ import { bindScopeEvents } from './scope/events.js';
 import { closeScopeTagsModal, renderScopeTagsModal } from './scope/view.js';
 import { bindDiffEvents } from './diff/events.js';
 import { bindDeepCleanEvents } from './deepClean/events.js';
-import { bindComposerButtonAiRewriteEvent, updateComposerButtonSetting } from './aiRewrite/composerButton.js';
+import { updateComposerButtonSetting } from './aiRewrite/composerButton.js';
 import { requestLegacyComposerButtonCleanup } from './integrations/legacyMaintenance.js';
 import { bindDiagnosticsEvents } from './diagnostics/events.js';
 import { bindTourEvents, offerMainTourFirstUse } from './ui/tour.js';
@@ -25,7 +25,7 @@ import { bindTourEvents, offerMainTourFirstUse } from './ui/tour.js';
 // on(selector), so bindEvents stays idempotent. A wholesale namespace rewrite is deferred:
 // it would touch 170+ bindings without a confirmed collision with another extension.
 export function bindEvents() {
-    const { extension_settings, saveSettingsDebounced, eventSource } = getAppContext();
+    const { extension_settings, saveSettingsDebounced } = getAppContext();
     const openPurifier = () => {
         refreshPresetUI();
         updateLegacyPurifierWarning();
@@ -34,7 +34,6 @@ export function bindEvents() {
         openPurifierWindow(closePurifier);
         offerMainTourFirstUse();
     };
-    bindComposerButtonAiRewriteEvent(eventSource);
     bindDiagnosticsEvents();
     bindTourEvents();
 
@@ -130,14 +129,10 @@ export function bindEvents() {
         syncShujukuAutoRewriteToggle();
     });
 
-    $(document).off('click', '#blai-composer-button-toggle').on('click', '#blai-composer-button-toggle', async function(e) {
+    $(document).off('click', '#blai-composer-button-toggle').on('click', '#blai-composer-button-toggle', function(e) {
         e.preventDefault();
-        const $button = $(this).prop('disabled', true);
-        try {
-            const enabled = settings.showComposerAiRewriteButton !== true;
-            await updateComposerButtonSetting(enabled);
-            syncComposerButtonToggle();
-        } finally { $button.prop('disabled', false); }
+        updateComposerButtonSetting(settings.showComposerAiRewriteButton !== true);
+        syncComposerButtonToggle();
     });
 
     $(document).off('click', '#blai-legacy-composer-cleanup').on('click', '#blai-legacy-composer-cleanup', async function(e) {

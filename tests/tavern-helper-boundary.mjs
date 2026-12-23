@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { withGlobals } from './helpers/globals.mjs';
 import { readFileSync } from 'node:fs';
-import { getTavernHelperGenerationApi, getTavernHelperGlobalApi, waitForTavernHelperGenerationApi } from '../src/integrations/tavernHelper.js';
+import { getTavernHelperGenerationApi, getTavernHelperGlobalApi, waitForTavernHelperGenerationApi, waitForTavernHelperScriptApi } from '../src/integrations/tavernHelper.js';
 import { copyDiagnosticText } from '../src/diagnostics/clipboard.js';
 import { getAiConfigIssue } from '../src/aiRewrite/task.js';
 import { initAppContext } from '../src/host/appContext.js';
@@ -52,6 +52,25 @@ test('capability wait observes delayed helper readiness, times out and never pol
 });
 
 
+test('maintenance waits for both script APIs, times out for incomplete helpers and never polls Luker', async t => {
+    t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+    const api = { updateScriptTreesWith() {} };
+    const reads = trackTavernHelperReads(t, api);
+    await withGlobals({ Luker: { getContext() {} } }, async () => {
+        assert.equal(await waitForTavernHelperScriptApi(), null);
+        assert.equal(reads(), 0);
+    });
+    await withGlobals({ Luker: undefined }, async () => {
+        const pending = waitForTavernHelperScriptApi({ timeoutMs: 100 });
+        t.mock.timers.tick(100);
+        assert.equal(await pending, null);
+        const ready = waitForTavernHelperScriptApi({ timeoutMs: 100 });
+        api.getScriptTrees = () => [];
+        t.mock.timers.tick(50);
+        assert.equal(await ready, api);
+    });
+});
+
 test('Luker clipboard never discovers the legacy helper fallback', async t => {
     initAppContext({ copyText: null });
     const reads = trackTavernHelperReads(t);
@@ -80,4 +99,13 @@ test('helper access has one owner instead of scattered global discovery', () => 
     }
     const clipboard = readFileSync(new URL('../src/diagnostics/clipboard.js', import.meta.url), 'utf8');
     assert.doesNotMatch(clipboard, /globalThis\??\.TavernHelper/u);
+});
+
+test('only explicit legacy maintenance can use script trees and no runtime button listens for legacy events', () => {
+    const source = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8');
+    for (const file of ['index.js', 'src/events.js', 'src/aiRewrite/composerButton.js']) {
+        assert.doesNotMatch(source(file), /ScriptTrees|TavernHelperScriptApi|manual-ai-rewrite-latest|bindComposerButtonAiRewriteEvent/u);
+    }
+    assert.doesNotMatch(source('src/aiRewrite/composerButton.js'), /tavernHelper|TavernHelper/u);
+    assert.doesNotMatch(source('src/integrations/legacyMaintenance.js'), /globalThis\??\.TavernHelper/u);
 });
