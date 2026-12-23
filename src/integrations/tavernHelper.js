@@ -40,8 +40,10 @@ export function getTavernHelperModelApi() {
 
 export function getTavernHelperScriptApi() {
     const tavernHelper = getTavernHelperGlobalApi();
-    try { return typeof tavernHelper?.updateScriptTreesWith === 'function' ? tavernHelper : null; }
-    catch { return null; }
+    try {
+        return typeof tavernHelper?.getScriptTrees === 'function'
+            && typeof tavernHelper.updateScriptTreesWith === 'function' ? tavernHelper : null;
+    } catch { return null; }
 }
 
 async function waitForTavernHelperApi(discover, { timeoutMs = 2000, intervalMs = 50, signal } = {}) {
