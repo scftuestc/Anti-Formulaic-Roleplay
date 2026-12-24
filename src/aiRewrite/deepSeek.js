@@ -18,15 +18,15 @@ export function applyDeepSeekOptions(api, excluded, { thinkingMode, jsonMode }) 
     return filterDeepSeekSampling(api, thinking);
 }
 
-export function filterDeepSeekSampling(api, thinking) {
+export function filterDeepSeekSampling(api, thinking, model = api.model) {
     const extra = api.custom_include_body;
     const unsupported = ['top_k', 'repetition_penalty', 'frequency_penalty', 'presence_penalty', 'max_completion_tokens'];
     if (thinking) unsupported.push('temperature', 'logprobs', 'top_logprobs', 'tool_choice');
     const topP = extra.top_p ?? api.top_p;
-    if (api.model.includes('flash') && thinking && Number.isFinite(topP)) {
+    if (model.includes('flash') && thinking && Number.isFinite(topP)) {
         api.top_p = Math.min(1, Math.max(0.95, topP));
         delete extra.top_p;
-    } else if (thinking || api.model.includes('flash') || !Number.isFinite(topP) || topP <= 0 || topP > 1) {
+    } else if (thinking || model.includes('flash') || !Number.isFinite(topP) || topP <= 0 || topP > 1) {
         unsupported.push('top_p');
     }
     return unsupported;

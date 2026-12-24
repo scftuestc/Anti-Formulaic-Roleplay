@@ -198,6 +198,16 @@
                                                 <select id="blai-ai-custom-profile" class="blai-select-box" aria-describedby="blai-ai-custom-help"></select>
                                                 <span class="blai-ai-helper-row"><small id="blai-ai-custom-help" aria-live="polite"></small></span>
                                             </label>
+                                            <label class="blai-ai-control blai-ai-custom-option" hidden>
+                                                <span class="blai-ai-control-label">输出上限字段</span>
+                                                <select id="blai-ai-custom-token-field" class="blai-select-box">
+                                                    <option value="auto">跟随参数匹配</option>
+                                                    <option value="max_tokens">max_tokens</option>
+                                                    <option value="max_completion_tokens">max_completion_tokens</option>
+                                                    <option value="omit">不发送上限</option>
+                                                </select>
+                                                <span class="blai-ai-helper-row"><small>指定字段后，仅发送该字段。数值取自 Max Tokens 或同名附加参数。</small></span>
+                                            </label>
                                             <label class="blai-ai-control blai-ai-thinking-option" hidden>
                                                 <span class="blai-ai-control-label">思考模式</span>
                                                 <span class="blai-ai-compound-control">

@@ -15,7 +15,7 @@ import { resetAiApiCheckState, runAiModelsHealthCheck, syncAiModelControl } from
 import { aiProviders, getAiProtocol, getAiProvider, getAiProviderModes, normalizeAiModelId, resolveAiEndpoint, snapshotAiConnection } from './providers.js';
 import { parseAiRequestOptions } from './requestOptions.js';
 import { getThinkingOptions, thinkingLabels } from './thinking.js';
-import { customProfiles, customProfileId, resolveCustomProfile } from './customProfile.js';
+import { customProfiles, customProfileId, customTokenField, resolveCustomProfile } from './customProfile.js';
 
 const apiPresetKeys = new Set(Object.keys(normalizeAiApiPresetEntry(defaultAiRewriteSettings)));
 const numericFields = {
@@ -71,6 +71,7 @@ export function bindAiSettingsEvents() {
         const profile = custom ? resolveCustomProfile(aiSettings).id : provider.id;
         $('.blai-ai-custom-option').prop('hidden', !custom);
         $('#blai-ai-custom-profile').val(customProfileId(aiSettings));
+        $('#blai-ai-custom-token-field').val(customTokenField(aiSettings));
         if (custom) $('#blai-ai-custom-help').text('当前匹配「' + customProfiles[profile] + '」。只调整请求参数，保留地址、密钥和模型 ID。'
             + (profile === 'anthropic' ? '使用提示词约束 JSON。' : ''));
         $('.blai-ai-json-option').prop('hidden', !provider.jsonOutput || profile === 'anthropic');
@@ -222,6 +223,11 @@ export function bindAiSettingsEvents() {
 
     $(document).off('change', '#blai-ai-streaming-enabled').on('change', '#blai-ai-streaming-enabled', function() {
         updateAiRewriteSetting('streamingEnabled', $(this).prop('checked') === true);
+    });
+
+    $(document).off('change', '#blai-ai-custom-token-field').on('change', '#blai-ai-custom-token-field', function() {
+        if (settings.aiRewrite.providerId !== 'custom') return;
+        updateAiRewriteSetting('customTokenField', customTokenField({ providerId: 'custom', customTokenField: $(this).val() }));
     });
 
     $(document).off('change', '#blai-ai-custom-profile').on('change', '#blai-ai-custom-profile', function() {

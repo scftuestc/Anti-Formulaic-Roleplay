@@ -227,6 +227,7 @@ for (const [name, environment, transport] of rewriteHosts) {
         const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ choices: [{ message: { content: '{}' } }] }));
         const ai = { ...settings, providerId: 'custom', customProfile: 'auto', model: 'alias/deepseek-v4-pro',
             baseUrl: 'https://fixture.invalid/v1', thinkingMode: 'low', jsonMode: 'prompt', temperature: 0.5,
+            customTokenField: 'max_completion_tokens', maxTokens: 2048,
             additionalParameters: '{"model":"different","n":3,"thinking":{"type":"disabled"}}' };
         assert.equal(await requestAiRewrite('P', ai), '{}');
         const proxy = transport === 'proxy';
@@ -236,8 +237,9 @@ for (const [name, environment, transport] of rewriteHosts) {
         assert.equal(proxy ? JSON.parse(api.custom_include_headers).Authorization : 'Bearer ' + api.key, 'Bearer ' + ai.apiKey);
         assert.equal(api.model, ai.model);
         assert.equal(api.temperature, undefined);
+        assert.ok((proxy ? JSON.parse(api.custom_exclude_body) : api.custom_exclude_body).includes('max_tokens'));
         assert.deepEqual(proxy ? JSON.parse(api.custom_include_body) : api.custom_include_body,
-            { thinking: { type: 'enabled' }, reasoning_effort: 'low' });
+            { thinking: { type: 'enabled' }, reasoning_effort: 'low', max_completion_tokens: 2048 });
     });
 
     for (const [providerId, source, model, baseUrl, compatibleUrl, response] of [

@@ -59,8 +59,8 @@ export function getThinkingOptions(settings) {
     return { modes: [], help: '' };
 }
 
-export function applyClaudeThinking(api, excluded, mode) {
-    const { kind, modes } = claudeThinking(api.model, api.source === 'claude');
+export function applyClaudeThinking(api, excluded, mode, model) {
+    const { kind, modes } = claudeThinking(model, api.source === 'claude');
     if (!modes.includes(mode) || mode === 'default') return;
     const extra = api.custom_include_body;
     const output = isRecord(extra.output_config) ? { ...extra.output_config } : {};
@@ -71,9 +71,10 @@ export function applyClaudeThinking(api, excluded, mode) {
         if (!excluded.has('thinking')) extra.thinking = { type: 'disabled' };
     } else if (kind === 'budget') {
         if (!excluded.has('thinking')) {
-            if (api.max_tokens <= 1024) throw new RangeError('开启 Claude 思考时 Max Tokens 必须大于 1024。');
+            const limit = extra.max_completion_tokens ?? api.max_tokens;
+            if (!Number.isSafeInteger(limit) || limit <= 1024) throw new RangeError('开启 Claude 思考时 Max Tokens 必须大于 1024。');
             const ratio = { enabled: 0, low: 0.25, medium: 0.5, high: 0.75 }[mode];
-            const budget = Math.max(1024, Math.floor(api.max_tokens * ratio));
+            const budget = Math.max(1024, Math.floor(limit * ratio));
             extra.thinking = { type: 'enabled', budget_tokens: budget };
         }
     } else {

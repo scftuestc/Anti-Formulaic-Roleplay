@@ -83,6 +83,7 @@ Vertex AI 目前支持 Google 的 Gemini 文本模型。手填示例为 `gemini-
 - 例如，中转模型名为 `gateway/deepseek-v4-pro` 时，选择自动匹配后即可设置思考强度。服务不接受 JSON Object 时，改选「提示词约束 JSON」。
 - 通用模式通过 `reasoning_effort` 传递强度。使用 OpenRouter 的 `reasoning.effort` 时手选「OpenRouter」。Qwen 格式使用 `enable_thinking` 开关。以服务实际支持的字段为准。
 - 选「接口默认」保留手填的思考参数。选择具体档位会替换冲突的思考字段。设置随 API 预设保存。
+- 「输出上限字段」默认跟随参数匹配。中转只接受特定字段时，选 `max_tokens` 或 `max_completion_tokens`，同名附加值优先于 Max Tokens。排除所选字段、填 0 且没有同名附加值，或选择「不发送上限」时，两种字段都会省略。Claude 预算型思考需要明确的输出上限。
 
 **Claude 思考模式**　先选模型，再看「思考模式」提供的档位。「接口默认」保留手填的高级参数。Luker 可为支持自适应思考的型号设置强度。预算型模型的低、中、高分别使用输出上限的 25%、50%、75%，最低 1024 个令牌，Max Tokens 须大于 1024。请为改写正文留出空间。SillyTavern 走 [Claude 兼容接口](https://platform.claude.com/docs/en/api/openai-sdk)，部分型号只能开启思考或沿用默认设置。
 

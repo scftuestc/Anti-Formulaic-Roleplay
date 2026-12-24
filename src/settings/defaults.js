@@ -366,6 +366,7 @@ export const defaultAiRewriteSettings = {
     enabledDefaultApplied: true,
     providerId: "custom",
     customProfile: "raw",
+    customTokenField: "auto",
     vertexAuth: "oauth",
     vertexProject: "",
     vertexRegion: "global",

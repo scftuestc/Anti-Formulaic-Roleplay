@@ -598,6 +598,9 @@ test('custom profiles show the matched format and keep settings in the API prese
     assert.deepEqual(ui.field(thinking).options.map(option => option.value), ['default', 'none', 'low', 'high', 'max']);
     ui.input(thinking, 'max', 'change');
     ui.input('#blai-ai-json-mode', 'prompt', 'change');
+    ui.input('#blai-ai-custom-token-field', 'max_completion_tokens', 'change');
+    ui.input('#blai-ai-max-tokens', '2500', 'change');
+    assert.match(ui.field('#blai-ai-sampling-preview').text, /Max Completion Tokens 2500/u);
     await ui.click('#blai-ai-api-preset-new');
     ui.input(profile, 'anthropic', 'change');
     assert.equal(ui.field('.blai-ai-json-option').hidden, true);
@@ -612,8 +615,10 @@ test('custom profiles show the matched format and keep settings in the API prese
     await switching;
     assert.equal(ui.field('.blai-ai-custom-option').hidden, true);
     assert.equal(settings.aiRewrite.customProfile, 'raw');
+    assert.equal(settings.aiRewrite.customTokenField, 'auto');
     await ui.input('#blai-ai-api-preset', 'custom-options', 'change');
     assert.equal(ui.field(profile).value, 'auto');
+    assert.equal(ui.field('#blai-ai-custom-token-field').value, 'max_completion_tokens');
     assert.equal(ui.field(thinking).value, 'max');
 });
 

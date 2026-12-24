@@ -13,6 +13,26 @@ export function customProfileId(settings) {
         ? value : 'raw';
 }
 
+export function customTokenField(settings) {
+    return settings.providerId === 'custom' && ['max_tokens', 'max_completion_tokens', 'omit'].includes(settings.customTokenField)
+        ? settings.customTokenField : 'auto';
+}
+
+// Exclude the unused spelling so the helper cannot reintroduce a main-chat limit.
+export function applyCustomLimit(api, excluded, field) {
+    const extra = api.custom_include_body;
+    const value = extra[field] ?? api.max_tokens;
+    delete extra.max_tokens;
+    delete extra.max_completion_tokens;
+    api.max_tokens = 'unset';
+    for (const key of ['max_tokens', 'max_completion_tokens']) {
+        if (key !== field || !Number.isSafeInteger(value) || value <= 0) excluded.add(key);
+    }
+    if (field === 'omit' || excluded.has(field)) return;
+    if (field === 'max_tokens') api.max_tokens = value;
+    else extra.max_completion_tokens = value;
+}
+
 export function resolveCustomProfile(settings) {
     const model = String(settings.model || '').trim().split('/').at(-1).split(':')[0].toLowerCase();
     let id = customProfileId(settings);

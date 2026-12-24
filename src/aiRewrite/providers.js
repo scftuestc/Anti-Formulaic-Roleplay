@@ -2,7 +2,7 @@
 import { isLukerHost } from '../integrations/luker.js';
 import { getVertexIssue, invalidVertexCredential, vertexBaseUrl, vertexSettings } from './vertex.js';
 import { getThinkingOptions, thinkingLabels } from './thinking.js';
-import { customProfileId } from './customProfile.js';
+import { customProfileId, customTokenField } from './customProfile.js';
 
 export const aiProviders = {
     custom: {
@@ -90,6 +90,7 @@ export function getAiProviderModes(settings, { forStorage = false } = {}) {
         ? Object.keys(thinkingLabels).filter(mode => !['off', 'minimal'].includes(mode))
         : getThinkingOptions({ ...settings, providerId: provider.id }).modes;
     return {
+        customTokenField: customTokenField(settings),
         thinkingMode: modes.includes(settings.thinkingMode) ? settings.thinkingMode : modes[0] || 'off',
         jsonMode: provider.id === 'anthropic' || (provider.jsonOutput && settings.jsonMode === 'prompt') ? 'prompt' : 'json_object',
     };

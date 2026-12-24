@@ -296,6 +296,8 @@ test('Claude Messages chooses adaptive effort or bounded thinking without confli
     assert.deepEqual(config({ model: 'claude-opus-5-6', thinkingMode: 'high' }).custom_include_body, { output_config: { effort: 'high' } });
     const legacy = { model: 'claude-haiku-4-5-20251001', maxTokens: 4096 };
     assert.deepEqual(config(legacy).custom_include_body, { thinking: { type: 'enabled', budget_tokens: 2048 } });
+    assert.equal(config({ ...legacy, additionalParameters: '{"max_completion_tokens":50000}' })
+        .custom_include_body.thinking.budget_tokens, 2048);
     assert.throws(() => config({ ...legacy, maxTokens: 1024 }), /1024/);
     assert.match(formatAiSamplingPreview({ ...ai, ...legacy }), /思考预算 2048/u);
     assert.deepEqual(config({ thinkingMode: 'off', additionalParameters: '' }).custom_include_body, {});
@@ -369,6 +371,38 @@ test('official model lists skip non-text endpoints and leave custom model IDs al
     assert.deepEqual(normalizeAiModelOptions(['models/gemini-text', 'gemini-live-flash', 'models/bad?key=unsafe', 'lyria-3', 'gemini-audio'], 'gemini'), ['gemini-text']);
     assert.deepEqual(normalizeAiModelOptions(['gpt-audio', 'gpt-4o', 'gpt-3.5-turbo-instruct', 'gpt-5-codex'], 'openai'), ['gpt-4o']);
     assert.deepEqual(normalizeAiModelOptions(models), models);
+});
+
+test('custom output field selection is exclusive, honors exclusions and survives preset snapshots', () => {
+    const ai = { ...connection, providerId: 'custom', customProfile: 'auto', model: 'alias/gpt-5.2', maxTokens: 1200,
+        additionalParameters: '{"max_completion_tokens":700,"max_tokens":900}', customTokenField: 'max_tokens' };
+    const preset = normalizeAiApiPresetEntry(ai);
+    const task = snapshotAiRewriteTaskSettings({}, preset).aiSettings;
+    assert.equal(task.customTokenField, 'max_tokens');
+    const config = patch => buildAiRewriteGenerateRawConfig('P', { ...task, ...patch }).custom_api;
+    const legacy = config({});
+    assert.equal(legacy.max_tokens, 900);
+    assert.equal(legacy.custom_include_body.max_completion_tokens, undefined);
+    assert.ok(legacy.custom_exclude_body.includes('max_completion_tokens'));
+    assert.equal(formatAiSamplingPreview(task), 'Max Tokens 900');
+    const modern = config({ customProfile: 'raw', customTokenField: 'max_completion_tokens' });
+    assert.equal(modern.custom_include_body.max_completion_tokens, 700);
+    assert.ok(modern.custom_exclude_body.includes('max_tokens'));
+    assert.equal(snapshotAiRequestSettings(modern).requestMaxTokens, 'unset');
+    for (const patch of [{ customTokenField: 'omit' }, { excludedParameters: 'max_tokens' },
+        { customTokenField: 'max_completion_tokens', excludedParameters: 'max_completion_tokens' },
+        { customTokenField: 'max_completion_tokens', additionalParameters: '', maxTokens: 0 }]) {
+        const api = config(patch);
+        assert.equal(snapshotAiRequestSettings(api).requestMaxTokens, 'unset');
+        assert.equal(snapshotAiRequestSettings(api).requestMaxCompletionTokens, undefined);
+    }
+    const claude = config({ model: 'claude-sonnet-4-5', customTokenField: 'max_completion_tokens',
+        additionalParameters: '{"max_completion_tokens":5000}', thinkingMode: 'medium' });
+    assert.equal(claude.custom_include_body.thinking.budget_tokens, 2500);
+    assert.equal(claude.custom_include_body.max_completion_tokens, 5000);
+    assert.equal(config({ model: 'claude-sonnet-4-5', customTokenField: 'auto', excludedParameters: 'max_tokens' })
+        .custom_exclude_body.includes('max_tokens'), true);
+    assert.equal(normalizeAiApiPresetEntry({ ...ai, providerId: 'openai' }).customTokenField, 'auto');
 });
 
 test('custom matching is opt-in and preserves routing, exact model names and legacy overrides', t => {

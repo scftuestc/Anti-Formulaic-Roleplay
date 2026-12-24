@@ -178,6 +178,22 @@ test('a run can opt in to balanced batching without overwriting the API settings
     assert.equal(run.input.aiConnection.maxItemsPerRequest, 2);
 });
 
+test('custom batching follows the chosen token field, including explicit removal', () => {
+    const run = planningRun(['A', 'B']);
+    const ai = run.input.aiConnection;
+    Object.assign(ai, { providerId: 'custom', model: 'gateway/gpt-5.2', customProfile: 'auto',
+        maxTokens: 25, additionalParameters: '{"max_completion_tokens":100}' });
+    const groups = () => planDeepCleanAiRequests(run).requests.map(request => request.itemIndexes);
+    ai.customTokenField = 'max_tokens';
+    assert.deepEqual(groups(), [[0], [1]]);
+    ai.customTokenField = 'max_completion_tokens';
+    assert.deepEqual(groups(), [[0, 1]]);
+    ai.additionalParameters = '';
+    assert.deepEqual(groups(), [[0], [1]]);
+    ai.customTokenField = 'omit';
+    assert.deepEqual(groups(), [[0, 1]]);
+});
+
 test('OpenAI batching uses the same single completion limit as the request', () => {
     const run = planningRun(['A', 'B']);
     const ai = run.input.aiConnection;

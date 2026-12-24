@@ -1,11 +1,11 @@
 /** Owns template and opt-in custom parameter filtering before preview, batching and generation. */
 import { getAiProvider, getAiProviderModes } from './providers.js';
 import { applyDeepSeekOptions, filterDeepSeekSampling } from './deepSeek.js';
-import { applyCustomThinking, resolveCustomProfile } from './customProfile.js';
+import { applyCustomLimit, applyCustomThinking, resolveCustomProfile } from './customProfile.js';
 import { applyClaudeThinking } from './thinking.js';
 import { isRecord } from '../util/primitives.js';
 
-function applyOpenAiOptions(api, excluded) {
+function applyOpenAiLimit(api, excluded) {
     const extra = api.custom_include_body;
     const limit = extra.max_completion_tokens ?? (excluded.has('max_tokens') ? null : extra.max_tokens ?? api.max_tokens);
     delete extra.max_completion_tokens;
@@ -14,10 +14,18 @@ function applyOpenAiOptions(api, excluded) {
         if (api.source === 'custom') extra.max_completion_tokens = limit;
         else api.max_completion_tokens = limit;
     }
-    const unsupported = ['max_tokens', 'top_k', 'repetition_penalty', 'thinking'];
-    if (/^(?:o\d+|gpt-(?:[5-9]|\d{2,}))(?:[.-]|$)/i.test(api.model)) {
+}
+
+function applyOpenAiOptions(api, excluded, { customTokenField }, model) {
+    const extra = api.custom_include_body;
+    const unsupported = ['top_k', 'repetition_penalty', 'thinking'];
+    if (customTokenField === 'auto') {
+        applyOpenAiLimit(api, excluded);
+        unsupported.push('max_tokens');
+    }
+    if (/^(?:o\d+|gpt-(?:[5-9]|\d{2,}))(?:[.-]|$)/i.test(model)) {
         unsupported.push('frequency_penalty', 'presence_penalty', 'stop', 'logit_bias', 'logprobs', 'top_logprobs');
-        if (!(extra.reasoning_effort === 'none' && /^gpt-5\.[1-4](?:-|$)/i.test(api.model))) {
+        if (!(extra.reasoning_effort === 'none' && /^gpt-5\.[1-4](?:-|$)/i.test(model))) {
             unsupported.push('temperature', 'top_p');
         }
     }
@@ -25,10 +33,10 @@ function applyOpenAiOptions(api, excluded) {
     return unsupported;
 }
 
-function applyGeminiOptions(api, excluded) {
+function applyGeminiOptions(api, excluded, modes, model) {
     const extra = api.custom_include_body;
     const unsupported = ['repetition_penalty', 'frequency_penalty', 'presence_penalty', 'max_completion_tokens', 'thinking'];
-    const noSampling = /^gemini-(?:[4-9]|\d{2,}|3\.(?:[5-9]|\d{2,})-flash)/i.test(api.model);
+    const noSampling = /^gemini-(?:[4-9]|\d{2,}|3\.(?:[5-9]|\d{2,})-flash)/i.test(model);
     if (noSampling) unsupported.push('temperature', 'top_p', 'top_k');
     if (api.source === 'custom' || api.source === 'openai') {
         unsupported.push('top_k', 'generationConfig', 'responseMimeType');
@@ -67,18 +75,21 @@ function applyGeminiOptions(api, excluded) {
     return unsupported;
 }
 
-function applyAnthropicOptions(api, excluded, { thinkingMode }) {
+function applyAnthropicOptions(api, excluded, { thinkingMode, customTokenField }, model) {
     const extra = api.custom_include_body;
     // Messages requires a positive max_tokens even when the profile uses 0 (API default).
-    const limit = excluded.has('max_tokens') ? null : extra.max_tokens ?? api.max_tokens;
-    api.max_tokens = Number.isSafeInteger(limit) && limit > 0 ? limit : 4096;
-    delete extra.max_tokens;
-    excluded.delete('max_tokens');
-    applyClaudeThinking(api, excluded, thinkingMode);
+    if (customTokenField === 'auto') {
+        const limit = excluded.has('max_tokens') ? null : extra.max_tokens ?? api.max_tokens;
+        api.max_tokens = Number.isSafeInteger(limit) && limit > 0 ? limit : 4096;
+        delete extra.max_tokens;
+        delete extra.max_completion_tokens;
+        excluded.delete('max_tokens');
+    }
+    applyClaudeThinking(api, excluded, thinkingMode, model);
     const unsupported = ['top_k', 'repetition_penalty', 'frequency_penalty', 'presence_penalty',
         'response_format', 'max_completion_tokens', 'reasoning_effort', 'generationConfig'];
     // Recent Claude families reject sampling. Older models accept temperature OR top_p.
-    const supportsSampling = /^claude-(?:3|(?:haiku|sonnet|opus)-4(?![.-][7-9](?:-|$)))/i.test(api.model);
+    const supportsSampling = /^claude-(?:3|(?:haiku|sonnet|opus)-4(?![.-][7-9](?:-|$)))/i.test(model);
     if (!supportsSampling || (extra.thinking && extra.thinking.type !== 'disabled')) {
         unsupported.push('temperature', 'top_p');
     } else if (!excluded.has('temperature') && (extra.temperature ?? api.temperature) !== 1) {
@@ -104,7 +115,8 @@ export function applyProviderOptions(api, settings, native) {
     const custom = provider.id === 'custom';
     const modes = getAiProviderModes(settings);
     const profile = custom ? resolveCustomProfile(settings) : provider;
-    if (custom && profile.id === 'raw' && modes.jsonMode !== 'prompt' && ['off', 'default'].includes(modes.thinkingMode)) return;
+    if (custom && profile.id === 'raw' && modes.jsonMode !== 'prompt' && modes.customTokenField === 'auto'
+        && ['off', 'default'].includes(modes.thinkingMode)) return;
     const vertexChat = provider.id === 'vertexai' && settings.vertexAuth !== 'express';
     if (native && !custom) api.source = vertexChat ? 'openai' : provider.lukerSource;
     const excluded = new Set(api.custom_exclude_body);
@@ -118,15 +130,18 @@ export function applyProviderOptions(api, settings, native) {
         if (api.source === 'custom') excluded.add('response_format');
     }
     if (custom) applyCustomThinking(extra, excluded, profile.id, modes.thinkingMode);
-    const originalModel = api.model;
-    if (custom) api.model = profile.model;
+    if (custom && profile.id === 'anthropic' && modes.customTokenField === 'auto' && excluded.has('max_tokens')) {
+        modes.customTokenField = 'omit';
+    }
+    if (modes.customTokenField !== 'auto') applyCustomLimit(api, excluded, modes.customTokenField);
+    const model = custom ? profile.model : api.model;
     const unsupported = custom && profile.id === 'deepseek'
-        ? filterDeepSeekSampling(api, extra.thinking?.type !== 'disabled')
-        : policies[profile.id]?.(api, excluded, modes) ?? [];
-    api.model = originalModel;
+        ? filterDeepSeekSampling(api, extra.thinking?.type !== 'disabled', model)
+        : policies[profile.id]?.(api, excluded, modes, model) ?? [];
     if (vertexChat) api.model = 'google/' + api.model;
     if (excluded.has('max_tokens')) api.max_tokens = 'unset';
     for (const field of unsupported) {
+        if (field === modes.customTokenField) continue;
         delete extra[field];
         delete api[field];
         // Missing fields can inherit the main chat's sampling defaults in TavernHelper.

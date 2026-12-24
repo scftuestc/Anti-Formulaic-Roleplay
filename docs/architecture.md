@@ -117,7 +117,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/aiRewrite/nativeResponse.js` | 解析 Gemini 候选和 Anthropic 内容块，将原生结束原因及用量映射到共享诊断，只返回可见文字 | `readGeminiResponsePart`、`readClaudeResponsePart` |
 | `src/aiRewrite/deepSeek.js` | 官方模板的思考、输出和采样约束。原生由 Luker 转换，兼容路径用附加参数 | `applyDeepSeekOptions` |
 | `src/aiRewrite/providerOptions.js` | 模板参数过滤、原生来源和输出上限转换。自定义匹配只复用兼容参数策略 | `applyProviderOptions` |
-| `src/aiRewrite/customProfile.js` | 自定义参数格式、按模型名匹配与兼容思考字段。默认通用，匹配只读模型名副本，不改连接和模型 ID | `customProfileId`、`resolveCustomProfile`、`applyCustomThinking` |
+| `src/aiRewrite/customProfile.js` | 自定义参数格式、按模型名匹配、兼容思考字段与输出上限。默认通用，匹配只读模型名副本，不改连接和模型 ID | `customProfileId`、`resolveCustomProfile`、`applyCustomThinking`、`applyCustomLimit` |
 | `src/aiRewrite/isolatedRequest.js` | quiet chat-completions 代理、SSE 处理和 Luker 的自定义及供应商模型列表 | `hasRuleRouter`、`requestAiRewriteViaProxy`、`requestAiModelListViaProxy` |
 | `src/aiRewrite/providers.js` | 供应商地址、能力与连接快照。旧连接保留自定义地址。DeepSeek 默认关闭思考并用 JSON Object | `getAiProvider`、`getAiProviderIssue`、`resolveAiEndpoint`、`snapshotAiConnection` |
 | `src/aiRewrite/vertex.js` | Vertex AI 鉴权、项目和区域校验及官方端点派生 | `vertexSettings`、`getVertexIssue`、`vertexOrigin`、`vertexEndpoint` |
@@ -284,7 +284,7 @@ index.js（唯一直接导入宿主模块的组合根）
 
 - **合批**　新 DeepSeek 连接以 `preferStableBatch` 默认选“稳定”，上限 10 条内容、20 个目标。“均衡”上限 20 条、40 个目标。其余默认“按 AI 设置”（`preset`），目标限 `maxItemsPerRequest`。按投影后的 `rewriteItems` 计数，同目标多次命中只算一次。
 - **长度**　按字符串 `length` 计，合批来源限 40,000，`renderMultiItemPromptPure` 完整提示词限 50,000。单条超合批限制独占请求，提示词超限则保留投影并直接回退。
-- **输出估算**　目标 ID 与原文的紧凑 JSON 含转义和分隔符，每 UTF-16 码元估 1 token。合批、预览与诊断从同一请求构造器读取过滤后的上限。OpenAI 仅用 `max_completion_tokens`（同名附加值优先），其余模板用 `max_tokens`。Anthropic 要求正值，未填、填 0 或排除时采用 4096。自定义取两者最小正值，无则不限。估算仅影响合批，参数解析失败由执行阶段回退。
+- **输出估算**　目标 ID 与原文的紧凑 JSON 含转义和分隔符，每 UTF-16 码元估 1 token。合批、预览与诊断从同一请求构造器读取过滤后的上限。OpenAI 仅用 `max_completion_tokens`（同名附加值优先），其余模板用 `max_tokens`。Anthropic 要求正值，未填、填 0 或排除时采用 4096。自定义可指定单个输出字段或同时省略，默认取匹配后仍有效的最小正值，无则不限。估算仅影响合批，参数解析失败由执行阶段回退。
 - **请求诊断**　`diagnostics/fields.js` 取 `configuredMaxTokens`、`requestMaxTokens`、可选 `requestMaxCompletionTokens` 和 `thinkingMode`。上下文及近期失败逐次记录，`summary.aiRequestSettings` 取末次。`unset` 和 `default` 分别表示未指定 `max_tokens` 和思考模式，不能推断服务端实际限制。
 - **恢复**　`maxRetries` 为 0 时禁用。每组最多恢复一轮，全程含预读共享两次额外调用。空白、空响应、JSON 或条目错误仅按原 ID 与范围重发失败条目。明确截断且至少两条、预算足两次时，按条目二分串行发送，不递归。拒答、过滤、仅推理、超时、停止和 HTTP 错误均不重发，截断标记不能覆盖这些限制。定位失配单独回退。逐次计时，整组结束再推进进度。
 - **鉴权**　HTTP 401 或 403 会停止同一冻结输入下的后续 AI 调用，包含预读批次。未发送的组记录 `auth_blocked` 并回退程序结果，不增加实际调用数。新一轮重新检查。
