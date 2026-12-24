@@ -8,7 +8,7 @@ import { scanDeepCleanContentItems } from '../src/deepClean/scan.js';
 import { applyScopedCompiledReplacementsWithTrackedRanges, compileProcessors } from '../src/rules/engine.js';
 import { getAppContext, initAppContext } from '../src/host/appContext.js';
 import { bindScopeEvents } from '../src/scope/events.js';
-import { closeScopeTagsModal } from '../src/scope/view.js';
+import { closeScopeTagsModal, renderScopeTagsModal } from '../src/scope/view.js';
 import { installDocumentStub, installFakeHost, makeSettings } from './helpers/host.mjs';
 import { installGlobals } from './helpers/globals.mjs';
 
@@ -116,7 +116,9 @@ test('scope group actions keep tag ownership and mode switches save only when ch
     $('.blai-clean-group-switch').attr('data-group-id', 'custom').attr('aria-pressed', 'true');
     fire('.blai-clean-group-switch');
     assert.equal(settings.scopeTags.find(tag => tag.id === 'note').enabled, false);
+    assert.match($('#blai-scope-tags-list').html(), /aria-expanded="false"[\s\S]*0 \/ 1 已启用[\s\S]*class="blai-clean-tag-group-body" hidden/u);
     fire('#blai-scope-group-manage-open');
+    assert.doesNotMatch($('#blai-scope-tags-list').html(), /class="blai-clean-tag-group-body" hidden/u);
     $('.blai-clean-group-move-up').attr('data-group-id', 'custom');
     fire('.blai-clean-group-move-up');
     assert.equal(settings.scopeTagGroups[0].id, 'custom');
@@ -135,6 +137,35 @@ test('scope group actions keep tag ownership and mode switches save only when ch
     assert.equal($('#blai-scope-mode-cleanse').attr('aria-checked'), 'true');
     closeScopeTagsModal({ reset: true });
     assert.equal($('#blai-scope-group-manage-open').attr('aria-pressed'), 'false');
+    assert.equal(saves(), 4);
+});
+
+test('scope hints and group counts follow visible rows and partial switches still clear the group', t => {
+    const { fire, saves } = installScopeEditor(t);
+    const list = () => $('#blai-scope-tags-list').html();
+    const hint = () => $('#blai-scope-tags-hint').text();
+    renderScopeTagsModal();
+    assert.equal($('#blai-scope-tag-total-count').text(), '5');
+    assert.match(list(), /0 \/ 5 已启用/u);
+    assert.match(hint(), /未启用.*不限制/u);
+
+    $('.blai-clean-tag-toggle-input').attr('data-id', 'builtin-scope-tag-5').prop('checked', true);
+    fire('.blai-clean-tag-toggle-input', 'change');
+    assert.match(list(), /1 \/ 5 已启用/u);
+    assert.match(list(), /aria-pressed="mixed"/u);
+    assert.match(hint(), /只净化标签外/u);
+    $('#blai-scope-mode-cleanse').data('mode', 'cleanse-inside');
+    fire('#blai-scope-mode-cleanse');
+    assert.match(hint(), /只净化已启用标签内/u);
+
+    $('.blai-clean-group-switch').attr('data-group-id', 'default').attr('aria-pressed', 'mixed');
+    fire('.blai-clean-group-switch');
+    assert.match(list(), /0 \/ 5 已启用/u);
+    assert.match(hint(), /未启用.*不会净化/u);
+    $('.blai-clean-group-switch').attr('aria-pressed', 'false');
+    fire('.blai-clean-group-switch');
+    assert.match(list(), /5 \/ 5 已启用/u);
+    assert.match(hint(), /只净化已启用标签内/u);
     assert.equal(saves(), 4);
 });
 

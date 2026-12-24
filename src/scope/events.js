@@ -172,7 +172,7 @@ export function bindScopeEvents() {
         event.stopPropagation();
         const id = $(this).attr('data-group-id');
         if (!id || $(this).prop('disabled')) return;
-        const enabled = $(this).attr('aria-pressed') !== 'true';
+        const enabled = $(this).attr('aria-pressed') === 'false';
         const tags = assignKnownGroups(getTags(), getGroups());
         const changes = tags.filter(tag => tag.groupId === id && tag.enabled !== enabled);
         if (!changes.length) return;

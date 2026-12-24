@@ -495,10 +495,6 @@
     border-bottom: 1px solid var(--border-color);
 }
 
-#blai-purifier-popup .blai-clean-tag-group-header.is-managing {
-    grid-template-columns: minmax(120px, 1fr) auto auto;
-}
-
 #blai-purifier-popup .blai-clean-group-disclosure {
     min-width: 0;
     height: 41px;
@@ -540,18 +536,11 @@
 }
 
 #blai-purifier-popup .blai-clean-group-count {
-    min-width: 20px;
-    height: 18px;
-    padding: 0 6px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 4px;
-    background: var(--bg-surface);
+    margin-left: auto;
     color: var(--text-secondary);
-    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-    font-size: calc(9px * var(--blai-ui-font-scale, 1));
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
 }
 
 #blai-purifier-popup .blai-clean-group-switch, #blai-purifier-popup .blai-clean-switch, #blai-purifier-popup .blai-clean-tag-switch, #blai-purifier-popup .blai-clean-checkbox-switch {
@@ -618,14 +607,8 @@
     cursor: pointer;
 }
 
-#blai-purifier-popup .blai-clean-tag-group-body {
-    display: grid;
-    grid-template-rows: 1fr;
-    transition: grid-template-rows .18s ease;
-}
-
-#blai-purifier-popup .blai-clean-tag-group.is-collapsed .blai-clean-tag-group-body {
-    grid-template-rows: 0fr;
+#blai-purifier-popup .blai-clean-group-switch.is-partial .blai-clean-switch-track > span {
+    transform: translateX(7px);
 }
 
 #blai-purifier-popup .blai-clean-tag-group-items {

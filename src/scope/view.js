@@ -37,7 +37,7 @@ function buildScopeTagChipHtml(scopeTag, editId) {
     return `
         <div class="blai-clean-tag-item ${activeClass} ${disabledClass}" data-id="${safeHtml(scopeTag.id)}">
             <label class="blai-clean-tag-switch" title="启用或停用该标签">
-                <input type="checkbox" class="blai-clean-tag-toggle-input" data-id="${safeHtml(scopeTag.id)}" ${checkedAttr}>
+                <input type="checkbox" class="blai-clean-tag-toggle-input" aria-label="启用${safeHtml(primaryText)}" data-id="${safeHtml(scopeTag.id)}" ${checkedAttr}>
                 <span class="blai-clean-switch-track" aria-hidden="true"><span></span></span>
             </label>
             <button type="button" class="blai-clean-tag-copy" data-id="${safeHtml(scopeTag.id)}" title="${safeHtml(chipTitle)}">
@@ -50,6 +50,17 @@ function buildScopeTagChipHtml(scopeTag, editId) {
             </div>
         </div>
     `;
+}
+
+function scopeModeHint(insideOnly, hasEnabledTags) {
+    if (!hasEnabledTags) {
+        return insideOnly
+            ? '未启用任何标签，当前不会净化。请先启用要处理的标签。'
+            : '未启用任何标签，当前不限制净化范围。';
+    }
+    return insideOnly
+        ? '只净化已启用标签内的文字，标签外保留原文。'
+        : '保留已启用标签内的内容，只净化标签外的文字。';
 }
 
 export function renderScopeTagsModal() {
@@ -113,9 +124,7 @@ export function renderScopeTagsModal() {
         .toggleClass('is-active', isCleanseInsideMode)
         .attr('aria-pressed', String(isCleanseInsideMode))
         .attr('aria-checked', String(isCleanseInsideMode));
-    $('#blai-scope-tags-hint').text(isCleanseInsideMode
-        ? '当前模式下，只会删除或替换列表内标签的内容，标签外内容会被保留。'
-        : '当前模式下，列表内标签的内容将被跳过，只对标签外的内容进行净化。');
+    $('#blai-scope-tags-hint').text(scopeModeHint(isCleanseInsideMode, displayScopeTags.some(tag => tag.enabled)));
 
     const grouped = groups.map((group) => ({ ...group, tags: [] }));
     const groupedMap = new Map(grouped.map((group) => [group.id, group]));
@@ -126,7 +135,7 @@ export function renderScopeTagsModal() {
     });
 
     const html = grouped.map((group, groupIndex) => {
-        const isCollapsed = collapsedGroups.has(group.id);
+        const isCollapsed = !isGroupManageMode && collapsedGroups.has(group.id);
         const groupTitle = safeHtml(group.name || DEFAULT_SCOPE_TAG_GROUP_NAME);
         const isDefaultGroup = group.id === DEFAULT_SCOPE_TAG_GROUP_ID;
         const activeCount = group.tags.filter((scopeTag) => scopeTag.enabled !== false).length;
@@ -148,7 +157,6 @@ export function renderScopeTagsModal() {
         const groupHeadHtml = isGroupManageMode
             ? `
                 <input type="text" class="blai-clean-group-name-input" data-group-id="${safeHtml(group.id)}" value="${groupTitle}" aria-label="分组名称">
-                <span class="blai-clean-group-count">${group.tags.length}</span>
                 <div class="blai-clean-group-manager-actions" aria-label="${groupTitle}分组操作">
                     <button type="button" class="blai-clean-tag-action blai-clean-group-move-up" data-group-id="${safeHtml(group.id)}" title="上移分组" aria-label="上移分组" ${groupIndex === 0 ? 'disabled' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 14 6-6 6 6"/></svg></button>
                     <button type="button" class="blai-clean-tag-action blai-clean-group-move-down" data-group-id="${safeHtml(group.id)}" title="下移分组" aria-label="下移分组" ${groupIndex === grouped.length - 1 ? 'disabled' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 10 6 6 6-6"/></svg></button>
@@ -161,9 +169,9 @@ export function renderScopeTagsModal() {
                         <polyline points="6 9 12 15 18 9"></polyline>
                     </svg>
                     <span class="blai-clean-group-title">${groupTitle}</span>
-                    <span class="blai-clean-group-count">${group.tags.length}</span>
+                    <span class="blai-clean-group-count">${activeCount} / ${group.tags.length} 已启用</span>
                 </button>
-                <button type="button" class="${groupToggleClass}" data-group-id="${safeHtml(group.id)}" aria-pressed="${String(isGroupEnabled)}" title="${safeHtml(groupToggleTitle)}" ${groupToggleDisabled}>
+                <button type="button" class="${groupToggleClass}" data-group-id="${safeHtml(group.id)}" aria-label="${groupTitle}全部标签" aria-pressed="${isGroupPartial ? 'mixed' : isGroupEnabled}" title="${safeHtml(groupToggleTitle)}" ${groupToggleDisabled}>
                     <span class="blai-clean-switch-track" aria-hidden="true"><span></span></span>
                 </button>
             `;
@@ -172,7 +180,7 @@ export function renderScopeTagsModal() {
                 <header class="blai-clean-tag-group-header ${isGroupManageMode ? 'is-managing' : ''}">
                     ${groupHeadHtml}
                 </header>
-                <div class="blai-clean-tag-group-body">
+                <div class="blai-clean-tag-group-body"${isCollapsed ? ' hidden' : ''}>
                     <div class="blai-clean-tag-group-items">
                         ${tagsHtml}
                     </div>
