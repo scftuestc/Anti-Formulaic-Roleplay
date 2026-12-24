@@ -319,7 +319,7 @@ test('the provider selector describes its protocol and the refresh button keeps 
 test('DeepSeek explains both output modes and the shared format check next to the selector', () => {
     const markup = readFileSync(new URL('../templates/purifier.html', import.meta.url), 'utf8');
     const options = id => [...markup.split('id="blai-ai-' + id + '"')[1].split('</select>')[0].matchAll(/<option value="([^"]+)"/gu)].map(match => match[1]);
-    assert.deepEqual(options('thinking-mode'), ['off', 'low', 'high', 'max']);
+    assert.match(markup, /id="blai-ai-thinking-mode"[^>]*aria-describedby="blai-ai-thinking-help"/u);
     assert.deepEqual(options('json-mode'), ['json_object', 'prompt']);
     assert.match(markup, /<select id="blai-ai-json-mode"[^>]*aria-describedby="blai-ai-json-mode-help"/u);
     const help = markup.match(/<small id="blai-ai-json-mode-help">([\s\S]*?)<\/small>/u)?.[1];
@@ -338,7 +338,7 @@ test('DeepSeek explains both output modes and the shared format check next to th
 test('DeepSeek options reset on provider changes, follow API presets and leave rules untouched', async t => {
     const { settings, ui, apiSelect, badge } = bindSavedSettings(t);
     t.after(installGlobals({ prompt: () => 'ds' }));
-    const fields = ui.field('.blai-ai-deepseek-option');
+    const fields = ui.field('.blai-ai-thinking-option');
     assert.equal(fields.hidden, true);
     const stream = ui.field('#blai-ai-streaming-enabled');
     stream.checked = true;
@@ -351,6 +351,7 @@ test('DeepSeek options reset on provider changes, follow API presets and leave r
     assert.equal(settings.aiRewrite.streamingEnabled, false);
     assert.equal(settings.aiRewrite.preferStableBatch, true);
     const thinking = '#blai-ai-thinking-mode', json = '#blai-ai-json-mode';
+    assert.deepEqual(ui.field(thinking).options.map(option => option.value), ['off', 'low', 'high', 'max']);
     assert.equal(ui.field(thinking).value, 'off');
     assert.equal(ui.field(json).value, 'json_object');
     ui.input(thinking, 'high', 'change');
@@ -577,6 +578,31 @@ test('Luker identifies the direct API separately from the provider and restores 
     assert.equal(ui.field('#blai-ai-json-mode').value, 'prompt');
     assert.equal(ui.field('.blai-ai-json-option').hidden, false);
     assert.equal(reads(), 0);
+});
+
+test('Claude thinking controls follow the model and host, reset invalid strengths and preserve presets', async t => {
+    const { settings, host } = installFakeHost();
+    installRewriteHost(t, { luker: true }, host);
+    t.after(installGlobals({ prompt: () => 'claude' }));
+    const ui = bindModelSettings(t);
+    const menu = '#blai-ai-thinking-mode';
+    const modes = () => ui.field(menu).options.map(option => option.value);
+    await ui.input('#blai-ai-provider', 'anthropic', 'change');
+    ui.input('#blai-ai-model-manual', 'claude-opus-4-7', 'change');
+    assert.deepEqual(modes(), ['default', 'none', 'low', 'medium', 'high', 'xhigh', 'max']);
+    ui.input(menu, 'xhigh', 'change');
+    await ui.click('#blai-ai-api-preset-new');
+    assert.equal(settings.aiRewrite.apiPresets.claude.thinkingMode, 'xhigh');
+    ui.input('#blai-ai-model-manual', 'claude-sonnet-4-5', 'change');
+    assert.deepEqual(modes(), ['default', 'none', 'low', 'medium', 'high']);
+    assert.equal(settings.aiRewrite.thinkingMode, 'default');
+    assert.match(ui.field('#blai-ai-thinking-help').text, /预算/u);
+    delete globalThis.Luker;
+    ui.input('#blai-ai-model-manual', 'claude-opus-4-7', 'change');
+    assert.deepEqual(modes(), ['default', 'enabled']);
+    ui.input('#blai-ai-model-manual', 'claude-opus-5', 'change');
+    assert.deepEqual(modes(), ['default']);
+    assert.match(ui.field('#blai-ai-thinking-help').text, /兼容/u);
 });
 
 test('Vertex auth switches clear credentials and manual model entry works without unsupported discovery', async t => {

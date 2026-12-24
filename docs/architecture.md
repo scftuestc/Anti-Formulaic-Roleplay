@@ -120,6 +120,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/aiRewrite/isolatedRequest.js` | quiet chat-completions 代理、SSE 处理和 Luker 的自定义及供应商模型列表 | `hasRuleRouter`、`requestAiRewriteViaProxy`、`requestAiModelListViaProxy` |
 | `src/aiRewrite/providers.js` | 供应商地址、能力与连接快照。旧连接保留自定义地址。DeepSeek 默认关闭思考并用 JSON Object | `getAiProvider`、`getAiProviderIssue`、`resolveAiEndpoint`、`snapshotAiConnection` |
 | `src/aiRewrite/vertex.js` | Vertex AI 鉴权、项目和区域校验及官方端点派生 | `vertexSettings`、`getVertexIssue`、`vertexOrigin`、`vertexEndpoint` |
+| `src/aiRewrite/thinking.js` | 根据宿主和模型提供思考档位，映射 Claude 自适应强度或预算。预设保留跨宿主档位，请求只用当前支持的值 | `getThinkingOptions`、`applyClaudeThinking` |
 | `src/aiRewrite/settingsEvents.js` | 切换供应商时重置连接并退出当前 API 预设，有待清空的输入或模型列表时先确认。同步表单、保存提示与请求预览 | `bindAiSettingsEvents`、`updateAiRewriteSetting`、`syncAiRewriteSettingsUI` |
 | `src/aiRewrite/modelList.js` | 模型列表及手填回退。核对请求序号与连接，切换预设使旧请求失效 | `runAiModelsHealthCheck`、`resetAiApiCheckState`、`syncAiModelControl` |
 | `src/aiRewrite/apiPresetEvents.js` | API 预设增删改与选择，异步确认后复核设置、当前选择和目标 | `bindAiApiPresetEvents`、`syncAiApiPresetSelect` |

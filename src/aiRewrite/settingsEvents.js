@@ -14,6 +14,7 @@ import { bindAiApiPresetEvents, syncAiApiPresetSelect } from './apiPresetEvents.
 import { resetAiApiCheckState, runAiModelsHealthCheck, syncAiModelControl } from './modelList.js';
 import { aiProviders, getAiProtocol, getAiProvider, getAiProviderModes, normalizeAiModelId, resolveAiEndpoint, snapshotAiConnection } from './providers.js';
 import { parseAiRequestOptions } from './requestOptions.js';
+import { getThinkingOptions, thinkingLabels } from './thinking.js';
 
 const apiPresetKeys = new Set(Object.keys(normalizeAiApiPresetEntry(defaultAiRewriteSettings)));
 const numericFields = {
@@ -63,6 +64,16 @@ export function bindAiSettingsEvents() {
         $('#blai-ai-api-key').attr('type', visible ? 'text' : 'password');
         $('#blai-ai-api-key-reveal').find('i').attr('class', visible ? 'fas fa-eye-slash' : 'fas fa-eye');
     };
+    const syncThinking = (aiSettings) => {
+        const { modes, help } = getThinkingOptions(aiSettings);
+        $('.blai-ai-thinking-option').prop('hidden', !modes.length);
+        const options = document.createDocumentFragment();
+        for (const value of modes) options.appendChild(new Option(thinkingLabels[value], value));
+        const mode = getAiProviderModes(aiSettings).thinkingMode;
+        $('#blai-ai-thinking-mode').empty().append(options).val(mode).prop('disabled', modes.length < 2);
+        const fallback = aiSettings.thinkingMode && mode !== aiSettings.thinkingMode;
+        $('#blai-ai-thinking-help').text(fallback ? '当前接口不支持已保存的强度，使用接口默认值。' + help : help);
+    };
     const syncConnectionUI = (aiSettings) => {
         const provider = getAiProvider(aiSettings.providerId);
         $('#blai-ai-provider').val(provider.id);
@@ -74,9 +85,8 @@ export function bindAiSettingsEvents() {
         $('#blai-ai-vertex-project').val(aiSettings.vertexProject);
         $('#blai-ai-vertex-region').val(aiSettings.vertexRegion);
         $('#blai-ai-key-label').text(project ? 'OAuth 访问令牌' : 'API Key');
-        $('.blai-ai-deepseek-option').prop('hidden', provider.id !== 'deepseek');
+        syncThinking(aiSettings);
         $('.blai-ai-json-option').prop('hidden', !provider.jsonOutput);
-        $('#blai-ai-thinking-mode').val(aiSettings.thinkingMode);
         $('#blai-ai-json-mode').val(aiSettings.jsonMode);
         $('#blai-ai-streaming-enabled').prop('checked', aiSettings.streamingEnabled);
         const protocol = provider.nativeProtocol && getAiProtocol(provider.id, aiSettings) === 'chat-completions'
@@ -115,6 +125,10 @@ export function bindAiSettingsEvents() {
         const aiSettings = settings.aiRewrite;
         if (aiSettings[key] === value) return;
         aiSettings[key] = value;
+        if (key === 'model') {
+            aiSettings.thinkingMode = getAiProviderModes(aiSettings).thinkingMode;
+            syncThinking(aiSettings);
+        }
         const connectionChanged = ['baseUrl', 'apiKey', 'vertexProject', 'vertexRegion'].includes(key);
         if (connectionChanged && aiSettings.modelOptions.length) {
             aiSettings.modelOptions = [];
@@ -200,10 +214,10 @@ export function bindAiSettingsEvents() {
     });
 
     $(document).off('change', '#blai-ai-thinking-mode, #blai-ai-json-mode').on('change', '#blai-ai-thinking-mode, #blai-ai-json-mode', function() {
-        const { providerId } = settings.aiRewrite;
+        const ai = settings.aiRewrite;
         const key = this.id === 'blai-ai-thinking-mode' ? 'thinkingMode' : 'jsonMode';
-        if (key === 'thinkingMode' ? providerId !== 'deepseek' : !getAiProvider(providerId).jsonOutput) return;
-        updateAiRewriteSetting(key, getAiProviderModes({ providerId, [key]: $(this).val() })[key]);
+        if (key === 'thinkingMode' ? !getThinkingOptions(ai).modes.includes($(this).val()) : !getAiProvider(ai.providerId).jsonOutput) return;
+        updateAiRewriteSetting(key, getAiProviderModes({ ...ai, [key]: $(this).val() })[key]);
     });
 
     $(document).off('input change', '#blai-ai-excluded-parameters, #blai-ai-additional-parameters').on('input change', '#blai-ai-excluded-parameters, #blai-ai-additional-parameters', function() {

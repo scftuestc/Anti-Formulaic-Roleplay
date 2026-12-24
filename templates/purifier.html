@@ -193,17 +193,12 @@
                                                     <button type="button" id="blai-ai-model-fetch" class="blai-ai-icon-button" title="刷新模型列表" aria-label="刷新模型列表"><i class="fas fa-rotate" aria-hidden="true"></i></button>
                                                 </span>
                                             </label>
-                                            <label class="blai-ai-control blai-ai-deepseek-option" hidden>
+                                            <label class="blai-ai-control blai-ai-thinking-option" hidden>
                                                 <span class="blai-ai-control-label">思考模式</span>
                                                 <span class="blai-ai-compound-control">
-                                                    <select id="blai-ai-thinking-mode" class="blai-select-box" aria-label="思考模式">
-                                                        <option value="off">关闭</option>
-                                                        <option value="low">低</option>
-                                                        <option value="high">高</option>
-                                                        <option value="max">最高</option>
-                                                    </select>
+                                                    <select id="blai-ai-thinking-mode" class="blai-select-box" aria-label="思考模式" aria-describedby="blai-ai-thinking-help"></select>
                                                 </span>
-                                                <span class="blai-ai-helper-row"><small>开启思考可能增加耗时和输出令牌用量。</small></span>
+                                                <span class="blai-ai-helper-row"><small id="blai-ai-thinking-help"></small></span>
                                             </label>
                                             <label class="blai-ai-control blai-ai-json-option" hidden>
                                                 <span class="blai-ai-control-label">输出方式</span>

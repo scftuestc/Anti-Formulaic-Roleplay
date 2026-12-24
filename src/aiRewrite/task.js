@@ -7,8 +7,7 @@ import { isMessageDiffReverted } from '../diff/messageMeta.js';
 import { isAssistantMessage } from '../diff/tracking.js';
 import { compileProcessors } from '../rules/engine.js';
 import { recordAiRewriteDebug } from './debug.js';
-import { getAiRewriteTransport, getTavernHelperGenerationApi } from './generation.js';
-import { parseAiRequestOptions } from './requestOptions.js';
+import { buildAiRequestParameters, getAiRewriteTransport, getTavernHelperGenerationApi } from './generation.js';
 import { getAiConnectionIssue, resolveAiEndpoint, snapshotAiConnection } from './providers.js';
 import { aiRewriteState } from './state.js';
 
@@ -175,7 +174,7 @@ export function getAiConfigIssue(aiSettings) {
         };
     }
 
-    try { parseAiRequestOptions(aiSettings); }
+    try { buildAiRequestParameters(aiSettings); }
     catch (error) { return { code: 'invalid-request-options', reason: error.message }; }
 
     if (getAiRewriteTransport() === 'tavern-helper-custom-api' && !getTavernHelperGenerationApi()) {

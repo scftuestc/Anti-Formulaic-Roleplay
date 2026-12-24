@@ -1,7 +1,8 @@
 // Owns privacy-safe Deep Clean diagnostic projection and its dedicated local retention slots.
 import { formatAiFailureReason, projectAiRequestDiagnostics, projectAiRequestSettings, safeDiagnosticModel, safeDiagnosticTime } from '../diagnostics/fields.js';
 import { resolveDeepCleanAiBatchMode } from './aiPlanning.js';
-import { deepSeekThinkingModes, getAiProtocol, getAiProvider } from '../aiRewrite/providers.js';
+import { getAiProtocol, getAiProvider } from '../aiRewrite/providers.js';
+import { deepSeekThinkingModes } from '../aiRewrite/thinking.js';
 
 export const deepCleanDiagnosticsStorageKey = 'ultimate_purifier_ai_rewrite_deep_clean_diagnostics_v1';
 export const recentAiFailureLimit = 10;

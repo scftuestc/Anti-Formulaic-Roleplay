@@ -3,6 +3,7 @@ import { getAiRewriteDebugDisplayText } from './runtimeLog.js';
 import { getAiCommunicationRecords, getAiCommunicationSource, renderAiCommunicationMonitor } from '../aiRewrite/communicationMonitor.js';
 import { formatDeepCleanFailures } from '../deepClean/diagnostics.js';
 import { getReasoningLimitHint } from './fields.js';
+import { thinkingLabels } from '../aiRewrite/thinking.js';
 import { safeHtml as escapeHtml } from '../ui/html.js';
 import { closeModal, openModal } from '../ui/modal.js';
 
@@ -58,7 +59,7 @@ function diagnosticSummaryRows(record) {
     if (record?.failureCode) rows.push(['失败代码', record.failureCode]);
     const settings = summary.aiRequestSettings;
     if (settings) {
-        const modes = { default: '未指定', off: '关闭', enabled: '开启', low: '低', high: '高', max: '最高' };
+        const modes = { ...thinkingLabels, default: '未指定' };
         if (settings.configuredMaxTokens != null) rows.push(['设置的 Max Tokens', settings.configuredMaxTokens]);
         if (settings.requestMaxTokens != null) rows.push(['请求 max_tokens', settings.requestMaxTokens === 'unset' ? '未指定' : settings.requestMaxTokens]);
         if (settings.requestMaxCompletionTokens != null) rows.push(['请求 max_completion_tokens', settings.requestMaxCompletionTokens]);

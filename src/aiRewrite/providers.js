@@ -1,6 +1,7 @@
 // Provider templates own endpoints and protocol capabilities. User API presets own credentials.
 import { isLukerHost } from '../integrations/luker.js';
 import { getVertexIssue, invalidVertexCredential, vertexBaseUrl, vertexSettings } from './vertex.js';
+import { getThinkingOptions, thinkingLabels } from './thinking.js';
 
 export const aiProviders = {
     custom: {
@@ -81,12 +82,14 @@ export function resolveAiEndpoint({ providerId, baseUrl, apiKey } = {}) {
     };
 }
 
-export const deepSeekThinkingModes = ['off', 'low', 'high', 'max'];
-
-export function getAiProviderModes(settings) {
+export function getAiProviderModes(settings, { forStorage = false } = {}) {
     const provider = getAiProvider(settings.providerId);
+    // Loading an API preset on another host must not erase its native-only effort.
+    const modes = forStorage && provider.id === 'anthropic'
+        ? Object.keys(thinkingLabels).filter(mode => !['off', 'minimal'].includes(mode))
+        : getThinkingOptions(settings).modes;
     return {
-        thinkingMode: provider.id === 'deepseek' && deepSeekThinkingModes.includes(settings.thinkingMode) ? settings.thinkingMode : 'off',
+        thinkingMode: modes.includes(settings.thinkingMode) ? settings.thinkingMode : modes[0] || 'off',
         jsonMode: provider.id === 'anthropic' || (provider.jsonOutput && settings.jsonMode === 'prompt') ? 'prompt' : 'json_object',
     };
 }
@@ -95,7 +98,7 @@ export function snapshotAiConnection(settings = {}) {
     return {
         ...resolveAiEndpoint(settings),
         ...vertexSettings(settings),
-        ...getAiProviderModes(settings),
+        ...getAiProviderModes(settings, { forStorage: true }),
         preferStableBatch: settings.providerId === 'deepseek' && settings.preferStableBatch === true,
         model: normalizeAiModelId(settings.providerId, settings.model),
         excludedParameters: String(settings.excludedParameters || ''),

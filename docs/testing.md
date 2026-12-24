@@ -60,7 +60,7 @@ node --test tests/persistence.mjs
 | [ai-transport.mjs](../tests/ai-transport.mjs) | 双宿主传输、模型列表鉴权、五种模板的原生与兼容请求、Vertex 项目及 Express 分流、助手预检、静默请求按 ID 取消且不打断主聊天 |
 | [sillytavern-lifecycle.mjs](../tests/sillytavern-lifecycle.mjs) | 后台停止事件保留主流式状态，其他或无 ID 的停止事件沿用原行为 |
 | [privacy.mjs](../tests/privacy.mjs) | 异常、日志、DOM 与通信快照中的正文和凭据脱敏，全局日志清空及 HTTP 状态保留 |
-| [luker-host.mjs](../tests/luker-host.mjs) | AI 表单与手填模型焦点、DeepSeek 输出方式、API 预设与提示词隔离、零值和流式校验、切换确认失效、模型列表路由与迟到响应、integrity |
+| [luker-host.mjs](../tests/luker-host.mjs) | AI 表单与手填模型焦点、DeepSeek 输出方式、Claude 思考档位随模型和宿主切换、API 预设与提示词隔离、零值和流式校验、切换确认失效、模型列表路由与迟到响应、integrity |
 | [tavern-helper-boundary.mjs](../tests/tavern-helper-boundary.mjs) | Luker 不读取助手，普通宿主在本窗口或父窗口发现助手，等待就绪、超时与取消，原生按钮与脚本接口隔离 |
 | [diagnostics-clipboard.mjs](../tests/diagnostics-clipboard.mjs) | 核对复制、下载与本地版本查询的宿主来源，模拟原生复制、旧宿主回退与不可用错误 |
 | [diagnostics-export.mjs](../tests/diagnostics-export.mjs) | 日志、深度清理与 AI 上下文分别清除和导出，最近两次失败、请求白名单与原文边界、旧请求不回填、下载失败 |

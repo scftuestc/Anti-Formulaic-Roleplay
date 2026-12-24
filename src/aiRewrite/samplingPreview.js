@@ -2,6 +2,7 @@ import { snapshotAiRequestSettings } from '../diagnostics/fields.js';
 import { buildAiRequestParameters, getAiRewriteTransport } from './generation.js';
 import { buildAiRewriteProxyBody } from './isolatedRequest.js';
 import { getAiConnectionIssue } from './providers.js';
+import { thinkingLabels } from './thinking.js';
 
 const labels = {
     temperature: '温度', top_p: 'Top P', top_k: 'Top K',
@@ -13,7 +14,7 @@ export function formatAiSamplingPreview(aiSettings = {}) {
     if (issue) return issue;
     try {
         const api = buildAiRequestParameters(aiSettings);
-        const { requestMaxTokens, requestMaxCompletionTokens } = snapshotAiRequestSettings(api);
+        const { requestMaxTokens, requestMaxCompletionTokens, thinkingMode } = snapshotAiRequestSettings(api);
         const parts = [];
         if (requestMaxCompletionTokens === undefined || typeof requestMaxTokens === 'number') {
             parts.push(`Max Tokens ${requestMaxTokens === 'unset' ? '接口默认' : requestMaxTokens ?? '请检查'}`);
@@ -28,8 +29,14 @@ export function formatAiSamplingPreview(aiSettings = {}) {
             const value = Object.hasOwn(extra, field) ? extra[field] : base[field];
             if (Number.isFinite(value)) parts.push(`${label} ${value}`);
         }
+        if (aiSettings.providerId === 'anthropic') {
+            const budget = extra.thinking?.budget_tokens;
+            if (Number.isSafeInteger(budget)) parts.push('思考预算 ' + budget);
+            else if (thinkingMode && thinkingMode !== 'default') parts.push('思考 ' + thinkingLabels[thinkingMode]);
+        }
         return parts.join(' · ');
-    } catch {
+    } catch (error) {
+        if (error instanceof RangeError) return error.message;
         return '无法预览，请检查高级请求参数。';
     }
 }

@@ -78,6 +78,8 @@ Vertex AI 目前支持 Google 的 Gemini 文本模型。手填示例为 `gemini-
 
 「OpenAI 兼容」表示请求格式，密钥仍由所选供应商提供。使用中转或自建服务时，选「自定义」并填写支持 OpenAI 对话补全的服务地址。
 
+**Claude 思考模式**　先选模型，再看「思考模式」提供的档位。「接口默认」保留手填的高级参数。Luker 可为支持自适应思考的型号设置强度。预算型模型的低、中、高分别使用输出上限的 25%、50%、75%，最低 1024 个令牌，Max Tokens 须大于 1024。请为改写正文留出空间。SillyTavern 走 [Claude 兼容接口](https://platform.claude.com/docs/en/api/openai-sdk)，部分型号只能开启思考或沿用默认设置。
+
 ## 深度清理
 
 > [!WARNING]

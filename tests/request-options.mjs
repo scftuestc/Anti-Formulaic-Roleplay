@@ -10,6 +10,7 @@ import { normalizeAiApiPresetEntry, normalizeAiModelOptions } from '../src/aiRew
 import { initAppContext } from '../src/host/appContext.js';
 import { defaultSettings, extensionName } from '../src/settings/defaults.js';
 import { ensureSettingsShape } from '../src/settings/migration.js';
+import { snapshotAiRequestSettings } from '../src/diagnostics/fields.js';
 
 const connection = { enabled: true, baseUrl: 'https://fixture.invalid/v1', apiKey: 'fixture-key', model: 'fixture-model' };
 
@@ -276,6 +277,50 @@ test('Gemini and Anthropic bind official credentials and normalize model IDs in 
     for (const model of ['models/', '../other', 'gemini?key=other', 'models/a:streamGenerateContent']) {
         assert.throws(() => buildAiRewriteGenerateRawConfig('P', { providerId: 'gemini', model, apiKey: 'fixture' }), /模型/);
     }
+});
+
+test('Claude Messages chooses adaptive effort or bounded thinking without conflicting sampling', t => {
+    installRewriteHost(t, { luker: true });
+    const ai = { providerId: 'anthropic', apiKey: 'fixture', model: 'claude-sonnet-4-6', thinkingMode: 'medium',
+        temperature: 0.5, topP: 0.9, additionalParameters: '{"output_config":{"effort":"low"},"thinking":{"type":"disabled"},"reasoning_effort":"low"}' };
+    const config = patch => buildAiRewriteGenerateRawConfig('JSON', { ...ai, ...patch }).custom_api;
+    const api = config({});
+    assert.deepEqual(api.custom_include_body, { thinking: { type: 'adaptive' }, output_config: { effort: 'medium' } });
+    assert.equal(api.temperature, undefined);
+    assert.equal(api.top_p, undefined);
+    assert.equal(snapshotAiRequestSettings(api).thinkingMode, 'medium');
+    assert.match(formatAiSamplingPreview(ai), /思考 中/u);
+    assert.deepEqual(config({ thinkingMode: 'none' }).custom_include_body, { thinking: { type: 'disabled' } });
+    assert.deepEqual(config({ excludedParameters: 'thinking output_config' }).custom_include_body, {});
+    assert.deepEqual(config({ model: 'claude-opus-4-7', thinkingMode: 'xhigh' }).custom_include_body.output_config, { effort: 'xhigh' });
+    assert.deepEqual(config({ model: 'claude-opus-5-6', thinkingMode: 'high' }).custom_include_body, { output_config: { effort: 'high' } });
+    const legacy = { model: 'claude-haiku-4-5-20251001', maxTokens: 4096 };
+    assert.deepEqual(config(legacy).custom_include_body, { thinking: { type: 'enabled', budget_tokens: 2048 } });
+    assert.throws(() => config({ ...legacy, maxTokens: 1024 }), /1024/);
+    assert.match(formatAiSamplingPreview({ ...ai, ...legacy }), /思考预算 2048/u);
+    assert.deepEqual(config({ thinkingMode: 'off', additionalParameters: '' }).custom_include_body, {});
+    assert.deepEqual(config({ thinkingMode: 'default', additionalParameters: '{"thinking":{"type":"adaptive"}}' }).custom_include_body,
+        { thinking: { type: 'adaptive' } });
+});
+
+test('Claude compatibility uses budget tokens instead of adaptive or ignored reasoning_effort', () => {
+    const native = normalizeAiApiPresetEntry({ providerId: 'anthropic', model: 'claude-opus-4-7',
+        thinkingMode: 'xhigh', apiKey: 'fixture' });
+    assert.equal(native.thinkingMode, 'xhigh');
+    assert.deepEqual(buildAiRewriteGenerateRawConfig('P', native).custom_api.custom_include_body, {});
+    const preset = normalizeAiApiPresetEntry({ providerId: 'anthropic', model: 'claude-sonnet-4-6',
+        thinkingMode: 'high', apiKey: 'fixture', maxTokens: 8192 });
+    const task = snapshotAiRewriteTaskSettings({}, preset).aiSettings;
+    preset.thinkingMode = 'default';
+    const api = buildAiRewriteGenerateRawConfig('JSON', task).custom_api;
+    assert.equal(task.thinkingMode, 'high');
+    assert.deepEqual(api.custom_include_body, { thinking: { type: 'enabled', budget_tokens: 6144 } });
+    assert.ok(api.custom_exclude_body.includes('temperature'));
+    assert.ok(api.custom_exclude_body.includes('top_p'));
+    assert.ok(api.custom_exclude_body.includes('reasoning_effort'));
+    assert.equal(buildAiRewriteGenerateRawConfig('P', { ...task, model: 'claude-opus-4-7', thinkingMode: 'enabled' })
+        .custom_api.custom_include_body.thinking.type, 'enabled');
+    assert.equal(buildAiRewriteGenerateRawConfig('P', { ...task, model: 'claude-opus-5' }).custom_api.custom_include_body.thinking, undefined);
 });
 
 test('native Gemini and Claude previews match filtered sampling and effective limits', t => {

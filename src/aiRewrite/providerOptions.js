@@ -1,6 +1,7 @@
 /** Owns official template parameter filtering before preview, batching and generation. */
 import { getAiProvider, getAiProviderModes } from './providers.js';
 import { applyDeepSeekOptions } from './deepSeek.js';
+import { applyClaudeThinking } from './thinking.js';
 import { isRecord } from '../util/primitives.js';
 
 function applyOpenAiOptions(api, excluded) {
@@ -65,13 +66,14 @@ function applyGeminiOptions(api, excluded) {
     return unsupported;
 }
 
-function applyAnthropicOptions(api, excluded) {
+function applyAnthropicOptions(api, excluded, { thinkingMode }) {
     const extra = api.custom_include_body;
     // Messages requires a positive max_tokens even when the profile uses 0 (API default).
     const limit = excluded.has('max_tokens') ? null : extra.max_tokens ?? api.max_tokens;
     api.max_tokens = Number.isSafeInteger(limit) && limit > 0 ? limit : 4096;
     delete extra.max_tokens;
     excluded.delete('max_tokens');
+    applyClaudeThinking(api, excluded, thinkingMode);
     const unsupported = ['top_k', 'repetition_penalty', 'frequency_penalty', 'presence_penalty',
         'response_format', 'max_completion_tokens', 'reasoning_effort', 'generationConfig'];
     // Recent Claude families reject sampling. Older models accept temperature OR top_p.

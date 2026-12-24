@@ -378,6 +378,17 @@ test('Deep Clean diagnostics report the API output limit separately from request
     }
 });
 
+test('Claude adaptive effort is reflected in Deep Clean diagnostics without exposing extra parameters', async t => {
+    const bodies = installProxyReplies(t, [proxyReply('x', 'length')]);
+    const run = recoveryRun(['A']);
+    Object.assign(run.input.aiConnection, { providerId: 'anthropic', model: 'claude-opus-4-7', thinkingMode: 'xhigh',
+        baseUrl: 'https://api.anthropic.com/v1', additionalParameters: '{"metadata":{"user_id":"private"}}' });
+    const result = await executeDeepCleanAiRequests(run);
+    assert.equal(JSON.parse(bodies[0].custom_include_body).output_config.effort, 'xhigh');
+    assert.equal(result.recentAiFailures[0].thinkingMode, 'xhigh');
+    assert.doesNotMatch(JSON.stringify(result.recentAiFailures), /private/);
+});
+
 test('custom thinking and completion limits reflect explicit request fields without leaking extras', async t => {
     const bodies = installProxyReplies(t, [proxyReply('x', 'length'), proxyReply('x', 'length')]);
     for (const [extra, mode] of [['{}', 'default'], ['{"thinking":{"type":"disabled"},"max_completion_tokens":350,"secret":"private"}', 'off']]) {

@@ -1,6 +1,6 @@
 // Owns validation of shared local diagnostic fields. Model names stay out of shared reports.
 import { projectAiResponseDiagnostics } from '../aiRewrite/responseDiagnostics.js';
-import { deepSeekThinkingModes } from '../aiRewrite/providers.js';
+import { thinkingLabels } from '../aiRewrite/thinking.js';
 import { getAiRequestLimits } from '../aiRewrite/requestOptions.js';
 
 const aiFailures = {
@@ -46,7 +46,7 @@ export function projectAiRequestSettings(value) {
         if (Number.isSafeInteger(value?.[key]) && value[key] >= 0) result[key] = value[key];
     }
     if (value?.requestMaxTokens === 'unset') result.requestMaxTokens = 'unset';
-    if (deepSeekThinkingModes.includes(value?.thinkingMode) || ['default', 'enabled'].includes(value?.thinkingMode)) {
+    if (typeof value?.thinkingMode === 'string' && Object.hasOwn(thinkingLabels, value.thinkingMode)) {
         result.thinkingMode = value.thinkingMode;
     }
     return result;
@@ -55,7 +55,7 @@ export function projectAiRequestSettings(value) {
 // Read the prepared request, never the current form or the provider's inferred defaults.
 export function snapshotAiRequestSettings(api, configuredMaxTokens) {
     const extra = api.custom_include_body;
-    const effort = api.reasoning_effort ?? extra.reasoning_effort;
+    const effort = api.reasoning_effort ?? extra.reasoning_effort ?? extra.output_config?.effort;
     let thinkingMode = effort === 'none' ? 'off' : effort;
     if (extra.thinking?.type === 'disabled') thinkingMode = 'off';
     else if (extra.thinking?.type === 'enabled' && !['low', 'high', 'max'].includes(effort)) thinkingMode = 'enabled';
