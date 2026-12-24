@@ -127,7 +127,8 @@ export async function requestAiRewrite(prompt, aiSettings, signal, task = null) 
         helperGenerationId,
         model: aiSettings.model,
         apiSource: requestConfig.custom_api.source,
-        responseFormat: requestConfig.custom_api.custom_include_body.response_format?.type === 'json_object' ? 'json_object' : 'prompt',
+        responseFormat: requestConfig.custom_api.responseMimeType === 'application/json'
+            || requestConfig.custom_api.custom_include_body.response_format?.type === 'json_object' ? 'json_object' : 'prompt',
         sampling: {
             temperature: sampling.temperature,
             topP: sampling.topP,

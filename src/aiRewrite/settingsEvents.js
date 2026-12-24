@@ -12,7 +12,7 @@ import { formatAiSamplingPreview } from './samplingPreview.js';
 import { normalizeAiApiPresetEntry, syncAiApiPresetLabel } from './apiPresets.js';
 import { bindAiApiPresetEvents, syncAiApiPresetSelect } from './apiPresetEvents.js';
 import { resetAiApiCheckState, runAiModelsHealthCheck, syncAiModelControl } from './modelList.js';
-import { aiProviders, getAiProvider, getAiProviderIssue, getAiProviderModes, normalizeAiModelId, resolveAiEndpoint, snapshotAiConnection } from './providers.js';
+import { aiProviders, getAiProtocol, getAiProvider, getAiProviderIssue, getAiProviderModes, normalizeAiModelId, resolveAiEndpoint, snapshotAiConnection } from './providers.js';
 import { parseAiRequestOptions } from './requestOptions.js';
 
 const apiPresetKeys = new Set(Object.keys(normalizeAiApiPresetEntry(defaultAiRewriteSettings)));
@@ -72,7 +72,9 @@ export function bindAiSettingsEvents() {
         $('#blai-ai-json-mode').val(aiSettings.jsonMode);
         $('#blai-ai-streaming-enabled').prop('checked', aiSettings.streamingEnabled);
         const issue = getAiProviderIssue(provider.id);
-        $('#blai-ai-provider-protocol').text(issue ? `${provider.protocol}。${issue}` : provider.protocol);
+        const protocol = provider.nativeProtocol && getAiProtocol(provider.id) === 'chat-completions'
+            ? provider.label + ' · OpenAI 兼容对话补全' : provider.protocol;
+        $('#blai-ai-provider-protocol').text(issue ? protocol + '。' + issue : protocol);
         $('#blai-ai-base-url').prop('readOnly', provider.id !== 'custom').val(aiSettings.baseUrl);
         setApiKeyVisible(false);
         $('#blai-ai-api-key').val(aiSettings.apiKey);

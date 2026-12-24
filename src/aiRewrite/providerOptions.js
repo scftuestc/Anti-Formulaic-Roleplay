@@ -1,6 +1,7 @@
 /** Owns official template parameter filtering before preview, batching and generation. */
 import { getAiProvider, getAiProviderModes } from './providers.js';
 import { applyDeepSeekOptions } from './deepSeek.js';
+import { isRecord } from '../util/primitives.js';
 
 function applyOpenAiOptions(api, excluded) {
     const extra = api.custom_include_body;
@@ -22,9 +23,52 @@ function applyOpenAiOptions(api, excluded) {
     return unsupported;
 }
 
+function applyGeminiOptions(api, excluded) {
+    const extra = api.custom_include_body;
+    const unsupported = ['repetition_penalty', 'frequency_penalty', 'presence_penalty', 'max_completion_tokens', 'thinking'];
+    const noSampling = /^gemini-(?:[4-9]|\d{2,}|3\.(?:[5-9]|\d{2,})-flash)/i.test(api.model);
+    if (noSampling) unsupported.push('temperature', 'top_p', 'top_k');
+    if (api.source === 'custom') {
+        unsupported.push('top_k', 'generationConfig', 'responseMimeType');
+        return unsupported;
+    }
+
+    // Luker maps these fields into generationConfig. Do not send Chat Completions
+    // fields as siblings of contents, or let nested overrides bypass exclusions.
+    const omitted = name => excluded.has(name) || excluded.has('generationConfig.' + name);
+    if (extra.response_format?.type === 'json_object' && !omitted('responseMimeType')) {
+        api.responseMimeType = 'application/json';
+    }
+    delete extra.response_format;
+    delete extra.responseMimeType;
+    const config = isRecord(extra.generationConfig) ? { ...extra.generationConfig } : {};
+    delete extra.generationConfig;
+    excluded.delete('generationConfig');
+    const fields = { temperature: 'temperature', top_p: 'topP', top_k: 'topK', max_tokens: 'maxOutputTokens', seed: 'seed', stop: 'stopSequences' };
+    for (const [key, name] of Object.entries(fields)) {
+        const value = config[name] ?? extra[name] ?? extra[key];
+        if (omitted(name)) excluded.add(key);
+        if (value !== undefined && !excluded.has(key)) api[key] = value;
+        delete extra[key];
+        delete extra[name];
+        delete config[name];
+    }
+    for (const name of ['candidateCount', 'responseMimeType', 'frequencyPenalty', 'presencePenalty']) delete config[name];
+    for (const name of Object.keys(config)) {
+        if (omitted(name)) delete config[name];
+    }
+    if (Object.keys(config).length) extra.generationConfig = config;
+    if (!config.thinkingConfig && extra.reasoning_effort) {
+        api.reasoning_effort = extra.reasoning_effort === 'none' ? 'off' : extra.reasoning_effort;
+    }
+    delete extra.reasoning_effort;
+    return unsupported;
+}
+
 const policies = {
     deepseek: applyDeepSeekOptions,
     openai: applyOpenAiOptions,
+    gemini: applyGeminiOptions,
 };
 
 export function applyProviderOptions(api, settings, native) {

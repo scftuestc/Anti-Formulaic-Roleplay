@@ -1,4 +1,6 @@
 // Provider templates own endpoints and protocol capabilities. User API presets own credentials.
+import { isLukerHost } from '../integrations/luker.js';
+
 export const aiProviders = {
     custom: {
         id: 'custom', label: '自定义', baseUrl: '', protocol: 'OpenAI 兼容 · 对话补全', canGenerate: true,
@@ -14,7 +16,7 @@ export const aiProviders = {
     gemini: {
         id: 'gemini', label: 'Gemini', baseUrl: 'https://generativelanguage.googleapis.com', lukerSource: 'makersuite',
         compatibleUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
-        protocol: 'Gemini · generateContent', canGenerate: false,
+        protocol: 'Gemini · generateContent', nativeProtocol: 'generateContent', jsonOutput: true, canGenerate: true,
     },
     anthropic: {
         id: 'anthropic', label: 'Anthropic', baseUrl: 'https://api.anthropic.com/v1', lukerSource: 'claude',
@@ -25,6 +27,10 @@ export const aiProviders = {
 export function getAiProvider(providerId) {
     return typeof providerId === 'string' && Object.hasOwn(aiProviders, providerId)
         ? aiProviders[providerId] : aiProviders.custom;
+}
+
+export function getAiProtocol(providerId) {
+    return (isLukerHost() && getAiProvider(providerId).nativeProtocol) || 'chat-completions';
 }
 
 export function normalizeAiModelId(providerId, model) {

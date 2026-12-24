@@ -42,7 +42,7 @@ test('sampling preview shows only request numbers after overrides and exclusions
     assert.match(formatAiSamplingPreview({ maxTokens: 0 }), /^Max Tokens 接口默认/u);
     assert.match(formatAiSamplingPreview({ additionalParameters: '{"max_completion_tokens":512}' }), /Max Completion Tokens 512/u);
     assert.match(formatAiSamplingPreview({ additionalParameters: '{' }), /请检查/u);
-    assert.match(formatAiSamplingPreview({ providerId: 'gemini' }), /仅支持拉取模型/u);
+    assert.match(formatAiSamplingPreview({ providerId: 'gemini' }), /Max Tokens 接口默认/u);
 });
 
 test('sampling preview applies DeepSeek restrictions before credentials are entered', () => {
@@ -213,15 +213,59 @@ test('connection snapshots bind the provider, endpoint and key without passing e
 });
 
 test('catalog-only templates cannot send a custom chat completion', () => {
-    for (const providerId of ['gemini', 'anthropic']) {
+    for (const providerId of ['anthropic']) {
         const ai = { ...connection, providerId };
         assert.equal(getAiConfigIssue(ai).code, 'unsupported-provider');
         assert.throws(() => buildAiRewriteGenerateRawConfig('P', ai), /拉取模型/);
     }
 });
 
+test('Gemini binds official credentials and normalizes model IDs in presets and task snapshots', t => {
+    installRewriteHost(t, { luker: true });
+    for (const providerId of ['gemini']) {
+        const model = 'models/gemini-2.5-flash';
+        const ai = { enabled: true, providerId, apiKey: ' fixture ', model, streamingEnabled: true };
+        assert.equal(getAiConfigIssue(ai), null);
+        const preset = normalizeAiApiPresetEntry(ai);
+        const task = snapshotAiRewriteTaskSettings({}, preset).aiSettings;
+        assert.equal(task.model, model.replace(/^models\//, ''));
+        assert.equal(task.apiKey, 'fixture');
+        assert.equal(task.streamingEnabled, true);
+        assert.equal(getAiConfigIssue({ ...ai, baseUrl: connection.baseUrl }).code, 'incomplete-config');
+        assert.throws(() => buildAiRewriteGenerateRawConfig('P', { ...connection, providerId }), /API Key/);
+        assert.throws(() => buildAiRewriteGenerateRawConfig('P', { ...ai, apiKey: ' ' }), /API Key/);
+    }
+    for (const model of ['models/', '../other', 'gemini?key=other', 'models/a:streamGenerateContent']) {
+        assert.throws(() => buildAiRewriteGenerateRawConfig('P', { providerId: 'gemini', model, apiKey: 'fixture' }), /模型/);
+    }
+});
+
+test('native Gemini preview matches filtered sampling and effective limits', t => {
+    installRewriteHost(t, { luker: true });
+    const ai = { providerId: 'gemini', model: 'gemini-2.5-flash', temperature: 0.7, topK: 20, topP: 0.8,
+        maxTokens: 128, repetitionPenalty: 1.2, frequencyPenalty: 1, presencePenalty: -1,
+        additionalParameters: '{"max_tokens":240,"max_completion_tokens":7,"top_p":0.6}' };
+    assert.equal(formatAiSamplingPreview(ai), 'Max Tokens 240 · 温度 0.7 · Top P 0.6 · Top K 20');
+    assert.equal(formatAiSamplingPreview({ ...ai, model: 'gemini-4-neon' }), 'Max Tokens 240');
+    assert.equal(formatAiSamplingPreview({ ...ai, model: 'gemini-3.5-flash' }), 'Max Tokens 240');
+});
+
+test('Gemini native overrides keep the output mode, sampling exclusions and nested request budget consistent', t => {
+    installRewriteHost(t, { luker: true });
+    const ai = { providerId: 'gemini', model: 'gemini-2.5-flash', apiKey: 'fixture', maxTokens: 2048,
+        jsonMode: 'prompt', excludedParameters: 'generationConfig.topP top_k',
+        additionalParameters: JSON.stringify({ generationConfig: { topP: 0.3, topK: 17, maxOutputTokens: 500,
+            responseMimeType: 'application/json', candidateCount: 4, thinkingConfig: { thinkingBudget: 0 } } }) };
+    const api = buildAiRewriteGenerateRawConfig('JSON', ai).custom_api;
+    assert.equal(api.max_tokens, 500);
+    assert.deepEqual(api.custom_include_body, { generationConfig: { thinkingConfig: { thinkingBudget: 0 } } });
+    assert.equal(api.responseMimeType, undefined);
+    assert.equal(formatAiSamplingPreview(ai), 'Max Tokens 500 · 温度 0.3');
+    assert.equal(buildAiRewriteGenerateRawConfig('JSON', { ...ai, excludedParameters: 'max_tokens' }).custom_api.max_tokens, 'unset');
+});
+
 test('compatible templates isolate helper headers and respect the saved prompt-only mode', () => {
-    for (const providerId of ['openai', 'deepseek']) {
+    for (const providerId of ['gemini', 'openai', 'deepseek']) {
         const preset = normalizeAiApiPresetEntry({ providerId, apiKey: 'fixture', model: 'fixture', jsonMode: 'prompt' });
         const { custom_api: api } = buildAiRewriteGenerateRawConfig('JSON', preset);
         assert.equal(preset.jsonMode, 'prompt');

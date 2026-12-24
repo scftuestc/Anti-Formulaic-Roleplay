@@ -432,7 +432,13 @@ test('provider changes require approval to clear connection inputs and leave bot
     assert.equal(url.value, officialUrl);
     for (const id of ['gemini', 'anthropic']) {
         await ui.input('#blai-ai-provider', id, 'change');
-        assert.match(ui.field('#blai-ai-provider-protocol').text, /仅.*拉取模型.*改写/u);
+        if (id === 'anthropic') {
+            assert.match(ui.field('#blai-ai-provider-protocol').text, /仅.*拉取模型.*改写/u);
+            continue;
+        }
+        assert.match(ui.field('#blai-ai-provider-protocol').text, /兼容.*对话补全/u);
+        assert.doesNotMatch(select.options.find(option => option.value === id).text, /仅拉取/u);
+        assert.equal(ui.field('.blai-ai-json-option').hidden, id === 'anthropic');
     }
     await ui.input('#blai-ai-provider', 'custom', 'change');
     assert.equal(url.readOnly, false);
@@ -542,6 +548,28 @@ test('Luker templates leave model choice explicit, preserve manual input on an e
     ui.input('#blai-ai-api-key', 'fixture-key', 'change');
     assert.equal(await ui.refresh(), true);
     assert.equal(settings.aiRewrite.model, 'first');
+});
+
+test('Luker templates show native protocols, normalize manual Gemini IDs and restore JSON selection', async t => {
+    const { host, settings } = installFakeHost();
+    const reads = installRewriteHost(t, { luker: true }, host);
+    t.after(installGlobals({ prompt: () => 'gem' }));
+    const ui = bindModelSettings(t);
+    await ui.input('#blai-ai-provider', 'gemini', 'change');
+    assert.match(ui.field('#blai-ai-provider-protocol').text, /generateContent/);
+    ui.input('#blai-ai-model-manual', 'models/gemini-2.5-flash', 'change');
+    ui.input('#blai-ai-json-mode', 'prompt', 'change');
+    await ui.click('#blai-ai-api-preset-new');
+    assert.equal(settings.aiRewrite.apiPresets.gem.model, 'gemini-2.5-flash');
+    const switching = ui.input('#blai-ai-provider', 'anthropic', 'change');
+    ui.click('#blai-risk-confirm-ok');
+    await switching;
+    assert.match(ui.field('#blai-ai-provider-protocol').text, /仅.*拉取模型/u);
+    assert.equal(ui.field('.blai-ai-json-option').hidden, true);
+    await ui.input('#blai-ai-api-preset', 'gem', 'change');
+    assert.equal(ui.field('#blai-ai-json-mode').value, 'prompt');
+    assert.equal(ui.field('.blai-ai-json-option').hidden, false);
+    assert.equal(reads(), 0);
 });
 
 test('plain SillyTavern discovers Gemini models through TavernHelper with the compatible address', async t => {
