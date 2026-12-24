@@ -220,6 +220,31 @@ test('unknown transports fail without inspecting TavernHelper', async t => {
 });
 
 for (const [name, environment, transport] of rewriteHosts) {
+    for (const [providerId, source, model, baseUrl, thinkingMode, expected] of [
+        ['moonshot', 'moonshot', 'kimi-k2.6', 'https://api.moonshot.ai/v1', 'none', { thinking: { type: 'disabled' } }],
+    ]) {
+        test(`${name} uses the selected ${providerId} site for isolated Chat Completions`, async t => {
+            const { host } = installFakeHost();
+            const helper = { generateRaw: t.mock.fn(async () => '{}'), stopGenerationById() {} };
+            installRewriteHost(t, environment, host, helper);
+            const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({
+                choices: [{ message: { content: '{}', reasoning_content: 'private' }, finish_reason: 'stop' }],
+            }));
+            const ai = { ...settings, providerId, model, baseUrl, thinkingMode, jsonMode: 'prompt', maxTokens: 2048 };
+            assert.equal(await requestAiRewrite('JSON', ai), '{}');
+            const proxy = transport === 'proxy';
+            const api = proxy ? JSON.parse(fetch.mock.calls[0].arguments[1].body) : helper.generateRaw.mock.calls[0].arguments[0].custom_api;
+            const native = environment.luker && source !== 'custom';
+            assert.equal(proxy ? api.chat_completion_source : api.source, native ? source : 'custom');
+            assert.equal(proxy ? api.base_url ?? api.custom_url : api.apiurl, baseUrl);
+            if (native) assert.equal(api.proxy_password, ai.apiKey);
+            else assert.deepEqual(proxy ? JSON.parse(api.custom_include_headers) : api.custom_include_headers, { Authorization: 'Bearer ' + ai.apiKey });
+            assert.equal(api.model, model);
+            assert.deepEqual(proxy ? JSON.parse(api.custom_include_body) : api.custom_include_body, expected);
+            assert.doesNotMatch(JSON.stringify(getAiCommunicationRecords()[0]), /fixture-key|private|aliyuncs|moonshot\.|minimax\./u);
+        });
+    }
+
     test(`${name} keeps custom credentials and the wire model when matching parameter profiles`, async t => {
         const { host } = installFakeHost();
         const helper = { generateRaw: t.mock.fn(async () => '{}'), stopGenerationById() {} };

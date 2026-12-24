@@ -87,6 +87,11 @@ export function bindAiSettingsEvents() {
     const syncConnectionUI = (aiSettings) => {
         const provider = getAiProvider(aiSettings.providerId);
         $('#blai-ai-provider').val(provider.id);
+        $('.blai-ai-endpoint-option').prop('hidden', !provider.endpoints);
+        const sites = document.createDocumentFragment();
+        for (const [url, label] of Object.entries(provider.endpoints || {})) sites.appendChild(new Option(label, url));
+        $('#blai-ai-endpoint').empty().append(sites).val(aiSettings.baseUrl);
+        $('#blai-ai-endpoint-help').text(provider.endpointHelp || '');
         const vertex = provider.id === 'vertexai';
         const project = vertex && aiSettings.vertexAuth !== 'express';
         $('.blai-ai-vertex-option').prop('hidden', !vertex);
@@ -255,25 +260,37 @@ export function bindAiSettingsEvents() {
         if (event.type === 'change') $(this).val(value);
     });
 
-    $(document).off('change', '#blai-ai-provider, #blai-ai-vertex-auth').on('change', '#blai-ai-provider, #blai-ai-vertex-auth', async function() {
+    const connectionSelectors = '#blai-ai-provider, #blai-ai-vertex-auth, #blai-ai-endpoint';
+    $(document).off('change', connectionSelectors).on('change', connectionSelectors, async function() {
         const aiSettings = settings.aiRewrite;
-        const { providerId, activeApiPreset } = aiSettings;
+        const { providerId, activeApiPreset, baseUrl, vertexAuth } = aiSettings;
         const current = getAiProvider(providerId);
-        const authChange = this.id === 'blai-ai-vertex-auth';
-        const next = authChange ? current : getAiProvider($(this).val());
-        const vertexAuth = authChange ? $(this).val() : 'oauth';
-        if (authChange ? current.id !== 'vertexai' || aiSettings.vertexAuth === vertexAuth : next.id === current.id) return;
+        const selected = $(this).val();
+        const next = this.id === 'blai-ai-provider' ? getAiProvider(selected) : current;
+        const connection = { providerId: next.id };
+        let previous = current.id, label = next.label;
+        if (this.id === 'blai-ai-endpoint') {
+            if (!current.endpoints || !Object.hasOwn(current.endpoints, selected) || baseUrl === selected) return;
+            previous = baseUrl;
+            label += ' · ' + current.endpoints[selected];
+            connection.baseUrl = selected;
+        } else if (this.id === 'blai-ai-vertex-auth') {
+            if (current.id !== 'vertexai' || vertexAuth === selected) return;
+            previous = vertexAuth;
+            label += ' · ' + selected;
+            connection.vertexAuth = selected;
+        } else if (next.id === current.id) return;
         if (aiSettings.apiKey || aiSettings.model || aiSettings.modelOptions.length
             || aiSettings.additionalParameters || aiSettings.excludedParameters
             || aiSettings.vertexProject || (current.id === 'custom' && aiSettings.baseUrl)) {
-            $(this).val(authChange ? aiSettings.vertexAuth : current.id);
-            if (!await confirmAction(`切换到「${authChange ? 'Vertex AI ' + vertexAuth : next.label}」将替换当前地址并清空 API Key 或令牌、项目设置、模型列表、所选模型和高级请求参数。已保存的 API 预设不受影响，是否继续？`)) return;
-            if (settings.aiRewrite !== aiSettings || aiSettings.providerId !== providerId || aiSettings.activeApiPreset !== activeApiPreset) return;
+            $(this).val(previous);
+            if (!await confirmAction(`切换到「${label}」将替换当前地址并清空 API Key 或令牌、项目设置、模型列表、所选模型和高级请求参数。已保存的 API 预设不受影响，是否继续？`)) return;
+            if (settings.aiRewrite !== aiSettings || aiSettings.providerId !== providerId || aiSettings.activeApiPreset !== activeApiPreset
+                || aiSettings.baseUrl !== baseUrl || aiSettings.vertexAuth !== vertexAuth) return;
         }
         // A new connection must not overwrite the last preset on save. Allow reselecting it directly.
         Object.assign(aiSettings, snapshotAiConnection({
-            providerId: next.id,
-            vertexAuth,
+            ...connection,
             streamingEnabled: next.id !== 'deepseek' && aiSettings.streamingEnabled,
             preferStableBatch: next.id === 'deepseek',
         }), { activeApiPreset: '', modelOptions: [] });
@@ -286,7 +303,7 @@ export function bindAiSettingsEvents() {
     $(document).off('input change', '#blai-ai-base-url').on('input change', '#blai-ai-base-url', function(event) {
         const provider = getAiProvider(settings.aiRewrite.providerId);
         if (provider.id !== 'custom') {
-            $(this).val(provider.baseUrl);
+            $(this).val(settings.aiRewrite.baseUrl);
             return;
         }
         const value = String($(this).val() || '').trim();
@@ -312,9 +329,9 @@ export function bindAiSettingsEvents() {
 
     $(document).off('input change', '#blai-ai-api-key').on('input change', '#blai-ai-api-key', function(event) {
         const { apiKey } = resolveAiEndpoint({ providerId: settings.aiRewrite.providerId, apiKey: $(this).val() });
-        if (settings.aiRewrite.providerId === 'vertexai' && !apiKey && String($(this).val()).trim()) {
+        if (!apiKey && String($(this).val()).trim()) {
             $(this).val('');
-            showToast('请仅填写访问令牌或 Express API Key，不能使用服务账号 JSON。');
+            showToast(getAiProvider(settings.aiRewrite.providerId).endpointHelp || '请仅填写访问令牌或 Express API Key，不能使用服务账号 JSON。');
         }
         updateAiRewriteSetting('apiKey', apiKey);
         if (event.type === 'change') $(this).val(apiKey);

@@ -463,6 +463,42 @@ test('custom profiles map compatible thinking controls, honor exclusions and lea
     assert.deepEqual(config('alias', { customProfile: 'raw', excludedParameters: 'reasoning_effort' }).custom_include_body, { seed: 0 });
 });
 
+test('Moonshot pins platform sites and refuses Kimi Code credentials and incompatible models', () => {
+    const ai = { providerId: 'moonshot', model: 'kimi-k3', apiKey: 'fixture' };
+    for (const patch of [{ baseUrl: 'https://api.kimi.com/coding/v1' }, { apiKey: 'sk-kimi-' + 'fixture' },
+        { baseUrl: 'https://api.moonshot.ai.example.org/v1' }]) {
+        assert.equal(normalizeAiApiPresetEntry({ ...ai, ...patch }).apiKey, '');
+        assert.throws(() => buildAiRewriteGenerateRawConfig('P', { ...ai, ...patch }), /API Key/);
+    }
+    assert.deepEqual(normalizeAiModelOptions(['kimi-k3', 'moonshot-v1-8k', 'kimi-for-coding', 'embedding', 'kimi-k2.7-code'], 'moonshot'),
+        ['kimi-k3', 'moonshot-v1-8k', 'kimi-k2.7-code']);
+});
+
+test('Kimi K2 toggles and K3 effort respect fixed sampling, exclusions and custom proxy IDs', () => {
+    const api = (model, thinkingMode, patch) => buildAiRewriteGenerateRawConfig('P', {
+        providerId: 'moonshot', model, apiKey: 'fixture', temperature: 0.3, topP: 0.2, thinkingMode,
+        additionalParameters: '{"temperature":0.7,"thinking":{"type":"disabled"},"reasoning_effort":"max","enable_thinking":false}',
+        ...patch,
+    }).custom_api;
+    const json = { response_format: { type: 'json_object' } };
+    for (const model of ['kimi-k2.5', 'kimi-k2.6']) {
+        const cfg = api(model, 'enabled');
+        assert.deepEqual(cfg.custom_include_body, { ...json, thinking: { type: 'enabled' } });
+        for (const field of ['temperature', 'top_p', 'top_k', 'frequency_penalty', 'presence_penalty']) {
+            assert.ok(cfg.custom_exclude_body.includes(field));
+            assert.equal(cfg[field], undefined);
+        }
+    }
+    assert.deepEqual(api('kimi-k2.7-code', 'none').custom_include_body, json);
+    assert.deepEqual(api('kimi-k3.1-pro', 'low').custom_include_body, { ...json, reasoning_effort: 'low' });
+    assert.deepEqual(api('kimi-k3', 'high', { excludedParameters: 'reasoning_effort' }).custom_include_body, json);
+    assert.equal(normalizeAiApiPresetEntry({ providerId: 'moonshot', model: 'kimi-k3', thinkingMode: 'medium' }).thinkingMode, 'default');
+    const proxy = api('alias/kimi-k3.2-flash', 'xhigh', { ...connection, providerId: 'custom', model: 'alias/kimi-k3.2-flash', customProfile: 'auto' });
+    assert.equal(proxy.model, 'alias/kimi-k3.2-flash');
+    assert.equal(proxy.apiurl, connection.baseUrl);
+    assert.deepEqual(proxy.custom_include_body, { ...json, reasoning_effort: 'xhigh' });
+});
+
 test('DeepSeek mode settings belong to the API preset and stay frozen across connection edits', () => {
     const ai = { providerId: 'deepseek', thinkingMode: 'low', jsonMode: 'prompt' };
     const preset = normalizeAiApiPresetEntry(ai);

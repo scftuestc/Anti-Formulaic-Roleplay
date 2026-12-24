@@ -397,6 +397,7 @@ test('provider changes require approval to clear connection inputs and leave bot
     assert.deepEqual(select.options.map(({ value, text }) => [value, text]), [
         ['custom', '自定义'], ['deepseek', 'DeepSeek'], ['openai', 'OpenAI'],
         ['gemini', 'Google AI Studio'], ['vertexai', 'Google Vertex AI'], ['anthropic', 'Anthropic'],
+        ['moonshot', '月之暗面（Kimi）'],
     ]);
     assert.equal(select.value, 'custom');
     assert.equal(url.readOnly, false);
@@ -548,6 +549,45 @@ test('Luker templates leave model choice explicit, preserve manual input on an e
     ui.input('#blai-ai-api-key', 'fixture-key', 'change');
     assert.equal(await ui.refresh(), true);
     assert.equal(settings.aiRewrite.model, 'first');
+});
+
+test('Kimi sites isolate keys, saved connections and pending status requests', async t => {
+    const { host, settings } = installFakeHost();
+    installRewriteHost(t, { luker: true }, host);
+    t.after(installGlobals({ prompt: () => 'domestic' }));
+    const ui = bindModelSettings(t);
+    const site = '#blai-ai-endpoint';
+    await ui.input('#blai-ai-provider', 'moonshot', 'change');
+    assert.equal(ui.field(site).value, 'https://api.moonshot.cn/v1');
+    assert.match(ui.field('#blai-ai-endpoint-help').text, /Kimi Code/u);
+    ui.input('#blai-ai-model-manual', 'kimi-k3.2-flash', 'change');
+    ui.input('#blai-ai-thinking-mode', 'xhigh', 'change');
+    ui.input('#blai-ai-api-key', 'fixture');
+    await ui.click('#blai-ai-api-preset-new');
+    const pending = deferred();
+    const fetch = t.mock.method(globalThis, 'fetch', () => pending.promise);
+    const refresh = ui.refresh();
+    assert.equal(JSON.parse(fetch.mock.calls[0].arguments[1].body).chat_completion_source, 'moonshot');
+    const overseas = 'https://api.moonshot.ai/v1';
+    const cancel = ui.input(site, overseas, 'change');
+    ui.click('#blai-risk-confirm-cancel');
+    await cancel;
+    assert.equal(ui.field(site).value, 'https://api.moonshot.cn/v1');
+    assert.equal(settings.aiRewrite.apiKey, 'fixture');
+    const change = ui.input(site, overseas, 'change');
+    ui.click('#blai-risk-confirm-ok');
+    await change;
+    pending.resolve(Response.json({ data: [{ id: 'kimi-k3' }] }));
+    assert.equal(await refresh, false);
+    assert.equal(settings.aiRewrite.baseUrl, overseas);
+    assert.equal(settings.aiRewrite.apiKey, '');
+    assert.equal(settings.aiRewrite.model, '');
+    assert.deepEqual(settings.aiRewrite.modelOptions, []);
+    assert.equal(settings.aiRewrite.activeApiPreset, '');
+    await ui.input('#blai-ai-api-preset', 'domestic', 'change');
+    assert.equal(ui.field(site).value, 'https://api.moonshot.cn/v1');
+    assert.equal(settings.aiRewrite.apiKey, 'fixture');
+    assert.equal(settings.aiRewrite.thinkingMode, 'xhigh');
 });
 
 test('Luker identifies the direct API separately from the provider and restores Google AI Studio presets', async t => {

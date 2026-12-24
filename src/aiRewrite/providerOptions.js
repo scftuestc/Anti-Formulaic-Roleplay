@@ -2,7 +2,7 @@
 import { getAiProvider, getAiProviderModes } from './providers.js';
 import { applyDeepSeekOptions, filterDeepSeekSampling } from './deepSeek.js';
 import { applyCustomLimit, applyCustomThinking, resolveCustomProfile } from './customProfile.js';
-import { applyClaudeThinking } from './thinking.js';
+import { applyClaudeThinking, kimiThinking } from './thinking.js';
 import { isRecord } from '../util/primitives.js';
 
 function applyOpenAiLimit(api, excluded) {
@@ -102,12 +102,40 @@ function applyAnthropicOptions(api, excluded, { thinkingMode, customTokenField }
     return unsupported;
 }
 
+function applyKimiOptions(api, excluded, { thinkingMode }, model) {
+    const extra = api.custom_include_body;
+    const unsupported = ['top_k', 'repetition_penalty', 'max_completion_tokens', 'enable_thinking', 'reasoning', 'thinking_budget'];
+    if (/^kimi-k(?:3|2\.[567])/i.test(model)) {
+        unsupported.push('temperature', 'top_p', 'presence_penalty', 'frequency_penalty');
+    }
+    const { modes } = kimiThinking(model);
+    if (modes.includes('enabled')) {
+        unsupported.push('reasoning_effort');
+        if (thinkingMode !== 'default' && !excluded.has('thinking')) {
+            extra.thinking = { type: thinkingMode === 'none' ? 'disabled' : 'enabled' };
+        }
+    } else {
+        unsupported.push('thinking');
+        if (!modes.includes('low')) unsupported.push('reasoning_effort');
+        else if (thinkingMode !== 'default' && !excluded.has('reasoning_effort')) extra.reasoning_effort = thinkingMode;
+        else if (!modes.slice(1).includes(extra.reasoning_effort)) delete extra.reasoning_effort;
+    }
+    // Luker can supply native Moonshot thinking fields even when the input omitted them.
+    if (api.source === 'moonshot') {
+        for (const field of ['thinking', 'reasoning_effort']) {
+            if (!Object.hasOwn(extra, field)) excluded.add(field);
+        }
+    }
+    return unsupported;
+}
+
 const policies = {
     deepseek: applyDeepSeekOptions,
     openai: applyOpenAiOptions,
     gemini: applyGeminiOptions,
     vertexai: applyGeminiOptions,
     anthropic: applyAnthropicOptions,
+    moonshot: applyKimiOptions,
 };
 
 export function applyProviderOptions(api, settings, native) {
@@ -129,7 +157,7 @@ export function applyProviderOptions(api, settings, native) {
         delete extra.response_format;
         if (api.source === 'custom') excluded.add('response_format');
     }
-    if (custom) applyCustomThinking(extra, excluded, profile.id, modes.thinkingMode);
+    if (custom && profile.id !== 'moonshot') applyCustomThinking(extra, excluded, profile.id, modes.thinkingMode);
     if (custom && profile.id === 'anthropic' && modes.customTokenField === 'auto' && excluded.has('max_tokens')) {
         modes.customTokenField = 'omit';
     }

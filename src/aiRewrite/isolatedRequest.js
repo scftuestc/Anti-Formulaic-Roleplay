@@ -40,7 +40,7 @@ const isGeminiSource = source => source === 'makersuite' || source === 'vertexai
 
 export function buildAiRewriteProxyBody(requestConfig) {
     const api = requestConfig.custom_api;
-    const native = ['deepseek', 'openai', 'makersuite', 'claude', 'vertexai'].includes(api.source);
+    const native = ['deepseek', 'openai', 'makersuite', 'claude', 'vertexai', 'moonshot'].includes(api.source);
     const body = {
         type: 'quiet',
         chat_completion_source: native ? api.source : 'custom',

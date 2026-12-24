@@ -219,6 +219,7 @@ index.js（唯一直接导入宿主模块的组合根）
    - Luker 拉取模型时向 `/status` 提交对应来源、固定地址及非空插件凭据，避免回退宿主密钥。自定义连接沿用原鉴权。
    - Google Vertex AI 用独立的 `vertexai` 预设。项目模式将冻结的项目、区域和 OAuth 令牌用于 Google 的 `endpoints/openapi`，模型名前仅加一次 `google/`。Luker 用 `openai` quiet 路由和 `vertexai` 的 OAuth 模型列表。Express 仅限 Luker，用 `vertexai`、固定官方 `reverse_proxy` 和 `x-goog-api-key`，清除宿主生成的 Authorization，复用 Gemini 解析。Express 和 SillyTavern 的 Vertex 连接只手填模型。
    - Luker 生成沿用同一来源和密钥。DeepSeek、OpenAI、Google AI Studio、Anthropic 分别走 `deepseek`、`openai`、`makersuite`、`claude`。Anthropic 使用 Claude API 的 Messages 和提示词约束 JSON。
+   - 「接入站点」以 API 预设中的 `baseUrl` 为准。只接受当前模板列出的地址，地址不符不带原密钥。跨站切换沿用换供应商确认并使旧模型列表失效。月之暗面开放平台在 Luker 走 `moonshot`，K2.5/2.6 用思考开关，K3 按模型限制强度，排除宿主补入的冲突字段。Kimi Code 会员密钥不能用于开放平台。
    - Google AI Studio 沿用旧预设标识 `providerId: 'gemini'`，仅连接 `generativelanguage.googleapis.com` 的 Gemini Developer API。禁止按模型名推断供应商或将密钥转给 Vertex AI。去掉模型名前的 `models/`，由 Luker 将采样和 JSON MIME 类型写入 `generationConfig`。
    - SillyTavern 的两条生成路径都用 `custom` 对话补全。Google AI Studio 的模型列表和生成共用官方 `/v1beta/openai` 地址。模板先核对保存的固定地址再选兼容地址，助手显式覆盖自定义请求头，避免沿用主聊天的额外凭据。
    - 原生流式只提取 Gemini 首个候选和 Anthropic 文本块。Gemini 须有结束原因，Anthropic 还须收到 `message_stop`。推理、工具调用、过滤、拒答或截断不能作为改写正文。两种输出方式共用 JSON 和目标 ID 校验。

@@ -31,9 +31,22 @@ function claudeThinking(model, native) {
     return { modes: ['default'], help: '请选择支持思考的 Claude 模型。未识别的型号沿用接口默认值。' };
 }
 
+export function kimiThinking(model) {
+    if (/^kimi-k3(?:[.-]|$)/i.test(model)) {
+        const efforts = /^kimi-k3\.2-flash/i.test(model) ? [...levels, 'xhigh', 'max'] : ['low', 'high', 'max'];
+        return { modes: ['default', ...efforts], help: 'K3 始终思考，可调节强度。思考和正文共用输出上限。' };
+    }
+    if (/^kimi-k2\.[56](?:-|$)/i.test(model)) {
+        return { modes: ['default', 'none', 'enabled'], help: 'K2.5 和 K2.6 支持切换思考，采样值由接口决定。' };
+    }
+    return { modes: ['default'], help: '此型号沿用接口默认设置。K2.7 Code 始终思考。' };
+}
+
 export function getThinkingOptions(settings) {
+    if (settings.providerId === 'moonshot') return kimiThinking(settings.model);
     if (settings.providerId === 'custom') {
         const { id, model } = resolveCustomProfile(settings);
+        if (id === 'moonshot') return kimiThinking(model);
         if (id === 'anthropic') return claudeThinking(model, false);
         if (id === 'deepseek') return { modes: ['default', 'none', 'low', 'high', 'max'], help: '通过 thinking 和 reasoning_effort 控制思考。' };
         if (id === 'qwen') return { modes: ['default', 'none', 'enabled'], help: '通过 enable_thinking 开关思考。仅适用于可切换的模型。' };

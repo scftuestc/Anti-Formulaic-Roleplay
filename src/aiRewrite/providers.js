@@ -4,6 +4,11 @@ import { getVertexIssue, invalidVertexCredential, vertexBaseUrl, vertexSettings 
 import { getThinkingOptions, thinkingLabels } from './thinking.js';
 import { customProfileId, customTokenField } from './customProfile.js';
 
+// Sites are explicit, saved choices. Never infer one from a key or model name.
+function compatibleSites(endpoints) {
+    return { endpoints, baseUrl: Object.keys(endpoints)[0], protocol: 'OpenAI 兼容对话补全', canGenerate: true };
+}
+
 export const aiProviders = {
     custom: {
         id: 'custom', label: '自定义', baseUrl: '', protocol: 'OpenAI 兼容 · 对话补全', jsonOutput: true, canGenerate: true,
@@ -30,6 +35,12 @@ export const aiProviders = {
         id: 'anthropic', label: 'Anthropic', baseUrl: 'https://api.anthropic.com/v1', lukerSource: 'claude',
         apiName: 'Claude API', protocol: 'Messages', nativeProtocol: 'messages', canGenerate: true,
     },
+    moonshot: {
+        id: 'moonshot', label: '月之暗面（Kimi）', apiName: 'Kimi 开放平台', lukerSource: 'moonshot', jsonOutput: true,
+        ...compatibleSites({ 'https://api.moonshot.cn/v1': '中国站', 'https://api.moonshot.ai/v1': '国际站' }),
+        endpointHelp: '请使用对应站点的开放平台 API Key。Kimi Code 会员密钥用于编程工具。',
+        invalidKey: /^sk-kimi-/u,
+    },
 };
 
 export function getAiProvider(providerId) {
@@ -51,6 +62,9 @@ export function normalizeAiModelId(providerId, model) {
 export function getAiProviderIssue(providerId, model) {
     const provider = getAiProvider(providerId);
     const id = normalizeAiModelId(providerId, model);
+    if (providerId === 'moonshot' && id && !/^(?:kimi-(?:k\d|latest|thinking)|moonshot-v\d)/iu.test(id)) {
+        return '请填写 Kimi 开放平台的文本模型 ID，例如 kimi-k2.6。';
+    }
     // Luker interpolates the Gemini ID directly into the generateContent URL.
     if (providerId === 'gemini' && model && !/^[a-z0-9][a-z0-9._-]*$/i.test(id)) {
         return provider.label + ' 的模型 ID 无效，请重新选择模型。';
@@ -75,11 +89,14 @@ export function resolveAiEndpoint({ providerId, baseUrl, apiKey } = {}) {
     const provider = getAiProvider(providerId);
     const url = String(baseUrl || '').trim();
     const key = String(apiKey || '');
-    const mismatch = provider.baseUrl && url && url.replace(/\/+$/, '') !== provider.baseUrl;
+    const normalized = url.replace(/\/+$/, '');
+    const official = provider.endpoints && Object.hasOwn(provider.endpoints, normalized) ? normalized : provider.baseUrl;
+    const mismatch = official && url && normalized !== official;
+    const invalid = provider.invalidKey?.test(key.trim()) || (provider.id === 'vertexai' && invalidVertexCredential(key));
     return {
         providerId: provider.id,
-        baseUrl: provider.baseUrl || url,
-        apiKey: mismatch || (provider.id === 'vertexai' && invalidVertexCredential(key)) ? '' : provider.baseUrl ? key.trim() : key,
+        baseUrl: official || url,
+        apiKey: mismatch || invalid ? '' : official ? key.trim() : key,
     };
 }
 
