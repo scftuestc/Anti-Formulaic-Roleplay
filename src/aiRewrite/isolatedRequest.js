@@ -36,14 +36,15 @@ export function hasRuleRouter() {
 
 export function buildAiRewriteProxyBody(requestConfig) {
     const api = requestConfig.custom_api;
-    const native = api.source === 'deepseek';
+    const native = api.source === 'deepseek' || api.source === 'openai';
     const body = {
         type: 'quiet',
-        chat_completion_source: native ? 'deepseek' : 'custom',
+        chat_completion_source: native ? api.source : 'custom',
         ...(native ? {
             base_url: api.apiurl,
             proxy_password: api.key,
-            reasoning_effort: api.reasoning_effort,
+            ...(api.reasoning_effort && { reasoning_effort: api.reasoning_effort }),
+            ...(api.max_completion_tokens && { max_completion_tokens: api.max_completion_tokens }),
         } : {
             custom_url: normalizeBaseUrl(api.apiurl),
             custom_include_headers: buildCustomAuthorizationHeaders(api.key),

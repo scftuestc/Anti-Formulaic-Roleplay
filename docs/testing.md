@@ -1,6 +1,6 @@
 # 测试与验收手册
 
-> 类型：手册 | 状态：current | 最后核对：2026-12-23 | 适用：本文所在分支
+> 类型：手册 | 状态：current | 最后核对：2026-12-24 | 适用：本文所在分支
 
 按 [architecture 的修改导航](architecture.md#修改导航)定位任务要跑的测试；完整 C-xx 契约到回归测试的映射集中在该文档的契约表，本页不重复。
 
@@ -55,7 +55,7 @@ node --test tests/persistence.mjs
 
 | 文件 | 覆盖重点 |
 |---|---|
-| [request-options.mjs](../tests/request-options.mjs) | 旧连接兼容、供应商与密钥绑定、模型过滤、DeepSeek 快照、采样预览、零值和排除参数、流式开关与 YAML 注入 |
+| [request-options.mjs](../tests/request-options.mjs) | 旧连接兼容、供应商与密钥绑定、模型过滤、DeepSeek 快照、OpenAI 推理模型与输出上限、采样预览、零值和排除参数、流式开关与 YAML 注入 |
 | [streaming.mjs](../tests/streaming.mjs) | SSE 单字节分片、UTF-8、CRLF、JSON 回退与中止、CSRF、用量与错误分类、超时和 429 跨批退避及 Retry-After |
 | [ai-transport.mjs](../tests/ai-transport.mjs) | 双宿主传输、模型列表鉴权、DeepSeek 原生与兼容参数、助手预检、静默请求按 ID 取消且不打断主聊天 |
 | [sillytavern-lifecycle.mjs](../tests/sillytavern-lifecycle.mjs) | 后台停止事件保留主流式状态，其他或无 ID 的停止事件沿用原行为 |

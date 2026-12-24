@@ -4,7 +4,7 @@ import { logger } from '../log.js';
 import { recordAiRewriteDebug, safeAiRequestError } from './debug.js';
 import { parseAiRequestOptions } from './requestOptions.js';
 import { getAiProviderIssue, resolveAiEndpoint } from './providers.js';
-import { applyDeepSeekOptions } from './deepSeek.js';
+import { applyProviderOptions } from './providerOptions.js';
 import { AiProxyResponseError, aiRewriteProxyEndpoint, buildAiRewriteProxyBody, hasRuleRouter, requestAiRewriteViaProxy } from './isolatedRequest.js';
 import { isLukerHost } from '../integrations/luker.js';
 import { getTavernHelperGenerationApi, getTavernHelperRawGenerationApi, waitForTavernHelperGenerationApi, waitForTavernHelperRawGenerationApi } from '../integrations/tavernHelper.js';
@@ -17,7 +17,7 @@ export function getAiRewriteTransport() {
 }
 
 // Preview and generation share provider policy without passing credentials into the preview.
-export function buildAiRequestParameters(aiSettings) {
+export function buildAiRequestParameters(aiSettings = {}) {
     const sampling = normalizeAiSamplingSettings(aiSettings);
     const customIncludeBody = {
         response_format: { type: 'json_object' },
@@ -39,7 +39,7 @@ export function buildAiRequestParameters(aiSettings) {
     Object.assign(customIncludeBody, additional);
     for (const field of excluded) delete customIncludeBody[field];
     if (excluded.length) customApi.custom_exclude_body = excluded;
-    if (aiSettings.providerId === 'deepseek') applyDeepSeekOptions(customApi, aiSettings, isLukerHost());
+    applyProviderOptions(customApi, aiSettings, isLukerHost());
     return customApi;
 }
 

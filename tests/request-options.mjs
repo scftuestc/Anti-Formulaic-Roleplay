@@ -53,6 +53,48 @@ test('sampling preview applies DeepSeek restrictions before credentials are ente
     assert.throws(() => buildAiRewriteGenerateRawConfig('', ai), /API Key/);
 });
 
+test('DeepSeek never sends zero top_p for non-thinking Pro or restores it from extra fields', () => {
+    const ai = { providerId: 'deepseek', apiKey: 'fixture', model: 'deepseek-v4-pro', topP: 0 };
+    for (const additionalParameters of ['', '{"top_p":0,"n":3}']) {
+        const api = buildAiRewriteGenerateRawConfig('JSON', { ...ai, additionalParameters }).custom_api;
+        assert.equal(api.top_p, undefined);
+        assert.ok(api.custom_exclude_body.includes('top_p'));
+        assert.equal(api.custom_include_body.top_p, undefined);
+        assert.equal(api.custom_include_body.n, undefined);
+    }
+    assert.match(formatAiSamplingPreview({ ...ai, topP: 0.8 }), /Top P 0.8/);
+});
+
+test('OpenAI applies one completion limit, keeps valid chat sampling and filters reasoning parameters', () => {
+    const ai = { providerId: 'openai', model: 'gpt-4o-mini', apiKey: 'fixture', maxTokens: 123,
+        temperature: 0, frequencyPenalty: 0.2, repetitionPenalty: 1.2, topK: 10, topP: 0.8,
+        additionalParameters: '{"top_k":2,"model":"wrong","messages":[],"max_tokens":42,"n":3}' };
+    const api = buildAiRewriteGenerateRawConfig('JSON', ai).custom_api;
+    assert.equal(api.source, 'custom');
+    assert.equal(api.apiurl, 'https://api.openai.com/v1');
+    assert.equal(api.model, ai.model);
+    assert.deepEqual(api.custom_include_body, { response_format: { type: 'json_object' }, max_completion_tokens: 42 });
+    for (const field of ['max_tokens', 'top_k', 'repetition_penalty']) assert.ok(api.custom_exclude_body.includes(field));
+    assert.equal(api.temperature, 0);
+    assert.equal(api.frequency_penalty, 0.2);
+    assert.equal(api.top_p, 0.8);
+    assert.doesNotMatch(formatAiSamplingPreview(ai), /Top K|重复惩罚|接口默认/);
+    for (const model of ['o3-mini', 'o4-mini', 'gpt-5', 'gpt-5.4']) {
+        const settings = { ...ai, model, additionalParameters: '{"max_tokens":42,"max_completion_tokens":70,"temperature":0.7,"reasoning_effort":"high","stop":["x"]}' };
+        assert.equal(formatAiSamplingPreview(settings), 'Max Completion Tokens 70');
+        const reasoning = buildAiRewriteGenerateRawConfig('JSON', settings).custom_api;
+        assert.equal(reasoning.custom_include_body.reasoning_effort, 'high');
+        for (const key of ['temperature', 'top_p', 'frequency_penalty', 'presence_penalty', 'stop']) {
+            assert.ok(reasoning.custom_exclude_body.includes(key));
+            assert.equal(reasoning.custom_include_body[key], undefined);
+        }
+    }
+    for (const excludedParameters of ['max_tokens', 'max_completion_tokens']) {
+        assert.match(formatAiSamplingPreview({ ...ai, excludedParameters }), /^Max Tokens 接口默认/u);
+    }
+    assert.equal(buildAiRewriteGenerateRawConfig('JSON', { ...ai, providerId: 'custom' }).custom_api.top_k, 10);
+});
+
 test('Luker sampling preview omits neutral proxy fields but keeps explicit additional parameters', t => {
     const reads = installRewriteHost(t, { luker: true });
     assert.equal(formatAiSamplingPreview({ temperature: 1, maxTokens: 4096, additionalParameters: '{"top_p":1}' }),

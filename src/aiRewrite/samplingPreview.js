@@ -14,7 +14,10 @@ export function formatAiSamplingPreview(aiSettings = {}) {
     try {
         const api = buildAiRequestParameters(aiSettings);
         const { requestMaxTokens, requestMaxCompletionTokens } = snapshotAiRequestSettings(api);
-        const parts = [`Max Tokens ${requestMaxTokens === 'unset' ? '接口默认' : requestMaxTokens ?? '请检查'}`];
+        const parts = [];
+        if (requestMaxCompletionTokens === undefined || typeof requestMaxTokens === 'number') {
+            parts.push(`Max Tokens ${requestMaxTokens === 'unset' ? '接口默认' : requestMaxTokens ?? '请检查'}`);
+        }
         if (requestMaxCompletionTokens !== undefined) parts.push(`Max Completion Tokens ${requestMaxCompletionTokens}`);
         // The quiet proxy drops neutral defaults before applying the additional body.
         const base = getAiRewriteTransport() === 'sillytavern-chat-completions-proxy'

@@ -1,6 +1,16 @@
 // Provider fields are kept separate from the host's routing envelope.
 import { getAppContext } from '../host/appContext.js';
 
+// Share the effective limits of an already filtered request with planning and diagnostics.
+export function getAiRequestLimits(api) {
+    const extra = api.custom_include_body;
+    return {
+        requestMaxTokens: api.custom_exclude_body?.includes('max_tokens') ? 'unset'
+            : Object.hasOwn(extra, 'max_tokens') ? extra.max_tokens : api.max_tokens ?? 'unset',
+        requestMaxCompletionTokens: extra.max_completion_tokens ?? api.max_completion_tokens,
+    };
+}
+
 function parseStructuredParameters(raw, label) {
     try { return JSON.parse(raw); }
     catch {

@@ -1,6 +1,7 @@
 // Owns validation of shared local diagnostic fields. Model names stay out of shared reports.
 import { projectAiResponseDiagnostics } from '../aiRewrite/responseDiagnostics.js';
 import { deepSeekThinkingModes } from '../aiRewrite/providers.js';
+import { getAiRequestLimits } from '../aiRewrite/requestOptions.js';
 
 const aiFailures = {
     missing_connection: '连接配置不完整',
@@ -61,9 +62,7 @@ export function snapshotAiRequestSettings(api, configuredMaxTokens) {
     else if (extra.thinking == null && effort == null) thinkingMode = 'default';
     return projectAiRequestSettings({
         configuredMaxTokens,
-        requestMaxTokens: api.custom_exclude_body?.includes('max_tokens') ? 'unset'
-            : Object.hasOwn(extra, 'max_tokens') ? extra.max_tokens : api.max_tokens,
-        requestMaxCompletionTokens: extra.max_completion_tokens,
+        ...getAiRequestLimits(api),
         thinkingMode,
     });
 }

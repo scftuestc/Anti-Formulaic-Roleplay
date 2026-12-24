@@ -1,6 +1,7 @@
 import { collectPromptProtectedRanges, renderMultiItemPromptPure } from '../aiRewrite/planning.js';
 import { collectAiXmlScopeSegments } from '../aiRewrite/matching.js';
-import { parseAiRequestOptions } from '../aiRewrite/requestOptions.js';
+import { buildAiRequestParameters } from '../aiRewrite/generation.js';
+import { getAiRequestLimits } from '../aiRewrite/requestOptions.js';
 import { defaultAiRewriteSettings } from '../settings/defaults.js';
 import { getPresetAiRewriteSettings } from '../presets/model.js';
 import { getDeepCleanItemAiScopeSettings } from './scan.js';
@@ -153,17 +154,14 @@ export function renderDeepCleanAiRequest(run, request) {
 }
 
 function getOutputLimit(context) {
-    let options;
     try {
-        options = parseAiRequestOptions(context.input.aiConnection);
+        const api = buildAiRequestParameters(context.input.aiConnection);
+        const { requestMaxTokens, requestMaxCompletionTokens } = getAiRequestLimits(api);
+        return Math.min(...[requestMaxTokens, requestMaxCompletionTokens].filter(limit => Number.isFinite(limit) && limit > 0));
     } catch {
         // Execution owns configuration failures, diagnostics and Program fallback.
         return Infinity;
     }
-    const { max_tokens: maxTokens = context.input.aiConnection?.maxTokens, max_completion_tokens: completionTokens } = options.additional;
-    const limits = context.input.aiConnection?.providerId === 'deepseek' ? [] : [completionTokens];
-    if (!options.excluded.includes('max_tokens')) limits.push(maxTokens);
-    return Math.min(...limits.filter(limit => Number.isFinite(limit) && limit > 0));
 }
 
 function estimateOutputCost(item) {

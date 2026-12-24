@@ -1,6 +1,6 @@
 # 当前架构与领域契约
 
-> 类型：手册 | 状态：current | 最后核对：2026-12-23 | 适用：本文所在分支
+> 类型：手册 | 状态：current | 最后核对：2026-12-24 | 适用：本文所在分支
 
 按[修改导航](#修改导航)查 owner、陷阱、契约和测试。以源码与可执行测试为准。
 
@@ -115,13 +115,14 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/aiRewrite/samplingPreview.js` | 复用请求构造与供应商过滤，仅预览数值和输出上限，不发请求 | `formatAiSamplingPreview` |
 | `src/aiRewrite/responseDiagnostics.js` | 提取响应类型、结束原因、长度与用量，排除正文和推理 | `collectAiResponseDiagnostics`、`projectAiResponseDiagnostics` |
 | `src/aiRewrite/deepSeek.js` | 官方模板的思考、输出和采样约束。原生由 Luker 转换，兼容路径用附加参数 | `applyDeepSeekOptions` |
+| `src/aiRewrite/providerOptions.js` | 官方模板的参数过滤、原生来源和输出上限转换，自定义连接保留原语义 | `applyProviderOptions` |
 | `src/aiRewrite/isolatedRequest.js` | quiet chat-completions 代理、SSE 处理和 Luker 的自定义及供应商模型列表 | `hasRuleRouter`、`requestAiRewriteViaProxy`、`requestAiModelListViaProxy` |
 | `src/aiRewrite/providers.js` | 供应商地址、能力与连接快照。旧连接保留自定义地址。DeepSeek 默认关闭思考并用 JSON Object | `getAiProvider`、`getAiProviderIssue`、`resolveAiEndpoint`、`snapshotAiConnection` |
 | `src/aiRewrite/settingsEvents.js` | 切换供应商时重置连接并退出当前 API 预设，有待清空的输入或模型列表时先确认。同步表单、保存提示与请求预览 | `bindAiSettingsEvents`、`updateAiRewriteSetting`、`syncAiRewriteSettingsUI` |
 | `src/aiRewrite/modelList.js` | 模型列表及手填回退。核对请求序号与连接，切换预设使旧请求失效 | `runAiModelsHealthCheck`、`resetAiApiCheckState`、`syncAiModelControl` |
 | `src/aiRewrite/apiPresetEvents.js` | API 预设增删改与选择，异步确认后复核设置、当前选择和目标 | `bindAiApiPresetEvents`、`syncAiApiPresetSelect` |
 | `src/aiRewrite/apiPresets.js` | API 预设与模型列表归一、未保存检测（C-19） | `normalizeAiApiPresetEntry`、`normalizeAiModelOptions`、`syncAiApiPresetLabel` |
-| `src/aiRewrite/requestOptions.js` | 附加/排除参数、YAML/JSON、原型污染防护 | `parseAiRequestOptions` |
+| `src/aiRewrite/requestOptions.js` | 附加/排除参数、YAML/JSON、原型污染防护和实际输出上限 | `parseAiRequestOptions`、`getAiRequestLimits` |
 | `src/aiRewrite/response.js` | 严格 JSON 响应协议；识别宿主 `[API 错误]` 文本，不把错误当改写结果 | `parseAiResponse`、`validateAiRewriteResponse` |
 | `src/aiRewrite/finalization.js` | 终稿归属、延迟提交、失败与取消时的 Program 回退。需要新请求时交回调度层 | `resolveAiRewriteFinalCleanse`、`finishAiRewriteRequest`、`failAiRewriteRequest` |
 | `src/aiRewrite/apply.js` | 合成 AI/fallback 文本、重跑 Program、保留手写尾部、边界修剪、元数据与消息原子提交 | `applyAcceptedRewrites`、`applyProgramFallbackRewrites` |
@@ -212,7 +213,7 @@ index.js（唯一直接导入宿主模块的组合根）
 5. **Program 规则只允许 `rules/engine.js` 执行。** AI 匹配、深度清理、DOM 预览和流式预览都必须复用同一编译/替换语义。
 6. **生成与模型列表分开选路。** `aiRewrite/generation.js` 为普通改写和深度清理选择传输。Luker 或有 `CultivationRuleRouter` 时走 `isolatedRequest.js` 的 quiet 代理，其余经 TavernHelper（C-28）。`aiRewrite/modelList.js` 仅在 Luker 走代理，其余用助手 `getModelList`。助手发现统一经 `integrations/tavernHelper.js`。禁止 UI、诊断或深度清理直连服务。
    - Luker 四个内置模板向 `/status` 提交对应来源、固定地址及非空插件密钥，避免回退宿主密钥。自定义连接沿用原鉴权。
-   - DeepSeek 在 Luker 使用原生 `deepseek`、固定 `base_url` 与非空 `proxy_password`，在 SillyTavern 使用 `custom`。OpenAI 走兼容对话补全，Gemini 和 Anthropic 仅开放模型列表。
+   - DeepSeek 和 OpenAI 在 Luker 分别使用原生 `deepseek` 和 `openai`、固定 `base_url` 与非空 `proxy_password`，在 SillyTavern 使用 `custom`。Gemini 和 Anthropic 仅开放模型列表。
 7. **深度清理资源写入只允许 `deepClean/apply/*` 的 unit。** 不得在扫描、Review 或 UI 中直接写世界书/人设/角色/聊天。
 8. **Shujuku 持久结构只允许 `src/shujuku/**` 解释。** 上层只消费单元格读取/写入结果。
 9. **UI 仅投影与转发。** 两宿主的输入框按钮只管理 `#blai-composer-button-bar`，启动、开关和表单重建均不访问脚本库。点击直接进入手动改写流程。仅在用户确认旧版维护后才可清理匹配的自有脚本（P-23）。
@@ -275,7 +276,7 @@ index.js（唯一直接导入宿主模块的组合根）
 
 - **合批**　新 DeepSeek 连接以 `preferStableBatch` 默认选“稳定”，上限 10 条内容、20 个目标。“均衡”上限 20 条、40 个目标。其余默认“按 AI 设置”（`preset`），目标限 `maxItemsPerRequest`。按投影后的 `rewriteItems` 计数，同目标多次命中只算一次。
 - **长度**　按字符串 `length` 计，合批来源限 40,000，`renderMultiItemPromptPure` 完整提示词限 50,000。单条超合批限制独占请求，提示词超限则保留投影并直接回退。
-- **输出估算**　目标 ID 与原文的紧凑 JSON 含转义和分隔符，每 UTF-16 码元估 1 token。`max_tokens` 取 `maxTokens`，附加可覆盖，排除优先。DeepSeek 过滤 `max_completion_tokens`，其余取两者最小正值，无则不限。仅影响合批，参数解析失败由执行阶段回退。
+- **输出估算**　目标 ID 与原文的紧凑 JSON 含转义和分隔符，每 UTF-16 码元估 1 token。合批、预览与诊断从同一请求构造器读取过滤后的上限。DeepSeek 用 `max_tokens`，OpenAI 仅用 `max_completion_tokens`（同名附加值优先），自定义取两者最小正值，无则不限。仅影响合批，参数解析失败由执行阶段回退。
 - **请求诊断**　`diagnostics/fields.js` 取 `configuredMaxTokens`、`requestMaxTokens`、可选 `requestMaxCompletionTokens` 和 `thinkingMode`。上下文及近期失败逐次记录，`summary.aiRequestSettings` 取末次。`unset` 和 `default` 分别表示未指定 `max_tokens` 和思考模式，不能推断服务端实际限制。
 - **恢复**　`maxRetries` 为 0 时禁用。每组最多恢复一轮，全程含预读共享两次额外调用。空白、空响应、JSON 或条目错误仅按原 ID 与范围重发失败条目。明确截断且至少两条、预算足两次时，按条目二分串行发送，不递归。拒答、过滤、仅推理、超时、停止和 HTTP 错误均不重发，截断标记不能覆盖这些限制。定位失配单独回退。逐次计时，整组结束再推进进度。
 - **鉴权**　HTTP 401 或 403 会停止同一冻结输入下的后续 AI 调用，包含预读批次。未发送的组记录 `auth_blocked` 并回退程序结果，不增加实际调用数。新一轮重新检查。

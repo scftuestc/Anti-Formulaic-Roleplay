@@ -83,6 +83,26 @@ test('DeepSeek thinking and prompt JSON controls override conflicting advanced p
     }
 });
 
+test('OpenAI uses the Luker native key and a single completion budget without inheriting helper parameters', async t => {
+    const { host } = installFakeHost();
+    const reads = installRewriteHost(t, { luker: true }, host);
+    const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ choices: [{ message: { content: '{}' } }] }));
+    const ai = { ...settings, providerId: 'openai', baseUrl: 'https://api.openai.com/v1', model: 'o3-mini',
+        maxTokens: 512, topK: 12, additionalParameters: '{"top_p":0.9,"repetition_penalty":1.1}' };
+    assert.equal(await requestAiRewrite('JSON', ai), '{}');
+    const body = JSON.parse(fetch.mock.calls[0].arguments[1].body);
+    assert.equal(body.type, 'quiet');
+    assert.equal(body.chat_completion_source, 'openai');
+    assert.equal(body.proxy_password, ai.apiKey);
+    assert.equal(body.base_url, ai.baseUrl);
+    assert.equal(body.max_completion_tokens, 512);
+    assert.deepEqual(JSON.parse(body.custom_include_body), { response_format: { type: 'json_object' } });
+    for (const key of ['max_tokens', 'top_p', 'top_k', 'temperature', 'custom_url', 'custom_include_headers']) {
+        assert.equal(Object.hasOwn(body, key), false);
+    }
+    assert.equal(reads(), 0);
+});
+
 test('official model discovery uses only the Luker status endpoint and each native provider source', async t => {
     const { host } = installFakeHost();
     const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ data: [{ id: 'fixture-model' }] }));
