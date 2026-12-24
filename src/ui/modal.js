@@ -3,6 +3,7 @@ import { bindLukerBackHandler } from '../integrations/luker.js';
 
 const focusableSelector = [
     'a[href]',
+    'details > summary:first-of-type',
     'button:not([disabled])',
     'input:not([disabled]):not([type="hidden"])',
     'select:not([disabled])',

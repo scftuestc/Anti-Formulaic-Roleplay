@@ -68,21 +68,42 @@ function readCardTag(card) {
     return match[0];
 }
 
-test('ruleset instructions and advanced request options are always visible in their pages', () => {
-    for (const [title, fields] of [
-        ['规则集提示词', ['blai-ai-prompt', 'blai-ai-prompt-expand']],
-        ['高级请求参数', ['blai-ai-additional-parameters', 'blai-ai-excluded-parameters', 'blai-ai-request-options-error']],
-    ]) {
-        const section = markup.match(new RegExp('<section class="blai-ai-request-options" aria-labelledby="([^"]+)">\\s*<h[23] id="\\1">' + title + '</h[23]>([\\s\\S]*?)</section>'));
-        assert.ok(section, title);
-        assert.doesNotMatch(section[2], /<details|<summary/u);
-        for (const id of fields) assert.ok(section[2].includes('id="' + id + '"'), id);
+test('ruleset instructions stay visible and only advanced request overrides start collapsed', () => {
+    const prompt = markup.match(/<section class="blai-ai-request-options" aria-labelledby="blai-ai-prompt-title">([\s\S]*?)<\/section>/u)[1];
+    assert.doesNotMatch(prompt, /<details|<summary/u);
+    for (const id of ['blai-ai-prompt', 'blai-ai-prompt-expand']) assert.ok(prompt.includes('id="' + id + '"'), id);
+
+    const advanced = aiPage.match(/<details id="blai-ai-request-options" class="blai-ai-request-options">([\s\S]*?)<\/details>/u)[1];
+    assert.match(advanced, /<summary[^>]*>[\s\S]*高级请求参数[\s\S]*blai-ai-request-options-state/u);
+    for (const id of ['blai-ai-additional-parameters', 'blai-ai-excluded-parameters', 'blai-ai-request-options-error']) {
+        assert.ok(advanced.includes('id="' + id + '"'), id);
     }
-    assert.doesNotMatch(aiCss, /\.blai-ai-request-options\s*>\s*summary/u);
+    assert.doesNotMatch(advanced, /type="number"/u);
+});
+
+test('AI controls stay in the page on phones and share the settings cards and switches', () => {
+    assert.deepEqual([...aiPage.matchAll(/<h2 id="blai-ai-([\w-]+)-title"/gu)].map(match => match[1]),
+        ['api-preset', 'connection', 'rewrite', 'generation', 'request']);
+    for (const id of ['enabled', 'auto-trigger-enabled', 'streaming-enabled']) {
+        const input = aiPage.slice(aiPage.indexOf('id="blai-ai-' + id + '"'));
+        assert.match(input, /^[^>]*>\s*<span class="blai-switch-track"/u);
+    }
+    assert.match(css, /:is\(\.blai-tools-section, \.blai-clean-section, \.blai-ai-section\)/u);
+    assert.match(aiPage, /<header[^>]*>\s*<h2 id="blai-ai-connection-title">API 连接<\/h2>[\s\S]*?id="blai-ai-connection-status"[^>]*role="status"/u);
+    assert.match(aiPage, /id="blai-ai-generation-open"[^>]*aria-controls="blai-ai-generation-modal"[^>]*>[\s\S]*?参数说明/u);
+    assert.match(markup, /<dl id="blai-ai-generation-modal-body"[^>]*tabindex="0"/u);
+    const events = readFileSync(new URL('../src/aiRewrite/settingsEvents.js', import.meta.url), 'utf8');
+    assert.doesNotMatch(events, /syncAiResponsiveLayout|aiMobileLayoutMedia|\.appendTo\('#blai-ai-generation-modal-body'\)/u);
+    assert.doesNotMatch(aiCss, /\.blai-ai-secondary-column\s*\{[^}]*display:\s*none/u);
+});
+
+test('AI fields avoid the legacy mobile select width cap and keep a dropdown indicator', () => {
+    assert.doesNotMatch(aiPage, /class="[^"]*\bblai-(?:select-box|input|textarea)\b/u);
+    assert.match(aiCss, /\.blai-ai-settings select\s*\{[^}]*appearance:\s*auto/u);
 });
 
 test('all generation and request fields explain their effect on hover and focus', () => {
-    const section = markup.match(/<section id="blai-ai-generation-section"[^>]*>([\s\S]*?)<\/section>/u)[1];
+    const section = aiPage.slice(aiPage.indexOf('id="blai-ai-generation-section"'));
     const hints = new Map();
     for (const [, attributes, content] of section.matchAll(/<label\b([^>]*)>([\s\S]*?)<\/label>/gu)) {
         const field = content.match(/<input type="number" id="blai-ai-([^"]+)"/u)?.[1];

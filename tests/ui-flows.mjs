@@ -675,6 +675,28 @@ test('non-Luker hosts and missing native back handlers are left untouched', t =>
     assert.equal('__lukerHandleBack' in window, false);
 });
 
+test('Tab reaches the advanced request summary when its fields are collapsed', t => {
+    const fixture = installFixture();
+    t.after(fixture.restore);
+    const panel = new FakeElement('blai-purifier-popup');
+    const first = new FakeElement('theme');
+    const lastField = new FakeElement('blai-ai-max-context');
+    const summary = new FakeElement('advanced-summary');
+    const controls = [first, lastField, summary];
+    for (const control of controls) control.style.display = '';
+    panel.contains = node => controls.includes(node);
+    panel.querySelectorAll = selector => selector.includes('summary') ? controls : [first, lastField];
+    openModal(panel);
+    lastField.focus();
+    fixture.tab();
+    assert.equal(document.activeElement, lastField, 'native Tab should advance to the summary without wrapping');
+    summary.focus();
+    fixture.tab();
+    assert.equal(document.activeElement, first);
+    fixture.tab(true);
+    assert.equal(document.activeElement, summary);
+});
+
 test('diagnostics traps Tab and restores the opener after Escape', () => {
     const fixture = installFixture();
     try {

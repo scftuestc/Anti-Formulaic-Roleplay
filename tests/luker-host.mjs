@@ -83,9 +83,9 @@ function bindModelSettings(t) {
         },
         find() { return this; }, remove() { return this; },
         trigger() { document.activeElement = node; return this; },
-        toggleClass() { return this; }, insertAfter() { return this; }, appendTo() { return this; },
+        toggleClass() { return this; },
     });
-    t.after(installGlobals({ $, Option, window: { matchMedia: () => ({ matches: true, addEventListener() {} }), setTimeout() {} } }));
+    t.after(installGlobals({ $, Option, window: { setTimeout() {} } }));
     bindAiSettingsEvents();
     return {
         field,
@@ -1008,14 +1008,24 @@ test('request option validation follows parameters and streaming without rewriti
     const writes = badge.writes;
     const [api] = apiSelect.selectedOptions;
     const extra = ui.field('#blai-ai-additional-parameters');
+    const advanced = ui.field('#blai-ai-request-options');
+    const state = ui.field('#blai-ai-request-options-state');
+    assert.equal(state.text, '未设置');
+    assert.ok(!advanced.open);
     ui.input('#blai-ai-additional-parameters', '{"stream":true}');
+    assert.equal(state.text, '配置有误');
+    assert.equal(advanced.open, true);
     assert.equal(extra['aria-invalid'], 'true');
     assert.equal(api.text, 'test');
     assert.equal(ui.field('#blai-ai-api-preset-state').text, '未保存');
     ui.field('#blai-ai-streaming-enabled').checked = true;
     ui.input('#blai-ai-streaming-enabled', '', 'change');
     assert.equal(extra['aria-invalid'], 'false');
+    assert.equal(state.text, '已设置');
+    assert.equal(advanced.open, true);
+    advanced.open = false;
     ui.input('#blai-ai-excluded-parameters', 'stream');
+    assert.equal(advanced.open, true);
     assert.equal(extra['aria-invalid'], 'true');
     assert.equal(badge.writes, writes);
 });

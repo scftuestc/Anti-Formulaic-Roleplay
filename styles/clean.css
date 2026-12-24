@@ -474,22 +474,6 @@
     min-height: 34px;
 }
 
-#blai-purifier-popup .blai-clean-page input:focus-visible + .blai-switch-track {
-    outline: 2px solid var(--accent-color);
-    outline-offset: 2px;
-}
-
-#blai-purifier-popup .blai-clean-page input[type="checkbox"] {
-    width: 100%;
-    height: 100%;
-    position: absolute;
-    inset: 0;
-    z-index: 1;
-    margin: 0;
-    opacity: 0;
-    cursor: pointer;
-}
-
 #blai-purifier-popup .blai-clean-tag-item {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;

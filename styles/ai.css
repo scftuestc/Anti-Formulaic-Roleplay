@@ -226,7 +226,7 @@ body #toast-container > .blai-ai-rewrite-toast.blai-ai-rewrite-progress-toast > 
 
 #blai-purifier-popup .blai-ai-settings {
     --ai-gap: 16px;
-    --ai-control-height: max(38px, 2.3em);
+    --ai-control-height: max(38px, calc(32px * var(--blai-ui-font-scale, 1)));
     container: blai-ai / inline-size;
     display: grid;
     gap: var(--ai-gap);
@@ -255,13 +255,7 @@ body #toast-container > .blai-ai-rewrite-toast.blai-ai-rewrite-progress-toast > 
 }
 
 #blai-purifier-popup #blai-ai-api-preset {
-    width: 100%;
     max-width: 330px;
-    height: var(--ai-control-height);
-    padding-inline: 10px;
-    border-radius: 8px !important;
-    font-size: inherit;
-    text-overflow: ellipsis;
 }
 
 #blai-purifier-popup .blai-ai-api-preset-actions {
@@ -270,8 +264,8 @@ body #toast-container > .blai-ai-rewrite-toast.blai-ai-rewrite-progress-toast > 
 }
 
 #blai-purifier-popup .blai-ai-api-preset-actions .blai-ai-icon-button {
-    border: none !important;
-    color: var(--text-secondary) !important;
+    border: none;
+    color: var(--text-secondary);
 }
 
 #blai-purifier-popup .blai-ai-preset-save {
@@ -340,262 +334,317 @@ body #toast-container > .blai-ai-rewrite-toast.blai-ai-rewrite-progress-toast > 
     }
 }
 
-#blai-purifier-popup.blai-app-shell .blai-ai-section-header h2, #blai-purifier-popup.blai-app-shell .blai-ai-section-header p {
-    margin: 0 !important;
+#blai-purifier-popup .blai-ai-columns {
+    display: grid;
+    align-items: start;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--ai-gap);
 }
 
-#blai-purifier-popup.blai-app-shell .blai-ai-columns {
-    min-width: 0 !important;
-    display: grid !important;
-    grid-template-columns: minmax(0, 1.7fr) minmax(320px, 1fr) !important;
-    align-items: start !important;
-    gap: 28px !important;
+@container blai-ai (min-width: 48em) {
+    #blai-purifier-popup .blai-ai-columns {
+        grid-template-columns: minmax(0, 53%) minmax(0, 1fr);
+    }
 }
 
-#blai-purifier-popup.blai-app-shell .blai-ai-primary-column, #blai-purifier-popup.blai-app-shell .blai-ai-secondary-column {
-    min-width: 0 !important;
-    display: grid !important;
-    align-content: start !important;
-    gap: 28px !important;
+#blai-purifier-popup :is(.blai-ai-primary-column, .blai-ai-secondary-column) {
+    min-width: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--ai-gap);
+    container-type: inline-size;
 }
 
-#blai-purifier-popup.blai-app-shell .blai-ai-section {
-    min-width: 0 !important;
-    display: grid !important;
-    align-content: start !important;
+#blai-purifier-popup .blai-ai-meta,
+#blai-purifier-popup .blai-ai-master,
+#blai-purifier-popup .blai-ai-summary strong {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--text-secondary);
+    font-size: calc(13px * var(--blai-ui-font-scale, 1));
+    line-height: 1.5;
 }
 
-#blai-purifier-popup.blai-app-shell .blai-ai-section-header {
-    min-width: 0 !important;
-    margin-bottom: 16px !important;
-    padding-bottom: 13px !important;
-    display: flex !important;
-    align-items: flex-start !important;
-    justify-content: space-between !important;
-    gap: 16px !important;
-    border-bottom: 1px solid var(--border-color) !important;
+#blai-purifier-popup :is(.blai-ai-master, .blai-ai-summary strong) {
+    margin: 0;
+    color: var(--text-main);
+    font-weight: 600;
 }
 
-#blai-purifier-popup.blai-app-shell .blai-ai-section-header > div {
-    min-width: 0 !important;
+#blai-purifier-popup #blai-ai-generation-open {
+    min-height: 38px;
+    background: transparent;
+    border: 0;
+    padding: 0;
+    box-shadow: none;
 }
 
-#blai-purifier-popup.blai-app-shell .blai-ai-section-header h2 {
-    color: var(--text-main) !important;
-    font-size: calc(15px * var(--blai-ui-font-scale, 1)) !important;
-    font-weight: 760 !important;
-    line-height: 1.3 !important;
+#blai-purifier-popup #blai-ai-connection-status[data-state="ok"],
+#blai-purifier-popup #blai-ai-generation-open:hover {
+    color: var(--accent-color);
 }
 
-#blai-purifier-popup.blai-app-shell .blai-ai-section-header p {
-    margin-top: 4px !important;
-    color: var(--text-secondary) !important;
-    font-size: calc(12px * var(--blai-ui-font-scale, 1)) !important;
-    line-height: 1.45 !important;
+#blai-purifier-popup #blai-ai-connection-status[data-state="failed"],
+#blai-purifier-popup #blai-ai-request-options:has([aria-invalid="true"]) summary small {
+    color: var(--status-danger);
 }
 
-#blai-purifier-popup.blai-app-shell .blai-ai-connection-grid, #blai-purifier-popup.blai-app-shell .blai-ai-parameter-grid {
-    min-width: 0 !important;
-    display: grid !important;
-    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-    gap: 14px 16px !important;
+#blai-purifier-popup :is(.blai-ai-connection-grid, .blai-ai-parameter-grid, .blai-ai-penalties) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 15px 14px;
+    margin-top: 16px;
 }
 
-#blai-purifier-popup.blai-app-shell .blai-ai-request-options {
-    margin-top: 14px !important;
-    border-top: 1px solid var(--border-color) !important;
+#blai-purifier-popup .blai-ai-penalties {
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    margin: 0;
 }
 
-#blai-purifier-popup.blai-app-shell .blai-ai-request-options > :is(h2, h3) {
-    margin: 0 !important;
-    padding: 12px 0 8px !important;
-    color: var(--text-main) !important;
-    font-size: calc(12px * var(--blai-ui-font-scale, 1)) !important;
-    font-weight: 680 !important;
+#blai-purifier-popup .blai-ai-control {
+    min-width: 0;
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+    margin: 0;
+    color: var(--text-main);
 }
 
-#blai-purifier-popup.blai-app-shell .blai-ai-request-options-grid {
-    display: grid !important;
-    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-    gap: 12px !important;
+#blai-purifier-popup .blai-ai-control-label {
+    font-size: calc(13.5px * var(--blai-ui-font-scale, 1));
+    line-height: 1.5;
+    font-weight: 600;
+    margin: 0;
+    color: var(--text-main);
 }
 
-#blai-purifier-popup.blai-app-shell .blai-ai-request-options-grid textarea {
-    width: 100% !important;
-    min-width: 0 !important;
-    min-height: 72px !important;
-    box-sizing: border-box !important;
-    resize: vertical !important;
-    font-family: var(--font-family-mono, monospace) !important;
-    font-size: calc(12px * var(--blai-ui-font-scale, 1)) !important;
-    line-height: 1.45 !important;
+#blai-purifier-popup .blai-ai-settings :where(input:not([type="checkbox"]), select, textarea),
+#blai-purifier-popup .blai-ai-number {
+    width: 100%;
+    min-width: 0;
+    height: var(--ai-control-height);
+    padding: 0 10px;
+    box-sizing: border-box;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    background: var(--bg-surface);
+    color: var(--text-main);
+    font-family: inherit;
+    font-size: calc(14px * var(--blai-ui-font-scale, 1));
+    font-variant-numeric: tabular-nums;
+    margin: 0;
+    box-shadow: none;
 }
 
-#blai-purifier-popup.blai-app-shell #blai-ai-request-options-error {
-    margin-top: 8px !important;
+#blai-purifier-popup .blai-ai-settings select {
+    appearance: auto;
+    cursor: pointer;
+    text-overflow: ellipsis;
 }
 
-@media (max-width: 600px) {#blai-purifier-popup.blai-app-shell .blai-ai-request-options-grid {
-    grid-template-columns: minmax(0, 1fr) !important;
-}}
-
-#blai-purifier-popup.blai-app-shell .blai-ai-control:not([hidden]) {
-    min-width: 0 !important;
-    display: grid !important;
-    align-content: start !important;
-    gap: 7px !important;
-    color: var(--text-main) !important;
+#blai-purifier-popup .blai-ai-number {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding-left: 0;
+    font-size: calc(13px * var(--blai-ui-font-scale, 1));
+    color: var(--text-secondary);
 }
 
-#blai-purifier-popup.blai-app-shell .blai-ai-control-label, #blai-purifier-popup.blai-app-shell .blai-ai-control-heading {
-    min-width: 0 !important;
-    color: var(--text-main) !important;
-    font-size: calc(12px * var(--blai-ui-font-scale, 1)) !important;
-    font-style: normal !important;
-    font-weight: 680 !important;
-    line-height: 1.35 !important;
+#blai-purifier-popup .blai-ai-number input {
+    border: 0;
+    height: 100%;
+    padding-right: 0;
 }
 
-#blai-purifier-popup.blai-app-shell .blai-ai-control-heading {
-    min-height: 17px !important;
-    display: flex !important;
-    align-items: center !important;
-    justify-content: space-between !important;
-    gap: 8px !important;
+#blai-purifier-popup .blai-ai-model-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 7px;
 }
 
-#blai-purifier-popup.blai-app-shell .blai-ai-control > .blai-input, #blai-purifier-popup.blai-app-shell .blai-ai-compound-control > .blai-select-box, #blai-purifier-popup.blai-app-shell .blai-ai-compound-control > .blai-input, #blai-purifier-popup.blai-app-shell .blai-ai-key-control > .blai-input {
-    width: 100% !important;
-    min-width: 0 !important;
-    height: 40px !important;
-    min-height: 40px !important;
-    margin: 0 !important;
-    padding: 0 12px !important;
-    box-sizing: border-box !important;
-    border: 1px solid var(--border-color) !important;
-    border-radius: 8px !important;
-    background: var(--bg-surface) !important;
-    color: var(--text-main) !important;
-    font-family: inherit !important;
-    font-size: calc(13px * var(--blai-ui-font-scale, 1)) !important;
-    line-height: 1 !important;
-    box-shadow: none !important;
+#blai-purifier-popup .blai-ai-model-row .blai-ai-icon-button {
+    grid-area: 1 / 2;
+    width: var(--ai-control-height);
+    height: var(--ai-control-height);
+    color: var(--accent-color);
 }
 
-#blai-purifier-popup.blai-app-shell .blai-ai-compound-control > .blai-select-box {
-    padding-right: 32px !important;
+#blai-purifier-popup .blai-ai-key-control {
+    position: relative;
 }
 
-#blai-purifier-popup.blai-app-shell .blai-ai-compound-control > .blai-select-box:only-child {
-    grid-column: 1 / -1 !important;
+#blai-purifier-popup .blai-ai-key-control input {
+    padding-right: calc(2 * var(--ai-key-button, 32px) + 6px);
 }
 
-#blai-purifier-popup.blai-app-shell .blai-ai-control > .blai-input:focus, #blai-purifier-popup.blai-app-shell .blai-ai-compound-control > .blai-select-box:focus, #blai-purifier-popup.blai-app-shell .blai-ai-compound-control > .blai-input:focus, #blai-purifier-popup.blai-app-shell .blai-ai-key-control > .blai-input:focus, #blai-purifier-popup.blai-app-shell .blai-ai-prompt-input:focus {
-    border-color: var(--accent-color) !important;
-    outline: 2px solid color-mix(in srgb, var(--accent-color) 18%, transparent) !important;
-    outline-offset: 0 !important;
+#blai-purifier-popup .blai-ai-key-actions {
+    position: absolute;
+    inset: 0 3px 0 auto;
+    display: flex;
+    align-items: center;
 }
 
-#blai-purifier-popup.blai-app-shell .blai-ai-compound-control {
-    min-width: 0 !important;
-    display: grid !important;
-    grid-template-columns: minmax(0, 1fr) auto !important;
-    align-items: center !important;
-    gap: 7px !important;
+#blai-purifier-popup .blai-ai-embedded-button {
+    width: var(--ai-key-button, 32px);
+    height: 100%;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    box-shadow: none;
 }
 
-#blai-purifier-popup.blai-app-shell .blai-ai-icon-button {
-    min-width: 0 !important;
-    min-height: 0 !important;
-    width: 36px !important;
-    height: 36px !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    box-sizing: border-box !important;
-    display: inline-grid !important;
-    place-items: center !important;
-    border: 1px solid var(--border-color) !important;
-    border-radius: 8px !important;
-    background: transparent !important;
-    color: var(--text-main) !important;
-    font-family: inherit !important;
-    font-size: calc(12px * var(--blai-ui-font-scale, 1)) !important;
-    box-shadow: none !important;
+#blai-purifier-popup .blai-ai-embedded-button:hover,
+#blai-purifier-popup .blai-ai-settings summary:hover {
+    color: var(--accent-color);
 }
 
-#blai-purifier-popup.blai-app-shell .blai-ai-icon-button:hover {
-    border-color: var(--accent-color) !important;
-    background: var(--bg-surface) !important;
-    color: var(--accent-color) !important;
+#blai-purifier-popup .blai-ai-summary {
+    margin-top: 16px;
+    display: flex;
+    align-items: center;
+    gap: 5px 9px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    color: var(--text-secondary);
+    background: var(--bg-surface);
+    font-size: calc(13px * var(--blai-ui-font-scale, 1));
 }
 
-#blai-purifier-popup.blai-app-shell .blai-ai-icon-button:disabled {
-    opacity: 0.42 !important;
-    cursor: default !important;
+#blai-purifier-popup #blai-ai-generation-section .blai-ai-summary {
+    flex-wrap: wrap;
+    justify-content: space-between;
 }
 
-#blai-purifier-popup.blai-app-shell .blai-ai-model-row .blai-ai-icon-button {
-    grid-area: 1 / 2 !important;
-    width: 40px !important;
-    height: 40px !important;
+#blai-purifier-popup .blai-ai-settings small,
+#blai-purifier-popup .blai-ai-control[title]:focus-within::after {
+    color: var(--text-secondary);
+    font-size: calc(13px * var(--blai-ui-font-scale, 1));
+    font-weight: 400;
+    line-height: 1.5;
 }
 
-#blai-purifier-popup.blai-app-shell .blai-ai-key-control {
-    min-width: 0 !important;
-    position: relative !important;
-    display: block !important;
+#blai-purifier-popup .blai-ai-control[title]:focus-within::after {
+    content: attr(title);
+    overflow-wrap: anywhere;
 }
 
-#blai-purifier-popup.blai-app-shell .blai-ai-key-control > .blai-input {
-    padding-right: 82px !important;
+#blai-purifier-popup .blai-ai-settings summary {
+    color: var(--text-main);
+    list-style: none;
+    cursor: pointer;
 }
 
-#blai-purifier-popup.blai-app-shell .blai-ai-key-actions {
-    height: 100% !important;
-    position: absolute !important;
-    top: 0 !important;
-    right: 5px !important;
-    display: flex !important;
-    align-items: center !important;
-    gap: 1px !important;
+#blai-purifier-popup .blai-ai-settings summary:focus-visible,
+#blai-ai-generation-modal dl:focus-visible {
+    outline: 2px solid var(--accent-color);
+    outline-offset: 2px;
 }
 
-#blai-purifier-popup.blai-app-shell .blai-ai-embedded-button {
-    width: 32px !important;
-    min-width: 32px !important;
-    height: 32px !important;
-    min-height: 32px !important;
-    padding: 0 !important;
-    border: 0 !important;
-    border-radius: 6px !important;
-    background: transparent !important;
-    color: var(--text-secondary) !important;
-    box-shadow: none !important;
+#blai-purifier-popup .blai-ai-settings summary::-webkit-details-marker {
+    display: none;
 }
 
-#blai-purifier-popup.blai-app-shell .blai-ai-embedded-button:hover {
-    background: var(--bg-surface) !important;
-    color: var(--text-main) !important;
+#blai-purifier-popup .blai-ai-help:not([open]) {
+    position: absolute;
+    top: 0;
+    right: 0;
 }
 
-#blai-purifier-popup.blai-app-shell .blai-ai-xml-control {
-    grid-column: 1 / -1 !important;
+#blai-purifier-popup .blai-ai-help summary {
+    display: grid;
+    place-items: center;
+    position: absolute;
+    top: -4px;
+    right: 0;
+    width: 28px;
+    height: 28px;
+    color: var(--text-secondary);
 }
 
-#blai-purifier-popup.blai-app-shell .blai-ai-helper-row {
-    min-width: 0 !important;
-    display: flex !important;
-    align-items: flex-start !important;
-    justify-content: space-between !important;
-    gap: 12px !important;
+#blai-purifier-popup .blai-ai-control:has(.blai-ai-help) .blai-ai-control-label {
+    padding-right: 30px;
 }
 
-#blai-purifier-popup.blai-app-shell .blai-ai-helper-row small,
-#blai-purifier-popup.blai-app-shell .blai-ai-control[title]:focus-within::after {
-    color: var(--text-secondary) !important;
-    font-size: calc(12px * var(--blai-ui-font-scale, 1)) !important;
-    font-weight: 500 !important;
-    line-height: 1.45 !important;
+#blai-purifier-popup .blai-ai-setting-row,
+#blai-purifier-popup .blai-ai-xml-control {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 12px;
+    margin: 0;
+    padding: 12px 0;
+    color: var(--text-main);
+    font: inherit;
+}
+
+#blai-purifier-popup .blai-ai-setting-row small {
+    display: block;
+    margin-top: 3px;
+}
+
+#blai-purifier-popup .blai-ai-setting-row + .blai-ai-setting-row,
+#blai-purifier-popup .blai-ai-xml-control {
+    border-top: 1px solid var(--blai-panel-line);
+}
+
+#blai-purifier-popup .blai-ai-xml-control {
+    flex-wrap: wrap;
+    padding-bottom: 0;
+}
+
+#blai-purifier-popup .blai-ai-xml-control input {
+    flex: 0 1 calc(50% - 7px);
+    font-family: var(--font-family-mono, monospace);
+}
+
+#blai-purifier-popup .blai-ai-xml-control small {
+    flex-basis: 100%;
+}
+
+#blai-purifier-popup #blai-ai-request-options {
+    margin: 16px 0 0;
+    border-top: 1px solid var(--blai-panel-line);
+}
+
+#blai-purifier-popup #blai-ai-request-options summary {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-top: 14px;
+    font-weight: 600;
+}
+
+#blai-purifier-popup #blai-ai-request-options-state {
+    margin-left: auto;
+}
+
+#blai-purifier-popup #blai-ai-request-options[open] summary i {
+    transform: rotate(180deg);
+}
+
+#blai-purifier-popup .blai-ai-request-options-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    margin: 14px 0;
+}
+
+#blai-purifier-popup .blai-ai-request-options-grid textarea {
+    height: auto;
+    padding: 10px;
+    resize: vertical;
+    font: calc(13px * var(--blai-ui-font-scale, 1))/1.5 var(--font-family-mono, monospace);
+}
+
+#blai-purifier-popup #blai-ai-request-options p {
+    margin-block: 8px 0;
 }
 
 #blai-ai-json-mode-help > span {
@@ -607,83 +656,6 @@ body #toast-container > .blai-ai-rewrite-toast.blai-ai-rewrite-progress-toast > 
     white-space: nowrap;
 }
 
-#blai-purifier-popup.blai-app-shell .blai-ai-rewrite-switches {
-    flex: 0 0 auto !important;
-    display: grid !important;
-    gap: 4px !important;
-}
-
-#blai-purifier-popup.blai-app-shell .blai-ai-switch {
-    flex: 0 0 auto !important;
-    display: inline-flex !important;
-    align-items: center !important;
-    gap: 8px !important;
-    color: var(--text-main) !important;
-    font-size: calc(12px * var(--blai-ui-font-scale, 1)) !important;
-    font-weight: 680 !important;
-    line-height: 1 !important;
-    cursor: pointer !important;
-}
-
-#blai-purifier-popup.blai-app-shell .blai-ai-switch input {
-    position: absolute !important;
-    opacity: 0 !important;
-    pointer-events: none !important;
-}
-
-#blai-purifier-popup.blai-app-shell .blai-ai-switch-track {
-    width: 36px !important;
-    height: 20px !important;
-    position: relative !important;
-    display: block !important;
-    flex: 0 0 36px !important;
-    border-radius: 999px !important;
-    background: var(--switch-track) !important;
-    box-shadow: inset 0 0 0 1px var(--border-color) !important;
-}
-
-#blai-purifier-popup.blai-app-shell .blai-ai-switch-track::after {
-    content: "" !important;
-    width: 16px !important;
-    height: 16px !important;
-    position: absolute !important;
-    top: 2px !important;
-    left: 2px !important;
-    border-radius: 50% !important;
-    background: var(--switch-knob) !important;
-    box-shadow: 0 1px 3px color-mix(in srgb, var(--bg-base) 24%, transparent) !important;
-    transition: transform 160ms ease !important;
-}
-
-#blai-purifier-popup.blai-app-shell .blai-ai-switch input:checked + .blai-ai-switch-track {
-    background: var(--accent-color) !important;
-    box-shadow: none !important;
-}
-
-#blai-purifier-popup.blai-app-shell .blai-ai-switch input:checked + .blai-ai-switch-track::after {
-    transform: translateX(16px) !important;
-}
-
-#blai-purifier-popup.blai-app-shell .blai-ai-switch input:focus-visible + .blai-ai-switch-track {
-    outline: 2px solid color-mix(in srgb, var(--accent-color) 40%, transparent) !important;
-    outline-offset: 2px !important;
-}
-
-#blai-purifier-popup.blai-app-shell .blai-ai-connection-status {
-    color: var(--text-secondary) !important;
-    font-size: calc(12px * var(--blai-ui-font-scale, 1)) !important;
-    font-weight: 680 !important;
-    line-height: 1.2 !important;
-}
-
-#blai-purifier-popup.blai-app-shell .blai-ai-connection-status[data-state="ok"] {
-    color: var(--accent-color) !important;
-}
-
-#blai-purifier-popup.blai-app-shell .blai-ai-connection-status[data-state="failed"] {
-    color: var(--status-danger) !important;
-}
-
 #blai-purifier-popup.blai-app-shell .blai-ai-warning {
     margin: 12px 0 0 !important;
     padding: 8px 10px !important;
@@ -691,6 +663,173 @@ body #toast-container > .blai-ai-rewrite-toast.blai-ai-rewrite-progress-toast > 
     background: color-mix(in srgb, var(--status-danger) 16%, transparent) !important;
     color: var(--status-danger) !important;
     font-size: calc(12px * var(--blai-ui-font-scale, 1)) !important;
+    line-height: 1.45 !important;
+}
+
+#blai-purifier-popup .blai-ai-icon-button {
+    width: 36px;
+    height: 36px;
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    display: inline-grid;
+    place-items: center;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-main);
+    font-family: inherit;
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
+    box-shadow: none;
+}
+
+#blai-purifier-popup .blai-ai-icon-button:hover {
+    border-color: var(--accent-color);
+    background: var(--bg-surface);
+    color: var(--accent-color);
+}
+
+#blai-purifier-popup .blai-ai-icon-button:disabled {
+    opacity: 0.42;
+    cursor: default;
+}
+
+@container (max-width: 30em) {
+    #blai-purifier-popup :is(.blai-ai-connection-grid, .blai-ai-parameter-grid, .blai-ai-penalties) {
+        gap: 12px 8px;
+    }
+
+    #blai-purifier-popup .blai-ai-connection-grid > :not(.blai-ai-thinking-option, .blai-ai-json-option) {
+        grid-column: 1 / -1;
+    }
+
+    #blai-purifier-popup .blai-ai-penalties input {
+        padding-inline: 6px;
+    }
+}
+
+@container (max-width: 22em) {
+    #blai-purifier-popup .blai-ai-connection-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    #blai-purifier-popup .blai-ai-xml-control input {
+        flex-basis: 100%;
+    }
+}
+
+@container (max-width: 17em) {
+    #blai-purifier-popup :is(.blai-ai-parameter-grid, .blai-ai-penalties) {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@media (max-width: 600px) {
+    #blai-purifier-popup .blai-ai-settings {
+        --ai-gap: 12px;
+        padding: 12px;
+    }
+}
+
+@media (pointer: coarse) {
+    #blai-purifier-popup .blai-ai-settings {
+        --ai-control-height: max(44px, calc(32px * var(--blai-ui-font-scale, 1)));
+        --ai-key-button: 44px;
+    }
+
+    #blai-purifier-popup .blai-ai-settings :is(.blai-ai-icon-button, .blai-ai-switch, summary, #blai-ai-generation-open) {
+        min-width: 44px;
+        min-height: 44px;
+    }
+
+    #blai-purifier-popup .blai-ai-control:has(.blai-ai-help) .blai-ai-control-label {
+        min-height: 28px;
+        padding-right: 44px;
+    }
+
+    #blai-purifier-popup .blai-ai-settings .blai-ai-help summary {
+        top: -10px;
+    }
+
+    #blai-purifier-popup .blai-ai-settings :is(input, select, textarea):not([type="checkbox"]) {
+        font-size: max(16px, 1em);
+    }
+}
+
+#blai-ai-generation-modal .blai-ai-generation-modal-card {
+    width: min(500px, 100%);
+    max-height: min(680px, calc(100dvh - 48px));
+    padding: 20px;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    gap: 14px;
+    overflow: hidden;
+    font-size: calc(14px * var(--blai-ui-font-scale, 1));
+    line-height: 1.5;
+}
+
+#blai-ai-generation-modal .blai-ai-generation-modal-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: start;
+    gap: 12px;
+}
+
+#blai-ai-generation-modal h3 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+#blai-ai-generation-modal :is(h3, p, dl, dd) {
+    margin: 0;
+}
+
+#blai-ai-generation-modal :is(p, dd) {
+    color: var(--text-secondary);
+    margin-top: 4px;
+    overflow-wrap: anywhere;
+}
+
+#blai-ai-generation-modal dl {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-right: 6px;
+}
+
+#blai-ai-generation-modal dt {
+    font-weight: 650;
+}
+
+#blai-ai-generation-modal dd + dt {
+    margin-top: 12px;
+}
+
+#blai-purifier-popup.blai-app-shell section.blai-ai-request-options {
+    margin-top: 14px !important;
+    border-top: 1px solid var(--border-color) !important;
+}
+
+#blai-purifier-popup.blai-app-shell section.blai-ai-request-options > :is(h2, h3) {
+    margin: 0 !important;
+    padding: 12px 0 8px !important;
+    color: var(--text-main) !important;
+    font-size: calc(12px * var(--blai-ui-font-scale, 1)) !important;
+    font-weight: 680 !important;
+}
+
+#blai-purifier-popup.blai-app-shell .blai-ai-helper-row {
+    min-width: 0 !important;
+    display: flex !important;
+    align-items: flex-start !important;
+    justify-content: space-between !important;
+    gap: 12px !important;
+}
+
+#blai-purifier-popup.blai-app-shell .blai-ai-helper-row small {
+    color: var(--text-secondary) !important;
+    font-size: calc(12px * var(--blai-ui-font-scale, 1)) !important;
+    font-weight: 500 !important;
     line-height: 1.45 !important;
 }
 
@@ -711,181 +850,9 @@ body #toast-container > .blai-ai-rewrite-toast.blai-ai-rewrite-progress-toast > 
     box-shadow: none !important;
 }
 
-#blai-purifier-popup.blai-app-shell .blai-ai-parameter-grid {
-    gap: 12px !important;
-}
-
-#blai-purifier-popup.blai-app-shell .blai-ai-control[title]:focus-within::after {
-    content: attr(title);
-    overflow-wrap: anywhere;
-}
-
-#blai-purifier-popup.blai-app-shell #blai-ai-generation-section > h3 {
-    margin: 18px 0 0 !important;
-}
-
-#blai-purifier-popup.blai-app-shell .blai-ai-parameter-grid .blai-ai-control-label {
-    min-height: 32px !important;
-    display: flex !important;
-    align-items: flex-end !important;
-}
-
-#blai-purifier-popup.blai-app-shell .blai-ai-parameter-grid .blai-ai-control-heading {
-    min-height: 32px !important;
-    align-items: flex-end !important;
-}
-
-#blai-purifier-popup.blai-app-shell .blai-ai-generation-open {
-    display: none !important;
-}
-
-@media (max-width: 1024px) {#blai-purifier-popup.blai-app-shell .blai-ai-columns {
-    grid-template-columns: minmax(0, 1fr) !important;
-}}
-
-@media (max-width: 600px) {#blai-purifier-popup.blai-app-shell .blai-ai-settings {
-    padding: 12px 16px 84px !important;
-    gap: 18px !important;
-    box-sizing: border-box !important;
-}}
-
-@media (max-width: 600px) {#blai-purifier-popup.blai-app-shell .blai-ai-primary-column, #blai-purifier-popup.blai-app-shell .blai-ai-secondary-column {
-    gap: 24px !important;
-}}
-
-@media (max-width: 600px) {#blai-purifier-popup.blai-app-shell .blai-ai-secondary-column {
-    display: none !important;
-}}
-
-@media (max-width: 600px) {#blai-purifier-popup.blai-app-shell .blai-ai-connection-grid {
-    grid-template-columns: minmax(0, 1fr) minmax(112px, 0.52fr) !important;
-    gap: 14px 12px !important;
-}}
-
-@media (max-width: 600px) {#blai-purifier-popup.blai-app-shell .blai-ai-connection-grid > .blai-ai-control:not(.blai-ai-xml-control):not(.blai-temperature-field) {
-    grid-column: 1 / -1 !important;
-}}
-
-@media (max-width: 600px) {#blai-purifier-popup.blai-app-shell .blai-ai-xml-control {
-    grid-column: 1 !important;
-}}
-
-@media (max-width: 600px) {#blai-purifier-popup.blai-app-shell .blai-ai-xml-control > .blai-ai-control-label {
-    min-height: 20px !important;
-    display: flex !important;
-    align-items: center !important;
-    white-space: nowrap !important;
-}}
-
-@media (max-width: 600px) {#blai-purifier-popup.blai-app-shell .blai-temperature-field {
-    grid-column: 2 !important;
-}}
-
-@media (max-width: 600px) {#blai-purifier-popup.blai-app-shell .blai-ai-generation-open {
-    min-width: 0 !important;
-    min-height: 52px !important;
-    padding: 9px 12px !important;
-    grid-column: 1 / -1 !important;
-    display: grid !important;
-    justify-items: start !important;
-    gap: 3px !important;
-    border: 1px solid var(--border-color) !important;
-    border-radius: 8px !important;
-    background: transparent !important;
-    color: var(--text-main) !important;
-    box-shadow: none !important;
-    text-align: left !important;
-}}
-
-@media (max-width: 600px) {#blai-purifier-popup.blai-app-shell .blai-ai-generation-open > span {
-    display: inline-flex !important;
-    align-items: center !important;
-    gap: 7px !important;
-    font-size: calc(12px * var(--blai-ui-font-scale, 1)) !important;
-    font-weight: 720 !important;
-}}
-
-@media (max-width: 600px) {#blai-purifier-popup.blai-app-shell .blai-ai-generation-open > small {
-    color: var(--text-secondary) !important;
-    font-size: calc(12px * var(--blai-ui-font-scale, 1)) !important;
-    line-height: 1.4 !important;
-}}
-
-@media (max-width: 600px) {#blai-purifier-popup.blai-app-shell .blai-ai-generation-open:focus-visible {
-    border-color: var(--accent-color) !important;
-    outline: 2px solid color-mix(in srgb, var(--accent-color) 18%, transparent) !important;
-    outline-offset: 0 !important;
-}}
-
-@media (max-width: 600px) {#blai-purifier-popup.blai-app-shell .blai-ai-generation-modal-card {
-    width: 100% !important;
-    height: min(640px, calc(100dvh - 40px)) !important;
-    max-width: 420px !important;
-    max-height: calc(100dvh - 40px) !important;
-    padding: 18px !important;
-    display: grid !important;
-    grid-template-rows: auto minmax(0, 1fr) auto !important;
-    gap: 14px !important;
-    overflow: hidden !important;
-}}
-
-@media (max-width: 600px) {#blai-purifier-popup.blai-app-shell .blai-ai-generation-modal-head {
-    min-width: 0 !important;
-    display: grid !important;
-    grid-template-columns: minmax(0, 1fr) auto !important;
-    align-items: start !important;
-    gap: 12px !important;
-}}
-
-@media (max-width: 600px) {#blai-purifier-popup.blai-app-shell .blai-ai-generation-modal-head h3, #blai-purifier-popup.blai-app-shell .blai-ai-generation-modal-head p {
-    margin: 0 !important;
-}}
-
-@media (max-width: 600px) {#blai-purifier-popup.blai-app-shell .blai-ai-generation-modal-head h3 {
-    display: flex !important;
-    align-items: center !important;
-    gap: 7px !important;
-}}
-
-@media (max-width: 600px) {#blai-purifier-popup.blai-app-shell .blai-ai-generation-modal-head p {
-    margin-top: 5px !important;
-    color: var(--text-secondary) !important;
-}}
-
-@media (max-width: 600px) {#blai-purifier-popup.blai-app-shell .blai-ai-generation-modal-body {
-    min-height: 0 !important;
-    padding-right: 3px !important;
-    overflow-y: auto !important;
-    overscroll-behavior: contain !important;
-}}
-
-@media (max-width: 600px) {#blai-purifier-popup.blai-app-shell .blai-ai-generation-modal-body .blai-ai-section-header {
-    display: none !important;
-}}
-
-@media (max-width: 600px) {#blai-purifier-popup.blai-app-shell .blai-ai-generation-modal-actions {
-    margin: 0 !important;
-}}
-
-@media (max-width: 600px) {#blai-purifier-popup.blai-app-shell .blai-ai-generation-modal-actions .blai-primary-btn {
-    width: 100% !important;
-}}
-
 @media (max-width: 600px) {#blai-purifier-popup.blai-app-shell .blai-ai-helper-row {
     display: grid !important;
     justify-content: stretch !important;
-}}
-
-@media (max-width: 600px) {#blai-purifier-popup.blai-app-shell .blai-ai-section-header {
-    gap: 10px !important;
-}}
-
-@media (max-width: 600px) {#blai-purifier-popup.blai-app-shell .blai-ai-connection-header {
-    flex-direction: column !important;
-}}
-
-@media (max-width: 600px) {#blai-purifier-popup.blai-app-shell .blai-ai-rewrite-switches .blai-ai-switch {
-    min-height: 28px !important;
 }}
 
 @media (max-width: 600px) {#blai-purifier-popup.blai-app-shell .blai-ai-prompt-input {

@@ -60,7 +60,7 @@ node --test tests/persistence.mjs
 | [ai-transport.mjs](../tests/ai-transport.mjs) | 双宿主传输、模型列表鉴权、多站点鉴权、Kimi 原生与 MiniMax、千问兼容请求、Vertex 项目及 Express 分流、助手预检、静默请求按 ID 取消且不打断主聊天 |
 | [sillytavern-lifecycle.mjs](../tests/sillytavern-lifecycle.mjs) | 后台停止事件保留主流式状态，其他或无 ID 的停止事件沿用原行为 |
 | [privacy.mjs](../tests/privacy.mjs) | 异常、日志、DOM 与通信快照中的正文和凭据脱敏，全局日志清空及 HTTP 状态保留 |
-| [luker-host.mjs](../tests/luker-host.mjs) | AI 表单与手填模型焦点、API 预设独立保存状态、供应商分组排序、GLM 跨组切换和预设恢复、DeepSeek 输出方式、OpenAI、Gemini、Claude、Kimi、MiniMax、GLM 和千问思考控件与站点切换、API 预设与提示词隔离、零值和流式校验、切换确认失效、模型列表路由与迟到响应、integrity |
+| [luker-host.mjs](../tests/luker-host.mjs) | AI 表单与手填模型焦点、API 预设独立保存状态、高级请求参数状态与出错展开、供应商分组排序、GLM 跨组切换和预设恢复、DeepSeek 输出方式、OpenAI、Gemini、Claude、Kimi、MiniMax、GLM 和千问思考控件与站点切换、API 预设与提示词隔离、零值和流式校验、切换确认失效、模型列表路由与迟到响应、integrity |
 | [tavern-helper-boundary.mjs](../tests/tavern-helper-boundary.mjs) | Luker 不读取助手，普通宿主在本窗口或父窗口发现助手，等待就绪、超时与取消，原生按钮与脚本接口隔离 |
 | [diagnostics-clipboard.mjs](../tests/diagnostics-clipboard.mjs) | 核对复制、下载与本地版本查询的宿主来源，模拟原生复制、旧宿主回退与不可用错误 |
 | [diagnostics-export.mjs](../tests/diagnostics-export.mjs) | 日志、深度清理与 AI 上下文分别清除和导出，最近两次失败、请求白名单与原文边界、旧请求不回填、下载失败 |
@@ -103,9 +103,9 @@ node --test tests/persistence.mjs
 | [theme-surfaces.mjs](../tests/theme-surfaces.mjs) | 自动主题背景与弹窗不透明、`[hidden]` 优先级、人设按钮配色回退 |
 | [theme.mjs](../tests/theme.mjs) | 主题非法值归一、现有 surface 投影、切换循环与保存次数、迁移确认前的启动主题应用 |
 | [rules-focus.mjs](../tests/rules-focus.mjs) | 新增规则的滚动与高亮、复选框定位与键盘焦点、批量选择框显隐 |
-| [ui-markup.mjs](../tests/ui-markup.mjs) | AI 页顶部预设栏、提示词与参数说明、ARIA 和键盘焦点、弹窗滚动锁、净化页分区与风险提示、长标签换行、净化与设置共用的主题开关、设置页分区顺序、独立的绑定和详情按钮、字号控件换行、移动导航与安全区、旧控件移除 |
+| [ui-markup.mjs](../tests/ui-markup.mjs) | AI 页顶部预设栏、四个分区、移动端参数就地编辑、提示词与参数说明、ARIA 和键盘焦点、弹窗滚动锁、净化页分区与风险提示、长标签换行、AI、净化和设置共用的主题开关、设置页分区顺序、独立的绑定和详情按钮、字号控件换行、移动导航与安全区、旧控件移除 |
 | [ui-layers.mjs](../tests/ui-layers.mjs) | 弹窗、风险确认、导览与 toast 层级，功能和响应式样式不得覆盖根层级 |
-| [ui-flows.mjs](../tests/ui-flows.mjs) | 规则批量操作与转移、子规则草稿、搜索与编辑保存、返回焦点、快捷键隔离、嵌套 Esc 和 Luker 返回、并发确认与关闭清理 |
+| [ui-flows.mjs](../tests/ui-flows.mjs) | 规则批量操作与转移、子规则草稿、搜索与编辑保存、返回焦点、折叠标题的 Tab 顺序、快捷键隔离、嵌套 Esc 和 Luker 返回、并发确认与关闭清理 |
 | [guided-tour.mjs](../tests/guided-tour.mjs) | 主界面与深度清理导览文案、Esc 与 Luker 返回协调、首次已读状态和焦点恢复 |
 | [event-bindings.mjs](../tests/event-bindings.mjs) | 废弃绑定移除，保留提示词保存、Enter 导入、Difference 退出与主窗口重置 |
 | [ui-motion.mjs](../tests/ui-motion.mjs) | `prefers-reduced-motion` |
@@ -193,6 +193,7 @@ node --test tests/persistence.mjs
 | 规则开关与键盘操作 | 长列表滚动后点击组名、开关、批选及子规则，顶栏和列表不跳动。Tab 可达开关与子规则，仅批量模式可达选择框。空格切换后焦点留在原处，取消编辑不改原规则 |
 | 条件显示和主题 | 窄屏无模型列表时仅显示手填框，切换子规则模式时隐藏无关字段。分别在两宿主的明暗主题下检查人设保护按钮启停时的文字和边框 |
 | 主窗口导航 | 两宿主分别以 100% 和 160% 字号检查。窄屏底栏避开系统手势区，软键盘开合后主窗口跟随宿主高度。横屏 844×390 和更矮的窗口可滚动侧栏进入设置页，内容避开屏幕缺口 |
+| AI 页布局 | 宽屏检查页顶 API 预设和保存状态，左列放连接与改写，右列放生成参数与请求设置。核对强调色与设置、净化页一致。320–600px 和 160% 字号下检查单列、长预设名、手填模型与参数编辑。点「参数说明」核对 11 项说明，Esc 返回原按钮。按 Tab 到「高级请求参数」，输入错误配置后确认自动展开和纠错提示 |
 | 净化页布局 | 宽屏左侧放范围和标签列表，右侧放保护设置和深度清理。核对两种模式的选中标记与设置页开关使用同一强调色。320–600px 及 160% 字号下检查单列顺序、分组管理、长标签换行和备份提示，滚动到底部应能操作「启动深度清理」 |
 | 设置页布局 | 在 100% 和 160% 字号下检查。宽屏时规则集绑定和界面集成等宽，扩展兼容和旧版维护在第二行，诊断中心横跨底部。可用宽度不足时按阅读顺序排成单列。320–600px 下清理和诊断按钮在说明下方占满行宽，字号选项与隐私说明完整可读 |
 | AI 进度通知 | Luker 拖动卡片并最小化，核对胶囊旁无独立按钮，跨批次或重试时不自动展开，恢复后可终止当前请求。两宿主分别验证关闭只隐藏、终止只触发一次 |

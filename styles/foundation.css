@@ -821,7 +821,7 @@ body.blai-modal-open {
     border-radius: 16px !important;
 }}
 
-/* Shared settings and purification cards and switches. */
+/* Shared cards and switches on the settings, purification and AI pages. */
 #blai-purifier-popup :is(.blai-tools-page, .blai-clean-page, .blai-ai-settings) {
     --blai-panel-line: color-mix(in srgb, var(--text-main) 11%, transparent);
     width: 100%;
@@ -851,7 +851,7 @@ body.blai-modal-open {
     line-height: 1.45;
 }
 
-#blai-purifier-popup :is(.blai-tools-section-header, .blai-clean-section-header) {
+#blai-purifier-popup :is(.blai-tools-section-header, .blai-clean-section-header, .blai-ai-section-header) {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -861,7 +861,7 @@ body.blai-modal-open {
     border-bottom: 1px solid var(--blai-panel-line);
 }
 
-#blai-purifier-popup :is(.blai-tools-switch, .blai-clean-switch, .blai-clean-tag-switch, .blai-clean-group-switch) {
+#blai-purifier-popup :is(.blai-tools-switch, .blai-ai-switch, .blai-clean-switch, .blai-clean-tag-switch, .blai-clean-group-switch) {
     --thumb-size: 18px;
     position: relative;
     display: inline-flex;
@@ -914,6 +914,22 @@ body.blai-modal-open {
 
 #blai-purifier-popup [aria-pressed="mixed"] > .blai-switch-track > span {
     transform: translateX(50%);
+}
+
+#blai-purifier-popup :is(.blai-clean-page, .blai-ai-settings) input:focus-visible + .blai-switch-track {
+    outline: 2px solid var(--accent-color);
+    outline-offset: 2px;
+}
+
+#blai-purifier-popup :is(.blai-clean-page, .blai-ai-settings) input[type="checkbox"] {
+    width: 100%;
+    height: 100%;
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
 }
 
 #blai-purifier-popup :is(.blai-switch-state, .blai-tools-switch-state) {

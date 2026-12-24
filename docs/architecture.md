@@ -125,7 +125,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/aiRewrite/qwen.js` | 百炼工作空间域名、QwenCloud 地域、千问思考开关、有效强度、预算互斥及思考时的 JSON 兼容策略 | `bailianWorkspaceUrl`、`qwenThinking`、`applyQwenOptions` |
 | `src/aiRewrite/geminiThinking.js` | Gemini 型号档位、原生预算或强度、兼容协议映射和请求诊断读取 | `geminiThinking`、`applyGeminiThinking`、`readGeminiThinkingMode` |
 | `src/aiRewrite/thinking.js` | 根据宿主和模型提供思考档位，按 OpenAI 对话模型限制强度，映射 Claude 自适应强度或预算。预设保留跨宿主档位，请求只用当前支持的值 | `getThinkingOptions`、`applyClaudeThinking` |
-| `src/aiRewrite/settingsEvents.js` | 切换供应商时重置连接并退出当前 API 预设，有待清空的输入或模型列表时先确认。同步表单、保存提示与请求预览 | `bindAiSettingsEvents`、`updateAiRewriteSetting`、`syncAiRewriteSettingsUI` |
+| `src/aiRewrite/settingsEvents.js` | 切换供应商时重置连接并退出当前 API 预设，有待清空的输入或模型列表时先确认。桌面和手机共用同一组表单控件。同步保存状态和请求预览，从字段说明生成参数帮助，校验失败时展开高级请求参数 | `bindAiSettingsEvents`、`updateAiRewriteSetting`、`syncAiRewriteSettingsUI` |
 | `src/aiRewrite/modelList.js` | 模型列表及手填回退。核对请求序号与连接，切换预设使旧请求失效 | `runAiModelsHealthCheck`、`resetAiApiCheckState`、`syncAiModelControl` |
 | `src/aiRewrite/apiPresetEvents.js` | API 预设增删改与选择，异步确认后复核设置、当前选择和目标 | `bindAiApiPresetEvents`、`syncAiApiPresetSelect` |
 | `src/aiRewrite/apiPresets.js` | API 预设与模型列表归一、独立保存状态提示（C-19） | `normalizeAiApiPresetEntry`、`normalizeAiModelOptions`、`syncAiApiPresetLabel` |

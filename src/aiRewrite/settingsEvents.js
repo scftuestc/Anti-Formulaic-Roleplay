@@ -52,6 +52,9 @@ export function bindAiSettingsEvents() {
     const syncRequestOptionsValidation = (aiSettings) => {
         let requestOptionsError = '';
         try { parseAiRequestOptions(aiSettings); } catch (error) { requestOptionsError = error.message; }
+        const configured = aiSettings.additionalParameters.trim() || aiSettings.excludedParameters.trim();
+        $('#blai-ai-request-options-state').text(requestOptionsError ? '配置有误' : configured ? '已设置' : '未设置');
+        if (requestOptionsError) $('#blai-ai-request-options').prop('open', true);
         $('#blai-ai-additional-parameters').attr('aria-invalid', String(Boolean(requestOptionsError)));
         $('#blai-ai-request-options-error').text(requestOptionsError).prop('hidden', !requestOptionsError);
     };
@@ -84,6 +87,7 @@ export function bindAiSettingsEvents() {
         const mode = getAiProviderModes(aiSettings).thinkingMode;
         $('#blai-ai-thinking-mode').empty().append(options).val(mode).prop('disabled', modes.length < 2);
         const fallback = aiSettings.thinkingMode && mode !== aiSettings.thinkingMode;
+        if (fallback) $('#blai-ai-thinking-details').prop('open', true);
         $('#blai-ai-thinking-help').text(fallback ? '当前接口不支持已保存的强度，使用接口默认值。' + help : help);
     };
     const syncConnectionUI = (aiSettings) => {
@@ -183,29 +187,20 @@ export function bindAiSettingsEvents() {
     const closeAiPromptEditor = () => {
         closeModal('#blai-ai-prompt-modal');
     };
-    const aiMobileLayoutMedia = window.matchMedia('(max-width: 600px)');
-    const closeAiGenerationEditor = () => {
-        closeModal('#blai-ai-generation-modal');
-        $('#blai-ai-generation-open').attr('aria-expanded', 'false');
-    };
-    const syncAiResponsiveLayout = () => {
-        const $generationSection = $('#blai-ai-generation-section');
-        const $temperatureField = $('.blai-temperature-field');
-        const $secondaryColumn = $('.blai-ai-secondary-column');
-        if (aiMobileLayoutMedia.matches) {
-            $temperatureField.insertAfter('.blai-ai-xml-control');
-            $generationSection.appendTo('#blai-ai-generation-modal-body');
-            return;
+    const openParameterHelp = () => {
+        const body = document.getElementById('blai-ai-generation-modal-body');
+        const items = document.createDocumentFragment();
+        for (const control of document.querySelectorAll('#blai-ai-settings .blai-ai-parameter-grid label[title]')) {
+            const name = document.createElement('dt');
+            const description = document.createElement('dd');
+            name.textContent = control.querySelector('.blai-ai-control-label').textContent;
+            description.textContent = control.title;
+            items.append(name, description);
         }
-        closeAiGenerationEditor();
-        $generationSection.appendTo($secondaryColumn);
-        $temperatureField.prependTo('#blai-ai-api-defaults');
-    };
-    const openAiGenerationEditor = () => {
-        if (!aiMobileLayoutMedia.matches) return;
+        body.replaceChildren(items);
         openModal('#blai-ai-generation-modal', {
             focusSelector: '#blai-ai-generation-modal-close',
-            onClose: () => closeAiGenerationEditor(),
+            onDispose: () => $('#blai-ai-generation-open').attr('aria-expanded', 'false'),
         });
         $('#blai-ai-generation-open').attr('aria-expanded', 'true');
     };
@@ -229,8 +224,6 @@ export function bindAiSettingsEvents() {
     $('#blai-ai-custom-profile').empty().append(profiles);
     syncAiRewriteSettingsUI();
     bindAiApiPresetEvents(() => syncAiRewriteSettingsUI({ aiOnly: true }));
-    syncAiResponsiveLayout();
-    aiMobileLayoutMedia.addEventListener('change', syncAiResponsiveLayout);
 
     $(document).off('change', '#blai-ai-enabled').on('change', '#blai-ai-enabled', function() {
         const enabled = $(this).prop('checked') === true;
@@ -407,12 +400,12 @@ export function bindAiSettingsEvents() {
 
     $(document).off('click', '#blai-ai-generation-open').on('click', '#blai-ai-generation-open', function(e) {
         e.preventDefault();
-        openAiGenerationEditor();
+        openParameterHelp();
     });
 
     $(document).off('click', '#blai-ai-generation-modal-close, #blai-ai-generation-modal-done').on('click', '#blai-ai-generation-modal-close, #blai-ai-generation-modal-done', function(e) {
         e.preventDefault();
-        closeAiGenerationEditor();
+        closeModal('#blai-ai-generation-modal');
     });
 
     $(document).off('click', '#blai-ai-prompt-modal-close, #blai-ai-prompt-modal-cancel').on('click', '#blai-ai-prompt-modal-close, #blai-ai-prompt-modal-cancel', function(e) {
