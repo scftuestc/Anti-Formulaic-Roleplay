@@ -64,10 +64,13 @@ https://github.com/scftuestc/Anti-Formulaic-Roleplay.git
 
 | 凭据 | 模板与填写方式 |
 |---|---|
+| [MiniMax 开放平台](https://platform.minimax.cn/docs/api-reference/text-openai-api) | 选「MiniMax」和密钥所属站点。M3 可开关思考，M3.1 Flash 与 M4 可调强度。若无列表，手填模型 ID。 |
 | [Kimi 开放平台](https://platform.kimi.com/docs/api/models-overview) | 选「月之暗面（Kimi）」和对应站点。K2.5、K2.6 可开关思考，K3 系列可调强度。 |
 | [AI Studio 密钥](https://ai.google.dev/gemini-api/docs/api-key) | 选「Google AI Studio」。原「Gemini」预设可继续使用。 |
 | [Google Cloud OAuth 访问令牌](https://cloud.google.com/vertex-ai/generative-ai/docs/start/openai) | 选「Google Vertex AI」的项目模式，填项目 ID、区域（默认 `global`）和令牌。令牌过期后手动更新。Luker 可刷新模型，SillyTavern 请手填。 |
 | [Vertex AI Express API Key](https://cloud.google.com/vertex-ai/generative-ai/docs/start/express-mode/vertex-ai-express-mode-api-reference) | 在 Luker 选「Google Vertex AI」的 Express 模式，填密钥并手填 Gemini 模型 ID。 |
+
+MiniMax 中国站和国际站各自的[订阅与按量付费共用地址](https://platform.minimax.cn/docs/m-plan/other-tools)，密钥决定扣费渠道。[M Plan](https://platform.minimax.cn/docs/m-plan/faq) 面向个人交互，自动改写和批量清理建议用按量密钥。[美国托管](https://platform.minimax.io/docs/api-reference/text-openai-api)仅支持按量付费的 M4 和 M4 Highspeed。
 
 [Kimi Code](https://www.kimi.com/help/kimi-code/membership-guide) 的编程会员密钥与开放平台分开使用。请勿将会员密钥填入改写模板。
 
@@ -77,11 +80,11 @@ Vertex AI 目前支持 Google 的 Gemini 文本模型。手填示例为 `gemini-
 
 从旧版升级的 SillyTavern 用户若看到两个「AI 改写」按钮，或曾在酒馆助手里停用旧脚本，可在「设置 → 旧版维护」点击「检查并清理」。确认后会删除匹配的旧脚本，包括已停用的副本。改过内容、名称或数据的脚本会保留，内置快捷键不受影响。新安装无需操作。
 
-以上模板都可用于普通改写和深度清理。DeepSeek、OpenAI、Kimi 和两种 Google 模板默认要求接口返回 JSON。若模型不支持，在「输出方式」选择「提示词约束 JSON」。Anthropic 自动使用提示词约束，Max Tokens 填 0 时按 4096 处理。插件会检查返回格式和改写目标。
+以上模板都可用于普通改写和深度清理。DeepSeek、OpenAI、Kimi 和两种 Google 模板默认要求接口返回 JSON。若模型不支持，在「输出方式」选择「提示词约束 JSON」。MiniMax 和 Anthropic 自动使用提示词约束。Anthropic 的 Max Tokens 填 0 时按 4096 处理。插件会检查返回格式和改写目标。
 
 「OpenAI 兼容」表示请求格式，密钥仍由所选供应商提供。使用中转或自建服务时，选「自定义」并填写支持 OpenAI 对话补全的服务地址。
 
-**自定义连接的参数匹配**　默认「通用」保留原参数。选择「按模型名匹配」可识别 GPT 和 o 系列、DeepSeek、Gemini、Claude、Kimi 及部分 Qwen 型号，无法识别时回到通用。匹配只影响请求参数，不更换服务地址、密钥或模型 ID。中转使用别名时，可以手动选择参数格式。
+**自定义连接的参数匹配**　默认「通用」保留原参数。选择「按模型名匹配」可识别 GPT 和 o 系列、DeepSeek、Gemini、Claude、Kimi、MiniMax 及部分 Qwen 型号，无法识别时回到通用。匹配只影响请求参数，不更换服务地址、密钥或模型 ID。中转使用别名时，可以手动选择参数格式。
 
 - 例如，中转模型名为 `gateway/deepseek-v4-pro` 时，选择自动匹配后即可设置思考强度。服务不接受 JSON Object 时，改选「提示词约束 JSON」。
 - 通用模式通过 `reasoning_effort` 传递强度。使用 OpenRouter 的 `reasoning.effort` 时手选「OpenRouter」。Qwen 格式使用 `enable_thinking` 开关。以服务实际支持的字段为准。

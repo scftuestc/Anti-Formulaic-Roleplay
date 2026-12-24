@@ -15,7 +15,7 @@ import { resetAiApiCheckState, runAiModelsHealthCheck, syncAiModelControl } from
 import { aiProviders, getAiProtocol, getAiProvider, getAiProviderModes, normalizeAiModelId, resolveAiEndpoint, snapshotAiConnection } from './providers.js';
 import { parseAiRequestOptions } from './requestOptions.js';
 import { getThinkingOptions, thinkingLabels } from './thinking.js';
-import { customProfiles, customProfileId, customTokenField, resolveCustomProfile } from './customProfile.js';
+import { customProfiles, customProfileId, customTokenField, promptOnly, resolveCustomProfile } from './customProfile.js';
 
 const apiPresetKeys = new Set(Object.keys(normalizeAiApiPresetEntry(defaultAiRewriteSettings)));
 const numericFields = {
@@ -73,8 +73,8 @@ export function bindAiSettingsEvents() {
         $('#blai-ai-custom-profile').val(customProfileId(aiSettings));
         $('#blai-ai-custom-token-field').val(customTokenField(aiSettings));
         if (custom) $('#blai-ai-custom-help').text('当前匹配「' + customProfiles[profile] + '」。只调整请求参数，保留地址、密钥和模型 ID。'
-            + (profile === 'anthropic' ? '使用提示词约束 JSON。' : ''));
-        $('.blai-ai-json-option').prop('hidden', !provider.jsonOutput || profile === 'anthropic');
+            + (promptOnly(profile) ? '使用提示词约束 JSON。' : ''));
+        $('.blai-ai-json-option').prop('hidden', !provider.jsonOutput || promptOnly(profile));
         const { modes, help } = getThinkingOptions(aiSettings);
         $('.blai-ai-thinking-option').prop('hidden', !modes.length);
         const options = document.createDocumentFragment();
@@ -105,7 +105,7 @@ export function bindAiSettingsEvents() {
         const protocol = provider.nativeProtocol && getAiProtocol(provider.id, aiSettings) === 'chat-completions'
             ? 'OpenAI 兼容对话补全' : provider.protocol;
         const details = [provider.apiName, protocol];
-        if (provider.id === 'anthropic') details.push('提示词约束 JSON');
+        if (!provider.jsonOutput) details.push('提示词约束 JSON');
         $('#blai-ai-provider-protocol').text(details.filter(Boolean).join(' · '));
         $('#blai-ai-base-url').prop('readOnly', provider.id !== 'custom').val(aiSettings.baseUrl);
         setApiKeyVisible(false);
@@ -328,7 +328,7 @@ export function bindAiSettingsEvents() {
     });
 
     $(document).off('input change', '#blai-ai-api-key').on('input change', '#blai-ai-api-key', function(event) {
-        const { apiKey } = resolveAiEndpoint({ providerId: settings.aiRewrite.providerId, apiKey: $(this).val() });
+        const { apiKey } = resolveAiEndpoint({ ...settings.aiRewrite, apiKey: $(this).val() });
         if (!apiKey && String($(this).val()).trim()) {
             $(this).val('');
             showToast(getAiProvider(settings.aiRewrite.providerId).endpointHelp || '请仅填写访问令牌或 Express API Key，不能使用服务账号 JSON。');

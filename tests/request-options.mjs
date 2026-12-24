@@ -463,6 +463,51 @@ test('custom profiles map compatible thinking controls, honor exclusions and lea
     assert.deepEqual(config('alias', { customProfile: 'raw', excludedParameters: 'reasoning_effort' }).custom_include_body, { seed: 0 });
 });
 
+test('MiniMax uses site-specific keys, shared plan addresses and US hosting constraints', () => {
+    const plan = 'sk-cp-' + 'fixture';
+    const ai = { providerId: 'minimax', model: 'MiniMax-M4', apiKey: plan };
+    for (const baseUrl of ['https://api.minimax.cn/v1', 'https://api.minimax.io/v1']) {
+        const preset = normalizeAiApiPresetEntry({ ...ai, baseUrl });
+        assert.equal(preset.apiKey, plan);
+        assert.equal(preset.jsonMode, 'prompt');
+        assert.equal(buildAiRewriteGenerateRawConfig('P', preset).custom_api.apiurl, baseUrl);
+    }
+    const us = { ...ai, apiKey: 'fixture', baseUrl: 'https://api-us.minimax.io/v1' };
+    assert.equal(buildAiRewriteGenerateRawConfig('P', us).custom_api.apiurl, us.baseUrl);
+    assert.throws(() => buildAiRewriteGenerateRawConfig('P', { ...us, apiKey: plan }), /按量|API Key/);
+    assert.throws(() => buildAiRewriteGenerateRawConfig('P', { ...us, model: 'MiniMax-M3' }), /M4/);
+    assert.throws(() => buildAiRewriteGenerateRawConfig('P', { ...ai, model: 'MiniMax-M4-Highspeed' }), /按量/);
+    assert.equal(normalizeAiApiPresetEntry({ ...ai, baseUrl: 'https://api.minimax.io/v1/anthropic' }).apiKey, '');
+    assert.deepEqual(normalizeAiModelOptions(['MiniMax-M4', 'MiniMax-Internal-Model', 'speech-02', 'MiniMax-M3'], 'minimax'),
+        ['MiniMax-M4', 'MiniMax-M3']);
+});
+
+test('MiniMax preserves visible JSON via prompts, suppresses fixed sampling and separates M3 switches from effort', () => {
+    const api = (model, thinkingMode, patch) => buildAiRewriteGenerateRawConfig('P', {
+        providerId: 'minimax', apiKey: 'fixture', temperature: 0.2, repetitionPenalty: 1.1, maxTokens: 4200,
+        additionalParameters: '{"thinking":{"type":"disabled"},"temperature":0.4,"reasoning_effort":"none","response_format":{}}',
+        ...patch, model, thinkingMode,
+    }).custom_api;
+    const limit = { max_completion_tokens: 4200 };
+    const m4 = api('MiniMax-M4', 'xhigh');
+    const legacy = api('MiniMax-M2.7', 'default');
+    assert.equal(legacy.max_tokens, 4200);
+    assert.deepEqual(legacy.custom_include_body, { reasoning_split: true });
+    assert.deepEqual(api('MiniMax-M2.5', 'default', { excludedParameters: 'reasoning_split' }).custom_include_body, {});
+    assert.deepEqual(m4.custom_include_body, { ...limit, reasoning_effort: 'xhigh' });
+    for (const field of ['max_tokens', 'temperature', 'top_k', 'top_p', 'presence_penalty', 'frequency_penalty', 'repetition_penalty', 'response_format']) {
+        assert.ok(m4.custom_exclude_body.includes(field));
+    }
+    assert.deepEqual(api('MiniMax-M3.1-Flash', 'none').custom_include_body, limit);
+    assert.deepEqual(api('MiniMax-M3', 'enabled').custom_include_body, { ...limit, thinking: { type: 'adaptive' } });
+    assert.deepEqual(api('MiniMax-M3', 'none').custom_include_body, { ...limit, thinking: { type: 'disabled' } });
+    assert.deepEqual(api('MiniMax-M4', 'low', { excludedParameters: 'reasoning_effort max_completion_tokens' }).custom_include_body, {});
+    const proxy = api('vendor/MiniMax-M4', 'high', { ...connection, providerId: 'custom', customProfile: 'auto', customTokenField: 'max_tokens' });
+    assert.equal(proxy.apiurl, connection.baseUrl);
+    assert.equal(proxy.max_tokens, 4200);
+    assert.deepEqual(proxy.custom_include_body, { reasoning_effort: 'high' });
+});
+
 test('Moonshot pins platform sites and refuses Kimi Code credentials and incompatible models', () => {
     const ai = { providerId: 'moonshot', model: 'kimi-k3', apiKey: 'fixture' };
     for (const patch of [{ baseUrl: 'https://api.kimi.com/coding/v1' }, { apiKey: 'sk-kimi-' + 'fixture' },

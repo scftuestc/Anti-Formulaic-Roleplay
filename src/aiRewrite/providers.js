@@ -4,6 +4,9 @@ import { getVertexIssue, invalidVertexCredential, vertexBaseUrl, vertexSettings 
 import { getThinkingOptions, thinkingLabels } from './thinking.js';
 import { customProfileId, customTokenField } from './customProfile.js';
 
+const miniMaxUS = 'https://api-us.minimax.io/v1';
+const miniMaxSubscription = /^sk-cp-/u;
+
 // Sites are explicit, saved choices. Never infer one from a key or model name.
 function compatibleSites(endpoints) {
     return { endpoints, baseUrl: Object.keys(endpoints)[0], protocol: 'OpenAI 兼容对话补全', canGenerate: true };
@@ -39,7 +42,16 @@ export const aiProviders = {
         id: 'moonshot', label: '月之暗面（Kimi）', apiName: 'Kimi 开放平台', lukerSource: 'moonshot', jsonOutput: true,
         ...compatibleSites({ 'https://api.moonshot.cn/v1': '中国站', 'https://api.moonshot.ai/v1': '国际站' }),
         endpointHelp: '请使用对应站点的开放平台 API Key。Kimi Code 会员密钥用于编程工具。',
-        invalidKey: /^sk-kimi-/u,
+        invalidKey: key => /^sk-kimi-/u.test(key),
+    },
+    minimax: {
+        id: 'minimax', label: 'MiniMax', apiName: 'MiniMax 开放平台',
+        ...compatibleSites({
+            'https://api.minimax.cn/v1': '中国站', 'https://api.minimax.io/v1': '国际站',
+            [miniMaxUS]: '美国托管 · 仅按量付费 M4 系列',
+        }),
+        endpointHelp: '中国站和国际站各自的按量付费与 M Plan 共用地址，按密钥计费。订阅面向个人交互，自动改写和批量清理请使用按量密钥。美国托管仅按量付费。',
+        invalidKey: (key, url) => url === miniMaxUS && miniMaxSubscription.test(key),
     },
 };
 
@@ -62,6 +74,9 @@ export function normalizeAiModelId(providerId, model) {
 export function getAiProviderIssue(providerId, model) {
     const provider = getAiProvider(providerId);
     const id = normalizeAiModelId(providerId, model);
+    if (providerId === 'minimax' && id && !/^minimax-m\d[\w.-]*$/iu.test(id)) {
+        return '请填写 MiniMax M 系列对话模型 ID，例如 MiniMax-M4。';
+    }
     if (providerId === 'moonshot' && id && !/^(?:kimi-(?:k\d|latest|thinking)|moonshot-v\d)/iu.test(id)) {
         return '请填写 Kimi 开放平台的文本模型 ID，例如 kimi-k2.6。';
     }
@@ -80,6 +95,15 @@ export function getAiProviderIssue(providerId, model) {
 }
 
 export function getAiConnectionIssue(settings) {
+    if (settings.providerId === 'minimax') {
+        const model = normalizeAiModelId('minimax', settings.model);
+        if (model && resolveAiEndpoint(settings).baseUrl === miniMaxUS && !/^minimax-m4(?:-highspeed)?$/iu.test(model)) {
+            return '美国托管仅支持 MiniMax-M4 和 MiniMax-M4-Highspeed。';
+        }
+        if (/^minimax-m4-highspeed$/iu.test(model) && miniMaxSubscription.test(String(settings.apiKey || '').trim())) {
+            return 'MiniMax-M4-Highspeed 仅支持按量付费。';
+        }
+    }
     return getAiProviderIssue(settings.providerId, settings.model)
         || (settings.providerId === 'vertexai' ? getVertexIssue(settings) : '');
 }
@@ -92,7 +116,7 @@ export function resolveAiEndpoint({ providerId, baseUrl, apiKey } = {}) {
     const normalized = url.replace(/\/+$/, '');
     const official = provider.endpoints && Object.hasOwn(provider.endpoints, normalized) ? normalized : provider.baseUrl;
     const mismatch = official && url && normalized !== official;
-    const invalid = provider.invalidKey?.test(key.trim()) || (provider.id === 'vertexai' && invalidVertexCredential(key));
+    const invalid = provider.invalidKey?.(key.trim(), official) || (provider.id === 'vertexai' && invalidVertexCredential(key));
     return {
         providerId: provider.id,
         baseUrl: official || url,
@@ -109,7 +133,7 @@ export function getAiProviderModes(settings, { forStorage = false } = {}) {
     return {
         customTokenField: customTokenField(settings),
         thinkingMode: modes.includes(settings.thinkingMode) ? settings.thinkingMode : modes[0] || 'off',
-        jsonMode: provider.id === 'anthropic' || (provider.jsonOutput && settings.jsonMode === 'prompt') ? 'prompt' : 'json_object',
+        jsonMode: !provider.jsonOutput || settings.jsonMode === 'prompt' ? 'prompt' : 'json_object',
     };
 }
 

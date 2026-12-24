@@ -1,8 +1,8 @@
 /** Owns template and opt-in custom parameter filtering before preview, batching and generation. */
 import { getAiProvider, getAiProviderModes } from './providers.js';
 import { applyDeepSeekOptions, filterDeepSeekSampling } from './deepSeek.js';
-import { applyCustomLimit, applyCustomThinking, resolveCustomProfile } from './customProfile.js';
-import { applyClaudeThinking, kimiThinking } from './thinking.js';
+import { applyCustomLimit, applyCustomThinking, promptOnly, resolveCustomProfile } from './customProfile.js';
+import { applyClaudeThinking, kimiThinking, miniMaxThinking } from './thinking.js';
 import { isRecord } from '../util/primitives.js';
 
 function applyOpenAiLimit(api, excluded) {
@@ -102,17 +102,13 @@ function applyAnthropicOptions(api, excluded, { thinkingMode, customTokenField }
     return unsupported;
 }
 
-function applyKimiOptions(api, excluded, { thinkingMode }, model) {
+function applyChatThinking(api, excluded, thinkingMode, modes, enabledType) {
     const extra = api.custom_include_body;
-    const unsupported = ['top_k', 'repetition_penalty', 'max_completion_tokens', 'enable_thinking', 'reasoning', 'thinking_budget'];
-    if (/^kimi-k(?:3|2\.[567])/i.test(model)) {
-        unsupported.push('temperature', 'top_p', 'presence_penalty', 'frequency_penalty');
-    }
-    const { modes } = kimiThinking(model);
+    const unsupported = ['top_k', 'repetition_penalty', 'enable_thinking', 'reasoning', 'thinking_budget'];
     if (modes.includes('enabled')) {
         unsupported.push('reasoning_effort');
         if (thinkingMode !== 'default' && !excluded.has('thinking')) {
-            extra.thinking = { type: thinkingMode === 'none' ? 'disabled' : 'enabled' };
+            extra.thinking = { type: thinkingMode === 'none' ? 'disabled' : enabledType };
         }
     } else {
         unsupported.push('thinking');
@@ -120,10 +116,32 @@ function applyKimiOptions(api, excluded, { thinkingMode }, model) {
         else if (thinkingMode !== 'default' && !excluded.has('reasoning_effort')) extra.reasoning_effort = thinkingMode;
         else if (!modes.slice(1).includes(extra.reasoning_effort)) delete extra.reasoning_effort;
     }
+    return unsupported;
+}
+
+const fixedSampling = ['temperature', 'top_p', 'presence_penalty', 'frequency_penalty'];
+
+function applyMiniMaxOptions(api, excluded, { thinkingMode, customTokenField }, model) {
+    const unsupported = applyChatThinking(api, excluded, thinkingMode, miniMaxThinking(model).modes, 'adaptive');
+    if (/^minimax-m2(?:[.-]|$)/i.test(model)) {
+        // Legacy M2 can otherwise mix <think> blocks into the visible JSON.
+        if (!excluded.has('reasoning_split')) api.custom_include_body.reasoning_split = true;
+        unsupported.push('max_completion_tokens');
+    } else if (customTokenField === 'auto') {
+        applyOpenAiLimit(api, excluded);
+        unsupported.push('max_tokens');
+    }
+    return [...unsupported, ...fixedSampling, 'response_format'];
+}
+
+function applyKimiOptions(api, excluded, { thinkingMode }, model) {
+    const unsupported = applyChatThinking(api, excluded, thinkingMode, kimiThinking(model).modes, 'enabled');
+    unsupported.push('max_completion_tokens');
+    if (/^kimi-k(?:3|2\.[567])/i.test(model)) unsupported.push(...fixedSampling);
     // Luker can supply native Moonshot thinking fields even when the input omitted them.
     if (api.source === 'moonshot') {
         for (const field of ['thinking', 'reasoning_effort']) {
-            if (!Object.hasOwn(extra, field)) excluded.add(field);
+            if (!Object.hasOwn(api.custom_include_body, field)) excluded.add(field);
         }
     }
     return unsupported;
@@ -136,6 +154,7 @@ const policies = {
     vertexai: applyGeminiOptions,
     anthropic: applyAnthropicOptions,
     moonshot: applyKimiOptions,
+    minimax: applyMiniMaxOptions,
 };
 
 export function applyProviderOptions(api, settings, native) {
@@ -146,18 +165,18 @@ export function applyProviderOptions(api, settings, native) {
     if (custom && profile.id === 'raw' && modes.jsonMode !== 'prompt' && modes.customTokenField === 'auto'
         && ['off', 'default'].includes(modes.thinkingMode)) return;
     const vertexChat = provider.id === 'vertexai' && settings.vertexAuth !== 'express';
-    if (native && !custom) api.source = vertexChat ? 'openai' : provider.lukerSource;
+    if (native && provider.lukerSource) api.source = vertexChat ? 'openai' : provider.lukerSource;
     const excluded = new Set(api.custom_exclude_body);
     const extra = api.custom_include_body;
     for (const field of ['model', 'messages', 'contents', 'stream', 'n']) {
         delete extra[field];
         excluded.delete(field);
     }
-    if (modes.jsonMode === 'prompt' || profile.id === 'anthropic') {
+    if (modes.jsonMode === 'prompt' || promptOnly(profile.id)) {
         delete extra.response_format;
         if (api.source === 'custom') excluded.add('response_format');
     }
-    if (custom && profile.id !== 'moonshot') applyCustomThinking(extra, excluded, profile.id, modes.thinkingMode);
+    if (custom && !['moonshot', 'minimax'].includes(profile.id)) applyCustomThinking(extra, excluded, profile.id, modes.thinkingMode);
     if (custom && profile.id === 'anthropic' && modes.customTokenField === 'auto' && excluded.has('max_tokens')) {
         modes.customTokenField = 'omit';
     }

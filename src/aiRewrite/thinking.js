@@ -31,6 +31,16 @@ function claudeThinking(model, native) {
     return { modes: ['default'], help: '请选择支持思考的 Claude 模型。未识别的型号沿用接口默认值。' };
 }
 
+export function miniMaxThinking(model) {
+    if (/^minimax-(?:m4(?:-|$)|m3\.1-flash)/i.test(model)) {
+        return { modes: ['default', ...levels, 'xhigh', 'max'], help: '此型号始终思考，强度默认为最高。思考和正文共用输出上限。' };
+    }
+    if (/^minimax-m3(?:-|$)/i.test(model)) {
+        return { modes: ['default', 'none', 'enabled'], help: 'M3 支持关闭或开启自适应思考。' };
+    }
+    return { modes: ['default'], help: '此型号沿用接口默认设置。' };
+}
+
 export function kimiThinking(model) {
     if (/^kimi-k3(?:[.-]|$)/i.test(model)) {
         const efforts = /^kimi-k3\.2-flash/i.test(model) ? [...levels, 'xhigh', 'max'] : ['low', 'high', 'max'];
@@ -43,9 +53,11 @@ export function kimiThinking(model) {
 }
 
 export function getThinkingOptions(settings) {
+    if (settings.providerId === 'minimax') return miniMaxThinking(settings.model);
     if (settings.providerId === 'moonshot') return kimiThinking(settings.model);
     if (settings.providerId === 'custom') {
         const { id, model } = resolveCustomProfile(settings);
+        if (id === 'minimax') return miniMaxThinking(model);
         if (id === 'moonshot') return kimiThinking(model);
         if (id === 'anthropic') return claudeThinking(model, false);
         if (id === 'deepseek') return { modes: ['default', 'none', 'low', 'high', 'max'], help: '通过 thinking 和 reasoning_effort 控制思考。' };

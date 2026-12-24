@@ -398,6 +398,7 @@ test('provider changes require approval to clear connection inputs and leave bot
         ['custom', '自定义'], ['deepseek', 'DeepSeek'], ['openai', 'OpenAI'],
         ['gemini', 'Google AI Studio'], ['vertexai', 'Google Vertex AI'], ['anthropic', 'Anthropic'],
         ['moonshot', '月之暗面（Kimi）'],
+        ['minimax', 'MiniMax'],
     ]);
     assert.equal(select.value, 'custom');
     assert.equal(url.readOnly, false);
@@ -549,6 +550,23 @@ test('Luker templates leave model choice explicit, preserve manual input on an e
     ui.input('#blai-ai-api-key', 'fixture-key', 'change');
     assert.equal(await ui.refresh(), true);
     assert.equal(settings.aiRewrite.model, 'first');
+});
+
+test('MiniMax shows shared subscription sites and only offers thinking controls supported by the model', async t => {
+    const { host, settings } = installFakeHost();
+    installRewriteHost(t, { luker: true }, host);
+    const ui = bindModelSettings(t);
+    await ui.input('#blai-ai-provider', 'minimax', 'change');
+    assert.equal(settings.aiRewrite.baseUrl, 'https://api.minimax.cn/v1');
+    assert.match(ui.field('#blai-ai-endpoint-help').text, /M Plan/u);
+    assert.equal(ui.field('.blai-ai-json-option').hidden, true);
+    const modes = () => ui.field('#blai-ai-thinking-mode').options.map(o => o.value);
+    ui.input('#blai-ai-model-manual', 'MiniMax-M3', 'change');
+    assert.deepEqual(modes(), ['default', 'none', 'enabled']);
+    ui.input('#blai-ai-model-manual', 'MiniMax-M4', 'change');
+    assert.deepEqual(modes(), ['default', 'low', 'medium', 'high', 'xhigh', 'max']);
+    ui.input('#blai-ai-thinking-mode', 'medium', 'change');
+    assert.match(ui.field('#blai-ai-sampling-preview').text, /思考 中/u);
 });
 
 test('Kimi sites isolate keys, saved connections and pending status requests', async t => {

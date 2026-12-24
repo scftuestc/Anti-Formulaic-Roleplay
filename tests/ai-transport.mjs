@@ -222,6 +222,7 @@ test('unknown transports fail without inspecting TavernHelper', async t => {
 for (const [name, environment, transport] of rewriteHosts) {
     for (const [providerId, source, model, baseUrl, thinkingMode, expected] of [
         ['moonshot', 'moonshot', 'kimi-k2.6', 'https://api.moonshot.ai/v1', 'none', { thinking: { type: 'disabled' } }],
+        ['minimax', 'custom', 'MiniMax-M4', 'https://api.minimax.io/v1', 'medium', { reasoning_effort: 'medium', max_completion_tokens: 2048 }],
     ]) {
         test(`${name} uses the selected ${providerId} site for isolated Chat Completions`, async t => {
             const { host } = installFakeHost();

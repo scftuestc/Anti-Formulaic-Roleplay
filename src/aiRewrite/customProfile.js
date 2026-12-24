@@ -5,7 +5,7 @@ import { isRecord } from '../util/primitives.js';
 export const customProfiles = {
     raw: '通用（保留原参数）', auto: '按模型名匹配', openai: 'OpenAI', deepseek: 'DeepSeek',
     gemini: 'Gemini', anthropic: 'Claude', openrouter: 'OpenRouter', qwen: 'Qwen',
-    moonshot: 'Kimi',
+    moonshot: 'Kimi', minimax: 'MiniMax',
 };
 
 export function customProfileId(settings) {
@@ -43,6 +43,7 @@ export function resolveCustomProfile(settings) {
         else if (/^gemini-/.test(model)) id = 'gemini';
         else if (/^claude-/.test(model)) id = 'anthropic';
         else if (/^kimi-k[23]/.test(model)) id = 'moonshot';
+        else if (/^minimax-m\d/.test(model)) id = 'minimax';
         else if (/^qwen(?:3|-(?:flash|plus|max))/.test(model)) id = 'qwen';
         else id = 'raw';
     }
@@ -70,4 +71,8 @@ export function applyCustomThinking(extra, excluded, id, mode) {
         if (mode === 'none') return;
     }
     if (!excluded.has('reasoning_effort')) extra.reasoning_effort = mode;
+}
+
+export function promptOnly(profile) {
+    return profile === 'anthropic' || profile === 'minimax';
 }
