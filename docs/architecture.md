@@ -214,7 +214,9 @@ index.js（唯一直接导入宿主模块的组合根）
 5. **Program 规则只允许 `rules/engine.js` 执行。** AI 匹配、深度清理、DOM 预览和流式预览都必须复用同一编译/替换语义。
 6. **生成与模型列表分开选路。** `aiRewrite/generation.js` 为普通改写和深度清理选择传输。Luker 或有 `CultivationRuleRouter` 时走 `isolatedRequest.js` 的 quiet 代理，其余经 TavernHelper（C-28）。`aiRewrite/modelList.js` 仅在 Luker 走代理，其余用助手 `getModelList`。助手发现统一经 `integrations/tavernHelper.js`。禁止 UI、诊断或深度清理直连服务。
    - Luker 四个内置模板向 `/status` 提交对应来源、固定地址及非空插件密钥，避免回退宿主密钥。自定义连接沿用原鉴权。
-   - DeepSeek 和 OpenAI 在 Luker 分别使用原生 `deepseek` 和 `openai`、固定 `base_url` 与非空 `proxy_password`，在 SillyTavern 使用 `custom`。Gemini 和 Anthropic 仅开放模型列表。
+   - Luker 生成沿用同一来源和密钥。DeepSeek、OpenAI、Gemini、Anthropic 分别走 `deepseek`、`openai`、`makersuite`、`claude`。Gemini 去掉模型名前的 `models/`，由宿主将采样和 JSON MIME 类型写入 `generationConfig`。Anthropic 用 Messages 和提示词约束 JSON。
+   - SillyTavern 的两条生成路径都用 `custom` 对话补全。Gemini 的模型列表和生成共用官方 `/v1beta/openai` 地址。模板先核对保存的固定地址再选兼容地址，助手显式覆盖自定义请求头，避免沿用主聊天的额外凭据。
+   - 原生流式只提取 Gemini 首个候选和 Anthropic 文本块。Gemini 须有结束原因，Anthropic 还须收到 `message_stop`。推理、工具调用、过滤、拒答或截断不能作为改写正文。两种输出方式共用 JSON 和目标 ID 校验。
 7. **深度清理资源写入只允许 `deepClean/apply/*` 的 unit。** 不得在扫描、Review 或 UI 中直接写世界书/人设/角色/聊天。
 8. **Shujuku 持久结构只允许 `src/shujuku/**` 解释。** 上层只消费单元格读取/写入结果。
 9. **UI 仅投影与转发。** 两宿主的输入框按钮只管理 `#blai-composer-button-bar`，启动、开关和表单重建均不访问脚本库。点击直接进入手动改写流程。仅在用户确认旧版维护后才可清理匹配的自有脚本（P-23）。
@@ -277,7 +279,7 @@ index.js（唯一直接导入宿主模块的组合根）
 
 - **合批**　新 DeepSeek 连接以 `preferStableBatch` 默认选“稳定”，上限 10 条内容、20 个目标。“均衡”上限 20 条、40 个目标。其余默认“按 AI 设置”（`preset`），目标限 `maxItemsPerRequest`。按投影后的 `rewriteItems` 计数，同目标多次命中只算一次。
 - **长度**　按字符串 `length` 计，合批来源限 40,000，`renderMultiItemPromptPure` 完整提示词限 50,000。单条超合批限制独占请求，提示词超限则保留投影并直接回退。
-- **输出估算**　目标 ID 与原文的紧凑 JSON 含转义和分隔符，每 UTF-16 码元估 1 token。合批、预览与诊断从同一请求构造器读取过滤后的上限。DeepSeek 用 `max_tokens`，OpenAI 仅用 `max_completion_tokens`（同名附加值优先），自定义取两者最小正值，无则不限。仅影响合批，参数解析失败由执行阶段回退。
+- **输出估算**　目标 ID 与原文的紧凑 JSON 含转义和分隔符，每 UTF-16 码元估 1 token。合批、预览与诊断从同一请求构造器读取过滤后的上限。OpenAI 仅用 `max_completion_tokens`（同名附加值优先），其余模板用 `max_tokens`。Anthropic 要求正值，未填、填 0 或排除时采用 4096。自定义取两者最小正值，无则不限。估算仅影响合批，参数解析失败由执行阶段回退。
 - **请求诊断**　`diagnostics/fields.js` 取 `configuredMaxTokens`、`requestMaxTokens`、可选 `requestMaxCompletionTokens` 和 `thinkingMode`。上下文及近期失败逐次记录，`summary.aiRequestSettings` 取末次。`unset` 和 `default` 分别表示未指定 `max_tokens` 和思考模式，不能推断服务端实际限制。
 - **恢复**　`maxRetries` 为 0 时禁用。每组最多恢复一轮，全程含预读共享两次额外调用。空白、空响应、JSON 或条目错误仅按原 ID 与范围重发失败条目。明确截断且至少两条、预算足两次时，按条目二分串行发送，不递归。拒答、过滤、仅推理、超时、停止和 HTTP 错误均不重发，截断标记不能覆盖这些限制。定位失配单独回退。逐次计时，整组结束再推进进度。
 - **鉴权**　HTTP 401 或 403 会停止同一冻结输入下的后续 AI 调用，包含预读批次。未发送的组记录 `auth_blocked` 并回退程序结果，不增加实际调用数。新一轮重新检查。
