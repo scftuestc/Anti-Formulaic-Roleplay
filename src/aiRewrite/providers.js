@@ -7,6 +7,7 @@ import { bailianWorkspaceUrl, isQwenSite, qwenCloudSites } from './qwen.js';
 
 const miniMaxUS = 'https://api-us.minimax.io/v1';
 const miniMaxSubscription = /^sk-cp-/u;
+const zaiCoding = 'https://api.z.ai/api/coding/paas/v4';
 
 // Sites are explicit, saved choices. Never infer one from a key or model name.
 function compatibleSites(endpoints) {
@@ -71,6 +72,15 @@ export const aiProviders = {
         ...compatibleSites(qwenCloudSites),
         endpointHelp: '请使用对应地域的 QwenCloud 按量付费密钥。Token Plan 仅供编程或智能体工具交互使用。',
     },
+    zai: {
+        id: 'zai', label: '智谱 / Z.AI（GLM）', apiName: 'GLM API', lukerSource: 'zai', jsonOutput: true,
+        ...compatibleSites({
+            'https://open.bigmodel.cn/api/paas/v4': '智谱中国站 · 标准 API',
+            'https://api.z.ai/api/paas/v4': 'Z.AI 国际站 · 标准 API',
+            [zaiCoding]: 'Z.AI 国际站 · Coding Plan（仅 SillyTavern）',
+        }),
+        endpointHelp: '按站点和计费方式填写对应密钥。标准 API 可能产生按量费用。国际站 Coding Plan 仅供 SillyTavern 使用，不自动切换计费地址。',
+    },
 };
 
 export function getAiProvider(providerId) {
@@ -92,6 +102,10 @@ export function normalizeAiModelId(providerId, model) {
 export function getAiProviderIssue(providerId, model) {
     const provider = getAiProvider(providerId);
     const id = normalizeAiModelId(providerId, model);
+    if (providerId === 'zai' && id && (!/^glm-(?:[45]v?|z1)(?:[.-][\w.-]+)?$/iu.test(id)
+        || /(?:^|-)(?:voice|asr|tts|image|audio|realtime|embedding|ocr|video)(?:-|$)/iu.test(id))) {
+        return '请填写 GLM 文本对话模型 ID，例如 glm-4.7-flash 或 glm-5.2。';
+    }
     if (isQwenSite(providerId) && id && (!/^qwen[\w.-]+$/iu.test(id)
         || /(?:^|-)(?:embedding|reranker|asr|tts|image|audio|realtime|omni|mt)(?:-|$)/iu.test(id))) {
         return '请填写千问文本对话模型 ID，例如 qwen-plus。';
@@ -116,7 +130,19 @@ export function getAiProviderIssue(providerId, model) {
     return '';
 }
 
+// Preserve an imported plan URL on unsupported hosts. Never silently switch billing sites.
+export function getAiEndpointIssue(providerId, baseUrl) {
+    if (providerId === 'zai' && baseUrl === zaiCoding && isLukerHost()) {
+        return 'Z.AI 国际站 Coding Plan 仅支持 SillyTavern。已停止请求，请在 Luker 另选标准 API 并填写对应密钥。';
+    }
+    return '';
+}
+
 export function getAiConnectionIssue(settings) {
+    if (settings.providerId === 'zai') {
+        const issue = getAiEndpointIssue(settings.providerId, resolveAiEndpoint(settings).baseUrl);
+        if (issue) return issue;
+    }
     if (settings.providerId === 'minimax') {
         const model = normalizeAiModelId('minimax', settings.model);
         if (model && resolveAiEndpoint(settings).baseUrl === miniMaxUS && !/^minimax-m4(?:-highspeed)?$/iu.test(model)) {

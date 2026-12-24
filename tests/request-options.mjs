@@ -580,11 +580,41 @@ test('GLM sampling uses two decimals, accepts zero temperature and respects do_s
     assert.deepEqual(api({ customTokenField: 'max_completion_tokens', maxTokens: 64 }).custom_include_body, { max_completion_tokens: 64 });
 });
 
+test('GLM sites bind credentials and preserve an unsupported Coding Plan preset on Luker without paid fallback', t => {
+    const ai = { enabled: true, providerId: 'zai', apiKey: 'fixture', model: 'glm-5.2', thinkingMode: 'high' };
+    const coding = 'https://api.z.ai/api/coding/paas/v4';
+    const plan = normalizeAiApiPresetEntry({ ...ai, baseUrl: coding + '/' });
+    assert.equal(plan.providerId, 'zai');
+    assert.equal(plan.baseUrl, coding);
+    assert.equal(plan.thinkingMode, 'high');
+    assert.equal(buildAiRewriteGenerateRawConfig('P', plan).custom_api.apiurl, coding);
+    installRewriteHost(t, { luker: true });
+    const { aiSettings: restored } = snapshotAiRewriteTaskSettings({}, { ...ai, ...plan });
+    assert.equal(restored.apiKey, 'fixture');
+    assert.equal(restored.baseUrl, coding);
+    assert.match(getAiConfigIssue(restored).reason, /SillyTavern/);
+    assert.match(formatAiSamplingPreview(restored), /SillyTavern/);
+    assert.throws(() => buildAiRewriteGenerateRawConfig('P', restored), /SillyTavern/);
+    for (const baseUrl of ['https://open.bigmodel.cn/api/paas/v4', 'https://api.z.ai/api/paas/v4']) {
+        const api = buildAiRewriteGenerateRawConfig('P', { ...ai, baseUrl }).custom_api;
+        assert.equal(api.source, 'zai');
+        assert.equal(api.apiurl, baseUrl);
+        assert.deepEqual(api.custom_include_body, { thinking: { type: 'enabled' }, reasoning_effort: 'high' });
+    }
+    for (const baseUrl of ['https://open.bigmodel.cn/api/coding/paas/v4', 'https://api.z.ai/api/anthropic', coding + '.invalid']) {
+        assert.equal(normalizeAiApiPresetEntry({ ...ai, baseUrl }).apiKey, '');
+        assert.throws(() => buildAiRewriteGenerateRawConfig('P', { ...ai, baseUrl }), /API Key/);
+    }
+    assert.deepEqual(normalizeAiModelOptions(['glm-4.7-flash', 'glm-5.4', 'glm-4-voice', 'glm-image', 'embedding-3', 'glm-5/other'], 'zai'),
+        ['glm-4.7-flash', 'glm-5.4']);
+    assert.throws(() => buildAiRewriteGenerateRawConfig('P', { ...ai, model: 'qwen-plus' }), /GLM/);
+});
+
 test('official API connections reject recognizable subscription credentials without retargeting existing custom connections', t => {
     installRewriteHost(t, { luker: true });
-    for (const providerId of ['deepseek', 'openai', 'gemini', 'vertexai', 'anthropic', 'moonshot', 'minimax', 'bailian', 'qwencloud']) {
+    for (const providerId of ['deepseek', 'openai', 'gemini', 'vertexai', 'anthropic', 'moonshot', 'minimax', 'bailian', 'qwencloud', 'zai']) {
         const model = { gemini: 'gemini-flash', vertexai: 'gemini-flash', minimax: 'MiniMax-M4', moonshot: 'kimi-k3',
-            bailian: 'qwen-plus', qwencloud: 'qwen-plus' }[providerId] || 'model';
+            bailian: 'qwen-plus', qwencloud: 'qwen-plus', zai: 'glm-5.4' }[providerId] || 'model';
         for (const prefix of ['sk-sp-', 'sk-kimi-', 'sk-ant-oat01-', 'sk-cp-']) {
             if (prefix === 'sk-cp-' && providerId === 'minimax') continue;
             const apiKey = prefix + 'fixture';

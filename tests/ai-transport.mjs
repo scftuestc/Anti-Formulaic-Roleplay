@@ -190,6 +190,26 @@ test('Luker model discovery pins compatible sites, refuses mismatched addresses 
     assert.equal(JSON.parse(body.custom_include_headers).Authorization, 'Bearer fixture');
 });
 
+test('GLM discovery uses the selected compatible status URL and stops before dispatch on unsupported sites', async t => {
+    const { host, settings: live } = installFakeHost();
+    installRewriteHost(t, { luker: true }, host);
+    const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ data: [{ id: 'glm-5.4' }] }));
+    const connection = { providerId: 'zai', key: 'fixture' };
+    Object.assign(live.aiRewrite, { ...settings, providerId: 'zai', baseUrl: 'https://api.z.ai/api/coding/paas/v4', model: 'glm-5.2' });
+    assert.match(await getDeepCleanAiTransportIssue(), /SillyTavern/);
+    await assert.rejects(requestAiRewrite('JSON', live.aiRewrite), /SillyTavern/);
+    for (const apiurl of ['https://api.z.ai/api/coding/paas/v4/', 'https://fixture.invalid/v4']) {
+        await assert.rejects(requestAiModelListViaProxy({ ...connection, apiurl }, host));
+    }
+    assert.equal(fetch.mock.callCount(), 0);
+    const apiurl = 'https://api.z.ai/api/paas/v4';
+    assert.deepEqual(await requestAiModelListViaProxy({ ...connection, apiurl }, host), ['glm-5.4']);
+    const body = JSON.parse(fetch.mock.calls[0].arguments[1].body);
+    assert.equal(body.chat_completion_source, 'custom');
+    assert.equal(body.custom_url, apiurl);
+    assert.equal(JSON.parse(body.custom_include_headers).Authorization, 'Bearer fixture');
+});
+
 test('official model discovery uses only the Luker status endpoint and each native provider source', async t => {
     const { host } = installFakeHost();
     const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ data: [{ id: 'fixture-model' }] }));
@@ -252,6 +272,7 @@ test('unknown transports fail without inspecting TavernHelper', async t => {
 for (const [name, environment, transport] of rewriteHosts) {
     for (const [providerId, source, model, baseUrl, thinkingMode, expected] of [
         ['moonshot', 'moonshot', 'kimi-k2.6', 'https://api.moonshot.ai/v1', 'none', { thinking: { type: 'disabled' } }],
+        ['zai', 'zai', 'glm-5.4', 'https://open.bigmodel.cn/api/paas/v4', 'low', { reasoning_effort: 'low' }],
         ['minimax', 'custom', 'MiniMax-M4', 'https://api.minimax.io/v1', 'medium', { reasoning_effort: 'medium', max_completion_tokens: 2048 }],
         ['bailian', 'custom', 'qwen-plus', 'https://dashscope.aliyuncs.com/compatible-mode/v1', 'none', { enable_thinking: false }],
         ['qwencloud', 'custom', 'qwen4-max', 'https://ap-southeast-1.maas.qwencloudapi.com/compatible-mode/v1', 'xhigh',

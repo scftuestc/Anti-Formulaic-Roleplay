@@ -12,7 +12,7 @@ import { formatAiSamplingPreview } from './samplingPreview.js';
 import { normalizeAiApiPresetEntry, syncAiApiPresetLabel } from './apiPresets.js';
 import { bindAiApiPresetEvents, syncAiApiPresetSelect } from './apiPresetEvents.js';
 import { resetAiApiCheckState, runAiModelsHealthCheck, syncAiModelControl } from './modelList.js';
-import { aiProviders, getAiCredentialIssue, getAiProtocol, getAiProvider, getAiProviderModes, normalizeAiModelId, resolveAiEndpoint, snapshotAiConnection } from './providers.js';
+import { aiProviders, getAiCredentialIssue, getAiEndpointIssue, getAiProtocol, getAiProvider, getAiProviderModes, normalizeAiModelId, resolveAiEndpoint, snapshotAiConnection } from './providers.js';
 import { parseAiRequestOptions } from './requestOptions.js';
 import { getThinkingOptions, thinkingLabels } from './thinking.js';
 import { customProfiles, customProfileId, customTokenField, promptOnly, resolveCustomProfile } from './customProfile.js';
@@ -96,7 +96,11 @@ export function bindAiSettingsEvents() {
             if (workspace) sites.appendChild(new Option('业务空间 · ' + new URL(workspace).hostname, workspace));
             sites.appendChild(new Option('填写业务空间域名…', 'workspace'));
         }
-        for (const [url, label] of Object.entries(provider.endpoints || {})) sites.appendChild(new Option(label, url));
+        for (const [url, label] of Object.entries(provider.endpoints || {})) {
+            const option = new Option(label, url);
+            option.disabled = Boolean(getAiEndpointIssue(provider.id, url));
+            sites.appendChild(option);
+        }
         $('#blai-ai-endpoint').empty().append(sites).val(aiSettings.baseUrl);
         $('#blai-ai-endpoint-help').text(provider.endpointHelp || '');
         const vertex = provider.id === 'vertexai';
@@ -293,7 +297,7 @@ export function bindAiSettingsEvents() {
                 if (connection.baseUrl === baseUrl) return;
                 label += ' · ' + new URL(connection.baseUrl).hostname;
             } else {
-                if (!Object.hasOwn(current.endpoints, selected)) return;
+                if (!Object.hasOwn(current.endpoints, selected) || getAiEndpointIssue(current.id, selected)) return;
                 label += ' · ' + current.endpoints[selected];
                 connection.baseUrl = selected;
             }

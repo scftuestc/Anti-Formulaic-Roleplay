@@ -71,6 +71,7 @@ https://github.com/scftuestc/Anti-Formulaic-Roleplay.git
 | [QwenCloud](https://docs.qwencloud.com/developer-guides/getting-started/regions) | 选「QwenCloud」和签发密钥的地域。默认新加坡。 |
 | [MiniMax 开放平台](https://platform.minimax.cn/docs/api-reference/text-openai-api) | 选「MiniMax」和密钥所属站点。M3 可开关思考，M3.1 Flash 与 M4 可调强度。若无列表，手填模型 ID。 |
 | [Kimi 开放平台](https://platform.kimi.com/docs/api/models-overview) | 选「月之暗面（Kimi）」和对应站点。K2.5、K2.6 可开关思考，K3 系列可调强度。 |
+| [智谱中国站](https://docs.bigmodel.cn/cn/coding-plan/notice/api-key-management) 或 [Z.AI 国际站](https://docs.z.ai/api-reference/llm/chat-completion) | 选「智谱 / Z.AI（GLM）」和密钥所属站点。默认中国站标准 API。列表不可用时可手填 `glm-4.7-flash`、`glm-5.2` 等对话模型。 |
 | [AI Studio 密钥](https://ai.google.dev/gemini-api/docs/api-key) | 选「Google AI Studio」。原「Gemini」预设可继续使用。 |
 | [Google Cloud OAuth 访问令牌](https://cloud.google.com/vertex-ai/generative-ai/docs/start/openai) | 选「Google Vertex AI」的项目模式，填项目 ID、区域（默认 `global`）和令牌。令牌过期后手动更新。Luker 可刷新模型，SillyTavern 请手填。 |
 | [Vertex AI Express API Key](https://cloud.google.com/vertex-ai/generative-ai/docs/start/express-mode/vertex-ai-express-mode-api-reference) | 在 Luker 选「Google Vertex AI」的 Express 模式，填密钥并手填 Gemini 模型 ID。 |
@@ -80,6 +81,8 @@ https://github.com/scftuestc/Anti-Formulaic-Roleplay.git
 **MiniMax**　中国站和国际站各自的[订阅与按量付费共用地址](https://platform.minimax.cn/docs/m-plan/other-tools)，密钥决定扣费渠道。[M Plan](https://platform.minimax.cn/docs/m-plan/faq) 面向个人交互，自动改写和批量清理建议用按量密钥。[美国托管](https://platform.minimax.io/docs/api-reference/text-openai-api)仅支持按量付费的 M4 和 M4 Highspeed。
 
 **Kimi**　[Kimi Code](https://www.kimi.com/help/kimi-code/membership-guide) 的编程会员密钥与开放平台分开使用。请勿将会员密钥填入改写模板。
+
+**GLM 计费**　两站的标准 API 可能产生按量费用。SillyTavern 还可在「接入站点」选择 [Z.AI 国际站 Coding Plan](https://docs.z.ai/devpack/tool/others)，请填写对应密钥。Luker 载入该预设时会停止请求并保留原地址。[智谱中国站 Coding Plan](https://docs.bigmodel.cn/cn/coding-plan/tool/others) 的工具名单未列出这两种宿主，模板不提供该端点。
 
 **Vertex AI**　目前支持 Google 的 Gemini 文本模型。手填示例为 `gemini-2.5-flash`，实际可用模型取决于项目和区域。凭据随连接保存在宿主设置中，请勿粘贴服务账号 JSON。
 

@@ -2,7 +2,7 @@ import { getSillyTavernContextSnapshot } from '../host/context.js';
 import { getAppContext } from '../host/appContext.js';
 import { collectAiResponseDiagnostics } from './responseDiagnostics.js';
 import { readClaudeResponsePart, readGeminiResponsePart } from './nativeResponse.js';
-import { getAiProvider, resolveAiEndpoint } from './providers.js';
+import { getAiEndpointIssue, getAiProvider, resolveAiEndpoint } from './providers.js';
 import { vertexBaseUrl, vertexOrigin } from './vertex.js';
 
 export const aiRewriteProxyEndpoint = '/api/backends/chat-completions/generate';
@@ -40,7 +40,7 @@ const isGeminiSource = source => source === 'makersuite' || source === 'vertexai
 
 export function buildAiRewriteProxyBody(requestConfig) {
     const api = requestConfig.custom_api;
-    const native = ['deepseek', 'openai', 'makersuite', 'claude', 'vertexai', 'moonshot'].includes(api.source);
+    const native = ['deepseek', 'openai', 'makersuite', 'claude', 'vertexai', 'moonshot', 'zai'].includes(api.source);
     const body = {
         type: 'quiet',
         chat_completion_source: native ? api.source : 'custom',
@@ -162,8 +162,11 @@ export async function requestAiModelListViaProxy(connection, context = getSillyT
     });
     // Luker falls back to host credentials when proxy_password is empty.
     if (!baseUrl || !apiKey.trim()) throw new Error('需要先填写 API 地址和 API Key。');
+    const issue = getAiEndpointIssue(providerId, baseUrl);
+    if (issue) throw new Error(issue);
     const { lukerSource } = getAiProvider(providerId);
-    const body = lukerSource
+    // Luker dispatches Z.AI generation natively but has no Z.AI status handler.
+    const body = lukerSource && providerId !== 'zai'
         ? { chat_completion_source: lukerSource, base_url: baseUrl, proxy_password: apiKey }
         : {
             chat_completion_source: 'custom',

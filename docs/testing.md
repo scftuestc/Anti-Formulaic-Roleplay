@@ -60,7 +60,7 @@ node --test tests/persistence.mjs
 | [ai-transport.mjs](../tests/ai-transport.mjs) | 双宿主传输、模型列表鉴权、多站点鉴权、Kimi 原生与 MiniMax、千问兼容请求、Vertex 项目及 Express 分流、助手预检、静默请求按 ID 取消且不打断主聊天 |
 | [sillytavern-lifecycle.mjs](../tests/sillytavern-lifecycle.mjs) | 后台停止事件保留主流式状态，其他或无 ID 的停止事件沿用原行为 |
 | [privacy.mjs](../tests/privacy.mjs) | 异常、日志、DOM 与通信快照中的正文和凭据脱敏，全局日志清空及 HTTP 状态保留 |
-| [luker-host.mjs](../tests/luker-host.mjs) | AI 表单与手填模型焦点、DeepSeek 输出方式、Claude、Kimi、MiniMax 和千问思考控件与站点切换、API 预设与提示词隔离、零值和流式校验、切换确认失效、模型列表路由与迟到响应、integrity |
+| [luker-host.mjs](../tests/luker-host.mjs) | AI 表单与手填模型焦点、DeepSeek 输出方式、OpenAI、Gemini、Claude、Kimi、MiniMax、GLM 和千问思考控件与站点切换、API 预设与提示词隔离、零值和流式校验、切换确认失效、模型列表路由与迟到响应、integrity |
 | [tavern-helper-boundary.mjs](../tests/tavern-helper-boundary.mjs) | Luker 不读取助手，普通宿主在本窗口或父窗口发现助手，等待就绪、超时与取消，原生按钮与脚本接口隔离 |
 | [diagnostics-clipboard.mjs](../tests/diagnostics-clipboard.mjs) | 核对复制、下载与本地版本查询的宿主来源，模拟原生复制、旧宿主回退与不可用错误 |
 | [diagnostics-export.mjs](../tests/diagnostics-export.mjs) | 日志、深度清理与 AI 上下文分别清除和导出，最近两次失败、请求白名单与原文边界、旧请求不回填、下载失败 |
@@ -198,6 +198,7 @@ node --test tests/persistence.mjs
 | Gemini 思考 | 在 AI Studio、Vertex 项目和 Express 间切换。2.5 Flash 关闭后核对零预算或 `none`，2.5 Pro 不提供关闭。3 Flash 选极低，3 Pro 验证只提供低和高两种强度。检查预设恢复、排除字段和请求诊断 |
 | Vertex AI | 项目、区域或鉴权方式改变后，即使地址与令牌相同也要丢弃旧列表。令牌过期时停止鉴权失败的批次。Express 和 SillyTavern 手填模型，Luker 分别验证两种鉴权的 JSON 与 SSE。检查通信记录不含项目或凭据 |
 | 自定义与 Claude | 切换通用、自动和手动参数匹配，确保地址、密钥和带前缀的模型 ID 不变。验证强度、提示词约束、上限字段与排除项，复核预览及深度清理分批。Claude 分别检查自适应强度、预算过小提示与兼容接口限制。 |
+| 智谱 / Z.AI | 切换中国站和国际站标准 API，检查密钥清空、手填和刷新。GLM-4.7 关闭、5.2 选高、5.3 Flash 选低，核对思考与 JSON 字段。SillyTavern 单独保存国际站 Coding Plan 预设，Luker 载入后刷新、改写和深度清理均应在发出请求前停止，不能改走标准站。 |
 | 千问 | 在百炼切换 DashScope 和业务空间，取消时原连接不变。换为 QwenCloud 后按地域重填凭据，确认套餐密钥未发出。核对 Qwen4-Max 的强度与总上限，Qwen3.5-Plus 思考时的提示词约束 JSON，以及两宿主手填模型回退。 |
 | MiniMax | 选择按量付费站点，核对 M3 开关和 M4 强度、上限字段、固定采样过滤与提示词 JSON。美国托管不应接受订阅密钥或 M3。 |
 | 接入站点 | Kimi 中国站和国际站分别刷新模型。切换时先取消再确认，检查地址、凭据清空、迟到列表与 API 预设恢复。K2.6 关闭思考，K3.2 Flash 选择极高，检查两宿主只接收可见正文。 |

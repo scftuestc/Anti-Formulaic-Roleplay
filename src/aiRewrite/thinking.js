@@ -72,6 +72,7 @@ export function kimiThinking(model) {
 }
 
 export function getThinkingOptions(settings) {
+    if (settings.providerId === 'zai') return glmThinking(settings.model);
     if (settings.providerId === 'gemini' || settings.providerId === 'vertexai') return geminiThinking(settings.model);
     if (settings.providerId === 'openai') return openAiThinking(settings.model);
     if (isQwenSite(settings.providerId)) return qwenThinking(settings.model);

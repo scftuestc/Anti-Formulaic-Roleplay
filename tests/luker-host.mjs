@@ -401,6 +401,7 @@ test('provider changes require approval to clear connection inputs and leave bot
         ['moonshot', '月之暗面（Kimi）'],
         ['minimax', 'MiniMax'],
         ['bailian', '阿里云百炼（Qwen）'], ['qwencloud', 'QwenCloud'],
+        ['zai', '智谱 / Z.AI（GLM）'],
     ]);
     assert.equal(select.value, 'custom');
     assert.equal(url.readOnly, false);
@@ -663,6 +664,54 @@ test('direct API hints distinguish subscriptions and incompatible key input neve
         assert.equal(ui.field(field).value, '');
     }
     assert.equal(fetch.mock.callCount(), 0);
+});
+
+test('GLM site selector, thinking and JSON controls follow host and model changes', async t => {
+    const { host, settings } = installFakeHost();
+    installRewriteHost(t, { luker: true }, host);
+    const ui = bindModelSettings(t);
+    await ui.input('#blai-ai-provider', 'zai', 'change');
+    const site = '#blai-ai-endpoint';
+    const coding = 'https://api.z.ai/api/coding/paas/v4';
+    assert.equal(ui.field(site).options.find(o => o.value === coding).disabled, true);
+    await ui.input(site, coding, 'change');
+    assert.equal(settings.aiRewrite.baseUrl, 'https://open.bigmodel.cn/api/paas/v4');
+    const modes = () => ui.field('#blai-ai-thinking-mode').options.map(o => o.value);
+    ui.input('#blai-ai-model-manual', 'glm-4.7-flash', 'change');
+    assert.deepEqual(modes(), ['default', 'none', 'enabled']);
+    assert.equal(ui.field('.blai-ai-json-option').hidden, true);
+    ui.input('#blai-ai-model-manual', 'glm-5.2', 'change');
+    assert.deepEqual(modes(), ['default', 'none', 'enabled', 'high', 'max']);
+    ui.input('#blai-ai-thinking-mode', 'none', 'change');
+    ui.input('#blai-ai-model-manual', 'glm-5.3-flash', 'change');
+    assert.deepEqual(modes(), ['default', 'low', 'high', 'max']);
+    assert.equal(settings.aiRewrite.thinkingMode, 'default');
+    assert.equal(ui.field('.blai-ai-json-option').hidden, false);
+    Object.assign(settings.aiRewrite, { baseUrl: coding, apiKey: 'fixture' });
+    const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ data: [] }));
+    assert.equal(await ui.refresh(), false);
+    assert.match(ui.title, /SillyTavern/);
+    assert.equal(fetch.mock.callCount(), 0);
+});
+
+test('SillyTavern explicitly selects the Z.AI Coding Plan site and never carries over a standard API key', async t => {
+    const { host, settings } = installFakeHost();
+    const getModelList = t.mock.fn(async () => ['glm-5.2', 'embedding-3']);
+    installRewriteHost(t, { hasHelper: true }, host, { getModelList });
+    const ui = bindModelSettings(t);
+    const site = '#blai-ai-endpoint';
+    const apiurl = 'https://api.z.ai/api/coding/paas/v4';
+    await ui.input('#blai-ai-provider', 'zai', 'change');
+    assert.ok(!ui.field(site).options.find(o => o.value === apiurl).disabled);
+    ui.input('#blai-ai-api-key', 'standard');
+    const change = ui.input(site, apiurl, 'change');
+    ui.click('#blai-risk-confirm-ok');
+    await change;
+    assert.equal(settings.aiRewrite.apiKey, '');
+    ui.input('#blai-ai-api-key', 'plan');
+    await ui.refresh();
+    assert.deepEqual(getModelList.mock.calls[0].arguments[0], { apiurl, key: 'plan' });
+    assert.deepEqual(settings.aiRewrite.modelOptions, ['glm-5.2']);
 });
 
 test('Kimi sites isolate keys, saved connections and pending status requests', async t => {

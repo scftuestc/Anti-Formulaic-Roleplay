@@ -6,7 +6,7 @@ import { requestAiModelListViaProxy } from './isolatedRequest.js';
 import { isLukerHost } from '../integrations/luker.js';
 import { waitForTavernHelperModelApi } from '../integrations/tavernHelper.js';
 import { normalizeAiModelOptions, syncAiApiPresetLabel } from './apiPresets.js';
-import { getAiProvider, resolveAiEndpoint } from './providers.js';
+import { getAiEndpointIssue, getAiProvider, resolveAiEndpoint } from './providers.js';
 import { getVertexIssue, vertexSettings } from './vertex.js';
 
 let aiApiCheckSequence = 0;
@@ -38,6 +38,11 @@ function checkConnection(aiSettings) {
         return null;
     }
     const { providerId, baseUrl: apiurl, apiKey: key } = resolveAiEndpoint(aiSettings);
+    const endpointIssue = getAiEndpointIssue(providerId, apiurl);
+    if (endpointIssue) {
+        setAiApiCheckState('missing', endpointIssue);
+        return null;
+    }
     if (providerId === 'vertexai') {
         if (!isLukerHost() || aiSettings.vertexAuth === 'express') {
             setAiApiCheckState('manual', '当前 Vertex AI 连接请手动填写 Gemini 模型 ID。');
