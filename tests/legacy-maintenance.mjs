@@ -167,7 +167,7 @@ test('legacy maintenance is an explicit tools action rather than an automatic he
     const events = readFileSync(new URL('../src/events.js', import.meta.url), 'utf8');
     assert.match(markup, /id="blai-legacy-composer-cleanup"/u);
     assert.match(markup, /不会在启动时自动检查/u);
-    assert.match(markup, /停用.*内置快捷键/u);
+    assert.match(markup, /确认后.*停用.*不影响内置.*按钮/u);
     assert.match(events, /#blai-legacy-composer-cleanup/u);
     assert.match(events, /requestLegacyComposerButtonCleanup\(\)/u);
 });

@@ -59,7 +59,7 @@ const responsivePageMetadata = {
     },
     tools: {
         title: '设置',
-        description: '管理规则集绑定、界面偏好、诊断和第三方集成。',
+        description: '',
     },
 };
 

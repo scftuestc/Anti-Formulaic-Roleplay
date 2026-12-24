@@ -1,47 +1,53 @@
-/* Tools/system integration page. */
-
+/* Settings follow reading order. The column minimum grows with the UI font. */
 #blai-purifier-popup .blai-tools-page {
+    --tools-line: color-mix(in srgb, var(--text-main) 11%, transparent);
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 27em), 1fr));
+    gap: 16px;
     width: 100%;
+    max-width: 1140px;
     min-width: 0;
-    display: grid;
-    align-content: start;
-    gap: 24px;
+    margin-inline: auto;
+    box-sizing: border-box;
     color: var(--text-main);
+    font-size: calc(14px * var(--blai-ui-font-scale, 1));
+    line-height: 1.5;
+    overflow-wrap: anywhere;
 }
 
-#blai-purifier-popup .blai-tools-page h2, #blai-purifier-popup .blai-tools-page p {
+#blai-purifier-popup .blai-tools-section {
+    min-width: 0;
+    padding: 16px clamp(14px, 2vw, 20px);
+    border-radius: 14px;
+    border: 1px solid var(--tools-line);
+    background: color-mix(in srgb, var(--text-main) 4%, var(--bg-surface));
+}
+
+#blai-purifier-popup .blai-tools-section h2 {
     margin: 0;
-}
-
-#blai-purifier-popup .blai-tools-columns {
-    min-width: 0;
-    display: grid;
-    grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
-    align-items: start;
-    gap: clamp(22px, 3vw, 36px);
-}
-
-#blai-purifier-popup .blai-tools-primary-column, #blai-purifier-popup .blai-tools-secondary-column, #blai-purifier-popup .blai-tools-section {
-    min-width: 0;
-}
-
-#blai-purifier-popup .blai-tools-primary-column, #blai-purifier-popup .blai-tools-secondary-column {
-    display: grid;
-    align-content: start;
-    gap: 34px;
+    color: var(--text-main);
+    font-size: calc(16px * var(--blai-ui-font-scale, 1));
+    font-weight: 700;
+    line-height: 1.45;
 }
 
 #blai-purifier-popup .blai-tools-section-header {
-    min-width: 0;
-    padding-bottom: 13px;
-    border-bottom: 1px solid var(--border-color);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--tools-line);
 }
 
-#blai-purifier-popup .blai-tools-section-header h2 {
-    color: var(--text-main);
-    font-size: calc(15px * var(--blai-ui-font-scale, 1));
-    font-weight: 760;
-    line-height: 1.3;
+#blai-purifier-popup .blai-tools-meta {
+    color: var(--text-secondary);
+    font-size: calc(13px * var(--blai-ui-font-scale, 1));
+}
+
+#blai-purifier-popup .blai-tools-meta i, #blai-purifier-popup .blai-tools-diagnostics-section i {
+    margin-right: 7px;
 }
 
 #blai-purifier-popup .blai-tools-section-header p, #blai-purifier-popup .blai-tools-header-description {
@@ -252,148 +258,123 @@
     color: var(--text-secondary);
 }
 
-#blai-purifier-popup .blai-tools-settings {
-    display: grid;
-}
-
-#blai-purifier-popup .blai-tools-setting-row, #blai-purifier-popup .blai-tools-slider-setting {
-    min-width: 0;
-    padding: 16px 0;
-}
-
 #blai-purifier-popup .blai-tools-setting-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 16px;
+    gap: 12px;
 }
 
+#blai-purifier-popup .blai-tools-section > h2 {
+    margin-bottom: 10px;
+}
+
+#blai-purifier-popup .blai-tools-settings .blai-tools-setting-row {
+    padding: 13px 0;
+}
+
+#blai-purifier-popup .blai-tools-settings > * + * {
+    border-top: 1px solid var(--tools-line);
+}
+
+#blai-purifier-popup .blai-tools-setting-copy {
+    display: grid;
+    min-width: 0;
+    gap: 3px;
+}
+
+#blai-purifier-popup .blai-tools-setting-copy strong, #blai-purifier-popup .blai-tools-slider-header strong {
+    color: var(--text-main);
+    font-size: calc(14px * var(--blai-ui-font-scale, 1));
+    font-weight: 650;
+}
+
+#blai-purifier-popup .blai-tools-setting-copy p {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: calc(13px * var(--blai-ui-font-scale, 1));
+    line-height: 1.5;
+    text-wrap: pretty;
+}
+
+#blai-purifier-popup .blai-tools-font-scale-row {
+    flex-wrap: wrap;
+}
+
+#blai-purifier-popup .blai-tools-font-scale-row .blai-tools-setting-copy {
+    flex: 1 1 10em;
+}
+
+/* Override the shared select's flexible width, including the narrow-screen rule. */
 #blai-purifier-popup .blai-tools-font-scale-row > .blai-select-box {
-    flex: 0 0 auto;
-    width: 132px;
-    min-width: 132px;
-}
-
-@media (max-width: 600px) {
-    #blai-purifier-popup .blai-tools-font-scale-row {
-        flex-wrap: wrap;
-    }
-
-    #blai-purifier-popup .blai-tools-font-scale-row > .blai-select-box {
-        width: 100%;
-        max-width: none;
-        min-width: 0;
-    }
+    flex: 0 1 9em !important;
+    width: 9em !important;
+    max-width: 100% !important;
+    height: auto !important;
+    padding: 7px 10px !important;
+    font-size: calc(13px * var(--blai-ui-font-scale, 1)) !important;
+    border-radius: 8px !important;
+    appearance: auto;
 }
 
 #blai-purifier-popup .blai-tools-slider-setting {
     display: grid;
-    gap: 13px;
-    border-top: 1px solid var(--border-color);
-}
-
-#blai-purifier-popup .blai-tools-setting-copy {
-    min-width: 0;
-    display: grid;
     gap: 4px;
+    padding-top: 13px;
 }
 
-#blai-purifier-popup .blai-tools-setting-copy > strong {
-    color: var(--text-main);
-    font-size: calc(12px * var(--blai-ui-font-scale, 1));
-    font-weight: 740;
-    line-height: 1.4;
+#blai-purifier-popup .blai-tools-diagnostics-section {
+    grid-column: 1 / -1;
 }
 
-#blai-purifier-popup .blai-tools-setting-copy > p, #blai-purifier-popup .blai-tools-setting-copy > span {
-    color: var(--text-secondary);
+#blai-purifier-popup .blai-tools-diagnostics-section h2 i {
+    color: var(--accent-color);
+}
+
+#blai-purifier-popup .blai-tools-setting-copy .blai-tools-diagnostics-privacy {
     font-size: calc(12px * var(--blai-ui-font-scale, 1));
-    line-height: 1.5;
-    text-wrap: pretty;
 }
 
 #blai-purifier-popup .blai-tools-diagnostics-action {
-    min-width: 54px;
-    min-height: 34px;
-    padding: 0 12px;
     flex: none;
-    border: 1px solid var(--accent-color);
-    border-radius: 6px;
-    background: var(--accent-color);
-    color: var(--bg-surface);
-    font: inherit;
-    font-size: calc(12px * var(--blai-ui-font-scale, 1));
-    font-weight: 740;
-    line-height: 1;
+    min-height: 38px;
+    padding: 8px 14px;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-main);
+    font-size: calc(13px * var(--blai-ui-font-scale, 1));
+    font-weight: 600;
+    line-height: 1.4;
     white-space: nowrap;
     cursor: pointer;
-    transition: background-color .16s ease, transform .12s ease;
+}
+
+#blai-purifier-popup #blai-tools-diagnostics-open {
+    background: var(--text-main);
+    border-color: var(--text-main);
+    color: var(--bg-surface);
+}
+
+#blai-purifier-popup #blai-tools-diagnostics-open i {
+    margin: 0 0 0 8px;
 }
 
 #blai-purifier-popup .blai-tools-diagnostics-action:hover {
     border-color: var(--accent-color);
-    background: color-mix(in srgb, var(--accent-color) 88%, var(--text-main));
-    color: var(--bg-surface);
+    box-shadow: 0 0 0 1px var(--accent-color);
 }
 
-#blai-purifier-popup .blai-tools-diagnostics-header {
-    padding-bottom: 0;
-    border-bottom: 0;
-}
-
-#blai-purifier-popup .blai-tools-diagnostics-section {
-    margin-top: 14px;
-}
-
-#blai-purifier-popup .blai-tools-diagnostics-entry {
-    margin-top: 14px;
-    padding-top: 13px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-    border-top: 1px solid color-mix(in srgb, var(--border-color) 82%, transparent);
-}
-
-#blai-purifier-popup .blai-tools-diagnostics-copy {
-    min-width: 0;
-    display: grid;
-    gap: 4px;
-}
-
-#blai-purifier-popup .blai-tools-diagnostics-copy > strong {
-    color: var(--text-main);
-    font-size: calc(12px * var(--blai-ui-font-scale, 1));
-    font-weight: 760;
-    line-height: 1.4;
-}
-
-#blai-purifier-popup .blai-tools-diagnostics-copy > p {
-    color: var(--text-secondary);
-    font-size: calc(12px * var(--blai-ui-font-scale, 1));
-    line-height: 1.5;
-    text-wrap: pretty;
-}
-
-#blai-purifier-popup .blai-tools-diagnostics-copy > .blai-tools-diagnostics-privacy {
-    margin-top: 2px;
-    color: color-mix(in srgb, var(--text-secondary) 86%, var(--text-main));
-    font-size: calc(9px * var(--blai-ui-font-scale, 1));
-}
-
-#blai-purifier-popup .blai-tools-diagnostics-action:active {
-    transform: translateY(1px) scale(.985);
-}
-
-#blai-purifier-popup .blai-tools-diagnostics-action:focus-visible {
-    outline: 2px solid color-mix(in srgb, var(--accent-color) 78%, transparent);
+#blai-purifier-popup .blai-tools-diagnostics-action:focus-visible,
+#blai-purifier-popup .blai-tools-font-scale-row > .blai-select-box:focus-visible {
+    outline: 2px solid var(--accent-color);
     outline-offset: 2px;
 }
 
 #blai-purifier-popup .blai-tools-switch {
-    width: 38px;
-    min-width: 38px;
-    height: 22px;
+    flex: 0 0 42px;
+    width: 42px;
+    height: 38px;
     padding: 0;
     position: relative;
     display: inline-flex;
@@ -405,25 +386,25 @@
 }
 
 #blai-purifier-popup .blai-tools-switch-track {
-    width: 38px;
-    height: 22px;
+    width: 42px;
+    height: 24px;
     position: relative;
     display: block;
     border: 1px solid var(--border-color);
     border-radius: 999px;
-    background: var(--bg-surface);
+    background: var(--switch-track);
     box-sizing: border-box;
     transition: border-color .16s ease, background-color .16s ease;
 }
 
 #blai-purifier-popup .blai-tools-switch-track > span {
-    width: 16px;
-    height: 16px;
+    width: 18px;
+    height: 18px;
     position: absolute;
     top: 2px;
     left: 2px;
     border-radius: 50%;
-    background: var(--bg-base);
+    background: var(--switch-knob);
     box-shadow: 0 1px 3px color-mix(in srgb, var(--text-main) 18%, transparent);
     transition: transform .16s ease, background-color .16s ease;
 }
@@ -434,7 +415,7 @@
 }
 
 #blai-purifier-popup .blai-tools-switch[aria-pressed="true"] .blai-tools-switch-track > span {
-    transform: translateX(16px);
+    transform: translateX(18px);
     background: var(--bg-surface);
 }
 
@@ -458,7 +439,7 @@
 #blai-purifier-popup #blai-diff-limit-value {
     flex: none;
     color: var(--accent-color);
-    font-size: calc(12px * var(--blai-ui-font-scale, 1));
+    font-size: calc(14px * var(--blai-ui-font-scale, 1));
     font-weight: 780;
     line-height: 1.4;
     font-variant-numeric: tabular-nums;
@@ -523,25 +504,16 @@
     appearance: none !important;
 }
 
-@media (max-width: 720px) {#blai-purifier-popup .blai-tools-columns {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 30px;
-}}
+@media (max-width: 600px) {
+    #blai-purifier-popup .blai-tools-page {
+        padding: 12px;
+        gap: 12px;
+    }
 
-@media (max-width: 600px) {#blai-purifier-popup .blai-tools-page {
-    gap: 20px;
-    padding: 12px 16px 84px;
-    box-sizing: border-box;
-}}
-
-@media (max-width: 600px) {#blai-purifier-popup .blai-tools-binding-item {
-    padding: 0;
-}}
-
-@media (max-width: 600px) {#blai-purifier-popup .blai-tools-binding-icon {
-    width: 30px;
-    height: 30px;
-}}
+    #blai-purifier-popup .blai-tools-font-scale-row > .blai-select-box {
+        flex-grow: 1 !important;
+    }
+}
 
 @media (max-width: 600px) {#blai-purifier-popup .blai-tools-binding-row {
     grid-template-columns: minmax(0, 1fr) 26px;
@@ -575,28 +547,12 @@
     overflow-wrap: anywhere;
 }}
 
-@media (max-width: 600px) {#blai-purifier-popup .blai-tools-secondary-column {
-    gap: 28px;
-}}
-
-@media (max-width: 600px) {#blai-purifier-popup .blai-tools-primary-column {
-    display: contents;
-}}
-
-@media (max-width: 600px) {#blai-purifier-popup .blai-tools-secondary-column {
-    order: 1;
-}}
-
-@media (max-width: 600px) {#blai-purifier-popup .blai-tools-diagnostics-section {
-    order: 3;
-}}
-
 @media (max-width: 600px) {#blai-purifier-popup .blai-tools-action-row {
     align-items: stretch;
     flex-direction: column;
     gap: 12px;
 }}
 
-@media (prefers-reduced-motion: reduce) {#blai-purifier-popup .blai-tools-binding-disclosure i, #blai-purifier-popup .blai-tools-switch-track, #blai-purifier-popup .blai-tools-switch-track > span, #blai-purifier-popup .blai-tools-diagnostics-action {
+@media (prefers-reduced-motion: reduce) {#blai-purifier-popup .blai-tools-binding-disclosure i, #blai-purifier-popup .blai-tools-switch-track, #blai-purifier-popup .blai-tools-switch-track > span {
     transition: none;
 }}

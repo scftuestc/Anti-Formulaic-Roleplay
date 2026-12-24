@@ -29,6 +29,7 @@ test('desktop and mobile navigation share titles and show the ruleset save actio
         showResponsivePage(key);
         assert.equal(fields['[data-title], #blai-responsive-title'], text);
         assert.equal(fields['#blai-preset-save.hidden'], key !== 'overview');
+        assert.equal(fields['#blai-responsive-description'] === '', key === 'tools');
     }
     const tour = readFileSync(new URL('../src/ui/tour.js', import.meta.url), 'utf8');
     assert.doesNotMatch(tour, /首页|工具页/u);
@@ -137,6 +138,24 @@ test('modal selects and the rule risk indicator have visible keyboard outlines',
 
 test('an open modal locks body scrolling', () => {
     assert.match(css, /body\.blai-modal-open\s*\{[^}]*\boverflow:\s*hidden\b/u);
+});
+
+test('settings use one responsive grid in reading order with diagnostics spanning the last row', () => {
+    const panel = markup.slice(markup.indexOf('data-page="tools"'), markup.indexOf('class="bottom-nav"'));
+    assert.deepEqual([...panel.matchAll(/<h2 id="blai-tools-([\w-]+)-title"/gu)].map(match => match[1]),
+        ['binding', 'integration', 'compatibility', 'legacy', 'diagnostics']);
+    assert.doesNotMatch(panel, /blai-tools-(?:primary-column|secondary-column|columns)/u);
+    assert.match(toolsCss, /\.blai-tools-page\s*\{[^}]*grid-template-columns:\s*repeat\(auto-fit,\s*minmax\(min\(100%,\s*\d+em\),\s*1fr\)\)/u);
+    assert.match(toolsCss, /\.blai-tools-diagnostics-section\s*\{[^}]*grid-column:\s*1\s*\/\s*-1/u);
+    assert.equal(panel.match(/诊断中心/gu)?.length, 1);
+    assert.match(panel, /不会自动读取或附加 API Key/u);
+    assert.match(panel, /输入框 AI 改写按钮/u);
+    assert.equal(panel.match(/自动保存/gu)?.length, 1);
+    for (const id of ['blai-ui-font-scale', 'blai-diff-font-scale', 'blai-diff-limit-input']) {
+        assert.ok(panel.includes('for="' + id + '"') && panel.includes('id="' + id + '"'), id);
+    }
+    assert.match(toolsCss, /\.blai-tools-font-scale-row\s*\{[^}]*flex-wrap:\s*wrap/u);
+    assert.doesNotMatch(toolsCss, /font-size:\s*(?:calc\()?9px/u);
 });
 
 test('mobile tools stack cleanup and diagnostics buttons below their descriptions', () => {

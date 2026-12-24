@@ -100,12 +100,12 @@ async function cleanupLegacyComposerButtonScript(helper) {
 }
 
 export async function requestLegacyComposerButtonCleanup(confirm = confirmAction) {
-    if (!await confirm('将检查酒馆助手的全局脚本库，删除本插件的旧「AI 改写」脚本，包括仅停用了脚本或按钮的副本。改过内容、名称或数据的脚本会保留。此操作无法撤销，不影响内置快捷键。是否继续？')) {
+    if (!await confirm('将检查酒馆助手的全局脚本库，删除本插件的旧「AI 改写」脚本，包括仅停用了脚本或按钮的副本。改过内容、名称或数据的脚本会保留。此操作无法撤销，不影响内置改写按钮。是否继续？')) {
         return { status: 'cancelled', removed: 0 };
     }
     const helper = await waitForTavernHelperScriptApi();
     if (!helper) {
-        showToast('无法清理旧输入框脚本', '请在 SillyTavern 中启用或更新酒馆助手后重试。内置快捷键不受影响。');
+        showToast('无法清理旧输入框脚本', '请在 SillyTavern 中启用或更新酒馆助手后重试。内置改写按钮不受影响。');
         return { status: 'unavailable', removed: 0 };
     }
     let result;
@@ -118,7 +118,7 @@ export async function requestLegacyComposerButtonCleanup(confirm = confirmAction
     }
     switch (result.status) {
         case 'cleaned':
-            showToast('旧输入框脚本清理完成', `已清理 ${result.removed} 个旧脚本，内置快捷键不受影响。`);
+            showToast('旧输入框脚本清理完成', `已清理 ${result.removed} 个旧脚本，内置改写按钮不受影响。`);
             break;
         case 'unchanged':
             showToast('未发现需要清理的旧输入框脚本', '已保留与旧版模板不匹配的脚本。');
@@ -130,7 +130,7 @@ export async function requestLegacyComposerButtonCleanup(confirm = confirmAction
             showToast('无法确认清理结果', '更新后未能重新读取脚本库，请在酒馆助手中核对。');
             break;
         case 'failed':
-            showToast('旧输入框脚本清理失败', '未能确认旧脚本已清除，请检查酒馆助手的全局脚本库。内置快捷键不受影响。');
+            showToast('旧输入框脚本清理失败', '未能确认旧脚本已清除，请检查酒馆助手的全局脚本库。内置改写按钮不受影响。');
             break;
     }
     return result;

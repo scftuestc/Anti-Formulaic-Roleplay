@@ -420,172 +420,149 @@
                     </section>
                     <section class="page-panel" data-page="tools">
                         <div class="blai-tools-page">
-                            <div class="blai-tools-columns">
-                                <main class="blai-tools-primary-column">
-                                    <section class="blai-tools-section" aria-labelledby="blai-tools-binding-title">
-                                        <header class="blai-tools-section-header blai-tools-binding-header">
-                                            <div>
-                                                <h2 id="blai-tools-binding-title">规则集绑定</h2>
-                                                <div class="blai-tools-header-description">
-                                                    <p>配置角色或对话补全预设使用的规则集。</p>
-                                                    <span class="blai-tools-warning-badge"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i>角色与补全互斥</span>
-                                                </div>
-                                            </div>
-                                        </header>
-
-                                        <div class="blai-tools-binding-list" aria-label="规则集绑定层级">
-                                            <div class="blai-tools-binding-item">
-                                                <div class="blai-tools-binding-row">
-                                                    <button type="button" class="blai-tools-binding-main-action" id="blai-default-toggle">
-                                                        <span class="blai-tools-binding-copy">
-                                                            <span class="blai-tools-binding-title"><span class="blai-tools-binding-icon" aria-hidden="true"><i class="fas fa-globe"></i></span><strong>全局默认规则集</strong></span>
-                                                            <span class="blai-tools-binding-value"><span class="blai-tools-binding-description">作为未命中角色或补全绑定时的默认规则集。</span><span class="blai-tools-binding-current-value">当前设置：<strong id="blai-tools-global-preset">无</strong></span></span>
-                                                        </span>
-                                                    </button>
-                                                </div>
-                                            </div>
-                                            <div class="blai-tools-binding-item">
-                                                <div class="blai-tools-binding-row">
-                                                    <button type="button" class="blai-tools-binding-main-action" id="blai-bind-current-character">
-                                                        <span class="blai-tools-binding-copy">
-                                                            <span class="blai-tools-binding-title"><span class="blai-tools-binding-icon" aria-hidden="true"><i class="fas fa-user"></i></span><strong>当前角色</strong></span>
-                                                            <span class="blai-tools-binding-value"><span class="blai-tools-binding-context-value">当前角色：<strong id="blai-tools-character-context">无</strong></span><span class="blai-tools-binding-current-value">当前绑定：<strong id="blai-tools-character-binding">未绑定</strong></span></span>
-                                                        </span>
-                                                    </button>
-                                                    <button type="button" class="blai-tools-binding-disclosure" data-blai-binding-disclosure aria-expanded="false" aria-controls="blai-tools-character-detail" aria-label="展开当前角色详情"><i class="fas fa-chevron-down" aria-hidden="true"></i></button>
-                                                </div>
-                                                <div id="blai-tools-character-detail" class="blai-tools-binding-detail" hidden>
-                                                    <div id="blai-tools-character-detail-list" class="blai-tools-binding-detail-list"></div>
-                                                </div>
-                                            </div>
-                                            <div class="blai-tools-binding-item">
-                                                <div class="blai-tools-binding-row">
-                                                    <button type="button" class="blai-tools-binding-main-action" id="blai-bind-current-chat-preset">
-                                                        <span class="blai-tools-binding-copy">
-                                                            <span class="blai-tools-binding-title"><span class="blai-tools-binding-icon" aria-hidden="true"><i class="fas fa-comments"></i></span><strong>对话补全预设</strong></span>
-                                                            <span class="blai-tools-binding-value"><span class="blai-tools-binding-context-value">当前补全预设：<strong id="blai-tools-chat-context">无</strong></span><span class="blai-tools-binding-current-value">当前绑定：<strong id="blai-tools-chat-binding">未绑定</strong></span></span>
-                                                        </span>
-                                                    </button>
-                                                    <button type="button" class="blai-tools-binding-disclosure" data-blai-binding-disclosure aria-expanded="false" aria-controls="blai-tools-chat-detail" aria-label="展开对话补全预设详情"><i class="fas fa-chevron-down" aria-hidden="true"></i></button>
-                                                </div>
-                                                <div id="blai-tools-chat-detail" class="blai-tools-binding-detail" hidden>
-                                                    <div id="blai-tools-chat-detail-list" class="blai-tools-binding-detail-list"></div>
-                                                </div>
-                                            </div>
+                            <section class="blai-tools-section" aria-labelledby="blai-tools-binding-title">
+                                <header class="blai-tools-section-header blai-tools-binding-header">
+                                    <div>
+                                        <h2 id="blai-tools-binding-title">规则集绑定</h2>
+                                        <div class="blai-tools-header-description">
+                                            <p>配置角色或对话补全预设使用的规则集。</p>
+                                            <span class="blai-tools-warning-badge"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i>角色与补全互斥</span>
                                         </div>
-                                    </section>
-                                </main>
+                                    </div>
+                                </header>
 
-                                <aside class="blai-tools-secondary-column">
-                                    <section class="blai-tools-section" aria-labelledby="blai-tools-integration-title">
-                                        <header class="blai-tools-section-header">
-                                            <h2 id="blai-tools-integration-title">界面集成</h2>
-                                            <p>调整当前配置在应用中的界面呈现方式。</p>
-                                        </header>
-                                        <div class="blai-tools-settings">
-                                            <div class="blai-tools-setting-row">
-                                                <div class="blai-tools-setting-copy">
-                                                    <strong>输入框 AI 改写快捷键</strong>
-                                                    <p>在输入框区域显示内置的「AI 改写」按钮，点击可改写最近一条助手回复。显示按钮无需安装额外脚本。</p>
-                                                </div>
-                                                <button id="blai-composer-button-toggle" type="button" class="blai-tools-switch" aria-pressed="false" aria-label="输入框 AI 改写快捷键">
-                                                    <span class="blai-tools-switch-track" aria-hidden="true"><span></span></span>
-                                                    <span class="blai-tools-switch-state">关闭</span>
-                                                </button>
-                                            </div>
-
-                                            <div class="blai-tools-setting-row blai-tools-font-scale-row">
-                                                <div class="blai-tools-setting-copy">
-                                                    <label for="blai-ui-font-scale"><strong>界面字号</strong></label>
-                                                    <p>调整插件页面和编辑弹窗的文字大小，不影响前文透视。自动保存，100% 为标准大小。</p>
-                                                </div>
-                                                <select id="blai-ui-font-scale" class="blai-select-box" aria-label="界面字号">
-                                                    <option value="1">100% 标准</option>
-                                                    <option value="1.1">110%</option>
-                                                    <option value="1.2">120%</option>
-                                                    <option value="1.3">130%</option>
-                                                    <option value="1.4">140%</option>
-                                                    <option value="1.5">150%</option>
-                                                    <option value="1.6">160%</option>
-                                                </select>
-                                            </div>
-                                            <div class="blai-tools-setting-row blai-tools-font-scale-row">
-                                                <div class="blai-tools-setting-copy">
-                                                    <label for="blai-diff-font-scale"><strong>前文透视字号</strong></label>
-                                                    <p>单独调整净化前文透视窗口的文字大小，不影响界面字号。自动保存，100% 为标准大小。</p>
-                                                </div>
-                                                <select id="blai-diff-font-scale" class="blai-select-box" aria-label="前文透视字号">
-                                                    <option value="1">100% 标准</option>
-                                                    <option value="1.1">110%</option>
-                                                    <option value="1.2">120%</option>
-                                                    <option value="1.3">130%</option>
-                                                    <option value="1.4">140%</option>
-                                                    <option value="1.5">150%</option>
-                                                    <option value="1.6">160%</option>
-                                                </select>
-                                            </div>
-                                            <label class="blai-tools-slider-setting" for="blai-diff-limit-input">
-                                                <span class="blai-tools-slider-header">
-                                                    <span class="blai-tools-setting-copy">
-                                                        <strong>净化结果楼层数</strong>
-                                                        <span>设置查看插件净化结果的楼层数量。</span>
-                                                    </span>
-                                                    <output id="blai-diff-limit-value" for="blai-diff-limit-input">5 条</output>
+                                <div class="blai-tools-binding-list" aria-label="规则集绑定层级">
+                                    <div class="blai-tools-binding-item">
+                                        <div class="blai-tools-binding-row">
+                                            <button type="button" class="blai-tools-binding-main-action" id="blai-default-toggle">
+                                                <span class="blai-tools-binding-copy">
+                                                    <span class="blai-tools-binding-title"><span class="blai-tools-binding-icon" aria-hidden="true"><i class="fas fa-globe"></i></span><strong>全局默认规则集</strong></span>
+                                                    <span class="blai-tools-binding-value"><span class="blai-tools-binding-description">作为未命中角色或补全绑定时的默认规则集。</span><span class="blai-tools-binding-current-value">当前设置：<strong id="blai-tools-global-preset">无</strong></span></span>
                                                 </span>
-                                                <input type="range" id="blai-diff-limit-input" data-blai-local-escape min="1" max="20" step="1" aria-label="净化结果楼层数">
-                                            </label>
+                                            </button>
                                         </div>
-                                    </section>
+                                    </div>
+                                    <div class="blai-tools-binding-item">
+                                        <div class="blai-tools-binding-row">
+                                            <button type="button" class="blai-tools-binding-main-action" id="blai-bind-current-character">
+                                                <span class="blai-tools-binding-copy">
+                                                    <span class="blai-tools-binding-title"><span class="blai-tools-binding-icon" aria-hidden="true"><i class="fas fa-user"></i></span><strong>当前角色</strong></span>
+                                                    <span class="blai-tools-binding-value"><span class="blai-tools-binding-context-value">当前角色：<strong id="blai-tools-character-context">无</strong></span><span class="blai-tools-binding-current-value">当前绑定：<strong id="blai-tools-character-binding">未绑定</strong></span></span>
+                                                </span>
+                                            </button>
+                                            <button type="button" class="blai-tools-binding-disclosure" data-blai-binding-disclosure aria-expanded="false" aria-controls="blai-tools-character-detail" aria-label="展开当前角色详情"><i class="fas fa-chevron-down" aria-hidden="true"></i></button>
+                                        </div>
+                                        <div id="blai-tools-character-detail" class="blai-tools-binding-detail" hidden>
+                                            <div id="blai-tools-character-detail-list" class="blai-tools-binding-detail-list"></div>
+                                        </div>
+                                    </div>
+                                    <div class="blai-tools-binding-item">
+                                        <div class="blai-tools-binding-row">
+                                            <button type="button" class="blai-tools-binding-main-action" id="blai-bind-current-chat-preset">
+                                                <span class="blai-tools-binding-copy">
+                                                    <span class="blai-tools-binding-title"><span class="blai-tools-binding-icon" aria-hidden="true"><i class="fas fa-comments"></i></span><strong>对话补全预设</strong></span>
+                                                    <span class="blai-tools-binding-value"><span class="blai-tools-binding-context-value">当前补全预设：<strong id="blai-tools-chat-context">无</strong></span><span class="blai-tools-binding-current-value">当前绑定：<strong id="blai-tools-chat-binding">未绑定</strong></span></span>
+                                                </span>
+                                            </button>
+                                            <button type="button" class="blai-tools-binding-disclosure" data-blai-binding-disclosure aria-expanded="false" aria-controls="blai-tools-chat-detail" aria-label="展开对话补全预设详情"><i class="fas fa-chevron-down" aria-hidden="true"></i></button>
+                                        </div>
+                                        <div id="blai-tools-chat-detail" class="blai-tools-binding-detail" hidden>
+                                            <div id="blai-tools-chat-detail-list" class="blai-tools-binding-detail-list"></div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </section>
 
-                                    <section class="blai-tools-section" aria-labelledby="blai-tools-compatibility-title">
-                                        <header class="blai-tools-section-header">
-                                            <h2 id="blai-tools-compatibility-title">扩展兼容</h2>
-                                            <p>控制本插件与其他 SillyTavern 扩展的自动联动。</p>
-                                        </header>
-                                        <div class="blai-tools-settings">
-                                            <div class="blai-tools-setting-row">
-                                                <div class="blai-tools-setting-copy">
-                                                    <strong>Shujuku 数据库自动净化</strong>
-                                                    <p>在 Shujuku 自动写入数据库后，同步应用当前的程序净化规则。仅在使用 Shujuku 数据库时需要。</p>
-                                                </div>
-                                                <button id="blai-shujuku-auto-rewrite-toggle" type="button" class="blai-tools-switch" aria-pressed="false" aria-label="开启 Shujuku 数据库自动净化" title="开启 Shujuku 数据库自动净化">
-                                                    <span class="blai-tools-switch-track" aria-hidden="true"><span></span></span>
-                                                    <span class="blai-tools-switch-state">关闭</span>
-                                                </button>
-                                            </div>
+                            <section class="blai-tools-section" aria-labelledby="blai-tools-integration-title">
+                                <header class="blai-tools-section-header">
+                                    <h2 id="blai-tools-integration-title">界面集成</h2>
+                                    <span class="blai-tools-meta"><i class="fas fa-circle-check" aria-hidden="true"></i>自动保存</span>
+                                </header>
+                                <div class="blai-tools-settings">
+                                    <div class="blai-tools-setting-row">
+                                        <div class="blai-tools-setting-copy">
+                                            <strong>输入框 AI 改写按钮</strong>
+                                            <p>改写最近一条助手回复，无需额外脚本。</p>
                                         </div>
-                                    </section>
+                                        <button id="blai-composer-button-toggle" type="button" class="blai-tools-switch" aria-pressed="false" aria-label="输入框 AI 改写按钮">
+                                            <span class="blai-tools-switch-track" aria-hidden="true"><span></span></span>
+                                            <span class="blai-tools-switch-state">关闭</span>
+                                        </button>
+                                    </div>
 
-                                    <section class="blai-tools-section" aria-labelledby="blai-tools-legacy-title">
-                                        <header class="blai-tools-section-header">
-                                            <h2 id="blai-tools-legacy-title">旧版维护</h2>
-                                            <p>仅供从旧版升级的 SillyTavern 用户使用。插件不会在启动时自动检查脚本库。</p>
-                                        </header>
-                                        <div class="blai-tools-settings">
-                                            <div class="blai-tools-setting-row blai-tools-action-row">
-                                                <div class="blai-tools-setting-copy">
-                                                    <strong>旧输入框脚本</strong>
-                                                    <p>旧版曾通过酒馆助手显示「AI 改写」按钮。确认后可清理旧脚本，包括已停用的副本，不影响内置快捷键。</p>
-                                                </div>
-                                                <button id="blai-legacy-composer-cleanup" type="button" class="blai-tools-diagnostics-action">检查并清理</button>
-                                            </div>
+                                    <div class="blai-tools-setting-row blai-tools-font-scale-row">
+                                        <div class="blai-tools-setting-copy">
+                                            <label for="blai-ui-font-scale"><strong>界面字号</strong></label>
+                                            <p>用于插件页面和编辑弹窗。</p>
                                         </div>
-                                    </section>
-                                </aside>
-                            </div>
+                                        <select id="blai-ui-font-scale" class="blai-select-box" aria-label="界面字号">
+                                            <option value="1">100% 标准</option>
+                                            <option value="1.1">110%</option>
+                                            <option value="1.2">120%</option>
+                                            <option value="1.3">130%</option>
+                                            <option value="1.4">140%</option>
+                                            <option value="1.5">150%</option>
+                                            <option value="1.6">160%</option>
+                                        </select>
+                                    </div>
+                                    <div class="blai-tools-setting-row blai-tools-font-scale-row">
+                                        <div class="blai-tools-setting-copy">
+                                            <label for="blai-diff-font-scale"><strong>前文透视字号</strong></label>
+                                            <p>仅影响前文透视窗口。</p>
+                                        </div>
+                                        <select id="blai-diff-font-scale" class="blai-select-box" aria-label="前文透视字号">
+                                            <option value="1">100% 标准</option>
+                                            <option value="1.1">110%</option>
+                                            <option value="1.2">120%</option>
+                                            <option value="1.3">130%</option>
+                                            <option value="1.4">140%</option>
+                                            <option value="1.5">150%</option>
+                                            <option value="1.6">160%</option>
+                                        </select>
+                                    </div>
+                                    <label class="blai-tools-slider-setting" for="blai-diff-limit-input">
+                                        <span class="blai-tools-slider-header">
+                                            <strong>净化结果楼层数</strong>
+                                            <output id="blai-diff-limit-value" for="blai-diff-limit-input">5 条</output>
+                                        </span>
+                                        <input type="range" id="blai-diff-limit-input" data-blai-local-escape min="1" max="20" step="1" aria-label="净化结果楼层数">
+                                    </label>
+                                </div>
+                            </section>
+
+                            <section class="blai-tools-section" aria-labelledby="blai-tools-compatibility-title">
+                                <h2 id="blai-tools-compatibility-title">扩展兼容</h2>
+                                <div class="blai-tools-setting-row">
+                                    <div class="blai-tools-setting-copy">
+                                        <strong>Shujuku 数据库自动净化</strong>
+                                        <p>Shujuku 写入数据后，应用当前程序净化规则。</p>
+                                    </div>
+                                    <button id="blai-shujuku-auto-rewrite-toggle" type="button" class="blai-tools-switch" aria-pressed="false" aria-label="开启 Shujuku 数据库自动净化" title="开启 Shujuku 数据库自动净化">
+                                        <span class="blai-tools-switch-track" aria-hidden="true"><span></span></span>
+                                        <span class="blai-tools-switch-state">关闭</span>
+                                    </button>
+                                </div>
+                            </section>
+
+                            <section class="blai-tools-section" aria-labelledby="blai-tools-legacy-title">
+                                <h2 id="blai-tools-legacy-title">旧版维护</h2>
+                                <div class="blai-tools-setting-row blai-tools-action-row">
+                                    <div class="blai-tools-setting-copy">
+                                        <strong>旧输入框脚本</strong>
+                                        <p>仅供从旧版升级的 SillyTavern 用户使用，不会在启动时自动检查。确认后清理匹配的旧脚本（含已停用副本），不影响内置改写按钮。</p>
+                                    </div>
+                                    <button id="blai-legacy-composer-cleanup" type="button" class="blai-tools-diagnostics-action">检查并清理</button>
+                                </div>
+                            </section>
 
                             <section class="blai-tools-section blai-tools-diagnostics-section" aria-labelledby="blai-tools-diagnostics-title">
-                                <header class="blai-tools-section-header blai-tools-diagnostics-header">
-                                    <h2 id="blai-tools-diagnostics-title">诊断</h2>
-                                    <p>集中查看本插件的本地诊断信息。</p>
-                                </header>
-                                <div class="blai-tools-diagnostics-entry blai-tools-action-row">
-                                    <div class="blai-tools-diagnostics-copy">
-                                        <strong>诊断中心</strong>
+                                <div class="blai-tools-setting-row blai-tools-action-row">
+                                    <div class="blai-tools-setting-copy">
+                                        <h2 id="blai-tools-diagnostics-title"><i class="fas fa-wave-square" aria-hidden="true"></i>诊断中心</h2>
                                         <p>查看运行日志、AI 上下文和深度清理诊断。</p>
-                                        <p class="blai-tools-diagnostics-privacy">不会自动读取或附加 API Key、聊天内容、提示词、AI 回复、角色卡正文或世界书正文。</p>
+                                        <p class="blai-tools-diagnostics-privacy"><i class="fas fa-shield-halved" aria-hidden="true"></i>不会自动读取或附加 API Key、聊天内容、提示词、AI 回复、角色卡正文或世界书正文。</p>
                                     </div>
-                                    <button id="blai-tools-diagnostics-open" class="blai-tools-diagnostics-action" type="button">打开</button>
+                                    <button id="blai-tools-diagnostics-open" class="blai-tools-diagnostics-action" type="button">打开<i class="fas fa-arrow-right" aria-hidden="true"></i></button>
                                 </div>
                             </section>
                         </div>

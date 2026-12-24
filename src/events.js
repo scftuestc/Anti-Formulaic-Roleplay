@@ -104,7 +104,7 @@ export function bindEvents() {
         const enabled = settings.showComposerAiRewriteButton === true;
         $('#blai-composer-button-toggle')
             .attr('aria-pressed', String(enabled))
-            .attr('title', enabled ? '关闭输入框 AI 改写快捷键' : '开启输入框 AI 改写快捷键')
+            .attr('title', enabled ? '关闭输入框 AI 改写按钮' : '开启输入框 AI 改写按钮')
             .find('.blai-tools-switch-state')
             .text(enabled ? '开启' : '关闭');
     };
