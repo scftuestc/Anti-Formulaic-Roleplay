@@ -4,6 +4,7 @@ import { isRecord } from '../util/primitives.js';
 import { resolveCustomProfile } from './customProfile.js';
 import { isQwenSite, qwenThinking } from './qwen.js';
 import { geminiThinking } from './geminiThinking.js';
+import { glmThinking } from './glm.js';
 
 export const thinkingLabels = {
     default: '接口默认', off: '关闭', none: '关闭', enabled: '开启', minimal: '极低',
@@ -80,6 +81,7 @@ export function getThinkingOptions(settings) {
         const { id, model } = resolveCustomProfile(settings);
         if (id === 'minimax') return miniMaxThinking(model);
         if (id === 'moonshot') return kimiThinking(model);
+        if (id === 'zai') return glmThinking(model);
         if (id === 'anthropic') return claudeThinking(model, false);
         if (id === 'deepseek') return { modes: ['default', 'none', 'low', 'high', 'max'], help: '通过 thinking 和 reasoning_effort 控制思考。' };
         if (id === 'qwen') return qwenThinking(model);

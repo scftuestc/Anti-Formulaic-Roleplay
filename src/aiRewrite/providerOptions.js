@@ -6,6 +6,7 @@ import { applyClaudeThinking, kimiThinking, miniMaxThinking } from './thinking.j
 import { isRecord } from '../util/primitives.js';
 import { applyQwenOptions } from './qwen.js';
 import { applyGeminiThinking } from './geminiThinking.js';
+import { applyGlmOptions } from './glm.js';
 
 function applyOpenAiLimit(api, excluded) {
     const extra = api.custom_include_body;
@@ -167,6 +168,7 @@ const policies = {
     anthropic: applyAnthropicOptions,
     moonshot: applyKimiOptions,
     minimax: applyMiniMaxOptions,
+    zai: applyGlmOptions,
     qwen: applyQwenOptions,
     bailian: applyQwenSiteOptions,
     qwencloud: applyQwenSiteOptions,
@@ -177,6 +179,7 @@ export function applyProviderOptions(api, settings, native) {
     const custom = provider.id === 'custom';
     const modes = getAiProviderModes(settings);
     const profile = custom ? resolveCustomProfile(settings) : provider;
+    const model = custom ? profile.model : api.model;
     if (custom && profile.id === 'raw' && modes.jsonMode !== 'prompt' && modes.customTokenField === 'auto'
         && ['off', 'default'].includes(modes.thinkingMode)) return;
     const vertexChat = provider.id === 'vertexai' && settings.vertexAuth !== 'express';
@@ -187,7 +190,7 @@ export function applyProviderOptions(api, settings, native) {
         delete extra[field];
         excluded.delete(field);
     }
-    if (modes.jsonMode === 'prompt' || promptOnly(profile.id)) {
+    if (modes.jsonMode === 'prompt' || promptOnly(profile.id, model)) {
         delete extra.response_format;
         if (api.source === 'custom') excluded.add('response_format');
     }
@@ -199,7 +202,6 @@ export function applyProviderOptions(api, settings, native) {
         modes.customTokenField = 'omit';
     }
     if (modes.customTokenField !== 'auto') applyCustomLimit(api, excluded, modes.customTokenField);
-    const model = custom ? profile.model : api.model;
     const unsupported = custom && profile.id === 'deepseek'
         ? filterDeepSeekSampling(api, extra.thinking?.type !== 'disabled', model)
         : policies[profile.id]?.(api, excluded, modes, model) ?? [];

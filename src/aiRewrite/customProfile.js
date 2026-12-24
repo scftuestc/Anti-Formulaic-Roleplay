@@ -1,11 +1,12 @@
 // Profiles affect only the body of an OpenAI-compatible custom request.
 // Match a copy of the model name. The address, credentials and wire ID never change.
 import { isRecord } from '../util/primitives.js';
+import { glmJsonOutput } from './glm.js';
 
 export const customProfiles = {
     raw: '通用（保留原参数）', auto: '按模型名匹配', openai: 'OpenAI', deepseek: 'DeepSeek',
     gemini: 'Gemini', anthropic: 'Claude', openrouter: 'OpenRouter', qwen: 'Qwen',
-    moonshot: 'Kimi', minimax: 'MiniMax',
+    moonshot: 'Kimi', minimax: 'MiniMax', zai: 'GLM',
 };
 
 export function customProfileId(settings) {
@@ -44,6 +45,7 @@ export function resolveCustomProfile(settings) {
         else if (/^claude-/.test(model)) id = 'anthropic';
         else if (/^kimi-k[23]/.test(model)) id = 'moonshot';
         else if (/^minimax-m\d/.test(model)) id = 'minimax';
+        else if (/^glm-(?:[45]|z1)/.test(model)) id = 'zai';
         else if (/^qwen(?:[34]|-(?:flash|plus|max|turbo))/.test(model)) id = 'qwen';
         else id = 'raw';
     }
@@ -69,6 +71,6 @@ export function applyCustomThinking(extra, excluded, id, mode) {
     if (!excluded.has('reasoning_effort')) extra.reasoning_effort = mode;
 }
 
-export function promptOnly(profile) {
-    return profile === 'anthropic' || profile === 'minimax';
+export function promptOnly(profile, model) {
+    return profile === 'anthropic' || profile === 'minimax' || (profile === 'zai' && !glmJsonOutput(model));
 }

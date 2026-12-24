@@ -91,9 +91,10 @@ https://github.com/scftuestc/Anti-Formulaic-Roleplay.git
 
 「OpenAI 兼容」表示请求格式，密钥仍由所选供应商提供。使用中转或自建服务时，选「自定义」并填写支持 OpenAI 对话补全的服务地址。
 
-**自定义连接的参数匹配**　默认「通用」保留原参数。选择「按模型名匹配」可识别 GPT 和 o 系列、DeepSeek、Gemini、Claude、Kimi、MiniMax 及部分 Qwen 型号，无法识别时回到通用。匹配只影响请求参数，不更换服务地址、密钥或模型 ID。中转使用别名时，可以手动选择参数格式。
+**自定义连接的参数匹配**　默认「通用」保留原参数。选择「按模型名匹配」可识别 GPT 和 o 系列、DeepSeek、Gemini、Claude、Kimi、MiniMax、GLM 及部分 Qwen 型号，无法识别时回到通用。匹配只影响请求参数，不更换服务地址、密钥或模型 ID。中转使用别名时，可以手动选择参数格式。
 
 - 例如，中转模型名为 `gateway/deepseek-v4-pro` 时，选择自动匹配后即可设置思考强度。服务不接受 JSON Object 时，改选「提示词约束 JSON」。
+- [GLM 思考模式](https://docs.z.ai/guides/capabilities/thinking)按型号匹配。GLM-4.5 至 4.7、5 和 5.1 可开关思考，5.2 还可选高或最高。5.3 和 5.4 始终思考，可选低、高、最高。5.3 以前使用提示词约束 JSON。
 - 通用模式通过 `reasoning_effort` 传递强度。使用 OpenRouter 的 `reasoning.effort` 时手选「OpenRouter」。Qwen 按型号提供开关或强度选项，选择强度会替换手填的思考预算。旧型号思考时若不支持 JSON Object，预览会显示「提示词约束 JSON」。以服务实际支持的字段为准。
 - 选「接口默认」保留手填的思考参数。选择具体档位会替换冲突的思考字段。设置随 API 预设保存。
 - 「输出上限字段」默认跟随参数匹配。中转只接受特定字段时，选 `max_tokens` 或 `max_completion_tokens`，同名附加值优先于 Max Tokens。排除所选字段、填 0 且没有同名附加值，或选择「不发送上限」时，两种字段都会省略。Claude 预算型思考需要明确的输出上限。

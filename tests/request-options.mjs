@@ -538,6 +538,48 @@ test('custom profiles map compatible thinking controls, honor exclusions and lea
     assert.deepEqual(config('alias', { customProfile: 'raw', excludedParameters: 'reasoning_effort' }).custom_include_body, { seed: 0 });
 });
 
+test('custom GLM profiles use supported thinking fields without changing the gateway or model name', () => {
+    const ai = { ...connection, providerId: 'custom', customProfile: 'auto', maxTokens: 1234,
+        additionalParameters: '{"thinking":{"type":"disabled"},"reasoning_effort":"medium","enable_thinking":false,"top_k":8}' };
+    const api = (model, thinkingMode, patch) => buildAiRewriteGenerateRawConfig('P', { ...ai, model, thinkingMode, ...patch }).custom_api;
+    const older = api('gateway/GLM-4.7-Flash:free', 'enabled');
+    assert.equal(older.model, 'gateway/GLM-4.7-Flash:free');
+    assert.equal(older.apiurl, connection.baseUrl);
+    assert.equal(older.key, connection.apiKey);
+    assert.equal(older.max_tokens, 1234);
+    assert.deepEqual(older.custom_include_body, { thinking: { type: 'enabled' } });
+    for (const key of ['top_k', 'presence_penalty', 'frequency_penalty', 'response_format', 'reasoning_effort']) {
+        assert.ok(older.custom_exclude_body.includes(key));
+    }
+    assert.deepEqual(api('glm-4-plus', 'enabled').custom_include_body, {});
+    assert.deepEqual(api('glm-5.1', 'none').custom_include_body, { thinking: { type: 'disabled' } });
+    assert.deepEqual(api('glm-5.2', 'max').custom_include_body, { thinking: { type: 'enabled' }, reasoning_effort: 'max' });
+    assert.deepEqual(api('glm-5.2', 'none').custom_include_body, { thinking: { type: 'disabled' } });
+    const json = { response_format: { type: 'json_object' } };
+    assert.deepEqual(api('glm-5.3-flash', 'none').custom_include_body, json);
+    const current = api('glm-5.4', 'low', { customProfile: 'zai' });
+    assert.deepEqual(current.custom_include_body, { ...json, reasoning_effort: 'low' });
+    assert.equal(snapshotAiRequestSettings(current).thinkingMode, 'low');
+    assert.deepEqual(api('glm-5.4', 'high', { excludedParameters: 'reasoning_effort', jsonMode: 'prompt' }).custom_include_body, {});
+    assert.deepEqual(api('glm-5.2', 'high', { excludedParameters: 'thinking,reasoning_effort' }).custom_include_body, {});
+    assert.match(formatAiSamplingPreview({ ...ai, model: 'glm-5.2', thinkingMode: 'high' }), /提示词约束 JSON.*思考 高/u);
+});
+
+test('GLM sampling uses two decimals, accepts zero temperature and respects do_sample and exclusions', () => {
+    const ai = { ...connection, providerId: 'custom', customProfile: 'auto', model: 'glm-5.1', temperature: 2, topP: 0 };
+    const api = patch => buildAiRewriteGenerateRawConfig('P', { ...ai, ...patch }).custom_api;
+    assert.equal(api().temperature, 1);
+    assert.equal(api().top_p, 0.01);
+    assert.equal(api({ temperature: 0 }).temperature, 0);
+    const manual = api({ additionalParameters: '{"top_p":0.876,"temperature":1.8,"thinking":{"type":"enabled"}}' });
+    assert.deepEqual(manual.custom_include_body, { temperature: 1, top_p: 0.88, thinking: { type: 'enabled' } });
+    const fixed = api({ additionalParameters: '{"do_sample":false,"temperature":0.5}' });
+    assert.deepEqual(fixed.custom_include_body, { do_sample: false });
+    assert.equal(fixed.temperature, undefined);
+    assert.ok(fixed.custom_exclude_body.includes('top_p'));
+    assert.deepEqual(api({ customTokenField: 'max_completion_tokens', maxTokens: 64 }).custom_include_body, { max_completion_tokens: 64 });
+});
+
 test('official API connections reject recognizable subscription credentials without retargeting existing custom connections', t => {
     installRewriteHost(t, { luker: true });
     for (const providerId of ['deepseek', 'openai', 'gemini', 'vertexai', 'anthropic', 'moonshot', 'minimax', 'bailian', 'qwencloud']) {

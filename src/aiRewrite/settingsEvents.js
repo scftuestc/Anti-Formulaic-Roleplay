@@ -69,13 +69,14 @@ export function bindAiSettingsEvents() {
     const syncProviderOptions = (aiSettings) => {
         const provider = getAiProvider(aiSettings.providerId);
         const custom = provider.id === 'custom';
-        const profile = custom ? resolveCustomProfile(aiSettings).id : provider.id;
+        const profile = custom ? resolveCustomProfile(aiSettings) : provider;
+        const usePrompt = promptOnly(profile.id, custom ? profile.model : aiSettings.model);
         $('.blai-ai-custom-option').prop('hidden', !custom);
         $('#blai-ai-custom-profile').val(customProfileId(aiSettings));
         $('#blai-ai-custom-token-field').val(customTokenField(aiSettings));
-        if (custom) $('#blai-ai-custom-help').text('当前匹配「' + customProfiles[profile] + '」。只调整请求参数，保留地址、密钥和模型 ID。'
-            + (promptOnly(profile) ? '使用提示词约束 JSON。' : ''));
-        $('.blai-ai-json-option').prop('hidden', !provider.jsonOutput || promptOnly(profile));
+        if (custom) $('#blai-ai-custom-help').text('当前匹配「' + customProfiles[profile.id] + '」。只调整请求参数，保留地址、密钥和模型 ID。'
+            + (usePrompt ? '使用提示词约束 JSON。' : ''));
+        $('.blai-ai-json-option').prop('hidden', !provider.jsonOutput || usePrompt);
         const { modes, help } = getThinkingOptions(aiSettings);
         $('.blai-ai-thinking-option').prop('hidden', !modes.length);
         const options = document.createDocumentFragment();

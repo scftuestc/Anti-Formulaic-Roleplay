@@ -26,8 +26,8 @@ export function formatAiSamplingPreview(aiSettings = {}) {
         const base = getAiRewriteTransport() === 'sillytavern-chat-completions-proxy'
             ? buildAiRewriteProxyBody({ custom_api: api, ordered_prompts: [] }) : api;
         const extra = api.custom_include_body;
-        const qwen = isQwenSite(aiSettings.providerId) || resolveCustomProfile(aiSettings).id === 'qwen';
-        if (qwen && !extra.response_format) parts.push('提示词约束 JSON');
+        const profile = aiSettings.providerId === 'custom' ? resolveCustomProfile(aiSettings).id : aiSettings.providerId;
+        if ((isQwenSite(profile) || profile === 'qwen' || profile === 'zai') && !extra.response_format) parts.push('提示词约束 JSON');
         for (const [field, label] of Object.entries(labels)) {
             if (api.custom_exclude_body?.includes(field)) continue;
             const value = Object.hasOwn(extra, field) ? extra[field] : base[field];
