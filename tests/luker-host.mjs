@@ -122,6 +122,8 @@ test('prompt, timeout and sampling edits update their own save indicators withou
     const options = model.options;
     const validation = ui.field('#blai-ai-request-options-error');
     const validations = validation.writes;
+    const state = ui.field('#blai-ai-api-preset-state');
+    assert.equal(state.text, '已保存');
     const original = settings.aiRewrite.promptTemplate;
     ui.input('#blai-ai-prompt', 'edited');
     assert.equal(badge.hidden, false);
@@ -131,14 +133,17 @@ test('prompt, timeout and sampling edits update their own save indicators withou
     ui.input('#blai-ai-timeout', '15');
     assert.equal(settings.aiRewrite.timeoutMs, 15000);
     assert.equal(badge.hidden, true);
-    assert.equal(api.text, 'test（未保存）');
+    assert.equal(api.text, 'test');
+    assert.equal(ui.field('#blai-ai-api-preset-state').text, '未保存');
     ui.input('#blai-ai-timeout', '120');
     ui.input('#blai-ai-temperature', '1.2');
     assert.equal(badge.hidden, true);
-    assert.equal(api.text, 'test（未保存）');
+    assert.equal(api.text, 'test');
+    assert.equal(ui.field('#blai-ai-api-preset-state').text, '未保存');
     ui.input('#blai-ai-temperature', '0.3');
     assert.equal(badge.hidden, true);
     assert.equal(api.text, 'test');
+    assert.equal(state.text, '已保存');
     assert.equal(validation.writes, validations);
     assert.equal(model.options, options);
     assert.equal(apiSelect.selectedOptions[0], api);
@@ -170,8 +175,10 @@ test('API presets own generation limits and switching profiles leaves the rule p
         assert.equal(badge.hidden, true);
     }
     assert.match(preview.text, /Max Tokens 3100/u);
-    assert.equal(apiSelect.selectedOptions[0].text, 'test（未保存）');
+    assert.equal(apiSelect.selectedOptions[0].text, 'test');
+    assert.equal(ui.field('#blai-ai-api-preset-state').text, '未保存');
     await ui.click('#blai-ai-api-preset-save');
+    assert.equal(ui.field('#blai-ai-api-preset-state').text, '已保存');
     const saved = settings.aiRewrite.apiPresets.test;
     assert.equal(saved.maxTokens, 3100);
     assert.equal(saved.timeoutMs, 45000);
@@ -207,7 +214,8 @@ test('committing normalized fields reflects stored values and switching API pres
     ui.click('#blai-risk-confirm-cancel');
     await switching;
     assert.equal(apiSelect.value, 'test');
-    assert.equal(apiSelect.selectedOptions[0].text, 'test（未保存）');
+    assert.equal(apiSelect.selectedOptions[0].text, 'test');
+    assert.equal(ui.field('#blai-ai-api-preset-state').text, '未保存');
     ui.input('#blai-ai-temperature', '0.3');
     assert.equal(badge.hidden, true);
     ui.input('#blai-ai-api-preset', 'other', 'change');
@@ -290,7 +298,8 @@ test('renaming an API preset keeps edits separate from its saved snapshot until 
     ui.click('#blai-ai-api-preset-edit');
     assert.equal(apiSelect.value, 'Copy');
     ui.click('#blai-ai-api-preset-edit');
-    assert.equal(apiSelect.selectedOptions[0].text, 'Renamed（未保存）');
+    assert.equal(apiSelect.selectedOptions[0].text, 'Renamed');
+    assert.equal(ui.field('#blai-ai-api-preset-state').text, '未保存');
     assert.equal(apiPresets.Renamed.model, 'alpha');
     assert.ok(!Object.hasOwn(apiPresets, 'Copy'));
     ui.click('#blai-ai-api-preset-save');
@@ -374,11 +383,13 @@ test('DeepSeek options reset on provider changes, follow API presets and leave r
     assert.equal(saved.jsonMode, 'prompt');
     const writes = badge.writes;
     ui.input(thinking, 'max', 'change');
-    assert.equal(apiSelect.selectedOptions[0].text, 'ds（未保存）');
+    assert.equal(apiSelect.selectedOptions[0].text, 'ds');
+    assert.equal(ui.field('#blai-ai-api-preset-state').text, '未保存');
     ui.input(thinking, 'high', 'change');
     assert.equal(apiSelect.selectedOptions[0].text, 'ds');
     ui.input(json, 'json_object', 'change');
-    assert.equal(apiSelect.selectedOptions[0].text, 'ds（未保存）');
+    assert.equal(apiSelect.selectedOptions[0].text, 'ds');
+    assert.equal(ui.field('#blai-ai-api-preset-state').text, '未保存');
     ui.input(json, 'prompt', 'change');
     assert.equal(badge.writes, writes);
     await ui.input('#blai-ai-provider', 'openai', 'change');
@@ -470,6 +481,7 @@ test('provider changes require approval to clear connection inputs and leave bot
         excludedParameters: '', additionalParameters: '', thinkingMode: 'off', jsonMode: 'json_object', preferStableBatch: true,
     });
     assert.equal(apiSelect.value, '');
+    assert.equal(ui.field('#blai-ai-api-preset-state').text, '未选择');
     assert.equal(key.type, 'password');
     assert.equal(key.value, '');
     assert.equal(model.hidden, true);
@@ -965,7 +977,8 @@ test('manual model entry keeps focus on partial matches and connection edits inv
     assert.equal(manual.hidden, false);
     ui.input('#blai-ai-model-manual', 'beta-extra');
     assert.equal(settings.aiRewrite.model, 'beta-extra');
-    assert.equal(api.text, 'test（未保存）');
+    assert.equal(api.text, 'test');
+    assert.equal(ui.field('#blai-ai-api-preset-state').text, '未保存');
     ui.input('#blai-ai-model', 'alpha', 'change');
     assert.equal(manual.hidden, true);
     assert.equal(api.text, 'test');
@@ -985,7 +998,8 @@ test('manual model entry keeps focus on partial matches and connection edits inv
     assert.equal(ui.state, 'idle');
     assert.equal(model.options, cleared);
     assert.equal(apiSelect.selectedOptions[0], api);
-    assert.equal(api.text, 'test（未保存）');
+    assert.equal(api.text, 'test');
+    assert.equal(ui.field('#blai-ai-api-preset-state').text, '未保存');
     assert.equal(badge.writes, writes);
 });
 
@@ -996,7 +1010,8 @@ test('request option validation follows parameters and streaming without rewriti
     const extra = ui.field('#blai-ai-additional-parameters');
     ui.input('#blai-ai-additional-parameters', '{"stream":true}');
     assert.equal(extra['aria-invalid'], 'true');
-    assert.equal(api.text, 'test（未保存）');
+    assert.equal(api.text, 'test');
+    assert.equal(ui.field('#blai-ai-api-preset-state').text, '未保存');
     ui.field('#blai-ai-streaming-enabled').checked = true;
     ui.input('#blai-ai-streaming-enabled', '', 'change');
     assert.equal(extra['aria-invalid'], 'false');

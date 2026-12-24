@@ -31,10 +31,8 @@ export function isActiveAiApiPresetDirty(aiSettings) {
 }
 
 export function syncAiApiPresetLabel(aiSettings) {
-    const name = aiSettings.activeApiPreset;
-    if (!name) return;
-    const option = $('#blai-ai-api-preset')[0]?.selectedOptions[0];
-    if (option?.value !== name) return;
-    const label = isActiveAiApiPresetDirty(aiSettings) ? `${name}（未保存）` : name;
-    if (option.text !== label) option.text = label;
+    const $state = $('#blai-ai-api-preset-state');
+    const state = !aiSettings.activeApiPreset ? 'empty' : isActiveAiApiPresetDirty(aiSettings) ? 'dirty' : 'saved';
+    if ($state.attr('data-state') === state) return;
+    $state.attr('data-state', state).text({ empty: '未选择', dirty: '未保存', saved: '已保存' }[state]);
 }

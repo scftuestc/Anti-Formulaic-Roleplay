@@ -104,6 +104,21 @@
                     </section>
                     <section class="page-panel" data-page="ai">
                         <div id="blai-ai-settings" class="blai-ai-settings">
+                            <section class="blai-ai-section blai-ai-preset-bar" aria-labelledby="blai-ai-api-preset-title">
+                                <h2 id="blai-ai-api-preset-title">API 预设</h2>
+                                <div class="blai-ai-preset-picker">
+                                    <select id="blai-ai-api-preset" class="blai-select-box" aria-labelledby="blai-ai-api-preset-title" aria-describedby="blai-ai-api-preset-state"></select>
+                                    <div class="blai-ai-api-preset-actions">
+                                        <button type="button" id="blai-ai-api-preset-new" class="blai-ai-icon-button" title="将当前 API 配置另存为新 API 预设" aria-label="将当前 API 配置另存为新 API 预设"><i class="fas fa-plus" aria-hidden="true"></i></button>
+                                        <button type="button" id="blai-ai-api-preset-edit" class="blai-ai-icon-button" title="重命名当前 API 预设" aria-label="重命名当前 API 预设"><i class="fas fa-pen" aria-hidden="true"></i></button>
+                                        <button type="button" id="blai-ai-api-preset-delete" class="blai-ai-icon-button" title="删除当前 API 预设" aria-label="删除当前 API 预设"><i class="fas fa-trash" aria-hidden="true"></i></button>
+                                    </div>
+                                </div>
+                                <div class="blai-ai-preset-save">
+                                    <span id="blai-ai-api-preset-state" role="status">未选择</span>
+                                    <button type="button" id="blai-ai-api-preset-save" title="保存 API 预设"><i class="fas fa-save" aria-hidden="true"></i>保存预设</button>
+                                </div>
+                            </section>
                             <div class="blai-ai-columns">
                                 <main class="blai-ai-primary-column">
                                     <section class="blai-ai-section" aria-labelledby="blai-ai-connection-title">
@@ -131,18 +146,6 @@
                                             </div>
                                         </header>
                                         <div class="blai-ai-connection-grid">
-                                            <label class="blai-ai-control blai-ai-api-preset-field">
-                                                <span class="blai-ai-control-label">API 预设</span>
-                                                <span class="blai-ai-compound-control">
-                                                    <select id="blai-ai-api-preset" class="blai-select-box" aria-label="API 预设"></select>
-                                                    <span class="blai-ai-api-preset-actions">
-                                                        <button type="button" id="blai-ai-api-preset-new" class="blai-ai-icon-button" title="将当前 API 配置另存为新 API 预设" aria-label="将当前 API 配置另存为新 API 预设"><i class="fas fa-plus" aria-hidden="true"></i></button>
-                                                        <button type="button" id="blai-ai-api-preset-save" class="blai-ai-icon-button" title="保存 API 预设" aria-label="保存 API 预设"><i class="fas fa-save" aria-hidden="true"></i></button>
-                                                        <button type="button" id="blai-ai-api-preset-edit" class="blai-ai-icon-button" title="重命名当前 API 预设" aria-label="重命名当前 API 预设"><i class="fas fa-pen" aria-hidden="true"></i></button>
-                                                        <button type="button" id="blai-ai-api-preset-delete" class="blai-ai-icon-button" title="删除当前 API 预设" aria-label="删除当前 API 预设"><i class="fas fa-trash" aria-hidden="true"></i></button>
-                                                    </span>
-                                                </span>
-                                            </label>
                                             <label class="blai-ai-control">
                                                 <span class="blai-ai-control-label">供应商</span>
                                                 <span class="blai-ai-compound-control">

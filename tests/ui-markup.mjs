@@ -29,10 +29,22 @@ test('desktop and mobile navigation share titles and show the ruleset save actio
         showResponsivePage(key);
         assert.equal(fields['[data-title], #blai-responsive-title'], text);
         assert.equal(fields['#blai-preset-save.hidden'], key !== 'overview');
-        assert.equal(fields['#blai-responsive-description'] === '', key === 'clean' || key === 'tools');
+        assert.equal(fields['#blai-responsive-description'] === '', key !== 'overview');
     }
     const tour = readFileSync(new URL('../src/ui/tour.js', import.meta.url), 'utf8');
     assert.doesNotMatch(tour, /首页|工具页/u);
+});
+
+const aiPage = markup.slice(markup.indexOf('data-page="ai"'), markup.indexOf('data-page="clean"'));
+
+test('API presets have one toolbar above the AI columns with a named save action and separate live state', () => {
+    const bar = aiPage.match(/<section [^>]*aria-labelledby="blai-ai-api-preset-title">([\s\S]*?)<\/section>/u)?.[1];
+    assert.ok(bar && aiPage.indexOf(bar) < aiPage.indexOf('blai-ai-connection-title'));
+    assert.deepEqual([...bar.matchAll(/<button [^>]*id="blai-ai-api-preset-(\w+)"/gu)].map(match => match[1]),
+        ['new', 'edit', 'delete', 'save']);
+    assert.match(bar, /id="blai-ai-api-preset-state"[^>]*role="status"/u);
+    assert.match(bar, /id="blai-ai-api-preset-save"[^>]*>[\s\S]*保存预设<\/button>/u);
+    assert.doesNotMatch(bar, /<label[^>]*>(?:(?!<\/label>)[\s\S])*<button/u);
 });
 
 const modals = [

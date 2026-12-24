@@ -822,7 +822,7 @@ body.blai-modal-open {
 }}
 
 /* Shared settings and purification cards and switches. */
-#blai-purifier-popup :is(.blai-tools-page, .blai-clean-page) {
+#blai-purifier-popup :is(.blai-tools-page, .blai-clean-page, .blai-ai-settings) {
     --blai-panel-line: color-mix(in srgb, var(--text-main) 11%, transparent);
     width: 100%;
     max-width: 1140px;
@@ -835,7 +835,7 @@ body.blai-modal-open {
     overflow-wrap: anywhere;
 }
 
-#blai-purifier-popup :is(.blai-tools-section, .blai-clean-section) {
+#blai-purifier-popup :is(.blai-tools-section, .blai-clean-section, .blai-ai-section) {
     min-width: 0;
     padding: 16px clamp(14px, 2vw, 20px);
     border-radius: 14px;
@@ -843,7 +843,7 @@ body.blai-modal-open {
     background: color-mix(in srgb, var(--text-main) 4%, var(--bg-surface));
 }
 
-#blai-purifier-popup :is(.blai-tools-section, .blai-clean-section) h2 {
+#blai-purifier-popup :is(.blai-tools-section, .blai-clean-section, .blai-ai-section) h2 {
     margin: 0;
     color: var(--text-main);
     font-size: calc(16px * var(--blai-ui-font-scale, 1));

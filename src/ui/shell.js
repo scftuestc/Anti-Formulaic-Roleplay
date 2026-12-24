@@ -47,7 +47,7 @@ const responsivePageMetadata = {
     },
     ai: {
         title: 'AI',
-        description: '管理 API 预设、模型和生成参数。',
+        description: '',
     },
     clean: {
         title: '净化',
