@@ -197,6 +197,8 @@ for (const streaming of [false, true]) {
             [{ content: '' }, 'stop', 'empty_response', 'empty'],
             [{ content: '   ', reasoning_content: 'private' }, 'stop', 'whitespace_response', 'whitespace'],
             [{ reasoning_content: 'private', content: null }, 'stop', 'reasoning_only', 'reasoning_only'],
+            [{ reasoning_details: [{ text: 'private' }], content: '' }, 'stop', 'reasoning_only', 'reasoning_only'],
+            [{ reasoning_details: [], content: '' }, 'stop', 'empty_response', 'empty'],
             [{ content: '{}' }, 'length', 'output_truncated', 'text'],
             [{ reasoning_content: 'private' }, 'length', 'output_truncated', 'reasoning_only'],
             [{ content: '{}' }, 'content_filter', 'content_filtered', 'text'],

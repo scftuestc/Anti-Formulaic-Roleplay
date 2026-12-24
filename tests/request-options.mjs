@@ -590,6 +590,8 @@ test('MiniMax preserves visible JSON via prompts, suppresses fixed sampling and 
     }
     assert.deepEqual(api('MiniMax-M3.1-Flash', 'none').custom_include_body, limit);
     assert.deepEqual(api('MiniMax-M3', 'enabled').custom_include_body, { ...limit, thinking: { type: 'adaptive' } });
+    assert.equal(snapshotAiRequestSettings(api('MiniMax-M3', 'enabled')).thinkingMode, 'enabled');
+    assert.match(formatAiSamplingPreview({ providerId: 'minimax', model: 'MiniMax-M3', thinkingMode: 'enabled' }), /思考 开启/u);
     assert.deepEqual(api('MiniMax-M3', 'none').custom_include_body, { ...limit, thinking: { type: 'disabled' } });
     assert.deepEqual(api('MiniMax-M4', 'low', { excludedParameters: 'reasoning_effort max_completion_tokens' }).custom_include_body, {});
     const proxy = api('vendor/MiniMax-M4', 'high', { ...connection, providerId: 'custom', customProfile: 'auto', customTokenField: 'max_tokens' });

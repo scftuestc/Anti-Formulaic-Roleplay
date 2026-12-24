@@ -59,6 +59,7 @@ export function snapshotAiRequestSettings(api, configuredMaxTokens) {
     let thinkingMode = effort === 'none' ? 'off' : effort;
     if (typeof extra.enable_thinking === 'boolean') thinkingMode = extra.enable_thinking ? effort ?? 'enabled' : 'off';
     else if (extra.thinking?.type === 'disabled') thinkingMode = 'off';
+    else if (extra.thinking?.type === 'adaptive' && effort == null) thinkingMode = 'enabled';
     else if (extra.thinking?.type === 'enabled' && !['low', 'high', 'max'].includes(effort)) thinkingMode = 'enabled';
     else if (extra.thinking == null && effort == null) thinkingMode = 'default';
     return projectAiRequestSettings({

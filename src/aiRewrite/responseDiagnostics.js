@@ -24,7 +24,8 @@ function classifyContent(message) {
     const content = message?.content;
     if (content != null && typeof content !== 'string') return 'non_string';
     if (content) return content.trim() ? 'text' : 'whitespace';
-    if (message?.reasoning_content || message?.reasoning) return 'reasoning_only';
+    if (message?.reasoning_content || message?.reasoning
+        || (Array.isArray(message?.reasoning_details) && message.reasoning_details.length)) return 'reasoning_only';
     return content === undefined ? 'missing' : 'empty';
 }
 
