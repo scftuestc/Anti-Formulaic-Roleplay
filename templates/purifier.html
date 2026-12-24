@@ -308,49 +308,43 @@
                                     <section class="blai-clean-section" aria-labelledby="blai-clean-scope-title">
                                         <header class="blai-clean-section-header">
                                             <h2 id="blai-clean-scope-title">标签作用范围</h2>
-                                            <p>选择全局标签的处理逻辑，并配置将受影响的标签列表。</p>
+                                            <span class="blai-clean-meta"><i class="fas fa-circle-check" aria-hidden="true"></i>自动保存</span>
                                         </header>
 
-                                        <div class="blai-clean-mode-cards" role="radiogroup" aria-label="范围标签处理模式">
+                                        <div class="blai-clean-mode-cards" role="radiogroup" aria-label="范围标签处理模式" aria-describedby="blai-scope-tags-hint">
                                             <button id="blai-scope-mode-protect" type="button" class="blai-clean-mode-card" data-mode="protect" role="radio" aria-checked="false">
                                                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4.5 6v5.2c0 4.6 3.1 8.6 7.5 9.8 4.4-1.2 7.5-5.2 7.5-9.8V6L12 3Z"/><path d="m9.2 12 1.8 1.8 4-4"/></svg>
-                                                <span class="blai-clean-mode-copy">
-                                                    <strong>保护特定标签</strong>
-                                                    <span>跳过列表内标签包裹的内容，只净化标签之外的文本。</span>
-                                                </span>
+                                                <span>保护特定标签</span>
                                             </button>
                                             <button id="blai-scope-mode-cleanse" type="button" class="blai-clean-mode-card" data-mode="cleanse-inside" role="radio" aria-checked="false">
                                                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5-5 7 5 7"/><path d="m16 5 5 7-5 7"/><path d="m14 3-4 18"/></svg>
-                                                <span class="blai-clean-mode-copy">
-                                                    <strong>净化特定标签</strong>
-                                                    <span>只处理列表内标签包裹的内容，标签之外的文本保持不变。</span>
-                                                </span>
+                                                <span>净化特定标签</span>
                                             </button>
                                         </div>
                                         <p id="blai-scope-tags-hint" class="blai-clean-mode-status" aria-live="polite"></p>
+                                    </section>
 
-                                        <div class="blai-clean-list-toolbar">
-                                            <div class="blai-clean-list-label">
-                                                <strong>应用标签列表</strong>
-                                                <span id="blai-scope-tag-total-count" class="blai-clean-count-badge">0</span>
-                                            </div>
+                                    <section class="blai-clean-section" aria-labelledby="blai-clean-list-title">
+                                        <header class="blai-clean-section-header">
+                                            <h2 id="blai-clean-list-title">应用标签列表 <span id="blai-scope-tag-total-count" class="blai-clean-count-badge" aria-live="polite">0</span></h2>
                                             <div class="blai-clean-list-actions">
                                                 <button id="blai-scope-group-add" type="button" class="blai-clean-toolbar-button" hidden>
                                                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-                                                    <span>新建分组</span>
+                                                    <span>新增分组</span>
                                                 </button>
                                                 <button id="blai-scope-group-manage-open" type="button" class="blai-clean-toolbar-button" aria-pressed="false">
                                                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></svg>
                                                     <span class="blai-clean-toolbar-button-label">分组管理</span>
                                                 </button>
                                             </div>
-                                        </div>
+                                        </header>
 
                                         <div class="blai-clean-add-field">
                                             <button id="blai-scope-tag-add-quick" type="button" aria-label="添加标签">
                                                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
                                             </button>
-                                            <input id="blai-scope-quick-input" type="text" value="" placeholder="输入标签，例如 <content>//正文" aria-label="输入要添加的标签">
+                                            <input id="blai-scope-quick-input" type="text" value="" placeholder="例如 &lt;content&gt;//正文" aria-label="输入要添加的标签" autocomplete="off" spellcheck="false">
+                                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 5v7a3 3 0 0 1-3 3H4m5-5-5 5 5 5"/></svg>
                                         </div>
 
                                         <div id="blai-scope-tags-list" class="blai-clean-group-list"></div>
@@ -361,52 +355,54 @@
                                     <section class="blai-clean-section" aria-labelledby="blai-clean-protection-title">
                                         <header class="blai-clean-section-header">
                                             <h2 id="blai-clean-protection-title">内容保护设置</h2>
-                                            <p>配置净化过程中的例外规则。</p>
                                         </header>
                                         <div class="blai-clean-settings-list">
                                             <div class="blai-clean-setting-row">
                                                 <div>
                                                     <strong>跳过用户消息</strong>
-                                                    <p>跳过用户消息、发送输入框和编辑输入区。深度清理也会跳过用户消息。</p>
+                                                    <p>跳过用户消息、发送框和编辑区。深度清理也会跳过用户消息。</p>
                                                 </div>
                                                 <button id="blai-skip-user-toggle" type="button" class="blai-clean-switch" aria-pressed="false" aria-label="跳过用户消息">
-                                                    <span class="blai-clean-switch-track" aria-hidden="true"><span></span></span>
+                                                    <span class="blai-switch-track" aria-hidden="true"><span></span></span>
                                                     <span class="blai-switch-state">关闭</span>
                                                 </button>
                                             </div>
                                             <div class="blai-clean-setting-row">
                                                 <div>
                                                     <strong>保护人设描述</strong>
-                                                    <p>保护 persona_description，深度清理时也不会改写。</p>
+                                                    <p>保留用户人设原文，深度清理也不会改写。</p>
                                                 </div>
                                                 <button type="button" class="blai-clean-switch blai-persona-description-protect-toggle" aria-pressed="false" aria-label="保护人设描述" title="点击保护用户设定描述">
-                                                    <span class="blai-clean-switch-track" aria-hidden="true"><span></span></span>
+                                                    <span class="blai-switch-track" aria-hidden="true"><span></span></span>
                                                     <span class="blai-switch-state blai-persona-protect-text">关闭</span>
                                                 </button>
                                             </div>
                                             <label class="blai-clean-setting-row" for="blai-ai-protect-comments">
                                                 <div>
                                                     <strong>保护 HTML/XML 注释</strong>
-                                                    <p>保留标签内的注释文本，不让 AI 改写处理注释内容。</p>
+                                                    <p>AI 改写时跳过注释，保留原文。</p>
                                                 </div>
-                                                <span class="blai-clean-checkbox-switch">
+                                                <span class="blai-clean-switch">
                                                     <input type="checkbox" id="blai-ai-protect-comments" aria-label="保护 HTML/XML 注释">
-                                                    <span class="blai-clean-switch-track" aria-hidden="true"><span></span></span>
+                                                    <span class="blai-switch-track" aria-hidden="true"><span></span></span>
                                                 </span>
                                             </label>
                                         </div>
                                     </section>
 
-                                    <section class="blai-clean-danger-zone" aria-labelledby="blai-clean-danger-title">
-                                        <header class="blai-clean-danger-header">
-                                            <h2 id="blai-clean-danger-title">危险操作</h2>
+                                    <section class="blai-clean-section" aria-labelledby="blai-clean-danger-title">
+                                        <header class="blai-clean-section-header">
+                                            <h2 id="blai-clean-danger-title">深度清理</h2>
+                                            <span class="blai-clean-meta"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2.8 19h18.4L12 3Z"/><path d="M12 9v4.5M12 17h.01"/></svg>危险操作</span>
                                         </header>
                                         <div class="blai-clean-danger-content">
-                                            <h3>启动深度清理</h3>
                                             <p>批量清理已有内容。选择范围和扫描时不会写入数据。</p>
                                             <div class="blai-clean-warning" role="note">
-                                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2.8 19h18.4L12 3Z"/><path d="M12 9v4.5M12 17h.01"/></svg>
-                                                <span>请先备份。直接应用会在确认扫描结果后按批保存，停止不会撤销已保存的修改。</span>
+                                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4.5 6v5.2c0 4.6 3.1 8.6 7.5 9.8 4.4-1.2 7.5-5.2 7.5-9.8V6L12 3Z"/><path d="M12 8v4m0 3h.01"/></svg>
+                                                <div>
+                                                    <strong>请先备份</strong>
+                                                    <p>选择「直接应用」时，确认扫描结果后会按批保存。停止清理不会撤销已保存的修改。</p>
+                                                </div>
                                             </div>
                                             <button id="blai-deep-clean-btn" type="button" class="blai-clean-danger-button">
                                                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 18 4-4 8 8H6a2 2 0 0 1-2-2v-2Z"/><path d="m9 13 6-9 5 3-5 9"/></svg>
@@ -486,7 +482,7 @@
                                             <p>改写最近一条助手回复，无需额外脚本。</p>
                                         </div>
                                         <button id="blai-composer-button-toggle" type="button" class="blai-tools-switch" aria-pressed="false" aria-label="输入框 AI 改写按钮">
-                                            <span class="blai-tools-switch-track" aria-hidden="true"><span></span></span>
+                                            <span class="blai-switch-track" aria-hidden="true"><span></span></span>
                                             <span class="blai-tools-switch-state">关闭</span>
                                         </button>
                                     </div>
@@ -539,7 +535,7 @@
                                         <p>Shujuku 写入数据后，应用当前程序净化规则。</p>
                                     </div>
                                     <button id="blai-shujuku-auto-rewrite-toggle" type="button" class="blai-tools-switch" aria-pressed="false" aria-label="开启 Shujuku 数据库自动净化" title="开启 Shujuku 数据库自动净化">
-                                        <span class="blai-tools-switch-track" aria-hidden="true"><span></span></span>
+                                        <span class="blai-switch-track" aria-hidden="true"><span></span></span>
                                         <span class="blai-tools-switch-state">关闭</span>
                                     </button>
                                 </div>

@@ -5,7 +5,7 @@ import { showResponsivePage } from '../ui/shell.js';
 import { closeModal, openModal } from '../ui/modal.js';
 import { safeHtml } from '../ui/html.js';
 import {
-    COT_SCOPE_TAG_DISPLAY_TEXT, DEFAULT_SCOPE_TAG_GROUP_ID, DEFAULT_SCOPE_TAG_GROUP_NAME,
+    COT_SCOPE_TAG_EXAMPLES, DEFAULT_SCOPE_TAG_GROUP_ID, DEFAULT_SCOPE_TAG_GROUP_NAME,
     formatScopeTagInput, isCotScopeTagEntry, mergeScopeTagsWithBuiltins,
     normalizeScopeTagCollapsedGroupList, normalizeScopeTagGroupList,
 } from './model.js';
@@ -29,20 +29,20 @@ function buildScopeTagChipHtml(scopeTag, editId) {
     const activeClass = scopeTag.id === editId ? 'is-active' : '';
     const disabledClass = isEnabled ? '' : 'is-disabled';
     const labelText = String(scopeTag.label || '').trim();
-    const rangeText = isCotScopeTagEntry(scopeTag)
-        ? COT_SCOPE_TAG_DISPLAY_TEXT
-        : `${scopeTag.startTag} ... ${scopeTag.endTag}`;
+    const examples = isCotScopeTagEntry(scopeTag)
+        ? COT_SCOPE_TAG_EXAMPLES
+        : [`${scopeTag.startTag}…${scopeTag.endTag}`];
     const primaryText = labelText || '标签范围';
-    const chipTitle = `${primaryText} · ${rangeText}`;
+    const chipTitle = `${primaryText} · ${examples.join(' 或 ')}`;
     return `
         <div class="blai-clean-tag-item ${activeClass} ${disabledClass}" data-id="${safeHtml(scopeTag.id)}">
             <label class="blai-clean-tag-switch" title="启用或停用该标签">
                 <input type="checkbox" class="blai-clean-tag-toggle-input" aria-label="启用${safeHtml(primaryText)}" data-id="${safeHtml(scopeTag.id)}" ${checkedAttr}>
-                <span class="blai-clean-switch-track" aria-hidden="true"><span></span></span>
+                <span class="blai-switch-track" aria-hidden="true"><span></span></span>
             </label>
             <button type="button" class="blai-clean-tag-copy" data-id="${safeHtml(scopeTag.id)}" title="${safeHtml(chipTitle)}">
                 <span class="blai-clean-tag-title">${safeHtml(primaryText)}</span>
-                <code class="blai-clean-tag-code">${safeHtml(rangeText)}</code>
+                <code class="blai-clean-tag-code">${examples.map(text => `<span>${safeHtml(text)}</span>`).join(' 或 ')}</code>
             </button>
             <div class="blai-clean-tag-actions">
                 <button type="button" class="blai-clean-tag-action blai-clean-tag-edit" data-id="${safeHtml(scopeTag.id)}" title="编辑标签" aria-label="编辑标签"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16-.8 4.8L8 20l10.5-10.5-4-4L4 16Z"/><path d="m12.8 7.2 4 4"/></svg></button>
@@ -118,11 +118,9 @@ export function renderScopeTagsModal() {
     $('#blai-scope-tag-reset').text('取消');
     $('#blai-scope-mode-protect')
         .toggleClass('is-active', !isCleanseInsideMode)
-        .attr('aria-pressed', String(!isCleanseInsideMode))
         .attr('aria-checked', String(!isCleanseInsideMode));
     $('#blai-scope-mode-cleanse')
         .toggleClass('is-active', isCleanseInsideMode)
-        .attr('aria-pressed', String(isCleanseInsideMode))
         .attr('aria-checked', String(isCleanseInsideMode));
     $('#blai-scope-tags-hint').text(scopeModeHint(isCleanseInsideMode, displayScopeTags.some(tag => tag.enabled)));
 
@@ -142,11 +140,6 @@ export function renderScopeTagsModal() {
         const hasTags = group.tags.length > 0;
         const isGroupEnabled = activeCount > 0;
         const isGroupPartial = activeCount > 0 && activeCount < group.tags.length;
-        const groupToggleClass = [
-            'blai-clean-group-switch',
-            isGroupEnabled ? 'is-on' : '',
-            isGroupPartial ? 'is-partial' : '',
-        ].filter(Boolean).join(' ');
         const groupToggleTitle = hasTags
             ? (isGroupEnabled ? '关闭该分组内全部标签' : '启用该分组内全部标签')
             : '此分组暂无标签';
@@ -171,12 +164,12 @@ export function renderScopeTagsModal() {
                     <span class="blai-clean-group-title">${groupTitle}</span>
                     <span class="blai-clean-group-count">${activeCount} / ${group.tags.length} 已启用</span>
                 </button>
-                <button type="button" class="${groupToggleClass}" data-group-id="${safeHtml(group.id)}" aria-label="${groupTitle}全部标签" aria-pressed="${isGroupPartial ? 'mixed' : isGroupEnabled}" title="${safeHtml(groupToggleTitle)}" ${groupToggleDisabled}>
-                    <span class="blai-clean-switch-track" aria-hidden="true"><span></span></span>
+                <button type="button" class="blai-clean-group-switch" data-group-id="${safeHtml(group.id)}" aria-label="${groupTitle}全部标签" aria-pressed="${isGroupPartial ? 'mixed' : isGroupEnabled}" title="${safeHtml(groupToggleTitle)}" ${groupToggleDisabled}>
+                    <span class="blai-switch-track" aria-hidden="true"><span></span></span>
                 </button>
             `;
         return `
-            <section class="blai-clean-tag-group ${isCollapsed ? 'is-collapsed' : ''}" data-group-id="${safeHtml(group.id)}">
+            <section class="blai-clean-tag-group" data-group-id="${safeHtml(group.id)}">
                 <header class="blai-clean-tag-group-header ${isGroupManageMode ? 'is-managing' : ''}">
                     ${groupHeadHtml}
                 </header>

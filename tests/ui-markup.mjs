@@ -29,7 +29,7 @@ test('desktop and mobile navigation share titles and show the ruleset save actio
         showResponsivePage(key);
         assert.equal(fields['[data-title], #blai-responsive-title'], text);
         assert.equal(fields['#blai-preset-save.hidden'], key !== 'overview');
-        assert.equal(fields['#blai-responsive-description'] === '', key === 'tools');
+        assert.equal(fields['#blai-responsive-description'] === '', key === 'clean' || key === 'tools');
     }
     const tour = readFileSync(new URL('../src/ui/tour.js', import.meta.url), 'utf8');
     assert.doesNotMatch(tour, /首页|工具页/u);
@@ -138,6 +138,28 @@ test('modal selects and the rule risk indicator have visible keyboard outlines',
 
 test('an open modal locks body scrolling', () => {
     assert.match(css, /body\.blai-modal-open\s*\{[^}]*\boverflow:\s*hidden\b/u);
+});
+
+test('purification separates scope, tags, protection and deep clean in reading order', () => {
+    const panel = markup.slice(markup.indexOf('data-page="clean"'), markup.indexOf('data-page="tools"'));
+    assert.deepEqual([...panel.matchAll(/<h2 id="blai-clean-([\w-]+)-title"/gu)].map(match => match[1]),
+        ['scope', 'list', 'protection', 'danger']);
+    assert.match(panel, /自动保存[\s\S]*role="radiogroup"[^>]*aria-describedby="blai-scope-tags-hint"/u);
+    assert.equal(panel.match(/role="radio"/gu).length, 2);
+    assert.match(panel, /id="blai-scope-tags-hint"[^>]*aria-live="polite"/u);
+    assert.match(panel, /id="blai-scope-tag-total-count"[^>]*aria-live="polite"/u);
+    assert.match(panel, /id="blai-clean-danger-title">深度清理[\s\S]*危险操作[\s\S]*class="blai-clean-danger-content"[\s\S]*扫描时不会写入[\s\S]*请先备份[\s\S]*按批保存[\s\S]*不会撤销已保存[\s\S]*id="blai-deep-clean-btn"/u);
+});
+
+test('purification uses settings theme switches and lets XML wrap in narrow columns', () => {
+    const cleanCss = readFileSync(new URL('../styles/clean.css', import.meta.url), 'utf8');
+    for (const id of ['blai-skip-user-toggle', 'blai-ai-protect-comments', 'blai-composer-button-toggle']) {
+        assert.match(markup.slice(markup.indexOf('id="' + id + '"')), /^[^>]*>\s*<span class="blai-switch-track"/u);
+    }
+    assert.match(css, /\.blai-switch-track\s*\{[^}]*background:\s*var\(--accent-color\)/u);
+    assert.match(cleanCss, /\.blai-clean-mode-card\.is-active[^{]*\{[^}]*var\(--accent-color\)/u);
+    assert.match(cleanCss, /\.blai-clean-tag-code\s*\{[^}]*overflow-wrap:\s*anywhere/u);
+    assert.doesNotMatch(cleanCss, /\.blai-clean-group-list\s*\{[^}]*(?:max-height|overflow-y)/u);
 });
 
 test('settings use one responsive grid in reading order with diagnostics spanning the last row', () => {

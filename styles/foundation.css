@@ -821,7 +821,102 @@ body.blai-modal-open {
     border-radius: 16px !important;
 }}
 
-#blai-purifier-popup .blai-switch-state {
+/* Shared settings and purification cards and switches. */
+#blai-purifier-popup :is(.blai-tools-page, .blai-clean-page) {
+    --blai-panel-line: color-mix(in srgb, var(--text-main) 11%, transparent);
+    width: 100%;
+    max-width: 1140px;
+    min-width: 0;
+    margin-inline: auto;
+    box-sizing: border-box;
+    color: var(--text-main);
+    font-size: calc(14px * var(--blai-ui-font-scale, 1));
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+#blai-purifier-popup :is(.blai-tools-section, .blai-clean-section) {
+    min-width: 0;
+    padding: 16px clamp(14px, 2vw, 20px);
+    border-radius: 14px;
+    border: 1px solid var(--blai-panel-line);
+    background: color-mix(in srgb, var(--text-main) 4%, var(--bg-surface));
+}
+
+#blai-purifier-popup :is(.blai-tools-section, .blai-clean-section) h2 {
+    margin: 0;
+    color: var(--text-main);
+    font-size: calc(16px * var(--blai-ui-font-scale, 1));
+    font-weight: 700;
+    line-height: 1.45;
+}
+
+#blai-purifier-popup :is(.blai-tools-section-header, .blai-clean-section-header) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--blai-panel-line);
+}
+
+#blai-purifier-popup :is(.blai-tools-switch, .blai-clean-switch, .blai-clean-tag-switch, .blai-clean-group-switch) {
+    --thumb-size: 18px;
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    min-height: 38px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    cursor: pointer;
+}
+
+#blai-purifier-popup .blai-switch-track {
+    width: calc(2 * var(--thumb-size) + 6px);
+    height: calc(var(--thumb-size) + 6px);
+    position: relative;
+    display: block;
+    border: 1px solid var(--border-color);
+    border-radius: 999px;
+    background: var(--switch-track);
+    box-sizing: border-box;
+    transition: border-color .16s ease, background-color .16s ease;
+}
+
+#blai-purifier-popup .blai-switch-track > span {
+    width: var(--thumb-size);
+    height: var(--thumb-size);
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    border-radius: 50%;
+    background: var(--switch-knob);
+    box-shadow: 0 1px 3px color-mix(in srgb, var(--text-main) 18%, transparent);
+    transition: transform .16s ease, background-color .16s ease;
+}
+
+#blai-purifier-popup :is([aria-pressed="true"], [aria-pressed="mixed"]) > .blai-switch-track,
+#blai-purifier-popup input:checked + .blai-switch-track {
+    border-color: var(--accent-color);
+    background: var(--accent-color);
+}
+
+#blai-purifier-popup :is([aria-pressed="true"], [aria-pressed="mixed"]) > .blai-switch-track > span,
+#blai-purifier-popup input:checked + .blai-switch-track > span {
+    transform: translateX(100%);
+    background: var(--bg-surface);
+}
+
+#blai-purifier-popup [aria-pressed="mixed"] > .blai-switch-track > span {
+    transform: translateX(50%);
+}
+
+#blai-purifier-popup :is(.blai-switch-state, .blai-tools-switch-state) {
     position: absolute;
     width: 1px;
     height: 1px;

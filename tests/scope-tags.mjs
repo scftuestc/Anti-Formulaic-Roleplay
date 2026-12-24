@@ -147,6 +147,7 @@ test('scope hints and group counts follow visible rows and partial switches stil
     renderScopeTagsModal();
     assert.equal($('#blai-scope-tag-total-count').text(), '5');
     assert.match(list(), /0 \/ 5 已启用/u);
+    assert.ok(list().includes('<span>&lt;thinking&gt;…&lt;/thinking&gt;</span> 或 <span>&lt;think&gt;…&lt;/think&gt;</span>'));
     assert.match(hint(), /未启用.*不限制/u);
 
     $('.blai-clean-tag-toggle-input').attr('data-id', 'builtin-scope-tag-5').prop('checked', true);

@@ -29,7 +29,7 @@
 | 诊断/隐私 | `aiRewrite/debug.js`、`communicationMonitor.js`、`chat/cleanse.js`、`deepClean/diagnostics.js`、`diagnostics/clipboard.js`、`diagnostics/export.js` | [硬边界](#硬边界) 6、10 | `privacy`、`log-time`、`luker-host`、`diagnostics-*` |
 | 已删除功能防回归 | [产品边界](development.md#产品边界与隐私) | C-20，P-16 | `removed-features`、`luker-host` |
 | 共享工具 | `util/primitives.js`、`regex.js`、`ui/html.js` | [共享入口](#共享工具与-canonical-入口) | `util-primitives` |
-| UI 弹窗/字号/主题 | `ui/modal.js`、`shell.js`、`notifications.js`、`theme.js`、`fontScale.js`、`styles/*`；`styles/foundation.css` 统一维护弹层根节点层级、插件内 `[hidden]` 规则与宿主人设保护按钮配色 | C-23；P-19（仅相关事件时） | `ui-markup`、`ui-layers`、`ui-flows`、`event-bindings`、`ui-contrast`、`ui-motion`、`font-scale`、`theme-surfaces`、`theme`、`rules-focus` |
+| UI 弹窗/字号/主题 | `ui/modal.js`、`shell.js`、`notifications.js`、`theme.js`、`fontScale.js`、`styles/*`；`styles/foundation.css` 统一维护弹层根节点层级、插件内 `[hidden]` 规则、宿主人设保护按钮配色以及净化页与设置页共用的卡片和开关样式 | C-23；P-19（仅相关事件时） | `ui-markup`、`ui-layers`、`ui-flows`、`event-bindings`、`ui-contrast`、`ui-motion`、`font-scale`、`theme-surfaces`、`theme`、`rules-focus` |
 | 界面导览 | `ui/tour.js`、`ui/shell.js`、深度清理动态视图 | C-23；P-19（仅相关事件时） | `guided-tour`、`ui-flows`、`ui-layers`、`theme` |
 
 模块默认相对 `src/`，同格省略目录的文件沿用前一个目录。测试名对应 `tests/<名称>.mjs`，末尾 `*` 表示同前缀全部文件。按编号查[陷阱索引](pitfalls.md#陷阱索引)和[领域契约](#不可破坏的领域契约)。

@@ -51,7 +51,7 @@ const responsivePageMetadata = {
     },
     clean: {
         title: '净化',
-        description: '管理需要被改写或保护的 XML 标签范围及深度清理设置。',
+        description: '',
     },
     bind: {
         title: '绑定',

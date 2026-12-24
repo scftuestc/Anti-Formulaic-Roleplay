@@ -209,110 +209,50 @@
 }}
 
 #blai-purifier-popup .blai-clean-page {
-    width: 100%;
-    min-width: 0;
-    display: grid;
-    align-content: start;
-    gap: 24px;
-    color: var(--text-main);
-}
-
-#blai-purifier-popup .blai-clean-page h2, #blai-purifier-popup .blai-clean-page h3, #blai-purifier-popup .blai-clean-page p {
-    margin: 0;
+    --clean-gap: 16px;
+    --clean-muted: color-mix(in srgb, var(--text-main) 6%, transparent);
+    container: blai-clean / inline-size;
 }
 
 #blai-purifier-popup .blai-clean-columns {
-    min-width: 0;
     display: grid;
-    grid-template-columns: minmax(0, 1.72fr) minmax(280px, 1fr);
+    grid-template-columns: minmax(0, 1fr);
     align-items: start;
-    gap: clamp(24px, 3vw, 36px);
+    gap: var(--clean-gap);
 }
 
-#blai-purifier-popup .blai-clean-primary-column, #blai-purifier-popup .blai-clean-secondary-column, #blai-purifier-popup .blai-clean-section {
+@container blai-clean (min-width: 51em) {
+    #blai-purifier-popup .blai-clean-columns {
+        grid-template-columns: minmax(0, 54%) minmax(0, 1fr);
+    }
+}
+
+#blai-purifier-popup :is(.blai-clean-primary-column, .blai-clean-secondary-column) {
     min-width: 0;
-}
-
-#blai-purifier-popup .blai-clean-secondary-column {
     display: grid;
-    align-content: start;
-    gap: 32px;
+    gap: var(--clean-gap);
 }
 
-#blai-purifier-popup .blai-clean-section-header {
-    padding-bottom: 13px;
-    border-bottom: 1px solid var(--border-color);
+#blai-purifier-popup .blai-clean-primary-column {
+    container: blai-tags / inline-size;
 }
 
-#blai-purifier-popup .blai-clean-section-header h2, #blai-purifier-popup .blai-clean-danger-header h2 {
-    font-size: calc(15px * var(--blai-ui-font-scale, 1));
-    font-weight: 760;
-    line-height: 1.3;
+#blai-purifier-popup .blai-clean-primary-column .blai-clean-section-header {
+    border: 0;
 }
 
-#blai-purifier-popup .blai-clean-section-header p {
-    margin-top: 4px;
+#blai-purifier-popup .blai-clean-page p {
+    margin: 0;
     color: var(--text-secondary);
-    font-size: calc(12px * var(--blai-ui-font-scale, 1));
-    line-height: 1.5;
+    font-size: calc(13px * var(--blai-ui-font-scale, 1));
+    line-height: 1.55;
     text-wrap: pretty;
 }
 
-#blai-purifier-popup .blai-clean-mode-cards {
-    min-width: 0;
-    margin-top: 12px;
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px;
-}
-
-#blai-purifier-popup .blai-clean-mode-card {
-    min-width: 0;
-    min-height: 92px;
-    padding: 12px 14px;
-    position: relative;
-    display: grid;
-    grid-template-columns: 24px minmax(0, 1fr);
-    align-items: center;
-    gap: 10px;
-    border: 1px solid var(--border-color);
-    border-radius: 10px 10px 4px 4px;
-    background: color-mix(in srgb, var(--bg-surface) 64%, transparent);
-    color: var(--text-secondary);
-    box-sizing: border-box;
-    font: inherit;
-    text-align: left;
-    box-shadow: none;
-    transition: border-color .18s ease, background-color .18s ease, color .18s ease;
-}
-
-#blai-purifier-popup .blai-clean-mode-card::after {
-    content: "";
-    height: 3px;
-    position: absolute;
-    right: 0;
-    bottom: -1px;
-    left: 0;
-    border-radius: 0 0 3px 3px;
-    background: transparent;
-}
-
-#blai-purifier-popup .blai-clean-mode-card:hover {
-    background: var(--bg-surface);
-    color: var(--text-main);
-}
-
-#blai-purifier-popup .blai-clean-mode-card.is-active {
-    border-color: color-mix(in srgb, var(--accent-color) 36%, var(--border-color));
-    background: color-mix(in srgb, var(--accent-color) 8%, var(--bg-surface));
-    color: var(--text-main);
-}
-
-#blai-purifier-popup .blai-clean-mode-card.is-active::after {
-    background: var(--accent-color);
-}
-
-#blai-purifier-popup .blai-clean-mode-card > svg, #blai-purifier-popup .blai-clean-toolbar-button svg, #blai-purifier-popup .blai-clean-add-field svg, #blai-purifier-popup .blai-clean-tag-action svg, #blai-purifier-popup .blai-clean-warning svg, #blai-purifier-popup .blai-clean-danger-button svg {
+#blai-purifier-popup .blai-clean-page svg {
+    width: 16px;
+    height: 16px;
+    flex: none;
     fill: none;
     stroke: currentColor;
     stroke-width: 1.8;
@@ -320,219 +260,206 @@
     stroke-linejoin: round;
 }
 
-#blai-purifier-popup .blai-clean-mode-card > svg {
-    width: 23px;
-    height: 23px;
-}
-
-#blai-purifier-popup .blai-clean-mode-copy {
-    min-width: 0;
-    display: grid;
-    gap: 4px;
-}
-
-#blai-purifier-popup .blai-clean-mode-copy strong {
-    color: inherit;
-    font-size: calc(13px * var(--blai-ui-font-scale, 1));
-    font-weight: 740;
-    line-height: 1.35;
-}
-
-#blai-purifier-popup .blai-clean-mode-copy > span {
-    color: var(--text-secondary);
-    font-size: calc(12px * var(--blai-ui-font-scale, 1));
-    line-height: 1.55;
-    text-wrap: pretty;
-}
-
-#blai-purifier-popup .blai-clean-mode-status {
-    min-height: 18px;
-    margin-top: 10px;
-    color: var(--text-secondary);
-    font-size: calc(12px * var(--blai-ui-font-scale, 1));
-    line-height: 1.5;
-}
-
-#blai-purifier-popup .blai-clean-list-toolbar {
-    min-width: 0;
-    margin-top: 20px;
-    padding: 0 0 10px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-}
-
-#blai-purifier-popup .blai-clean-list-label, #blai-purifier-popup .blai-clean-list-actions {
-    min-width: 0;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-}
-
-#blai-purifier-popup .blai-clean-list-label strong {
-    font-size: calc(13px * var(--blai-ui-font-scale, 1));
-    font-weight: 740;
-}
-
-#blai-purifier-popup .blai-clean-count-badge {
-    min-width: 24px;
-    height: 20px;
-    padding: 0 7px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 5px;
-    background: var(--bg-surface);
-    color: var(--text-secondary);
-    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-    font-size: calc(12px * var(--blai-ui-font-scale, 1));
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
-}
-
-#blai-purifier-popup .blai-clean-toolbar-button {
-    min-height: 30px;
-    padding: 0 4px;
+#blai-purifier-popup .blai-clean-meta {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    border: 0;
-    background: transparent;
     color: var(--text-secondary);
+    font-size: calc(13px * var(--blai-ui-font-scale, 1));
+}
+
+#blai-purifier-popup .blai-clean-mode-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5em), 1fr));
+    gap: 9px;
+}
+
+#blai-purifier-popup :is(.blai-clean-mode-card, .blai-clean-toolbar-button, .blai-clean-danger-button) {
+    min-width: 0;
+    min-height: 44px;
+    padding: 7px 6px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    border: 1px solid var(--border-color);
+    border-radius: 9px;
+    background: var(--bg-surface);
+    color: var(--text-main);
     font: inherit;
-    font-size: calc(12px * var(--blai-ui-font-scale, 1));
-    font-weight: 680;
+    font-weight: 600;
     box-shadow: none;
 }
 
-#blai-purifier-popup .blai-clean-toolbar-button:hover, #blai-purifier-popup .blai-clean-toolbar-button.is-active {
-    color: var(--accent-color);
+#blai-purifier-popup .blai-clean-mode-card {
+    color: var(--text-secondary);
 }
 
-#blai-purifier-popup .blai-clean-toolbar-button svg {
-    width: 15px;
-    height: 15px;
+#blai-purifier-popup .blai-clean-mode-card svg {
+    width: 19px;
+    height: 19px;
+}
+
+#blai-purifier-popup .blai-clean-mode-card.is-active,
+#blai-purifier-popup .blai-clean-toolbar-button.is-active {
+    color: var(--accent-color);
+    border-color: var(--accent-color);
+    background: color-mix(in srgb, var(--accent-color) 10%, var(--bg-surface));
+}
+
+#blai-purifier-popup .blai-clean-mode-card.is-active::after {
+    content: "";
+    width: 5px;
+    height: 10px;
+    flex: none;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    transform: translateY(-1px) rotate(45deg);
+}
+
+#blai-purifier-popup .blai-clean-page .blai-clean-mode-status {
+    margin-top: 10px;
+}
+
+#blai-purifier-popup .blai-clean-list-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+#blai-purifier-popup .blai-clean-count-badge {
+    display: inline-block;
+    min-width: 22px;
+    padding: 2px 6px;
+    border-radius: 7px;
+    background: var(--clean-muted);
+    color: var(--text-secondary);
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+    vertical-align: middle;
+}
+
+#blai-purifier-popup .blai-clean-toolbar-button {
+    min-height: 32px;
+    padding: 4px 10px;
+    gap: 6px;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: calc(13px * var(--blai-ui-font-scale, 1));
 }
 
 #blai-purifier-popup .blai-clean-add-field {
-    min-width: 0;
-    display: grid;
-    grid-template-columns: 34px minmax(0, 1fr);
+    display: flex;
     align-items: center;
-    border-bottom: 1px solid var(--border-color);
+    gap: 4px;
+    padding: 0 10px 0 2px;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    background: var(--bg-surface);
+    color: var(--text-secondary);
 }
 
-#blai-purifier-popup .blai-clean-add-field button {
-    width: 34px;
-    height: 38px;
+#blai-purifier-popup .blai-clean-add-field:focus-within,
+#blai-purifier-popup :is(.blai-clean-mode-card, .blai-clean-toolbar-button, .blai-clean-danger-button):hover {
+    border-color: var(--accent-color);
+}
+
+#blai-purifier-popup .blai-clean-add-field button,
+#blai-purifier-popup .blai-clean-tag-action {
+    width: 32px;
+    min-height: 36px;
     padding: 0;
     display: inline-grid;
     place-items: center;
+    flex: none;
     border: 0;
+    border-radius: 6px;
     background: transparent;
-    color: var(--accent-color);
+    color: var(--text-secondary);
     box-shadow: none;
 }
 
-#blai-purifier-popup .blai-clean-add-field button:hover {
-    color: var(--text-main);
-}
-
-#blai-purifier-popup .blai-clean-add-field svg {
-    width: 16px;
-    height: 16px;
+#blai-purifier-popup .blai-clean-add-field button:hover,
+#blai-purifier-popup .blai-clean-tag-action:hover {
+    color: var(--accent-color);
+    background: var(--clean-muted);
 }
 
 #blai-purifier-popup .blai-clean-add-field input {
-    width: 100% !important;
+    flex: 1;
     min-width: 0 !important;
-    height: 38px !important;
-    min-height: 38px !important;
-    padding: 0 6px !important;
+    min-height: 36px;
+    margin: 0 !important;
+    padding: 0 !important;
     border: 0 !important;
-    border-radius: 0 !important;
     background: transparent !important;
     color: var(--text-main) !important;
-    font-family: inherit !important;
-    font-size: calc(12px * var(--blai-ui-font-scale, 1)) !important;
+    font: inherit;
+    font-size: calc(13px * var(--blai-ui-font-scale, 1)) !important;
     box-shadow: none !important;
 }
 
 #blai-purifier-popup .blai-clean-add-field input::placeholder {
-    color: color-mix(in srgb, var(--text-secondary) 76%, transparent);
+    color: var(--text-secondary);
 }
 
 #blai-purifier-popup .blai-clean-group-list {
-    min-width: 0;
-    max-height: min(54vh, 560px);
-    margin-top: 14px;
-    padding-right: 4px;
     display: grid;
-    align-content: start;
-    gap: 12px;
-    overflow-y: auto;
-    scrollbar-width: thin;
-    scrollbar-color: var(--border-color) transparent;
+    margin-top: 14px;
+    gap: 10px;
 }
 
 #blai-purifier-popup .blai-clean-tag-group {
     min-width: 0;
-    overflow: hidden;
-    border: 1px solid var(--border-color);
-    border-radius: 9px;
-    background: color-mix(in srgb, var(--bg-surface) 24%, transparent);
 }
 
 #blai-purifier-popup .blai-clean-tag-group-header {
-    min-width: 0;
-    min-height: 42px;
-    padding: 0 12px;
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
-    gap: 10px;
-    border-bottom: 1px solid var(--border-color);
+    gap: 8px;
+    border-radius: 8px;
+    background: var(--clean-muted);
+    padding: 2px 10px;
 }
 
-#blai-purifier-popup .blai-clean-group-disclosure {
+#blai-purifier-popup .blai-clean-group-disclosure,
+#blai-purifier-popup .blai-clean-tag-copy {
     min-width: 0;
-    height: 41px;
     padding: 0;
-    display: flex;
-    align-items: center;
-    gap: 7px;
     border: 0;
     background: transparent;
     color: var(--text-main);
     font: inherit;
     text-align: left;
     box-shadow: none;
+    overflow-wrap: anywhere;
+}
+
+#blai-purifier-popup .blai-clean-group-disclosure {
+    min-height: 36px;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 2px 7px;
 }
 
 #blai-purifier-popup .blai-clean-group-caret {
-    width: 14px;
-    height: 14px;
-    flex: 0 0 14px;
-    fill: none;
-    stroke: var(--text-secondary);
-    stroke-width: 2;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-    transition: transform .18s ease;
+    color: var(--text-secondary);
 }
 
-#blai-purifier-popup .blai-clean-tag-group.is-collapsed .blai-clean-group-caret {
+#blai-purifier-popup .blai-clean-group-disclosure[aria-expanded="false"] svg {
     transform: rotate(-90deg);
 }
 
 #blai-purifier-popup .blai-clean-group-title {
+    flex: 1 1 4em;
     min-width: 0;
-    overflow: hidden;
-    font-size: calc(12px * var(--blai-ui-font-scale, 1));
-    font-weight: 720;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    font-size: calc(13px * var(--blai-ui-font-scale, 1));
+    font-weight: 650;
 }
 
 #blai-purifier-popup .blai-clean-group-count {
@@ -540,65 +467,21 @@
     color: var(--text-secondary);
     font-size: calc(12px * var(--blai-ui-font-scale, 1));
     font-variant-numeric: tabular-nums;
-    white-space: nowrap;
 }
 
-#blai-purifier-popup .blai-clean-group-switch, #blai-purifier-popup .blai-clean-switch, #blai-purifier-popup .blai-clean-tag-switch, #blai-purifier-popup .blai-clean-checkbox-switch {
-    width: 34px;
-    min-width: 34px;
-    height: 20px;
-    padding: 0;
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    border: 0;
-    background: transparent;
-    color: transparent;
-    box-shadow: none;
+#blai-purifier-popup :is(.blai-clean-group-switch, .blai-clean-tag-switch) {
+    --thumb-size: 14px;
+    min-height: 34px;
 }
 
-#blai-purifier-popup .blai-clean-switch-track {
-    width: 34px;
-    height: 20px;
-    position: relative;
-    display: block;
-    border: 1px solid var(--border-color);
-    border-radius: 999px;
-    background: var(--switch-track);
-    box-sizing: border-box;
-    transition: border-color .18s ease, background-color .18s ease;
-}
-
-#blai-purifier-popup .blai-clean-switch-track > span {
-    width: 14px;
-    height: 14px;
-    position: absolute;
-    top: 2px;
-    left: 2px;
-    border-radius: 50%;
-    background: var(--switch-knob);
-    box-shadow: 0 1px 3px color-mix(in srgb, var(--text-main) 18%, transparent);
-    transition: transform .18s ease, background-color .18s ease;
-}
-
-#blai-purifier-popup .blai-clean-group-switch.is-on .blai-clean-switch-track, #blai-purifier-popup .blai-clean-switch[aria-pressed="true"] .blai-clean-switch-track, #blai-purifier-popup .blai-clean-tag-switch input:checked + .blai-clean-switch-track, #blai-purifier-popup .blai-clean-checkbox-switch input:checked + .blai-clean-switch-track {
-    border-color: var(--accent-color);
-    background: var(--accent-color);
-}
-
-#blai-purifier-popup .blai-clean-group-switch.is-on .blai-clean-switch-track > span, #blai-purifier-popup .blai-clean-switch[aria-pressed="true"] .blai-clean-switch-track > span, #blai-purifier-popup .blai-clean-tag-switch input:checked + .blai-clean-switch-track > span, #blai-purifier-popup .blai-clean-checkbox-switch input:checked + .blai-clean-switch-track > span {
-    transform: translateX(14px);
-    background: var(--bg-base);
-}
-
-#blai-purifier-popup .blai-clean-group-switch:focus-visible .blai-clean-switch-track, #blai-purifier-popup .blai-clean-switch:focus-visible .blai-clean-switch-track, #blai-purifier-popup .blai-clean-tag-switch input:focus-visible + .blai-clean-switch-track, #blai-purifier-popup .blai-clean-checkbox-switch input:focus-visible + .blai-clean-switch-track {
-    outline: 2px solid color-mix(in srgb, var(--accent-color) 58%, transparent);
+#blai-purifier-popup .blai-clean-page input:focus-visible + .blai-switch-track {
+    outline: 2px solid var(--accent-color);
     outline-offset: 2px;
 }
 
-#blai-purifier-popup .blai-clean-tag-switch input, #blai-purifier-popup .blai-clean-checkbox-switch input {
-    width: 34px;
-    height: 20px;
+#blai-purifier-popup .blai-clean-page input[type="checkbox"] {
+    width: 100%;
+    height: 100%;
     position: absolute;
     inset: 0;
     z-index: 1;
@@ -607,252 +490,186 @@
     cursor: pointer;
 }
 
-#blai-purifier-popup .blai-clean-group-switch.is-partial .blai-clean-switch-track > span {
-    transform: translateX(7px);
-}
-
-#blai-purifier-popup .blai-clean-tag-group-items {
-    min-width: 0;
-    min-height: 0;
-    overflow: hidden;
-}
-
 #blai-purifier-popup .blai-clean-tag-item {
-    min-width: 0;
-    min-height: 48px;
-    padding: 7px 10px 7px 12px;
     display: grid;
-    grid-template-columns: 34px minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
-    gap: 10px;
-    background: transparent;
-    transition: background-color .18s ease, opacity .18s ease;
+    gap: 11px;
+    padding: 9px 0 9px 8px;
 }
 
-#blai-purifier-popup .blai-clean-tag-item + .blai-clean-tag-item {
-    border-top: 1px solid var(--border-color);
+#blai-purifier-popup .blai-clean-tag-item + .blai-clean-tag-item,
+#blai-purifier-popup .blai-clean-setting-row + .blai-clean-setting-row {
+    border-top: 1px solid var(--blai-panel-line);
 }
 
-#blai-purifier-popup .blai-clean-tag-item:hover, #blai-purifier-popup .blai-clean-tag-item.is-active {
-    background: color-mix(in srgb, var(--bg-surface) 66%, transparent);
-}
-
-#blai-purifier-popup .blai-clean-tag-item.is-disabled {
-    opacity: .58;
+#blai-purifier-popup .blai-clean-tag-item.is-active {
+    background: var(--clean-muted);
 }
 
 #blai-purifier-popup .blai-clean-tag-copy {
-    min-width: 0;
-    padding: 0;
     display: grid;
-    justify-items: start;
-    gap: 3px;
-    border: 0;
-    background: transparent;
-    color: var(--text-main);
-    font: inherit;
-    text-align: left;
-    box-shadow: none;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
 }
 
 #blai-purifier-popup .blai-clean-tag-title {
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: calc(12px * var(--blai-ui-font-scale, 1));
-    font-weight: 700;
-    line-height: 1.3;
+    font-weight: 650;
+    line-height: 1.35;
+}
+
+#blai-purifier-popup .blai-clean-tag-item.is-disabled .blai-clean-tag-title {
+    color: var(--text-secondary);
+    font-weight: 500;
 }
 
 #blai-purifier-popup .blai-clean-tag-code {
-    max-width: 100% !important;
     margin: 0 !important;
     padding: 0 !important;
     border: 0 !important;
-    border-radius: 0 !important;
     background: transparent !important;
     box-shadow: none !important;
     color: var(--text-secondary) !important;
-    font-family: ui-monospace, SFMono-Regular, Consolas, monospace !important;
-    font-size: calc(12px * var(--blai-ui-font-scale, 1)) !important;
-    line-height: 1.35 !important;
-    white-space: nowrap !important;
-    overflow: hidden !important;
-    text-overflow: ellipsis !important;
+    font: 400 calc(12px * var(--blai-ui-font-scale, 1))/1.5 ui-monospace, SFMono-Regular, Consolas, monospace !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
 }
 
-#blai-purifier-popup .blai-clean-tag-actions, #blai-purifier-popup .blai-clean-group-manager-actions {
+#blai-purifier-popup .blai-clean-tag-code span {
+    display: inline-block;
+    max-width: 100%;
+    vertical-align: top;
+}
+
+#blai-purifier-popup .blai-clean-tag-actions,
+#blai-purifier-popup .blai-clean-group-manager-actions {
     display: inline-flex;
     align-items: center;
-    gap: 3px;
 }
 
-#blai-purifier-popup .blai-clean-tag-action {
-    width: 28px;
-    min-width: 28px;
-    height: 28px;
-    min-height: 28px;
-    padding: 0;
-    display: inline-grid;
-    place-items: center;
-    border: 0;
-    border-radius: 6px;
-    background: transparent;
-    color: var(--text-secondary);
-    box-shadow: none;
-}
-
-#blai-purifier-popup .blai-clean-tag-action:hover {
-    background: var(--bg-surface);
-    color: var(--text-main);
-}
-
-#blai-purifier-popup .blai-clean-tag-delete:hover, #blai-purifier-popup .blai-clean-group-delete:hover {
+#blai-purifier-popup .blai-clean-tag-delete:hover,
+#blai-purifier-popup .blai-clean-group-delete:hover {
     color: var(--status-danger);
-}
-
-#blai-purifier-popup .blai-clean-tag-action svg {
-    width: 14px;
-    height: 14px;
 }
 
 #blai-purifier-popup .blai-clean-group-name-input {
     width: 100%;
     min-width: 0;
-    height: 30px;
+    min-height: 32px;
     padding: 0 8px;
     border: 1px solid var(--border-color);
     border-radius: 6px;
-    background: transparent;
     color: var(--text-main);
-    font-family: inherit;
-    font-size: calc(12px * var(--blai-ui-font-scale, 1));
-    font-weight: 680;
+    font: inherit;
+    font-weight: 650;
 }
 
 #blai-purifier-popup .blai-clean-group-empty {
-    padding: 14px 12px;
+    padding: 18px 4px;
     color: var(--text-secondary);
-    font-size: calc(12px * var(--blai-ui-font-scale, 1));
+    font-size: calc(13px * var(--blai-ui-font-scale, 1));
     text-align: center;
 }
 
-#blai-purifier-popup .blai-clean-settings-list {
-    display: grid;
-}
-
 #blai-purifier-popup .blai-clean-setting-row {
-    min-width: 0;
-    padding: 16px 0;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 18px;
+    gap: 14px;
+    padding: 16px 0;
+    margin: 0;
     color: var(--text-main);
+    font: inherit;
 }
 
-#blai-purifier-popup .blai-clean-setting-row + .blai-clean-setting-row {
-    border-top: 1px solid color-mix(in srgb, var(--border-color) 74%, transparent);
+#blai-purifier-popup .blai-clean-setting-row:last-child {
+    padding-bottom: 0;
 }
 
-#blai-purifier-popup .blai-clean-setting-row > div {
-    min-width: 0;
-}
-
-#blai-purifier-popup .blai-clean-setting-row strong {
-    font-size: calc(12px * var(--blai-ui-font-scale, 1));
-    font-weight: 720;
-    line-height: 1.35;
-}
-
-#blai-purifier-popup .blai-clean-setting-row p {
-    margin-top: 4px;
-    color: var(--text-secondary);
-    font-size: calc(12px * var(--blai-ui-font-scale, 1));
-    line-height: 1.5;
-    text-wrap: pretty;
-}
-
-#blai-purifier-popup .blai-clean-danger-zone {
-    min-width: 0;
-}
-
-#blai-purifier-popup .blai-clean-danger-header {
-    padding-bottom: 11px;
-    border-bottom: 1px solid color-mix(in srgb, var(--status-danger) 32%, var(--border-color));
-}
-
-#blai-purifier-popup .blai-clean-danger-header h2 {
-    color: var(--status-warning);
+#blai-purifier-popup .blai-clean-setting-row strong,
+#blai-purifier-popup .blai-clean-warning strong {
+    display: block;
+    font-size: calc(14px * var(--blai-ui-font-scale, 1));
+    font-weight: 650;
+    margin-bottom: 3px;
 }
 
 #blai-purifier-popup .blai-clean-danger-content {
-    padding-top: 15px;
+    display: grid;
+    gap: 14px;
+    padding-top: 14px;
 }
 
-#blai-purifier-popup .blai-clean-danger-content h3 {
-    font-size: calc(12px * var(--blai-ui-font-scale, 1));
-    font-weight: 740;
-    line-height: 1.35;
-}
-
-#blai-purifier-popup .blai-clean-danger-content > p {
-    margin-top: 6px;
-    color: var(--text-secondary);
-    font-size: calc(12px * var(--blai-ui-font-scale, 1));
-    line-height: 1.55;
-    text-wrap: pretty;
+#blai-purifier-popup .blai-clean-secondary-column .blai-clean-meta,
+#blai-purifier-popup .blai-clean-warning {
+    color: var(--status-warning);
 }
 
 #blai-purifier-popup .blai-clean-warning {
-    margin-top: 14px;
-    padding: 10px 11px;
-    display: grid;
-    grid-template-columns: 17px minmax(0, 1fr);
+    padding: 12px 13px;
+    display: flex;
     align-items: start;
-    gap: 8px;
-    border: 1px solid color-mix(in srgb, var(--accent-color) 38%, var(--border-color));
-    border-radius: 7px;
-    background: color-mix(in srgb, var(--accent-color) 9%, transparent);
-    color: var(--accent-color);
-    font-size: calc(12px * var(--blai-ui-font-scale, 1));
-    line-height: 1.5;
+    gap: 9px;
+    border: 1px solid color-mix(in srgb, var(--status-warning) 28%, transparent);
+    border-radius: 9px;
+    background: color-mix(in srgb, var(--status-warning) 7%, transparent);
 }
 
 #blai-purifier-popup .blai-clean-warning svg {
-    width: 17px;
-    height: 17px;
+    margin-top: 2px;
 }
 
-#blai-purifier-popup .blai-clean-danger-button {
-    width: 100%;
-    min-height: 38px;
-    margin-top: 14px;
-    padding: 0 14px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    border: 1px solid color-mix(in srgb, var(--status-warning) 55%, var(--border-color));
-    border-radius: 8px;
-    background: color-mix(in srgb, var(--status-warning) 14%, var(--bg-surface));
-    color: var(--text-main);
-    font: inherit;
-    font-size: calc(12px * var(--blai-ui-font-scale, 1));
-    font-weight: 740;
-    box-shadow: none;
-    transition: filter .18s ease;
+#blai-purifier-popup .blai-clean-warning p {
+    color: color-mix(in srgb, var(--status-warning) 45%, var(--text-main));
 }
 
-#blai-purifier-popup .blai-clean-danger-button:hover {
-    filter: brightness(.94);
+@container blai-tags (max-width: 27em) {
+    #blai-purifier-popup .blai-clean-mode-cards {
+        gap: 6px;
+    }
+
+    #blai-purifier-popup .blai-clean-mode-card {
+        gap: 5px;
+        font-size: calc(13px * var(--blai-ui-font-scale, 1));
+    }
+
+    #blai-purifier-popup .blai-clean-tag-item {
+        gap: 8px;
+        padding-left: 0;
+    }
+
+    #blai-purifier-popup .blai-clean-add-field > svg {
+        display: none;
+    }
 }
 
-#blai-purifier-popup .blai-clean-danger-button svg {
-    width: 15px;
-    height: 15px;
-    color: var(--status-warning);
+@container blai-tags (max-width: 24em) {
+    #blai-purifier-popup .blai-clean-mode-card svg {
+        display: none;
+    }
+}
+
+@container blai-tags (max-width: 18em) {
+    #blai-purifier-popup .blai-clean-tag-actions {
+        flex-direction: column;
+    }
+}
+
+@media (max-width: 600px) {
+    #blai-purifier-popup .blai-clean-page {
+        --clean-gap: 12px;
+        padding: 12px;
+    }
+}
+
+@media (pointer: coarse) {
+    #blai-purifier-popup .blai-clean-page :is(button, .blai-clean-tag-switch, .blai-clean-switch) {
+        min-height: 44px;
+    }
+
+    #blai-purifier-popup .blai-clean-page :is(.blai-clean-tag-action, .blai-clean-tag-switch, .blai-clean-group-switch) {
+        min-width: 44px;
+    }
 }
 
 #blai-deep-clean-workspace {
@@ -2482,71 +2299,4 @@
 
 @media (max-width: 600px) {#blai-deep-clean-workspace .blai-deep-clean-review-apply button {
     width: 100%;
-}}
-
-@media (max-width: 920px) {#blai-purifier-popup .blai-clean-columns {
-    grid-template-columns: minmax(0, 1.58fr) minmax(250px, 1fr);
-    gap: 22px;
-}}
-
-@media (max-width: 920px) {#blai-purifier-popup .blai-clean-mode-card {
-    min-height: 96px;
-    padding-inline: 12px;
-    grid-template-columns: 20px minmax(0, 1fr);
-    gap: 9px;
-}}
-
-@media (max-width: 920px) {#blai-purifier-popup .blai-clean-mode-card > svg {
-    width: 20px;
-    height: 20px;
-}}
-
-@media (max-width: 700px) {#blai-purifier-popup .blai-clean-page {
-    gap: 20px;
-    padding: 12px 16px 84px;
-    box-sizing: border-box;
-}}
-
-@media (max-width: 700px) {#blai-purifier-popup .blai-clean-columns {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 28px;
-}}
-
-@media (max-width: 700px) {#blai-purifier-popup .blai-clean-mode-cards {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
-}}
-
-@media (max-width: 700px) {#blai-purifier-popup .blai-clean-mode-card {
-    min-height: 84px;
-    padding: 10px;
-    grid-template-columns: 18px minmax(0, 1fr);
-    gap: 7px;
-}}
-
-@media (max-width: 700px) {#blai-purifier-popup .blai-clean-mode-card > svg {
-    width: 18px;
-    height: 18px;
-}}
-
-@media (max-width: 700px) {#blai-purifier-popup .blai-clean-mode-copy {
-    gap: 3px;
-}}
-
-@media (max-width: 700px) {#blai-purifier-popup .blai-clean-mode-copy strong {
-    font-size: calc(12px * var(--blai-ui-font-scale, 1));
-}}
-
-@media (max-width: 700px) {#blai-purifier-popup .blai-clean-mode-copy > span {
-    font-size: calc(12px * var(--blai-ui-font-scale, 1));
-    line-height: 1.4;
-}}
-
-@media (max-width: 700px) {#blai-purifier-popup .blai-clean-group-list {
-    max-height: none;
-    overflow: visible;
-}}
-
-@media (max-width: 700px) {#blai-purifier-popup .blai-clean-secondary-column {
-    gap: 28px;
 }}

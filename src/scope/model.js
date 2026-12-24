@@ -30,7 +30,7 @@ const BUILTIN_SCOPE_TAG_DEFS = [
 ];
 const BUILTIN_SCOPE_TAG_DEF_MAP = new Map(BUILTIN_SCOPE_TAG_DEFS.map((scopeTagDef) => [scopeTagDef.key, scopeTagDef]));
 const COT_SCOPE_TAG_KEYS = new Set(['<think>', '<thinking>']);
-export const COT_SCOPE_TAG_DISPLAY_TEXT = '<thinking>...</thinking> OR <think>...</think>';
+export const COT_SCOPE_TAG_EXAMPLES = ['<thinking>…</thinking>', '<think>…</think>'];
 
 export function createScopeTagId() {
     return createId('scope-tag');
