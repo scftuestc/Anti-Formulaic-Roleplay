@@ -142,7 +142,7 @@ function applyKimiOptions(api, excluded, { thinkingMode }, model) {
     // Luker can supply native Moonshot thinking fields even when the input omitted them.
     if (api.source === 'moonshot') {
         for (const field of ['thinking', 'reasoning_effort']) {
-            if (!Object.hasOwn(api.custom_include_body, field)) excluded.add(field);
+            if (unsupported.includes(field) || !Object.hasOwn(api.custom_include_body, field)) excluded.add(field);
         }
     }
     return unsupported;

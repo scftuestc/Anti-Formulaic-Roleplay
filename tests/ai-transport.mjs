@@ -160,6 +160,20 @@ test('OpenAI uses the Luker native key and a single completion budget without in
     assert.equal(reads(), 0);
 });
 
+test('native Moonshot blocks host-generated thinking fields even when a stale advanced override was dropped', async t => {
+    const { host } = installFakeHost();
+    installRewriteHost(t, { luker: true }, host);
+    const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ choices: [{ message: { content: '{}' } }] }));
+    const ai = { ...settings, providerId: 'moonshot', baseUrl: 'https://api.moonshot.cn/v1', model: 'kimi-k2.7-code',
+        additionalParameters: '{"thinking":{"type":"disabled"},"reasoning_effort":"none"}' };
+    assert.equal(await requestAiRewrite('JSON', ai), '{}');
+    const body = JSON.parse(fetch.mock.calls[0].arguments[1].body);
+    assert.deepEqual(JSON.parse(body.custom_include_body), { response_format: { type: 'json_object' } });
+    const excluded = JSON.parse(body.custom_exclude_body);
+    assert.ok(excluded.includes('thinking'));
+    assert.ok(excluded.includes('reasoning_effort'));
+});
+
 test('Luker model discovery pins compatible sites, refuses mismatched addresses and never sends plan keys to Bailian', async t => {
     const { host } = installFakeHost();
     const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ data: [{ id: 'fixture-model' }] }));
