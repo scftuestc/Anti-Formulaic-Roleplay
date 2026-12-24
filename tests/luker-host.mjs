@@ -601,6 +601,30 @@ test('MiniMax shows shared subscription sites and only offers thinking controls 
     assert.deepEqual(modes(), ['default', 'low', 'medium', 'high', 'xhigh', 'max']);
     ui.input('#blai-ai-thinking-mode', 'medium', 'change');
     assert.match(ui.field('#blai-ai-sampling-preview').text, /思考 中/u);
+    ui.input('#blai-ai-model-manual', 'MiniMax-M4-Highspeed', 'change');
+    ui.input('#blai-ai-api-key', 'sk-cp-' + 'fixture', 'change');
+    assert.match(ui.field('#blai-ai-sampling-preview').text, /仅支持按量/u);
+    ui.click('#blai-ai-api-key-clear');
+    assert.doesNotMatch(ui.field('#blai-ai-sampling-preview').text, /仅支持按量/u);
+});
+
+test('direct API hints distinguish subscriptions and incompatible key input never reaches discovery', async t => {
+    const { host, settings } = installFakeHost();
+    installRewriteHost(t, { luker: true }, host);
+    const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ data: [] }));
+    const ui = bindModelSettings(t);
+    const field = '#blai-ai-api-key';
+    for (const [provider, hint] of [['openai', /ChatGPT/], ['anthropic', /Claude Code/], ['gemini', /AI Studio/]]) {
+        await ui.input('#blai-ai-provider', provider, 'change');
+        assert.match(ui.field('#blai-ai-provider-protocol').text, hint);
+        const invalid = 'sk-sp-' + 'fixture';
+        ui.input(field, invalid, 'input');
+        assert.equal(settings.aiRewrite.apiKey, '');
+        assert.equal(await ui.refresh(), false);
+        ui.input(field, invalid, 'change');
+        assert.equal(ui.field(field).value, '');
+    }
+    assert.equal(fetch.mock.callCount(), 0);
 });
 
 test('Kimi sites isolate keys, saved connections and pending status requests', async t => {

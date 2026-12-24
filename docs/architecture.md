@@ -119,7 +119,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/aiRewrite/providerOptions.js` | 模板参数过滤、原生来源和输出上限转换。自定义匹配只复用兼容参数策略 | `applyProviderOptions` |
 | `src/aiRewrite/customProfile.js` | 自定义参数格式、按模型名匹配、兼容思考字段与输出上限。默认通用，匹配只读模型名副本，不改连接和模型 ID | `customProfileId`、`resolveCustomProfile`、`applyCustomThinking`、`applyCustomLimit` |
 | `src/aiRewrite/isolatedRequest.js` | quiet chat-completions 代理、SSE 处理和 Luker 的自定义及供应商模型列表 | `hasRuleRouter`、`requestAiRewriteViaProxy`、`requestAiModelListViaProxy` |
-| `src/aiRewrite/providers.js` | 供应商地址、能力与连接快照。旧连接保留自定义地址。DeepSeek 默认关闭思考并用 JSON Object | `getAiProvider`、`getAiProviderIssue`、`resolveAiEndpoint`、`snapshotAiConnection` |
+| `src/aiRewrite/providers.js` | 供应商地址、能力与连接快照。旧连接保留自定义地址。DeepSeek 默认关闭思考并用 JSON Object | `getAiProvider`、`getAiProviderIssue`、`getAiCredentialIssue`、`resolveAiEndpoint`、`snapshotAiConnection` |
 | `src/aiRewrite/vertex.js` | Vertex AI 鉴权、项目和区域校验及官方端点派生 | `vertexSettings`、`getVertexIssue`、`vertexOrigin`、`vertexEndpoint` |
 | `src/aiRewrite/qwen.js` | 百炼工作空间域名、QwenCloud 地域、千问思考开关、有效强度、预算互斥及思考时的 JSON 兼容策略 | `bailianWorkspaceUrl`、`qwenThinking`、`applyQwenOptions` |
 | `src/aiRewrite/thinking.js` | 根据宿主和模型提供思考档位，映射 Claude 自适应强度或预算。预设保留跨宿主档位，请求只用当前支持的值 | `getThinkingOptions`、`applyClaudeThinking` |
@@ -217,6 +217,7 @@ index.js（唯一直接导入宿主模块的组合根）
 4. **Diff 阶段元数据只允许 `diff/messageMeta.js` 写入。** 新字段必须同时更新 canonical 校验、读取、比较、迁移、裁剪和 Swipe 重编号。
 5. **Program 规则只允许 `rules/engine.js` 执行。** AI 匹配、深度清理、DOM 预览和流式预览都必须复用同一编译/替换语义。
 6. **生成与模型列表分开选路。** `aiRewrite/generation.js` 为普通改写和深度清理选择传输。Luker 或有 `CultivationRuleRouter` 时走 `isolatedRequest.js` 的 quiet 代理，其余经 TavernHelper（C-28）。`aiRewrite/modelList.js` 仅在 Luker 走代理，其余用助手 `getModelList`。助手发现统一经 `integrations/tavernHelper.js`。禁止 UI、诊断或深度清理直连服务。
+   - 官方模板在输入、连接快照、模型列表和生成前统一通过 `resolveAiEndpoint` 排除已知套餐凭据误用。`getAiCredentialIssue` 只拒绝可识别的错配，不按密钥推测站点。ChatGPT 和 Claude Code 的订阅不替代平台 API Key。自定义及旧连接不套用模板密钥规则。
    - Luker 拉取模型时向 `/status` 提交对应来源、固定地址及非空插件凭据，避免回退宿主密钥。自定义连接沿用原鉴权。
    - Google Vertex AI 用独立的 `vertexai` 预设。项目模式将冻结的项目、区域和 OAuth 令牌用于 Google 的 `endpoints/openapi`，模型名前仅加一次 `google/`。Luker 用 `openai` quiet 路由和 `vertexai` 的 OAuth 模型列表。Express 仅限 Luker，用 `vertexai`、固定官方 `reverse_proxy` 和 `x-goog-api-key`，清除宿主生成的 Authorization，复用 Gemini 解析。Express 和 SillyTavern 的 Vertex 连接只手填模型。
    - Luker 生成沿用同一来源和密钥。DeepSeek、OpenAI、Google AI Studio、Anthropic 分别走 `deepseek`、`openai`、`makersuite`、`claude`。Anthropic 使用 Claude API 的 Messages 和提示词约束 JSON。

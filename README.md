@@ -60,10 +60,13 @@ https://github.com/scftuestc/Anti-Formulaic-Roleplay.git
 2. **连接模型**　根据凭据来源选择供应商和接入站点。填入对应凭据，点「刷新模型列表」并选择文本对话模型。也可以手填模型 ID。
 3. **查看效果**　在「净化前文透视」里点「AI 改写」。满意后再开启自动触发。
 
-使用官方 Claude API 时，选择「Anthropic」。使用 Gemini 时，按凭据来源选择模板。
+请按密钥的签发平台选择模板。官方模板会拦截已识别的套餐密钥误用，不会用其他站点的密钥重试。
 
 | 凭据 | 模板与填写方式 |
 |---|---|
+| [DeepSeek 开放平台](https://api-docs.deepseek.com/zh-cn/quick_start/your_first_api_call/) | 选「DeepSeek」。使用其他平台提供的 DeepSeek 模型时，按实际接入平台选择。 |
+| [OpenAI API](https://help.openai.com/en/articles/9039756-managing-billing-for-chatgpt-and-the-api-platform) | 选「OpenAI」。API 与 ChatGPT 订阅分开计费。 |
+| [Claude Console](https://code.claude.com/docs/en/legal-and-compliance) | 选「Anthropic」，填 Claude API Key。请勿粘贴 Claude Code 登录令牌。 |
 | [阿里云百炼](https://help.aliyun.com/zh/model-studio/regions/) | 选「阿里云百炼（Qwen）」。在「接入站点」选「填写业务空间域名…」并粘贴控制台的 API Host，或选密钥所在地域的 DashScope 站点。 |
 | [QwenCloud](https://docs.qwencloud.com/developer-guides/getting-started/regions) | 选「QwenCloud」和签发密钥的地域。默认新加坡。 |
 | [MiniMax 开放平台](https://platform.minimax.cn/docs/api-reference/text-openai-api) | 选「MiniMax」和密钥所属站点。M3 可开关思考，M3.1 Flash 与 M4 可调强度。若无列表，手填模型 ID。 |
@@ -74,11 +77,11 @@ https://github.com/scftuestc/Anti-Formulaic-Roleplay.git
 
 **千问接口**　使用按量付费密钥。百炼 [Coding Plan](https://help.aliyun.com/zh/model-studio/coding-plan) 和 [Token Plan](https://help.aliyun.com/zh/model-studio/token-plan-permissions-and-usage)、[QwenCloud Token Plan](https://docs.qwencloud.com/token-plan/token-plan-permissions-and-usage) 有专用地址和交互使用限制，不适用于插件自动改写或批量清理。模型列表不可用时，手填所在地域支持的模型 ID，如 `qwen-plus`。部分开源型号需开启「流式返回」。
 
-MiniMax 中国站和国际站各自的[订阅与按量付费共用地址](https://platform.minimax.cn/docs/m-plan/other-tools)，密钥决定扣费渠道。[M Plan](https://platform.minimax.cn/docs/m-plan/faq) 面向个人交互，自动改写和批量清理建议用按量密钥。[美国托管](https://platform.minimax.io/docs/api-reference/text-openai-api)仅支持按量付费的 M4 和 M4 Highspeed。
+**MiniMax**　中国站和国际站各自的[订阅与按量付费共用地址](https://platform.minimax.cn/docs/m-plan/other-tools)，密钥决定扣费渠道。[M Plan](https://platform.minimax.cn/docs/m-plan/faq) 面向个人交互，自动改写和批量清理建议用按量密钥。[美国托管](https://platform.minimax.io/docs/api-reference/text-openai-api)仅支持按量付费的 M4 和 M4 Highspeed。
 
-[Kimi Code](https://www.kimi.com/help/kimi-code/membership-guide) 的编程会员密钥与开放平台分开使用。请勿将会员密钥填入改写模板。
+**Kimi**　[Kimi Code](https://www.kimi.com/help/kimi-code/membership-guide) 的编程会员密钥与开放平台分开使用。请勿将会员密钥填入改写模板。
 
-Vertex AI 目前支持 Google 的 Gemini 文本模型。手填示例为 `gemini-2.5-flash`，实际可用模型取决于项目和区域。凭据随连接保存在宿主设置中，请勿粘贴服务账号 JSON。
+**Vertex AI**　目前支持 Google 的 Gemini 文本模型。手填示例为 `gemini-2.5-flash`，实际可用模型取决于项目和区域。凭据随连接保存在宿主设置中，请勿粘贴服务账号 JSON。
 
 想直接改写最近一条助手回复，可在「设置」开启「输入框 AI 改写快捷键」。SillyTavern 和 Luker 都内置了这个按钮，无需额外脚本。
 

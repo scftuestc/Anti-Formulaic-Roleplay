@@ -20,16 +20,19 @@ export const aiProviders = {
     deepseek: {
         id: 'deepseek', label: 'DeepSeek', baseUrl: 'https://api.deepseek.com', lukerSource: 'deepseek',
         apiName: 'DeepSeek API', protocol: 'OpenAI 兼容对话补全', jsonOutput: true, canGenerate: true,
+        credentialHint: '使用 DeepSeek 开放平台 API Key',
     },
     openai: {
         id: 'openai', label: 'OpenAI', baseUrl: 'https://api.openai.com/v1', lukerSource: 'openai',
         apiName: 'OpenAI API', protocol: '对话补全', jsonOutput: true, canGenerate: true,
+        credentialHint: 'API 与 ChatGPT 订阅分开计费',
     },
     // Saved presets use "gemini" for Google AI Studio only. Vertex AI has a separate host route.
     gemini: {
         id: 'gemini', label: 'Google AI Studio', baseUrl: 'https://generativelanguage.googleapis.com', lukerSource: 'makersuite',
         compatibleUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
         apiName: 'Gemini Developer API', protocol: 'generateContent', nativeProtocol: 'generateContent', jsonOutput: true, canGenerate: true,
+        credentialHint: '使用 Google AI Studio 项目密钥',
     },
     vertexai: {
         id: 'vertexai', label: 'Google Vertex AI', baseUrl: vertexBaseUrl, lukerSource: 'vertexai',
@@ -38,12 +41,12 @@ export const aiProviders = {
     anthropic: {
         id: 'anthropic', label: 'Anthropic', baseUrl: 'https://api.anthropic.com/v1', lukerSource: 'claude',
         apiName: 'Claude API', protocol: 'Messages', nativeProtocol: 'messages', canGenerate: true,
+        credentialHint: '使用 Claude Console API Key，请勿填写 Claude Code 登录令牌',
     },
     moonshot: {
         id: 'moonshot', label: '月之暗面（Kimi）', apiName: 'Kimi 开放平台', lukerSource: 'moonshot', jsonOutput: true,
         ...compatibleSites({ 'https://api.moonshot.cn/v1': '中国站', 'https://api.moonshot.ai/v1': '国际站' }),
         endpointHelp: '请使用对应站点的开放平台 API Key。Kimi Code 会员密钥用于编程工具。',
-        invalidKey: key => /^sk-kimi-/u.test(key),
     },
     minimax: {
         id: 'minimax', label: 'MiniMax', apiName: 'MiniMax 开放平台',
@@ -52,7 +55,6 @@ export const aiProviders = {
             [miniMaxUS]: '美国托管 · 仅按量付费 M4 系列',
         }),
         endpointHelp: '中国站和国际站各自的按量付费与 M Plan 共用地址，按密钥计费。订阅面向个人交互，自动改写和批量清理请使用按量密钥。美国托管仅按量付费。',
-        invalidKey: (key, url) => url === miniMaxUS && miniMaxSubscription.test(key),
     },
     bailian: {
         id: 'bailian', label: '阿里云百炼（Qwen）', apiName: '百炼按量付费', jsonOutput: true,
@@ -63,13 +65,11 @@ export const aiProviders = {
             'https://dashscope-us.aliyuncs.com/compatible-mode/v1': '美国弗吉尼亚 · DashScope',
         }),
         endpointHelp: '推荐选择「填写业务空间域名」，粘贴百炼控制台的 API Host。请使用同地域的百炼 API Key，不支持 Coding Plan 或 Token Plan。',
-        invalidKey: key => /^sk-sp-/u.test(key),
     },
     qwencloud: {
         id: 'qwencloud', label: 'QwenCloud', apiName: 'QwenCloud 按量付费', jsonOutput: true,
         ...compatibleSites(qwenCloudSites),
         endpointHelp: '请使用对应地域的 QwenCloud 按量付费密钥。Token Plan 仅供编程或智能体工具交互使用。',
-        invalidKey: key => /^sk-sp-/u.test(key),
     },
 };
 
@@ -130,6 +130,22 @@ export function getAiConnectionIssue(settings) {
         || (settings.providerId === 'vertexai' ? getVertexIssue(settings) : '');
 }
 
+// Only reject recognizable mismatches. A prefix never selects a destination or changes billing mode.
+export function getAiCredentialIssue(providerId, baseUrl, apiKey) {
+    if (getAiProvider(providerId).id === 'custom') return '';
+    const key = String(apiKey || '').trim();
+    if (/^sk-sp-/u.test(key)) return '请使用开放平台 API Key。Coding Plan 和 Token Plan 使用专用地址，仅供指定工具交互使用。';
+    if (/^sk-kimi-/u.test(key)) return '这是 Kimi Code 会员密钥，请使用开放平台 API Key。';
+    if (/^sk-ant-oat01-/u.test(key)) return '这是 Claude Code 登录令牌，请使用开放平台 API Key。';
+    if (miniMaxSubscription.test(key) && (providerId !== 'minimax' || baseUrl === miniMaxUS)) {
+        return 'MiniMax 订阅密钥请选 MiniMax 中国站或国际站。美国托管仅支持按量付费 API Key。';
+    }
+    if (providerId === 'vertexai' && invalidVertexCredential(key)) {
+        return '请仅填写访问令牌或 Express API Key，不能使用服务账号 JSON。';
+    }
+    return '';
+}
+
 // Legacy URLs never imply a provider. Never redirect an existing key to a different endpoint.
 export function resolveAiEndpoint({ providerId, baseUrl, apiKey } = {}) {
     const provider = getAiProvider(providerId);
@@ -140,7 +156,7 @@ export function resolveAiEndpoint({ providerId, baseUrl, apiKey } = {}) {
     const listed = provider.endpoints && Object.hasOwn(provider.endpoints, normalized);
     const official = workspace || (listed ? normalized : provider.baseUrl);
     const mismatch = official && url && normalized !== official;
-    const invalid = provider.invalidKey?.(key.trim(), official) || (provider.id === 'vertexai' && invalidVertexCredential(key));
+    const invalid = getAiCredentialIssue(provider.id, official, key);
     return {
         providerId: provider.id,
         baseUrl: official || url,

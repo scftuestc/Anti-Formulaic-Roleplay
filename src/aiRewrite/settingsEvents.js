@@ -12,7 +12,7 @@ import { formatAiSamplingPreview } from './samplingPreview.js';
 import { normalizeAiApiPresetEntry, syncAiApiPresetLabel } from './apiPresets.js';
 import { bindAiApiPresetEvents, syncAiApiPresetSelect } from './apiPresetEvents.js';
 import { resetAiApiCheckState, runAiModelsHealthCheck, syncAiModelControl } from './modelList.js';
-import { aiProviders, getAiProtocol, getAiProvider, getAiProviderModes, normalizeAiModelId, resolveAiEndpoint, snapshotAiConnection } from './providers.js';
+import { aiProviders, getAiCredentialIssue, getAiProtocol, getAiProvider, getAiProviderModes, normalizeAiModelId, resolveAiEndpoint, snapshotAiConnection } from './providers.js';
 import { parseAiRequestOptions } from './requestOptions.js';
 import { getThinkingOptions, thinkingLabels } from './thinking.js';
 import { customProfiles, customProfileId, customTokenField, promptOnly, resolveCustomProfile } from './customProfile.js';
@@ -112,6 +112,7 @@ export function bindAiSettingsEvents() {
             ? 'OpenAI 兼容对话补全' : provider.protocol;
         const details = [provider.apiName, protocol];
         if (!provider.jsonOutput) details.push('提示词约束 JSON');
+        if (provider.credentialHint) details.push(provider.credentialHint);
         $('#blai-ai-provider-protocol').text(details.filter(Boolean).join(' · '));
         $('#blai-ai-base-url').prop('readOnly', provider.id !== 'custom').val(aiSettings.baseUrl);
         setApiKeyVisible(false);
@@ -162,7 +163,8 @@ export function bindAiSettingsEvents() {
         }
         if (apiPresetKeys.has(key)) syncAiApiPresetLabel(aiSettings);
         if (key === 'promptTemplate') syncPresetSaveStateUI({ aiOnly: true });
-        if (apiPresetKeys.has(key) && !['baseUrl', 'apiKey', 'xmlScopeTag'].includes(key)) syncSamplingPreview(aiSettings);
+        const affectsPreview = key === 'apiKey' ? aiSettings.providerId === 'minimax' : !['baseUrl', 'xmlScopeTag'].includes(key);
+        if (apiPresetKeys.has(key) && affectsPreview) syncSamplingPreview(aiSettings);
         saveSettingsDebounced();
     };
     const openAiPromptEditor = () => {
@@ -348,10 +350,10 @@ export function bindAiSettingsEvents() {
     });
 
     $(document).off('input change', '#blai-ai-api-key').on('input change', '#blai-ai-api-key', function(event) {
-        const { apiKey } = resolveAiEndpoint({ ...settings.aiRewrite, apiKey: $(this).val() });
-        if (!apiKey && String($(this).val()).trim()) {
-            $(this).val('');
-            showToast(getAiProvider(settings.aiRewrite.providerId).endpointHelp || '请仅填写访问令牌或 Express API Key，不能使用服务账号 JSON。');
+        const input = $(this).val();
+        const { providerId, baseUrl, apiKey } = resolveAiEndpoint({ ...settings.aiRewrite, apiKey: input });
+        if (!apiKey && String(input).trim() && event.type === 'change') {
+            showToast(getAiCredentialIssue(providerId, baseUrl, input) || '当前地址与供应商不符，请重新选择连接。');
         }
         updateAiRewriteSetting('apiKey', apiKey);
         if (event.type === 'change') $(this).val(apiKey);

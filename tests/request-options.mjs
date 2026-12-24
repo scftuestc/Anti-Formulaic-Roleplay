@@ -463,6 +463,24 @@ test('custom profiles map compatible thinking controls, honor exclusions and lea
     assert.deepEqual(config('alias', { customProfile: 'raw', excludedParameters: 'reasoning_effort' }).custom_include_body, { seed: 0 });
 });
 
+test('official API connections reject recognizable subscription credentials without retargeting existing custom connections', t => {
+    installRewriteHost(t, { luker: true });
+    for (const providerId of ['deepseek', 'openai', 'gemini', 'vertexai', 'anthropic', 'moonshot', 'minimax', 'bailian', 'qwencloud']) {
+        const model = { gemini: 'gemini-flash', vertexai: 'gemini-flash', minimax: 'MiniMax-M4', moonshot: 'kimi-k3',
+            bailian: 'qwen-plus', qwencloud: 'qwen-plus' }[providerId] || 'model';
+        for (const prefix of ['sk-sp-', 'sk-kimi-', 'sk-ant-oat01-', 'sk-cp-']) {
+            if (prefix === 'sk-cp-' && providerId === 'minimax') continue;
+            const apiKey = prefix + 'fixture';
+            const ai = { providerId, model, apiKey, vertexProject: 'fixture-project' };
+            assert.throws(() => buildAiRewriteGenerateRawConfig('P', ai), /API Key/, providerId);
+            assert.equal(normalizeAiApiPresetEntry(ai).apiKey, '', providerId);
+            const legacy = normalizeAiApiPresetEntry({ ...connection, apiKey });
+            assert.equal(legacy.apiKey, apiKey);
+            assert.equal(legacy.baseUrl, connection.baseUrl);
+        }
+    }
+});
+
 test('Bailian and QwenCloud retain their own regional keys, never mixing subscription or workspace hosts', t => {
     installRewriteHost(t, { luker: true });
     const ai = { providerId: 'bailian', model: 'qwen4-max', apiKey: 'fixture', enabled: true, maxTokens: 3000 };
