@@ -108,6 +108,31 @@ function installProxyReplies(t, answers) {
 
 const proxyReply = (content, finish_reason = 'stop') => ({ finish_reason, message: { content } });
 
+test('native Gemini and Anthropic validate Deep Clean IDs and reject filtered or refused candidates', async t => {
+    installFakeHost();
+    t.after(installGlobals({ Luker: { getContext() {} } }));
+    const text = '{"item-0-hit-1":"X"}';
+    const replies = [
+        { candidates: [{ content: { parts: [{ text }] }, finishReason: 'STOP' }] },
+        { candidates: [{ content: { parts: [{ text }] }, finishReason: 'SAFETY' }] },
+        { content: [{ type: 'text', text }], stop_reason: 'end_turn' },
+        { content: [{ type: 'text', text }], stop_reason: 'refusal' },
+    ];
+    const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json(replies.shift()));
+    for (const providerId of ['gemini', 'anthropic']) {
+        const run = recoveryRun(['A']);
+        Object.assign(run.input.aiConnection, { providerId, baseUrl: providerId === 'gemini'
+            ? 'https://generativelanguage.googleapis.com' : 'https://api.anthropic.com/v1' });
+        const success = await executeDeepCleanAiRequests(run);
+        assert.deepEqual(success.aiProposedResults.map(entry => entry.aiCandidate), ['X']);
+        const rejected = await executeDeepCleanAiRequests(run);
+        assert.deepEqual(rejected.aiFailedItemIndexes, [0]);
+        assert.equal(rejected.aiRecoveryCount, 0);
+        assert.equal(rejected.recentAiFailures[0].reason, providerId === 'gemini' ? 'content_filtered' : 'refusal');
+    }
+    assert.equal(fetch.mock.callCount(), 4);
+});
+
 test('truncation recovers with two serial requests, consumes the run budget and never splits an item', async t => {
     const bodies = installProxyReplies(t, [
         proxyReply('{"item-0-hit-1":"ignore"}', 'length'),

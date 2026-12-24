@@ -8,6 +8,19 @@ import { createDeepCleanSafeDiagnostic, getDeepCleanDiagnosticSlots, projectDeep
 import { builtinPlanningRun, planningRun } from './helpers/deep-clean-planning.mjs';
 import { planDeepCleanAiRequests } from '../src/deepClean/aiPlanning.js';
 import { installFakeHost, installTavernHelper, resetHostGlobals } from './helpers/host.mjs';
+import { installGlobals } from './helpers/globals.mjs';
+
+test('Deep Clean records native and compatible protocols without copying arbitrary fields', t => {
+    t.after(installGlobals({ Luker: { getContext() {} } }));
+    const mode = providerId => createDeepCleanSafeDiagnostic({
+        input: { processingMode: 'program-ai', aiConnection: { providerId, model: 'private' } },
+    }).mode;
+    assert.equal(mode('gemini').protocol, 'generateContent');
+    assert.equal(mode('anthropic').protocol, 'messages');
+    delete globalThis.Luker;
+    assert.equal(mode('gemini').protocol, 'chat-completions');
+    assert.equal(mode('anthropic').protocol, 'chat-completions');
+});
 
 test('Deep Clean diagnostics only retain a recognized template ID for AI runs', () => {
     const mode = (providerId, processingMode = 'program-ai') => createDeepCleanSafeDiagnostic({
