@@ -16,6 +16,11 @@ test('Deep Clean records native and compatible protocols without copying arbitra
         input: { processingMode: 'program-ai', aiConnection: { providerId, model: 'private' } },
     }).mode;
     assert.equal(mode('gemini').protocol, 'generateContent');
+    assert.equal(mode('vertexai').protocol, 'chat-completions');
+    const express = createDeepCleanSafeDiagnostic({ input: { processingMode: 'program-ai',
+        aiConnection: { providerId: 'vertexai', vertexAuth: 'express', vertexProject: 'private-project' } } });
+    assert.equal(express.mode.protocol, 'generateContent');
+    assert.doesNotMatch(JSON.stringify(express), /private-project/);
     assert.equal(mode('anthropic').protocol, 'messages');
     delete globalThis.Luker;
     assert.equal(mode('gemini').protocol, 'chat-completions');

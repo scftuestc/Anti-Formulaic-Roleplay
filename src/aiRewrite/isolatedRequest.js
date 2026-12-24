@@ -3,6 +3,7 @@ import { getAppContext } from '../host/appContext.js';
 import { collectAiResponseDiagnostics } from './responseDiagnostics.js';
 import { readClaudeResponsePart, readGeminiResponsePart } from './nativeResponse.js';
 import { getAiProvider, resolveAiEndpoint } from './providers.js';
+import { vertexBaseUrl, vertexOrigin } from './vertex.js';
 
 export const aiRewriteProxyEndpoint = '/api/backends/chat-completions/generate';
 export const aiModelListProxyEndpoint = '/api/backends/chat-completions/status';
@@ -35,9 +36,11 @@ export function hasRuleRouter() {
     catch { return false; }
 }
 
+const isGeminiSource = source => source === 'makersuite' || source === 'vertexai';
+
 export function buildAiRewriteProxyBody(requestConfig) {
     const api = requestConfig.custom_api;
-    const native = ['deepseek', 'openai', 'makersuite', 'claude'].includes(api.source);
+    const native = ['deepseek', 'openai', 'makersuite', 'claude', 'vertexai'].includes(api.source);
     const body = {
         type: 'quiet',
         chat_completion_source: native ? api.source : 'custom',
@@ -59,6 +62,13 @@ export function buildAiRewriteProxyBody(requestConfig) {
         model: api.model,
         messages: requestConfig.ordered_prompts.map(({ role, content }) => ({ role, content })),
     };
+    if (api.source === 'vertexai') {
+        // Luker reads host secrets in Express mode unless reverse_proxy is set.
+        // The official projectless endpoint accepts x-goog-api-key, not a bearer token.
+        body.reverse_proxy = vertexBaseUrl;
+        delete body.proxy_password;
+        body.custom_include_headers = JSON.stringify({ Authorization: '', 'x-goog-api-key': api.key });
+    }
     for (const [field, neutral] of Object.entries({
         temperature: 1, top_p: 1, top_k: 0, frequency_penalty: 0, presence_penalty: 0, max_tokens: null,
     })) {
@@ -79,7 +89,7 @@ function readResponsePart(data, diagnostics, source) {
     if (data?.error || data?.type === 'error' || data?.quota_error || (!choices && (data?.detail || data?.moderation || (data?.message && !start)))) {
         throw new AiProxyResponseError('provider_error', 'AI 改写接口返回错误，请检查改写接口配置');
     }
-    if (source === 'makersuite') return readGeminiResponsePart(data, diagnostics);
+    if (isGeminiSource(source)) return readGeminiResponsePart(data, diagnostics);
     if (source === 'claude') return readClaudeResponsePart(data, diagnostics);
     const choice = choices?.find(item => item && (item.index ?? 0) === 0);
     const message = diagnostics.streaming ? choice?.delta : choice?.message;
@@ -122,7 +132,7 @@ async function readStreamedRewrite(response, signal, diagnostics, source) {
             if (done) break;
             const text = String(value?.data ?? '').trim();
             if (value?.type === 'error') throw new AiProxyResponseError('provider_error', 'AI 改写流式接口返回错误，请检查改写接口配置');
-            if (text === '[DONE]') { completed = source !== 'claude' && source !== 'makersuite'; break; }
+            if (text === '[DONE]') { completed = source !== 'claude' && !isGeminiSource(source); break; }
             if (!text) continue;
             let data;
             try { data = JSON.parse(text); }
@@ -160,6 +170,11 @@ export async function requestAiModelListViaProxy(connection, context = getSillyT
             custom_url: normalizeBaseUrl(baseUrl),
             custom_include_headers: buildCustomAuthorizationHeaders(apiKey),
         };
+    if (providerId === 'vertexai') {
+        if (connection.vertexAuth === 'express') throw new Error('Vertex AI Express 请手填模型 ID。');
+        body.reverse_proxy = vertexOrigin({ ...connection, apiKey });
+        body.base_url = body.reverse_proxy;
+    }
     let response;
     try {
         response = await fetch(aiModelListProxyEndpoint, {

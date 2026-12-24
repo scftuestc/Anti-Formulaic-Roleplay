@@ -7,6 +7,7 @@ import { isLukerHost } from '../integrations/luker.js';
 import { waitForTavernHelperModelApi } from '../integrations/tavernHelper.js';
 import { normalizeAiModelOptions, syncAiApiPresetLabel } from './apiPresets.js';
 import { getAiProvider, resolveAiEndpoint } from './providers.js';
+import { getVertexIssue, vertexSettings } from './vertex.js';
 
 let aiApiCheckSequence = 0;
 
@@ -18,13 +19,14 @@ function setAiApiCheckState(state, title = '') {
         failed: '拉取失败',
         missing: '配置不完整',
         disabled: '未启用',
+        manual: '手动填写',
     };
     $('#blai-ai-connection-status')
         .attr('data-state', state)
         .text(connectionLabels[state]);
     $('#blai-ai-model-fetch')
         .toggleClass('accent', state === 'ok')
-        .prop('disabled', state === 'checking')
+        .prop('disabled', state === 'checking' || state === 'manual')
         .attr('title', title || (isLukerHost() ? '通过宿主拉取模型列表，不发送聊天消息' : '通过酒馆助手拉取模型列表，不发送聊天消息'))
         .attr('aria-label', state === 'checking' ? '正在刷新模型列表' : '刷新模型列表');
     $('#blai-ai-model-fetch i').toggleClass('fa-spin', state === 'checking');
@@ -36,11 +38,22 @@ function checkConnection(aiSettings) {
         return null;
     }
     const { providerId, baseUrl: apiurl, apiKey: key } = resolveAiEndpoint(aiSettings);
+    if (providerId === 'vertexai') {
+        if (!isLukerHost() || aiSettings.vertexAuth === 'express') {
+            setAiApiCheckState('manual', '当前 Vertex AI 连接请手动填写 Gemini 模型 ID。');
+            return null;
+        }
+        const issue = getVertexIssue(aiSettings);
+        if (issue) {
+            setAiApiCheckState('missing', issue);
+            return null;
+        }
+    }
     if (!apiurl || !key.trim()) {
         setAiApiCheckState('missing', '需要先填写 API 地址和 API Key。');
         return null;
     }
-    return { providerId, apiurl, key };
+    return { providerId, apiurl, key, ...vertexSettings(aiSettings) };
 }
 
 export function resetAiApiCheckState(aiSettings) {

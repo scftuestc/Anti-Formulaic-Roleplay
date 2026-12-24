@@ -67,6 +67,17 @@ const nativeRequest = (providerId, diagnostics) => requestAiRewriteViaProxy(buil
 }), undefined, diagnostics);
 const event = data => (data.type ? 'event: ' + data.type + '\n' : '') + 'data: ' + JSON.stringify(data) + '\n\n';
 
+test('Vertex Express requires a Gemini finish signal and skips thoughts in SSE', async t => {
+    t.after(installGlobals({ Luker: { getContext() {} } }));
+    const config = buildAiRewriteGenerateRawConfig('JSON', { ...settings, baseUrl: '', providerId: 'vertexai',
+        vertexAuth: 'express', model: 'gemini-2.5-flash' });
+    const partial = event({ candidates: [{ content: { parts: [{ text: 'hidden', thought: true }, { text: '{}' }] } }] });
+    respond(partial + 'data: [DONE]\n\n');
+    await assert.rejects(requestAiRewriteViaProxy(config), { reason: 'stream_interrupted' });
+    respond(partial + event({ candidates: [{ finishReason: 'STOP' }] }));
+    assert.equal(await requestAiRewriteViaProxy(config), '{}');
+});
+
 test('Gemini SSE reads only visible text, requires a finish signal and keeps safe usage', async t => {
     t.after(installGlobals({ Luker: { getContext() {} } }));
     const partial = event({ candidates: [{ content: { parts: [{ text: 'private', thought: true }, { text: '{"a":' }] } }] })

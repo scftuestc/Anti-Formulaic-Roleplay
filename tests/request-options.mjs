@@ -199,6 +199,29 @@ test('legacy connections stay custom even on official domains and API presets ke
     assert.equal(Object.hasOwn(getCurrentPresetAiRewriteSettings(apiPresets.official), 'providerId'), false);
 });
 
+test('Vertex project, location and auth stay with API presets and invalid paths are rejected before requests', t => {
+    installRewriteHost(t, { luker: true });
+    const ai = { enabled: true, providerId: 'vertexai', vertexProject: 'fixture-project', vertexRegion: 'us-central1',
+        apiKey: 'credential', model: 'google/gemini-2.5-flash' };
+    const preset = normalizeAiApiPresetEntry(ai);
+    const task = snapshotAiRewriteTaskSettings({}, preset).aiSettings;
+    preset.vertexProject = 'replacement';
+    assert.equal(task.vertexProject, 'fixture-project');
+    assert.equal(task.vertexRegion, 'us-central1');
+    assert.equal(task.vertexAuth, 'oauth');
+    assert.equal(task.model, 'gemini-2.5-flash');
+    assert.equal(getAiConfigIssue(ai), null);
+    assert.equal(normalizeAiApiPresetEntry({ ...ai, apiKey: '{"private_key":"fixture"}' }).apiKey, '');
+    for (const invalid of [{ vertexProject: '' }, { vertexProject: 'x/../other' }, { vertexRegion: 'host.invalid/' },
+        { model: '../path' }, { model: 'gemini?key=a' }, { model: 'google/imagen-3' }, { apiKey: '{"private_key":"fixture"}' },
+        { baseUrl: 'https://generativelanguage.googleapis.com' }]) {
+        assert.ok(getAiConfigIssue({ ...ai, ...invalid }));
+        assert.throws(() => buildAiRewriteGenerateRawConfig('P', { ...ai, ...invalid }));
+    }
+    assert.deepEqual(normalizeAiModelOptions(['publishers/google/models/gemini-2.5-flash', 'google/gemini-2.5-flash',
+        'text-bison', 'imagen-3', 'gemini-live-flash', 'gemini-embedding-001'], 'vertexai'), ['gemini-2.5-flash']);
+});
+
 test('saved gemini connections stay on Google AI Studio and never reuse a Vertex AI endpoint key', () => {
     const baseUrl = 'https://generativelanguage.googleapis.com';
     const saved = { providerId: 'gemini', baseUrl, model: 'gemini-2.5-flash', apiKey: 'fixture' };

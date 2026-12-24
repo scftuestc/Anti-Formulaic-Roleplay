@@ -9,7 +9,7 @@ import { compileProcessors } from '../rules/engine.js';
 import { recordAiRewriteDebug } from './debug.js';
 import { getAiRewriteTransport, getTavernHelperGenerationApi } from './generation.js';
 import { parseAiRequestOptions } from './requestOptions.js';
-import { getAiProviderIssue, resolveAiEndpoint, snapshotAiConnection } from './providers.js';
+import { getAiConnectionIssue, resolveAiEndpoint, snapshotAiConnection } from './providers.js';
 import { aiRewriteState } from './state.js';
 
 // Owns settings access/snapshots, configuration and message-id checks, task identity,
@@ -161,12 +161,12 @@ export function getAiConfigIssue(aiSettings) {
         };
     }
 
-    const providerIssue = getAiProviderIssue(aiSettings.providerId, aiSettings.model);
+    const providerIssue = getAiConnectionIssue(aiSettings);
     if (providerIssue) return { code: 'unsupported-provider', reason: providerIssue };
     const missingConfig = [];
     const { baseUrl, apiKey } = resolveAiEndpoint(aiSettings);
     if (!baseUrl) missingConfig.push('Base URL');
-    if (!apiKey.trim()) missingConfig.push('API Key');
+    if (!apiKey.trim()) missingConfig.push(aiSettings.providerId === 'vertexai' && aiSettings.vertexAuth !== 'express' ? 'OAuth 访问令牌' : 'API Key');
     if (!String(aiSettings.model || '').trim()) missingConfig.push('模型');
     if (missingConfig.length > 0) {
         return {

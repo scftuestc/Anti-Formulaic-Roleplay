@@ -28,7 +28,7 @@ function applyGeminiOptions(api, excluded) {
     const unsupported = ['repetition_penalty', 'frequency_penalty', 'presence_penalty', 'max_completion_tokens', 'thinking'];
     const noSampling = /^gemini-(?:[4-9]|\d{2,}|3\.(?:[5-9]|\d{2,})-flash)/i.test(api.model);
     if (noSampling) unsupported.push('temperature', 'top_p', 'top_k');
-    if (api.source === 'custom') {
+    if (api.source === 'custom' || api.source === 'openai') {
         unsupported.push('top_k', 'generationConfig', 'responseMimeType');
         return unsupported;
     }
@@ -92,13 +92,15 @@ const policies = {
     deepseek: applyDeepSeekOptions,
     openai: applyOpenAiOptions,
     gemini: applyGeminiOptions,
+    vertexai: applyGeminiOptions,
     anthropic: applyAnthropicOptions,
 };
 
 export function applyProviderOptions(api, settings, native) {
     const provider = getAiProvider(settings.providerId);
     if (provider.id === 'custom' || !provider.canGenerate) return;
-    if (native) api.source = provider.lukerSource;
+    const vertexChat = provider.id === 'vertexai' && settings.vertexAuth !== 'express';
+    if (native) api.source = vertexChat ? 'openai' : provider.lukerSource;
     const excluded = new Set(api.custom_exclude_body);
     const extra = api.custom_include_body;
     for (const field of ['model', 'messages', 'contents', 'stream', 'n']) {
@@ -111,6 +113,7 @@ export function applyProviderOptions(api, settings, native) {
         if (!native) excluded.add('response_format');
     }
     const unsupported = policies[provider.id](api, excluded, modes);
+    if (vertexChat) api.model = 'google/' + api.model;
     if (excluded.has('max_tokens')) api.max_tokens = 'unset';
     for (const field of unsupported) {
         delete extra[field];

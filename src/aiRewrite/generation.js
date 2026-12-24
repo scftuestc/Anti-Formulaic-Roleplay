@@ -3,7 +3,8 @@ import { normalizeAiSamplingSettings } from '../settings/defaults.js';
 import { logger } from '../log.js';
 import { recordAiRewriteDebug, safeAiRequestError } from './debug.js';
 import { parseAiRequestOptions } from './requestOptions.js';
-import { getAiProvider, getAiProviderIssue, normalizeAiModelId, resolveAiEndpoint } from './providers.js';
+import { getAiConnectionIssue, getAiProvider, normalizeAiModelId, resolveAiEndpoint } from './providers.js';
+import { vertexEndpoint } from './vertex.js';
 import { applyProviderOptions } from './providerOptions.js';
 import { AiProxyResponseError, aiRewriteProxyEndpoint, buildAiRewriteProxyBody, hasRuleRouter, requestAiRewriteViaProxy } from './isolatedRequest.js';
 import { isLukerHost } from '../integrations/luker.js';
@@ -45,11 +46,12 @@ export function buildAiRequestParameters(aiSettings = {}) {
 
 export function buildAiRewriteGenerateRawConfig(prompt, aiSettings = {}, generationId = '') {
     const { providerId, baseUrl, apiKey } = resolveAiEndpoint(aiSettings);
-    const providerIssue = getAiProviderIssue(providerId, aiSettings.model);
+    const providerIssue = getAiConnectionIssue(aiSettings);
     if (providerIssue) throw new Error(providerIssue);
     if (providerId !== 'custom' && !apiKey) throw new Error('请为当前供应商填写 API Key。');
     const parameters = buildAiRequestParameters(aiSettings);
-    const apiurl = parameters.source === 'custom' ? getAiProvider(providerId).compatibleUrl || baseUrl : baseUrl;
+    const apiurl = providerId === 'vertexai' ? vertexEndpoint(aiSettings)
+        : parameters.source === 'custom' ? getAiProvider(providerId).compatibleUrl || baseUrl : baseUrl;
     // TavernHelper otherwise merges this key into the main chat's custom headers.
     if (providerId !== 'custom' && parameters.source === 'custom') {
         parameters.custom_include_headers = { Authorization: `Bearer ${apiKey}` };

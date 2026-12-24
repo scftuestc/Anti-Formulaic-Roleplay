@@ -173,7 +173,7 @@ export function createDeepCleanSafeDiagnostic({
             programApplyPolicy: String(input.programApplyPolicy || ''),
             messageAiScope: String(input.messageAiScope || ''),
             providerId: input.aiConnection?.providerId,
-            protocol: getAiProtocol(input.aiConnection?.providerId),
+            protocol: getAiProtocol(input.aiConnection?.providerId, input.aiConnection),
             thinkingMode: input.aiConnection?.thinkingMode,
             jsonMode: input.aiConnection?.jsonMode,
             model: input.aiConnection?.model,

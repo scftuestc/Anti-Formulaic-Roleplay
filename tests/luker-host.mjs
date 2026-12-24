@@ -394,7 +394,7 @@ test('provider changes require approval to clear connection inputs and leave bot
     const key = ui.field('#blai-ai-api-key');
     assert.deepEqual(select.options.map(({ value, text }) => [value, text]), [
         ['custom', '自定义'], ['deepseek', 'DeepSeek'], ['openai', 'OpenAI'],
-        ['gemini', 'Google AI Studio'], ['anthropic', 'Anthropic'],
+        ['gemini', 'Google AI Studio'], ['vertexai', 'Google Vertex AI'], ['anthropic', 'Anthropic'],
     ]);
     assert.equal(select.value, 'custom');
     assert.equal(url.readOnly, false);
@@ -577,6 +577,31 @@ test('Luker identifies the direct API separately from the provider and restores 
     assert.equal(ui.field('#blai-ai-json-mode').value, 'prompt');
     assert.equal(ui.field('.blai-ai-json-option').hidden, false);
     assert.equal(reads(), 0);
+});
+
+test('Vertex auth switches clear credentials and manual model entry works without unsupported discovery', async t => {
+    const { host, settings } = installFakeHost();
+    installRewriteHost(t, { luker: true }, host);
+    const ui = bindModelSettings(t);
+    const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ data: [{ id: 'gemini-2.5-flash' }] }));
+    await ui.input('#blai-ai-provider', 'vertexai', 'change');
+    assert.equal(ui.field('.blai-ai-vertex-project').hidden, false);
+    ui.input('#blai-ai-vertex-project', 'fixture-project', 'change');
+    ui.input('#blai-ai-vertex-region', 'us-central1', 'change');
+    ui.input('#blai-ai-api-key', 'fixture-key');
+    assert.equal(await ui.refresh(), true);
+    const change = ui.input('#blai-ai-vertex-auth', 'express', 'change');
+    ui.click('#blai-risk-confirm-ok');
+    await change;
+    assert.equal(settings.aiRewrite.apiKey, '');
+    assert.deepEqual(settings.aiRewrite.modelOptions, []);
+    assert.equal(ui.field('.blai-ai-vertex-project').hidden, true);
+    ui.input('#blai-ai-api-key', 'new-fixture');
+    assert.equal(ui.field('#blai-ai-model-fetch').disabled, true);
+    assert.equal(await ui.refresh(), false);
+    assert.equal(fetch.mock.callCount(), 1);
+    assert.equal(ui.field('#blai-ai-model-manual').hidden, false);
+    assert.match(ui.field('#blai-ai-provider-protocol').text, /generateContent/u);
 });
 
 test('plain SillyTavern discovers Gemini models through TavernHelper with the compatible address', async t => {

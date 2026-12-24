@@ -108,6 +108,17 @@ function installProxyReplies(t, answers) {
 
 const proxyReply = (content, finish_reason = 'stop') => ({ finish_reason, message: { content } });
 
+test('Vertex project mode keeps frozen routing and validates Deep Clean candidate IDs', async t => {
+    const bodies = installProxyReplies(t, [proxyReply('{"item-0-hit-1":"X"}')]);
+    const run = recoveryRun(['A']);
+    Object.assign(run.input.aiConnection, { providerId: 'vertexai', vertexProject: 'fixture-project',
+        model: 'gemini-2.5-flash', baseUrl: 'https://aiplatform.googleapis.com' });
+    const success = await executeDeepCleanAiRequests(run);
+    assert.deepEqual(success.aiProposedResults.map(entry => entry.aiCandidate), ['X']);
+    assert.match(bodies[0].base_url, /fixture-project\/locations\/global\/endpoints\/openapi$/u);
+    assert.equal(bodies[0].model, 'google/gemini-2.5-flash');
+});
+
 test('native Gemini and Anthropic validate Deep Clean IDs and reject filtered or refused candidates', async t => {
     installFakeHost();
     t.after(installGlobals({ Luker: { getContext() {} } }));

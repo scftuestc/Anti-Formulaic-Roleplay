@@ -156,8 +156,24 @@
                                                 <span class="blai-ai-control-label">Base URL</span>
                                                 <input type="text" id="blai-ai-base-url" class="blai-input" placeholder="https://api.openai.com/v1">
                                             </label>
+                                            <label class="blai-ai-control blai-ai-vertex-option" hidden>
+                                                <span class="blai-ai-control-label">Vertex AI 鉴权</span>
+                                                <select id="blai-ai-vertex-auth" class="blai-select-box">
+                                                    <option value="oauth">项目 · OAuth 访问令牌</option>
+                                                    <option value="express">Express · API Key（仅 Luker）</option>
+                                                </select>
+                                                <span class="blai-ai-helper-row"><small>令牌到期后需手动更新。请勿粘贴服务账号 JSON。Express 和 SillyTavern 请手填 Gemini 模型 ID。</small></span>
+                                            </label>
+                                            <label class="blai-ai-control blai-ai-vertex-project" hidden>
+                                                <span class="blai-ai-control-label">Google Cloud 项目 ID</span>
+                                                <input id="blai-ai-vertex-project" class="blai-input" type="text" autocomplete="off" placeholder="项目 ID 或项目编号">
+                                            </label>
+                                            <label class="blai-ai-control blai-ai-vertex-project" hidden>
+                                                <span class="blai-ai-control-label">区域</span>
+                                                <input id="blai-ai-vertex-region" class="blai-input" type="text" autocomplete="off" placeholder="global 或 us-central1">
+                                            </label>
                                             <label class="blai-ai-control blai-api-key-field">
-                                                <span class="blai-ai-control-label">API Key</span>
+                                                <span class="blai-ai-control-label" id="blai-ai-key-label">API Key</span>
                                                 <span class="blai-ai-key-control">
                                                     <input type="password" id="blai-ai-api-key" class="blai-input" autocomplete="off">
                                                     <span class="blai-ai-key-actions">

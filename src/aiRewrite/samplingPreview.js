@@ -1,7 +1,7 @@
 import { snapshotAiRequestSettings } from '../diagnostics/fields.js';
 import { buildAiRequestParameters, getAiRewriteTransport } from './generation.js';
 import { buildAiRewriteProxyBody } from './isolatedRequest.js';
-import { getAiProviderIssue } from './providers.js';
+import { getAiConnectionIssue } from './providers.js';
 
 const labels = {
     temperature: '温度', top_p: 'Top P', top_k: 'Top K',
@@ -9,7 +9,7 @@ const labels = {
 };
 
 export function formatAiSamplingPreview(aiSettings = {}) {
-    const issue = getAiProviderIssue(aiSettings.providerId, aiSettings.model);
+    const issue = getAiConnectionIssue(aiSettings);
     if (issue) return issue;
     try {
         const api = buildAiRequestParameters(aiSettings);

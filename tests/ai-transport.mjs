@@ -18,6 +18,62 @@ import { getAiCommunicationRecords } from '../src/aiRewrite/communicationMonitor
 
 const settings = makeRewriteSettings([], { streamingEnabled: true }).aiRewrite;
 
+const vertex = { ...settings, providerId: 'vertexai', model: 'publishers/google/models/gemini-2.5-flash',
+    baseUrl: 'https://aiplatform.googleapis.com', vertexProject: 'fixture-project', vertexRegion: 'global' };
+
+test('Vertex OAuth uses a project-scoped endpoint, Google model and explicit credentials on both hosts', async t => {
+    const { host } = installFakeHost();
+    installRewriteHost(t, { luker: true }, host);
+    const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ choices: [{ message: { content: '{}' } }] }));
+    assert.equal(await requestAiRewrite('JSON', vertex), '{}');
+    const body = JSON.parse(fetch.mock.calls[0].arguments[1].body);
+    assert.equal(body.type, 'quiet');
+    assert.equal(body.chat_completion_source, 'openai');
+    assert.equal(body.base_url, 'https://aiplatform.googleapis.com/v1/projects/fixture-project/locations/global/endpoints/openapi');
+    assert.equal(body.proxy_password, vertex.apiKey);
+    assert.equal(body.model, 'google/gemini-2.5-flash');
+    assert.deepEqual(JSON.parse(body.custom_include_body), { response_format: { type: 'json_object' } });
+    assert.doesNotMatch(JSON.stringify(getAiCommunicationRecords()[0]), /fixture-project|fixture-key/);
+    delete globalThis.Luker;
+    const api = buildAiRewriteGenerateRawConfig('JSON', { ...vertex, vertexRegion: 'us-central1' }).custom_api;
+    assert.equal(api.source, 'custom');
+    assert.equal(api.apiurl, 'https://us-central1-aiplatform.googleapis.com/v1/projects/fixture-project/locations/us-central1/endpoints/openapi');
+    assert.equal(api.custom_include_headers.Authorization, 'Bearer ' + vertex.apiKey);
+    assert.equal(api.model, body.model);
+    assert.throws(() => buildAiRewriteGenerateRawConfig('JSON', { ...vertex, vertexAuth: 'express' }), /Luker/);
+});
+
+test('Vertex Express uses the Luker Gemini decoder and a plugin API key without host secret fallback', async t => {
+    const { host } = installFakeHost();
+    installRewriteHost(t, { luker: true }, host);
+    const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({
+        candidates: [{ content: { parts: [{ thought: true, text: 'private' }, { text: '{}' }] }, finishReason: 'STOP' }],
+    }));
+    assert.equal(await requestAiRewrite('JSON', { ...vertex, vertexAuth: 'express', vertexProject: '' }), '{}');
+    const body = JSON.parse(fetch.mock.calls[0].arguments[1].body);
+    assert.equal(body.chat_completion_source, 'vertexai');
+    assert.equal(body.reverse_proxy, vertex.baseUrl);
+    assert.equal(body.model, 'gemini-2.5-flash');
+    assert.equal(body.responseMimeType, 'application/json');
+    assert.equal(JSON.parse(body.custom_include_headers)['x-goog-api-key'], vertex.apiKey);
+    assert.doesNotMatch(JSON.stringify(getAiCommunicationRecords()[0]), /fixture-key|private/);
+});
+
+test('Vertex discovery uses the OAuth publisher endpoint and rejects Express and address mismatches', async t => {
+    const { host } = installFakeHost();
+    installRewriteHost(t, { luker: true }, host);
+    const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ data: [{ id: 'gemini-2.5-flash' }] }));
+    const connection = { ...vertex, apiurl: vertex.baseUrl, key: 'fixture', vertexRegion: 'europe-west4' };
+    await assert.rejects(requestAiModelListViaProxy({ ...connection, vertexAuth: 'express' }, host));
+    await assert.rejects(requestAiModelListViaProxy({ ...connection, apiurl: 'https://generativelanguage.googleapis.com' }, host));
+    assert.deepEqual(await requestAiModelListViaProxy(connection, host), ['gemini-2.5-flash']);
+    assert.equal(fetch.mock.callCount(), 1);
+    const body = JSON.parse(fetch.mock.calls[0].arguments[1].body);
+    assert.equal(body.chat_completion_source, 'vertexai');
+    assert.equal(body.reverse_proxy, 'https://europe-west4-aiplatform.googleapis.com');
+    assert.equal(body.proxy_password, 'fixture');
+});
+
 const deepseek = { ...settings, providerId: 'deepseek', baseUrl: 'https://api.deepseek.com',
     model: 'deepseek-flash', maxTokens: 2048, temperature: 0.3, topK: 25, topP: 0.7,
     frequencyPenalty: 0.6, presencePenalty: -1, repetitionPenalty: 1.2 };

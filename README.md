@@ -57,16 +57,24 @@ https://github.com/scftuestc/Anti-Formulaic-Roleplay.git
 > 改写时，命中的文字、上下文和改写要求会发给所选服务。切换供应商会清空当前密钥和模型，想保留原连接请先另存为 API 预设。
 
 1. **改为手动**　在「AI」页确认已开启「启用改写」，关闭「自动触发 AI 改写」。
-2. **连接模型**　按 API Key 的来源选择 DeepSeek、OpenAI、Google AI Studio 或 Anthropic。粘贴密钥，点「刷新模型列表」并选择文本对话模型。也可以手填模型 ID。
+2. **连接模型**　按凭据来源选择 DeepSeek、OpenAI、Google AI Studio、Google Vertex AI 或 Anthropic。填入对应凭据，点「刷新模型列表」并选择文本对话模型。也可以手填模型 ID。
 3. **查看效果**　在「净化前文透视」里点「AI 改写」。满意后再开启自动触发。
 
-旧版「Gemini」模板已更名为「Google AI Studio」，原预设可继续使用。该模板连接 Gemini Developer API，使用 [Google AI Studio 管理的密钥](https://ai.google.dev/gemini-api/docs/api-key)，不支持 Google Vertex AI。使用官方 Claude API 时，选择「Anthropic」。
+使用官方 Claude API 时，选择「Anthropic」。使用 Gemini 时，按凭据来源选择模板。
+
+| 凭据 | 模板与填写方式 |
+|---|---|
+| [AI Studio 密钥](https://ai.google.dev/gemini-api/docs/api-key) | 选「Google AI Studio」。原「Gemini」预设可继续使用。 |
+| [Google Cloud OAuth 访问令牌](https://cloud.google.com/vertex-ai/generative-ai/docs/start/openai) | 选「Google Vertex AI」的项目模式，填项目 ID、区域（默认 `global`）和令牌。令牌过期后手动更新。Luker 可刷新模型，SillyTavern 请手填。 |
+| [Vertex AI Express API Key](https://cloud.google.com/vertex-ai/generative-ai/docs/start/express-mode/vertex-ai-express-mode-api-reference) | 在 Luker 选「Google Vertex AI」的 Express 模式，填密钥并手填 Gemini 模型 ID。 |
+
+Vertex AI 目前支持 Google 的 Gemini 文本模型。手填示例为 `gemini-2.5-flash`，实际可用模型取决于项目和区域。凭据随连接保存在宿主设置中，请勿粘贴服务账号 JSON。
 
 想直接改写最近一条助手回复，可在「设置」开启「输入框 AI 改写快捷键」。SillyTavern 和 Luker 都内置了这个按钮，无需额外脚本。
 
 从旧版升级的 SillyTavern 用户若看到两个「AI 改写」按钮，或曾在酒馆助手里停用旧脚本，可在「设置 → 旧版维护」点击「检查并清理」。确认后会删除匹配的旧脚本，包括已停用的副本。改过内容、名称或数据的脚本会保留，内置快捷键不受影响。新安装无需操作。
 
-四家模板都可用于普通改写和深度清理。DeepSeek、OpenAI 和 Google AI Studio 默认要求接口返回 JSON。若模型不支持，在「输出方式」选择「提示词约束 JSON」。Anthropic 自动使用提示词约束，Max Tokens 填 0 时按 4096 处理。插件会检查返回格式和改写目标。
+五种模板都可用于普通改写和深度清理。DeepSeek、OpenAI 和两种 Google 模板默认要求接口返回 JSON。若模型不支持，在「输出方式」选择「提示词约束 JSON」。Anthropic 自动使用提示词约束，Max Tokens 填 0 时按 4096 处理。插件会检查返回格式和改写目标。
 
 「OpenAI 兼容」表示请求格式，密钥仍由所选供应商提供。使用中转或自建服务时，选「自定义」并填写支持 OpenAI 对话补全的服务地址。
 
