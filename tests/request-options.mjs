@@ -463,6 +463,42 @@ test('custom profiles map compatible thinking controls, honor exclusions and lea
     assert.deepEqual(config('alias', { customProfile: 'raw', excludedParameters: 'reasoning_effort' }).custom_include_body, { seed: 0 });
 });
 
+test('Qwen auto matching preserves wire IDs, honors real effort levels, exclusions and conflicting thinking budgets', () => {
+    const ai = { ...connection, providerId: 'custom', customProfile: 'auto', model: 'vendor/Qwen4-Max:fast',
+        thinkingMode: 'high', additionalParameters: '{"thinking_budget":4000,"thinking":{},"enable_thinking":false}' };
+    const build = patch => buildAiRewriteGenerateRawConfig('P', { ...ai, ...patch }).custom_api;
+    const json = { response_format: { type: 'json_object' } };
+    const current = build();
+    assert.equal(current.model, ai.model);
+    assert.equal(current.apiurl, ai.baseUrl);
+    assert.deepEqual(current.custom_include_body, { ...json, enable_thinking: true, reasoning_effort: 'high' });
+    assert.equal(snapshotAiRequestSettings(current).thinkingMode, 'high');
+    assert.match(formatAiSamplingPreview(ai), /思考 高/u);
+    assert.equal(normalizeAiApiPresetEntry({ ...ai, thinkingMode: 'medium' }).thinkingMode, 'default');
+    assert.deepEqual(build({ model: 'qwen3.8-flash', thinkingMode: 'medium' }).custom_include_body,
+        { ...json, enable_thinking: true, reasoning_effort: 'medium' });
+    assert.deepEqual(build({ model: 'qwen3.8-2.4t-a95b', thinkingMode: 'xhigh' }).custom_include_body, { ...json, reasoning_effort: 'xhigh' });
+    assert.deepEqual(build({ excludedParameters: 'enable_thinking reasoning_effort' }).custom_include_body, json);
+    assert.deepEqual(build({ thinkingMode: 'none' }).custom_include_body, { ...json, enable_thinking: false });
+    assert.deepEqual(build({ thinkingMode: 'default', additionalParameters: '{"reasoning_effort":"low","thinking_budget":10}' }).custom_include_body,
+        { ...json, reasoning_effort: 'low' });
+});
+
+test('Qwen uses prompt JSON when older models think and preserves explicit switches for proxy aliases', () => {
+    const ai = { ...connection, providerId: 'custom', customProfile: 'qwen', model: 'qwen3.5-plus', thinkingMode: 'enabled' };
+    const build = patch => buildAiRewriteGenerateRawConfig('P', { ...ai, ...patch }).custom_api;
+    assert.deepEqual(build().custom_include_body, { enable_thinking: true });
+    assert.ok(build().custom_exclude_body.includes('response_format'));
+    assert.match(formatAiSamplingPreview(ai), /提示词约束 JSON/u);
+    assert.equal(build({ thinkingMode: 'none' }).custom_include_body.response_format.type, 'json_object');
+    assert.equal(build({ thinkingMode: 'default' }).custom_include_body.response_format, undefined);
+    assert.equal(build({ model: 'qwen3.7-plus' }).custom_include_body.response_format.type, 'json_object');
+    assert.deepEqual(build({ model: 'qwen3-coder-plus' }).custom_include_body, { response_format: { type: 'json_object' } });
+    assert.deepEqual(build({ model: 'alias', thinkingMode: 'none' }).custom_include_body,
+        { enable_thinking: false, response_format: { type: 'json_object' } });
+    assert.equal(build({ model: 'qwen-plus', topP: 0 }).top_p, undefined);
+});
+
 test('MiniMax uses site-specific keys, shared plan addresses and US hosting constraints', () => {
     const plan = 'sk-cp-' + 'fixture';
     const ai = { providerId: 'minimax', model: 'MiniMax-M4', apiKey: plan };

@@ -1,0 +1,43 @@
+// Qwen Chat Completions capabilities shared by direct sites and opt-in custom profiles.
+export function qwenThinking(model) {
+    const id = String(model || '').toLowerCase();
+    const always = /-thinking(?:-|$)|^qwen3\.(?:8-2\.4t-a95b|7-max-(?:preview|2026-05-17))/.test(id);
+    const fixed = /-(?:coder|instruct)(?:-|$)|^qwen(?:2|-max|-long)/.test(id);
+    const efforts = /^qwen4-(?:max|35b-a3b)/.test(id) ? ['low', 'high', 'xhigh']
+        : /^qwen3\.(?:8-(?:max|flash|omni-flash|27b|2\.4t-a95b)|6-flash)/.test(id) ? ['low', 'medium', 'xhigh'] : [];
+    const modes = ['default'];
+    if (!fixed && !always) modes.push('none', 'enabled');
+    modes.push(...efforts);
+    const promptWhenThinking = !/^qwen(?:4-|3\.[78]-)/.test(id);
+    const help = always ? '此型号始终思考。' : fixed ? '此型号没有思考开关。' : '开启思考会增加耗时。';
+    return {
+        modes, always, promptWhenThinking,
+        defaultThinking: always || !fixed && /^qwen[34]/.test(id),
+        help: help + (efforts.length ? '选择强度会覆盖手填思考预算。' : '')
+            + (promptWhenThinking && !fixed ? '思考时改用提示词约束 JSON。' : ''),
+    };
+}
+
+export function applyQwenOptions(api, excluded, { thinkingMode }, model) {
+    const extra = api.custom_include_body;
+    const unsupported = ['thinking', 'reasoning', 'frequency_penalty', 'max_completion_tokens'];
+    const { modes, always, defaultThinking, promptWhenThinking } = qwenThinking(model);
+    const toggle = modes.includes('none');
+    const effort = modes.includes('low');
+    if (!toggle) delete extra.enable_thinking;
+    if (thinkingMode !== 'default') {
+        delete extra.reasoning_effort;
+        delete extra.thinking_budget;
+        if (toggle && !excluded.has('enable_thinking')) extra.enable_thinking = thinkingMode !== 'none';
+        if (effort && !['none', 'enabled'].includes(thinkingMode) && !excluded.has('reasoning_effort')) {
+            extra.reasoning_effort = thinkingMode;
+        }
+    }
+    if (!effort || always && extra.reasoning_effort === 'none') delete extra.reasoning_effort;
+    if (extra.enable_thinking === false) delete extra.reasoning_effort;
+    if (extra.reasoning_effort != null || extra.enable_thinking === false) delete extra.thinking_budget;
+    const thinking = extra.enable_thinking ?? (extra.reasoning_effort != null ? extra.reasoning_effort !== 'none' : defaultThinking);
+    if (thinking && promptWhenThinking) unsupported.push('response_format');
+    if ((extra.top_p ?? api.top_p) <= 0) unsupported.push('top_p');
+    return unsupported;
+}

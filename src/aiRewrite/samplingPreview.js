@@ -3,6 +3,7 @@ import { buildAiRequestParameters, getAiRewriteTransport } from './generation.js
 import { buildAiRewriteProxyBody } from './isolatedRequest.js';
 import { getAiConnectionIssue } from './providers.js';
 import { thinkingLabels } from './thinking.js';
+import { resolveCustomProfile } from './customProfile.js';
 
 const labels = {
     temperature: '温度', top_p: 'Top P', top_k: 'Top K',
@@ -24,6 +25,7 @@ export function formatAiSamplingPreview(aiSettings = {}) {
         const base = getAiRewriteTransport() === 'sillytavern-chat-completions-proxy'
             ? buildAiRewriteProxyBody({ custom_api: api, ordered_prompts: [] }) : api;
         const extra = api.custom_include_body;
+        if (resolveCustomProfile(aiSettings).id === 'qwen' && !extra.response_format) parts.push('提示词约束 JSON');
         for (const [field, label] of Object.entries(labels)) {
             if (api.custom_exclude_body?.includes(field)) continue;
             const value = Object.hasOwn(extra, field) ? extra[field] : base[field];

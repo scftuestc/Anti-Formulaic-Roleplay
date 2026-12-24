@@ -44,7 +44,7 @@ export function resolveCustomProfile(settings) {
         else if (/^claude-/.test(model)) id = 'anthropic';
         else if (/^kimi-k[23]/.test(model)) id = 'moonshot';
         else if (/^minimax-m\d/.test(model)) id = 'minimax';
-        else if (/^qwen(?:3|-(?:flash|plus|max))/.test(model)) id = 'qwen';
+        else if (/^qwen(?:[34]|-(?:flash|plus|max|turbo))/.test(model)) id = 'qwen';
         else id = 'raw';
     }
     return { id, model };
@@ -59,10 +59,6 @@ export function applyCustomThinking(extra, excluded, id, mode) {
         delete reasoning.max_tokens;
         delete reasoning.enabled;
         if (!excluded.has('reasoning') && !excluded.has('reasoning.effort')) extra.reasoning = { ...reasoning, effort: mode };
-        return;
-    }
-    if (id === 'qwen') {
-        if (!excluded.has('enable_thinking')) extra.enable_thinking = mode === 'enabled';
         return;
     }
     if (id === 'deepseek') {

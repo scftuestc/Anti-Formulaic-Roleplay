@@ -2,6 +2,7 @@
 import { isLukerHost } from '../integrations/luker.js';
 import { isRecord } from '../util/primitives.js';
 import { resolveCustomProfile } from './customProfile.js';
+import { qwenThinking } from './qwen.js';
 
 export const thinkingLabels = {
     default: '接口默认', off: '关闭', none: '关闭', enabled: '开启', minimal: '极低',
@@ -61,7 +62,7 @@ export function getThinkingOptions(settings) {
         if (id === 'moonshot') return kimiThinking(model);
         if (id === 'anthropic') return claudeThinking(model, false);
         if (id === 'deepseek') return { modes: ['default', 'none', 'low', 'high', 'max'], help: '通过 thinking 和 reasoning_effort 控制思考。' };
-        if (id === 'qwen') return { modes: ['default', 'none', 'enabled'], help: '通过 enable_thinking 开关思考。仅适用于可切换的模型。' };
+        if (id === 'qwen') return qwenThinking(model);
         if (id === 'openrouter') return { modes: ['default', 'none', 'minimal', ...levels, 'xhigh', 'max'], help: '通过 reasoning.effort 设置强度，支持的档位由模型决定。' };
         let modes = ['none', 'minimal', ...levels, 'xhigh'];
         if (id === 'openai') {

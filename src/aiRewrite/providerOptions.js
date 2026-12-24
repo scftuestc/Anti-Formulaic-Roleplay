@@ -4,6 +4,7 @@ import { applyDeepSeekOptions, filterDeepSeekSampling } from './deepSeek.js';
 import { applyCustomLimit, applyCustomThinking, promptOnly, resolveCustomProfile } from './customProfile.js';
 import { applyClaudeThinking, kimiThinking, miniMaxThinking } from './thinking.js';
 import { isRecord } from '../util/primitives.js';
+import { applyQwenOptions } from './qwen.js';
 
 function applyOpenAiLimit(api, excluded) {
     const extra = api.custom_include_body;
@@ -155,6 +156,7 @@ const policies = {
     anthropic: applyAnthropicOptions,
     moonshot: applyKimiOptions,
     minimax: applyMiniMaxOptions,
+    qwen: applyQwenOptions,
 };
 
 export function applyProviderOptions(api, settings, native) {
@@ -176,7 +178,7 @@ export function applyProviderOptions(api, settings, native) {
         delete extra.response_format;
         if (api.source === 'custom') excluded.add('response_format');
     }
-    if (custom && !['moonshot', 'minimax'].includes(profile.id)) applyCustomThinking(extra, excluded, profile.id, modes.thinkingMode);
+    if (custom && !['moonshot', 'minimax', 'qwen'].includes(profile.id)) applyCustomThinking(extra, excluded, profile.id, modes.thinkingMode);
     if (custom && profile.id === 'anthropic' && modes.customTokenField === 'auto' && excluded.has('max_tokens')) {
         modes.customTokenField = 'omit';
     }
