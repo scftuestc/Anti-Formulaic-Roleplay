@@ -9,7 +9,7 @@ const labels = {
 };
 
 export function formatAiSamplingPreview(aiSettings = {}) {
-    const issue = getAiProviderIssue(aiSettings.providerId);
+    const issue = getAiProviderIssue(aiSettings.providerId, aiSettings.model);
     if (issue) return issue;
     try {
         const api = buildAiRequestParameters(aiSettings);

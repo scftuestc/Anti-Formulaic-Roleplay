@@ -3,7 +3,7 @@ import { normalizeAiSamplingSettings } from '../settings/defaults.js';
 import { logger } from '../log.js';
 import { recordAiRewriteDebug, safeAiRequestError } from './debug.js';
 import { parseAiRequestOptions } from './requestOptions.js';
-import { getAiProvider, getAiProviderIssue, resolveAiEndpoint } from './providers.js';
+import { getAiProvider, getAiProviderIssue, normalizeAiModelId, resolveAiEndpoint } from './providers.js';
 import { applyProviderOptions } from './providerOptions.js';
 import { AiProxyResponseError, aiRewriteProxyEndpoint, buildAiRewriteProxyBody, hasRuleRouter, requestAiRewriteViaProxy } from './isolatedRequest.js';
 import { isLukerHost } from '../integrations/luker.js';
@@ -23,7 +23,7 @@ export function buildAiRequestParameters(aiSettings = {}) {
         response_format: { type: 'json_object' },
     };
     const customApi = {
-        model: String(aiSettings.model || '').trim(),
+        model: normalizeAiModelId(aiSettings.providerId, aiSettings.model),
         source: 'custom',
         temperature: sampling.temperature,
         top_p: sampling.topP,
@@ -45,7 +45,7 @@ export function buildAiRequestParameters(aiSettings = {}) {
 
 export function buildAiRewriteGenerateRawConfig(prompt, aiSettings = {}, generationId = '') {
     const { providerId, baseUrl, apiKey } = resolveAiEndpoint(aiSettings);
-    const providerIssue = getAiProviderIssue(providerId);
+    const providerIssue = getAiProviderIssue(providerId, aiSettings.model);
     if (providerIssue) throw new Error(providerIssue);
     if (providerId !== 'custom' && !apiKey) throw new Error('请为当前供应商填写 API Key。');
     const parameters = buildAiRequestParameters(aiSettings);

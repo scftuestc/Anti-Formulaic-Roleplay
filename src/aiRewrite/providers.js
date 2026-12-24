@@ -27,9 +27,26 @@ export function getAiProvider(providerId) {
         ? aiProviders[providerId] : aiProviders.custom;
 }
 
-export function getAiProviderIssue(providerId) {
+export function normalizeAiModelId(providerId, model) {
+    const id = String(model || '').trim();
+    return providerId === 'gemini' ? id.replace(/^models\//, '') : id;
+}
+
+export function getAiModelIssue(providerId, model) {
     const provider = getAiProvider(providerId);
-    return provider.canGenerate ? '' : provider.label + ' 模板当前仅支持拉取模型，尚未支持 AI 改写。';
+    const id = normalizeAiModelId(providerId, model);
+    // Luker interpolates the Gemini ID directly into the generateContent URL.
+    if (providerId === 'gemini' && model && !/^[a-z0-9][a-z0-9._-]*$/i.test(id)) return 'Gemini 模型 ID 无效，请重新选择模型。';
+    if ((providerId === 'openai' || providerId === 'gemini')
+        && /(^|-)(embedding|whisper|tts|transcribe|image|imagen|dall-e|realtime|moderation|sora|veo|audio|live|lyria|instruct|codex|deep-research)(-|$)/i.test(id)) {
+        return provider.label + ' 模板需要支持对话的文本模型。';
+    }
+    return '';
+}
+
+export function getAiProviderIssue(providerId, model) {
+    const provider = getAiProvider(providerId);
+    return provider.canGenerate ? getAiModelIssue(providerId, model) : provider.label + ' 模板当前仅支持拉取模型，尚未支持 AI 改写。';
 }
 
 // Legacy URLs never imply a provider. Never redirect an existing key to a different endpoint.
@@ -60,7 +77,7 @@ export function snapshotAiConnection(settings = {}) {
         ...resolveAiEndpoint(settings),
         ...getAiProviderModes(settings),
         preferStableBatch: settings.providerId === 'deepseek' && settings.preferStableBatch === true,
-        model: String(settings.model || '').trim(),
+        model: normalizeAiModelId(settings.providerId, settings.model),
         excludedParameters: String(settings.excludedParameters || ''),
         additionalParameters: String(settings.additionalParameters || ''),
         streamingEnabled: settings.streamingEnabled === true,

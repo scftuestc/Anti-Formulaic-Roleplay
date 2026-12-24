@@ -9,7 +9,7 @@ import { compileProcessors } from '../rules/engine.js';
 import { recordAiRewriteDebug } from './debug.js';
 import { getAiRewriteTransport, getTavernHelperGenerationApi } from './generation.js';
 import { parseAiRequestOptions } from './requestOptions.js';
-import { getAiProviderIssue, snapshotAiConnection } from './providers.js';
+import { getAiProviderIssue, resolveAiEndpoint, snapshotAiConnection } from './providers.js';
 import { aiRewriteState } from './state.js';
 
 // Owns settings access/snapshots, configuration and message-id checks, task identity,
@@ -161,11 +161,12 @@ export function getAiConfigIssue(aiSettings) {
         };
     }
 
-    const providerIssue = getAiProviderIssue(aiSettings.providerId);
+    const providerIssue = getAiProviderIssue(aiSettings.providerId, aiSettings.model);
     if (providerIssue) return { code: 'unsupported-provider', reason: providerIssue };
     const missingConfig = [];
-    if (!String(aiSettings.baseUrl || '').trim()) missingConfig.push('Base URL');
-    if (!String(aiSettings.apiKey || '').trim()) missingConfig.push('API Key');
+    const { baseUrl, apiKey } = resolveAiEndpoint(aiSettings);
+    if (!baseUrl) missingConfig.push('Base URL');
+    if (!apiKey.trim()) missingConfig.push('API Key');
     if (!String(aiSettings.model || '').trim()) missingConfig.push('模型');
     if (missingConfig.length > 0) {
         return {

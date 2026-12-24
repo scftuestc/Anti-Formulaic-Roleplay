@@ -12,7 +12,7 @@ import { formatAiSamplingPreview } from './samplingPreview.js';
 import { normalizeAiApiPresetEntry, syncAiApiPresetLabel } from './apiPresets.js';
 import { bindAiApiPresetEvents, syncAiApiPresetSelect } from './apiPresetEvents.js';
 import { resetAiApiCheckState, runAiModelsHealthCheck, syncAiModelControl } from './modelList.js';
-import { aiProviders, getAiProvider, getAiProviderIssue, getAiProviderModes, resolveAiEndpoint, snapshotAiConnection } from './providers.js';
+import { aiProviders, getAiProvider, getAiProviderIssue, getAiProviderModes, normalizeAiModelId, resolveAiEndpoint, snapshotAiConnection } from './providers.js';
 import { parseAiRequestOptions } from './requestOptions.js';
 
 const apiPresetKeys = new Set(Object.keys(normalizeAiApiPresetEntry(defaultAiRewriteSettings)));
@@ -270,7 +270,7 @@ export function bindAiSettingsEvents() {
     });
 
     $(document).off('input change', '#blai-ai-model-manual').on('input change', '#blai-ai-model-manual', function(event) {
-        updateAiRewriteSetting('model', String($(this).val() || '').trim());
+        updateAiRewriteSetting('model', normalizeAiModelId(settings.aiRewrite.providerId, $(this).val()));
         if (event.type === 'change') syncAiModelControl(settings.aiRewrite);
     });
 

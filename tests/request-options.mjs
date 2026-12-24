@@ -234,6 +234,8 @@ test('official model lists skip non-text endpoints and leave custom model IDs al
     const models = ['chat-model', 'text-embedding-3-small', 'whisper-1', 'gpt-image-1', 'tts-1', 'gpt-realtime'];
     assert.deepEqual(normalizeAiModelOptions(models, 'openai'), ['chat-model']);
     assert.deepEqual(normalizeAiModelOptions(['models/gemini-text', 'gemini-text', 'gemini-2.5-flash-image'], 'gemini'), ['gemini-text']);
+    assert.deepEqual(normalizeAiModelOptions(['models/gemini-text', 'gemini-live-flash', 'models/bad?key=unsafe', 'lyria-3', 'gemini-audio'], 'gemini'), ['gemini-text']);
+    assert.deepEqual(normalizeAiModelOptions(['gpt-audio', 'gpt-4o', 'gpt-3.5-turbo-instruct', 'gpt-5-codex'], 'openai'), ['gpt-4o']);
     assert.deepEqual(normalizeAiModelOptions(models), models);
 });
 

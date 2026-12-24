@@ -1,15 +1,12 @@
 // API presets include sampling settings shared with rulesets, but never own prompts or rules.
 import { defaultAiRewriteSettings, normalizeAiGenerationSettings } from '../settings/defaults.js';
 import { normalizeOptionalXmlTagNameInput } from '../scope/model.js';
-import { snapshotAiConnection } from './providers.js';
+import { getAiModelIssue, normalizeAiModelId, snapshotAiConnection } from './providers.js';
 
 export function normalizeAiModelOptions(options, providerId) {
     if (!Array.isArray(options)) return [];
-    let ids = options.map(value => typeof value === 'string' ? value.trim() : '').filter(Boolean);
-    if (providerId === 'gemini') ids = ids.map(id => id.replace(/^models\//, ''));
-    if (providerId === 'openai' || providerId === 'gemini') {
-        ids = ids.filter(id => id && !/(^|-)(embedding|whisper|tts|transcribe|image|imagen|dall-e|realtime|moderation|sora|veo)(-|$)/i.test(id));
-    }
+    const ids = options.filter(value => typeof value === 'string' && !getAiModelIssue(providerId, value))
+        .map(value => normalizeAiModelId(providerId, value)).filter(Boolean);
     return [...new Set(ids)];
 }
 
