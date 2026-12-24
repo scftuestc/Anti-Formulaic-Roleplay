@@ -148,6 +148,15 @@ function applyKimiOptions(api, excluded, { thinkingMode }, model) {
     return unsupported;
 }
 
+function applyQwenSiteOptions(api, excluded, modes, model) {
+    const unsupported = applyQwenOptions(api, excluded, modes, model);
+    if (/^qwen(?:4-max|3\.[78]-max|3\.[5-8]-(?:flash|plus))(?:-|$)/i.test(model)) {
+        applyOpenAiLimit(api, excluded);
+        unsupported.push('max_tokens');
+    } else unsupported.push('max_completion_tokens');
+    return unsupported;
+}
+
 const policies = {
     deepseek: applyDeepSeekOptions,
     openai: applyOpenAiOptions,
@@ -157,6 +166,8 @@ const policies = {
     moonshot: applyKimiOptions,
     minimax: applyMiniMaxOptions,
     qwen: applyQwenOptions,
+    bailian: applyQwenSiteOptions,
+    qwencloud: applyQwenSiteOptions,
 };
 
 export function applyProviderOptions(api, settings, native) {

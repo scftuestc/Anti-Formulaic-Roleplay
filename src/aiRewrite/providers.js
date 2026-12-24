@@ -3,6 +3,7 @@ import { isLukerHost } from '../integrations/luker.js';
 import { getVertexIssue, invalidVertexCredential, vertexBaseUrl, vertexSettings } from './vertex.js';
 import { getThinkingOptions, thinkingLabels } from './thinking.js';
 import { customProfileId, customTokenField } from './customProfile.js';
+import { bailianWorkspaceUrl, isQwenSite, qwenCloudSites } from './qwen.js';
 
 const miniMaxUS = 'https://api-us.minimax.io/v1';
 const miniMaxSubscription = /^sk-cp-/u;
@@ -53,6 +54,23 @@ export const aiProviders = {
         endpointHelp: '中国站和国际站各自的按量付费与 M Plan 共用地址，按密钥计费。订阅面向个人交互，自动改写和批量清理请使用按量密钥。美国托管仅按量付费。',
         invalidKey: (key, url) => url === miniMaxUS && miniMaxSubscription.test(key),
     },
+    bailian: {
+        id: 'bailian', label: '阿里云百炼（Qwen）', apiName: '百炼按量付费', jsonOutput: true,
+        ...compatibleSites({
+            'https://dashscope.aliyuncs.com/compatible-mode/v1': '北京 · DashScope',
+            'https://dashscope-intl.aliyuncs.com/compatible-mode/v1': '新加坡 · DashScope',
+            'https://cn-hongkong.dashscope.aliyuncs.com/compatible-mode/v1': '中国香港 · DashScope',
+            'https://dashscope-us.aliyuncs.com/compatible-mode/v1': '美国弗吉尼亚 · DashScope',
+        }),
+        endpointHelp: '推荐选择「填写业务空间域名」，粘贴百炼控制台的 API Host。请使用同地域的百炼 API Key，不支持 Coding Plan 或 Token Plan。',
+        invalidKey: key => /^sk-sp-/u.test(key),
+    },
+    qwencloud: {
+        id: 'qwencloud', label: 'QwenCloud', apiName: 'QwenCloud 按量付费', jsonOutput: true,
+        ...compatibleSites(qwenCloudSites),
+        endpointHelp: '请使用对应地域的 QwenCloud 按量付费密钥。Token Plan 仅供编程或智能体工具交互使用。',
+        invalidKey: key => /^sk-sp-/u.test(key),
+    },
 };
 
 export function getAiProvider(providerId) {
@@ -74,6 +92,10 @@ export function normalizeAiModelId(providerId, model) {
 export function getAiProviderIssue(providerId, model) {
     const provider = getAiProvider(providerId);
     const id = normalizeAiModelId(providerId, model);
+    if (isQwenSite(providerId) && id && (!/^qwen[\w.-]+$/iu.test(id)
+        || /(?:^|-)(?:embedding|reranker|asr|tts|image|audio|realtime|omni|mt)(?:-|$)/iu.test(id))) {
+        return '请填写千问文本对话模型 ID，例如 qwen-plus。';
+    }
     if (providerId === 'minimax' && id && !/^minimax-m\d[\w.-]*$/iu.test(id)) {
         return '请填写 MiniMax M 系列对话模型 ID，例如 MiniMax-M4。';
     }
@@ -114,7 +136,9 @@ export function resolveAiEndpoint({ providerId, baseUrl, apiKey } = {}) {
     const url = String(baseUrl || '').trim();
     const key = String(apiKey || '');
     const normalized = url.replace(/\/+$/, '');
-    const official = provider.endpoints && Object.hasOwn(provider.endpoints, normalized) ? normalized : provider.baseUrl;
+    const workspace = provider.id === 'bailian' && bailianWorkspaceUrl(normalized);
+    const listed = provider.endpoints && Object.hasOwn(provider.endpoints, normalized);
+    const official = workspace || (listed ? normalized : provider.baseUrl);
     const mismatch = official && url && normalized !== official;
     const invalid = provider.invalidKey?.(key.trim(), official) || (provider.id === 'vertexai' && invalidVertexCredential(key));
     return {

@@ -1,4 +1,23 @@
 // Qwen Chat Completions capabilities shared by direct sites and opt-in custom profiles.
+const regions = {
+    'ap-southeast-1': '新加坡', 'cn-beijing': '北京', 'cn-hongkong': '中国香港',
+    'us-east-1': '美国弗吉尼亚', 'ap-northeast-1': '日本东京', 'eu-central-1': '德国法兰克福',
+};
+
+export const qwenCloudSites = Object.fromEntries(Object.entries(regions).map(([id, label]) =>
+    ['https://' + id + '.maas.qwencloudapi.com/compatible-mode/v1', label]));
+
+// Accept a copied API Host or Base URL. Never interpolate arbitrary subdomains or paths.
+export function bailianWorkspaceUrl(input) {
+    const match = String(input || '').trim().match(/^(?:https:\/\/)?(llm-[a-z0-9]{1,59})\.([a-z0-9-]+)\.maas\.aliyuncs\.com(?:\/compatible-mode\/v1)?\/?$/u);
+    if (!match || !Object.hasOwn(regions, match[2])) return '';
+    return 'https://' + match[1] + '.' + match[2] + '.maas.aliyuncs.com/compatible-mode/v1';
+}
+
+export function isQwenSite(id) {
+    return id === 'bailian' || id === 'qwencloud';
+}
+
 export function qwenThinking(model) {
     const id = String(model || '').toLowerCase();
     const always = /-thinking(?:-|$)|^qwen3\.(?:8-2\.4t-a95b|7-max-(?:preview|2026-05-17))/.test(id);
@@ -20,7 +39,7 @@ export function qwenThinking(model) {
 
 export function applyQwenOptions(api, excluded, { thinkingMode }, model) {
     const extra = api.custom_include_body;
-    const unsupported = ['thinking', 'reasoning', 'frequency_penalty', 'max_completion_tokens'];
+    const unsupported = ['thinking', 'reasoning', 'frequency_penalty'];
     const { modes, always, defaultThinking, promptWhenThinking } = qwenThinking(model);
     const toggle = modes.includes('none');
     const effort = modes.includes('low');

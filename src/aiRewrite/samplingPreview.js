@@ -4,6 +4,7 @@ import { buildAiRewriteProxyBody } from './isolatedRequest.js';
 import { getAiConnectionIssue } from './providers.js';
 import { thinkingLabels } from './thinking.js';
 import { resolveCustomProfile } from './customProfile.js';
+import { isQwenSite } from './qwen.js';
 
 const labels = {
     temperature: '温度', top_p: 'Top P', top_k: 'Top K',
@@ -25,13 +26,14 @@ export function formatAiSamplingPreview(aiSettings = {}) {
         const base = getAiRewriteTransport() === 'sillytavern-chat-completions-proxy'
             ? buildAiRewriteProxyBody({ custom_api: api, ordered_prompts: [] }) : api;
         const extra = api.custom_include_body;
-        if (resolveCustomProfile(aiSettings).id === 'qwen' && !extra.response_format) parts.push('提示词约束 JSON');
+        const qwen = isQwenSite(aiSettings.providerId) || resolveCustomProfile(aiSettings).id === 'qwen';
+        if (qwen && !extra.response_format) parts.push('提示词约束 JSON');
         for (const [field, label] of Object.entries(labels)) {
             if (api.custom_exclude_body?.includes(field)) continue;
             const value = Object.hasOwn(extra, field) ? extra[field] : base[field];
             if (Number.isFinite(value)) parts.push(`${label} ${value}`);
         }
-        if (['anthropic', 'custom', 'moonshot', 'minimax'].includes(aiSettings.providerId)) {
+        if (qwen || ['anthropic', 'custom', 'moonshot', 'minimax'].includes(aiSettings.providerId)) {
             const budget = extra.thinking?.budget_tokens;
             if (Number.isSafeInteger(budget)) parts.push('思考预算 ' + budget);
             else if (thinkingMode && thinkingMode !== 'default') parts.push('思考 ' + thinkingLabels[thinkingMode]);

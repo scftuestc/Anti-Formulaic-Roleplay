@@ -2,7 +2,7 @@
 import { isLukerHost } from '../integrations/luker.js';
 import { isRecord } from '../util/primitives.js';
 import { resolveCustomProfile } from './customProfile.js';
-import { qwenThinking } from './qwen.js';
+import { isQwenSite, qwenThinking } from './qwen.js';
 
 export const thinkingLabels = {
     default: '接口默认', off: '关闭', none: '关闭', enabled: '开启', minimal: '极低',
@@ -54,6 +54,7 @@ export function kimiThinking(model) {
 }
 
 export function getThinkingOptions(settings) {
+    if (isQwenSite(settings.providerId)) return qwenThinking(settings.model);
     if (settings.providerId === 'minimax') return miniMaxThinking(settings.model);
     if (settings.providerId === 'moonshot') return kimiThinking(settings.model);
     if (settings.providerId === 'custom') {

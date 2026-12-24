@@ -121,7 +121,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/aiRewrite/isolatedRequest.js` | quiet chat-completions 代理、SSE 处理和 Luker 的自定义及供应商模型列表 | `hasRuleRouter`、`requestAiRewriteViaProxy`、`requestAiModelListViaProxy` |
 | `src/aiRewrite/providers.js` | 供应商地址、能力与连接快照。旧连接保留自定义地址。DeepSeek 默认关闭思考并用 JSON Object | `getAiProvider`、`getAiProviderIssue`、`resolveAiEndpoint`、`snapshotAiConnection` |
 | `src/aiRewrite/vertex.js` | Vertex AI 鉴权、项目和区域校验及官方端点派生 | `vertexSettings`、`getVertexIssue`、`vertexOrigin`、`vertexEndpoint` |
-| `src/aiRewrite/qwen.js` | 千问思考开关、有效强度、预算互斥及思考时的 JSON 兼容策略 | `qwenThinking`、`applyQwenOptions` |
+| `src/aiRewrite/qwen.js` | 百炼工作空间域名、QwenCloud 地域、千问思考开关、有效强度、预算互斥及思考时的 JSON 兼容策略 | `bailianWorkspaceUrl`、`qwenThinking`、`applyQwenOptions` |
 | `src/aiRewrite/thinking.js` | 根据宿主和模型提供思考档位，映射 Claude 自适应强度或预算。预设保留跨宿主档位，请求只用当前支持的值 | `getThinkingOptions`、`applyClaudeThinking` |
 | `src/aiRewrite/settingsEvents.js` | 切换供应商时重置连接并退出当前 API 预设，有待清空的输入或模型列表时先确认。同步表单、保存提示与请求预览 | `bindAiSettingsEvents`、`updateAiRewriteSetting`、`syncAiRewriteSettingsUI` |
 | `src/aiRewrite/modelList.js` | 模型列表及手填回退。核对请求序号与连接，切换预设使旧请求失效 | `runAiModelsHealthCheck`、`resetAiApiCheckState`、`syncAiModelControl` |
@@ -222,6 +222,7 @@ index.js（唯一直接导入宿主模块的组合根）
    - Luker 生成沿用同一来源和密钥。DeepSeek、OpenAI、Google AI Studio、Anthropic 分别走 `deepseek`、`openai`、`makersuite`、`claude`。Anthropic 使用 Claude API 的 Messages 和提示词约束 JSON。
    - 「接入站点」以 API 预设中的 `baseUrl` 为准。只接受当前模板列出的地址，地址不符不带原密钥。跨站切换沿用换供应商确认并使旧模型列表失效。月之暗面开放平台在 Luker 走 `moonshot`，K2.5/2.6 用思考开关，K3 按模型限制强度，排除宿主补入的冲突字段。Kimi Code 会员密钥不能用于开放平台。
    - MiniMax 使用两宿主的 `custom` 兼容路由，按站点固定地址并显式覆盖鉴权。M Plan 与按量密钥不互相回退。美国托管限制按量 M4 系列。M2 请求分离推理，M3 开关、M3.1 Flash 和 M4 强度按型号过滤。统一使用提示词约束 JSON。
+   - 千问按密钥来源区分 `bailian` 与 `qwencloud`，在两宿主走 `custom` 兼容路由。百炼接受列出的 DashScope 站点或经校验的业务空间域名，QwenCloud 仅用本平台地域域名。两者都拒绝套餐密钥。支持总输出上限的 Max、Plus 和 Flash 使用 `max_completion_tokens`。模型列表只经宿主尝试兼容接口，失败则手填，不改用其他地域或计费通道。
    - Google AI Studio 沿用旧预设标识 `providerId: 'gemini'`，仅连接 `generativelanguage.googleapis.com` 的 Gemini Developer API。禁止按模型名推断供应商或将密钥转给 Vertex AI。去掉模型名前的 `models/`，由 Luker 将采样和 JSON MIME 类型写入 `generationConfig`。
    - SillyTavern 的两条生成路径都用 `custom` 对话补全。Google AI Studio 的模型列表和生成共用官方 `/v1beta/openai` 地址。模板先核对保存的固定地址再选兼容地址，助手显式覆盖自定义请求头，避免沿用主聊天的额外凭据。
    - 原生流式只提取 Gemini 首个候选和 Anthropic 文本块。Gemini 须有结束原因，Anthropic 还须收到 `message_stop`。推理、工具调用、过滤、拒答或截断不能作为改写正文。两种输出方式共用 JSON 和目标 ID 校验。

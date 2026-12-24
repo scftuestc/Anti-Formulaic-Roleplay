@@ -399,6 +399,7 @@ test('provider changes require approval to clear connection inputs and leave bot
         ['gemini', 'Google AI Studio'], ['vertexai', 'Google Vertex AI'], ['anthropic', 'Anthropic'],
         ['moonshot', '月之暗面（Kimi）'],
         ['minimax', 'MiniMax'],
+        ['bailian', '阿里云百炼（Qwen）'], ['qwencloud', 'QwenCloud'],
     ]);
     assert.equal(select.value, 'custom');
     assert.equal(url.readOnly, false);
@@ -550,6 +551,39 @@ test('Luker templates leave model choice explicit, preserve manual input on an e
     ui.input('#blai-ai-api-key', 'fixture-key', 'change');
     assert.equal(await ui.refresh(), true);
     assert.equal(settings.aiRewrite.model, 'first');
+});
+
+test('Bailian allows verified workspace hosts and restores the old site when the switch is cancelled', async t => {
+    const { host, settings } = installFakeHost();
+    installRewriteHost(t, { luker: true }, host);
+    let entry = 'llm-fixture.ap-northeast-1.maas.aliyuncs.com';
+    t.after(installGlobals({ prompt: () => entry }));
+    const ui = bindModelSettings(t);
+    const site = '#blai-ai-endpoint';
+    await ui.input('#blai-ai-provider', 'bailian', 'change');
+    assert.equal(settings.aiRewrite.baseUrl, 'https://dashscope.aliyuncs.com/compatible-mode/v1');
+    assert.match(ui.field('#blai-ai-endpoint-help').text, /Coding Plan/u);
+    await ui.input(site, 'workspace', 'change');
+    const selected = 'https://' + entry + '/compatible-mode/v1';
+    assert.equal(ui.field(site).selectedOptions[0].value, selected);
+    assert.equal(ui.field('#blai-ai-base-url').value, selected);
+    assert.equal(ui.field('#blai-ai-base-url').readOnly, true);
+    ui.input('#blai-ai-api-key', 'fixture');
+    ui.input('#blai-ai-model-manual', 'qwen4-max', 'change');
+    ui.input('#blai-ai-thinking-mode', 'xhigh', 'change');
+    assert.match(ui.field('#blai-ai-sampling-preview').text, /思考 极高/u);
+    entry = 'llm-other.cn-beijing.maas.aliyuncs.com';
+    const cancel = ui.input(site, 'workspace', 'change');
+    ui.click('#blai-risk-confirm-cancel');
+    await cancel;
+    assert.equal(ui.field(site).value, selected);
+    assert.equal(settings.aiRewrite.apiKey, 'fixture');
+    const change = ui.input('#blai-ai-provider', 'qwencloud', 'change');
+    ui.click('#blai-risk-confirm-ok');
+    await change;
+    assert.equal(settings.aiRewrite.apiKey, '');
+    assert.equal(ui.field(site).options.length, 6);
+    assert.match(settings.aiRewrite.baseUrl, /ap-southeast-1\.maas\.qwencloudapi\.com/u);
 });
 
 test('MiniMax shows shared subscription sites and only offers thinking controls supported by the model', async t => {

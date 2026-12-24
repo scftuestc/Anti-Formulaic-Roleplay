@@ -463,6 +463,42 @@ test('custom profiles map compatible thinking controls, honor exclusions and lea
     assert.deepEqual(config('alias', { customProfile: 'raw', excludedParameters: 'reasoning_effort' }).custom_include_body, { seed: 0 });
 });
 
+test('Bailian and QwenCloud retain their own regional keys, never mixing subscription or workspace hosts', t => {
+    installRewriteHost(t, { luker: true });
+    const ai = { providerId: 'bailian', model: 'qwen4-max', apiKey: 'fixture', enabled: true, maxTokens: 3000 };
+    const cloud = { ...ai, providerId: 'qwencloud' };
+    const workspace = 'https://llm-fixture.eu-central-1.maas.aliyuncs.com/compatible-mode/v1';
+    const singapore = 'https://ap-southeast-1.maas.qwencloudapi.com/compatible-mode/v1';
+    for (const [config, baseUrl] of [[ai, workspace], [ai, 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1'],
+        [ai, 'https://dashscope-us.aliyuncs.com/compatible-mode/v1'], [cloud, singapore]]) {
+        const preset = normalizeAiApiPresetEntry({ ...config, baseUrl: baseUrl + '/' });
+        assert.equal(preset.baseUrl, baseUrl);
+        const task = snapshotAiRewriteTaskSettings({}, preset).aiSettings;
+        preset.baseUrl = 'https://fixture.invalid';
+        const api = buildAiRewriteGenerateRawConfig('P', task).custom_api;
+        assert.equal(api.apiurl, baseUrl);
+        assert.equal(api.key, ai.apiKey);
+        assert.equal(api.custom_include_body.max_completion_tokens, 3000);
+        assert.ok(api.custom_exclude_body.includes('max_tokens'));
+    }
+    for (const config of [{ ...ai, baseUrl: singapore }, { ...cloud, baseUrl: workspace },
+        { ...ai, baseUrl: 'https://coding.dashscope.aliyuncs.com/v1' },
+        { ...ai, baseUrl: workspace.replace('llm-fixture', 'token-plan') },
+        { ...ai, baseUrl: workspace.replace('aliyuncs.com', 'aliyuncs.com.example.org') },
+        { ...ai, baseUrl: workspace.replace('llm-fixture', 'llm-fixture@other') },
+        { ...ai, baseUrl: workspace.replace('eu-central-1', 'unknown') },
+        { ...ai, apiKey: 'sk-sp-' + 'fixture' }, { ...cloud, apiKey: 'sk-sp-' + 'fixture' }]) {
+        assert.equal(normalizeAiApiPresetEntry(config).apiKey, '');
+        assert.ok(getAiConfigIssue(config));
+        assert.throws(() => buildAiRewriteGenerateRawConfig('P', config), /API Key/);
+    }
+    const plus = buildAiRewriteGenerateRawConfig('P', { ...ai, model: 'qwen-plus' }).custom_api;
+    assert.equal(plus.max_tokens, 3000);
+    assert.equal(plus.custom_include_body.max_completion_tokens, undefined);
+    assert.deepEqual(normalizeAiModelOptions(['qwen-plus', 'qwen3-coder-plus', 'qwen3-embedding-8b', 'qwen-image', 'qwen3-tts-flash',
+        'qwen3-reranker-4b', 'qwen-vl-max', 'qwen3-asr-flash', 'other'], 'bailian'), ['qwen-plus', 'qwen3-coder-plus', 'qwen-vl-max']);
+});
+
 test('Qwen auto matching preserves wire IDs, honors real effort levels, exclusions and conflicting thinking budgets', () => {
     const ai = { ...connection, providerId: 'custom', customProfile: 'auto', model: 'vendor/Qwen4-Max:fast',
         thinkingMode: 'high', additionalParameters: '{"thinking_budget":4000,"thinking":{},"enable_thinking":false}' };

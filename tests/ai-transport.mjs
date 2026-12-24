@@ -160,6 +160,21 @@ test('OpenAI uses the Luker native key and a single completion budget without in
     assert.equal(reads(), 0);
 });
 
+test('Luker model discovery pins compatible sites, refuses mismatched addresses and never sends plan keys to Bailian', async t => {
+    const { host } = installFakeHost();
+    const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ data: [{ id: 'fixture-model' }] }));
+    const apiurl = 'https://llm-fixture.cn-beijing.maas.aliyuncs.com/compatible-mode/v1';
+    const connection = { providerId: 'bailian', apiurl, key: 'fixture' };
+    await assert.rejects(requestAiModelListViaProxy({ ...connection, key: 'sk-sp-' + 'fixture' }, host));
+    await assert.rejects(requestAiModelListViaProxy({ ...connection, providerId: 'qwencloud' }, host));
+    assert.equal(fetch.mock.callCount(), 0);
+    await requestAiModelListViaProxy(connection, host);
+    const body = JSON.parse(fetch.mock.calls[0].arguments[1].body);
+    assert.equal(body.chat_completion_source, 'custom');
+    assert.equal(body.custom_url, apiurl);
+    assert.equal(JSON.parse(body.custom_include_headers).Authorization, 'Bearer fixture');
+});
+
 test('official model discovery uses only the Luker status endpoint and each native provider source', async t => {
     const { host } = installFakeHost();
     const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ data: [{ id: 'fixture-model' }] }));
@@ -223,6 +238,9 @@ for (const [name, environment, transport] of rewriteHosts) {
     for (const [providerId, source, model, baseUrl, thinkingMode, expected] of [
         ['moonshot', 'moonshot', 'kimi-k2.6', 'https://api.moonshot.ai/v1', 'none', { thinking: { type: 'disabled' } }],
         ['minimax', 'custom', 'MiniMax-M4', 'https://api.minimax.io/v1', 'medium', { reasoning_effort: 'medium', max_completion_tokens: 2048 }],
+        ['bailian', 'custom', 'qwen-plus', 'https://dashscope.aliyuncs.com/compatible-mode/v1', 'none', { enable_thinking: false }],
+        ['qwencloud', 'custom', 'qwen4-max', 'https://ap-southeast-1.maas.qwencloudapi.com/compatible-mode/v1', 'xhigh',
+            { enable_thinking: true, reasoning_effort: 'xhigh', max_completion_tokens: 2048 }],
     ]) {
         test(`${name} uses the selected ${providerId} site for isolated Chat Completions`, async t => {
             const { host } = installFakeHost();

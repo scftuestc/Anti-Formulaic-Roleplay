@@ -57,7 +57,7 @@ node --test tests/persistence.mjs
 |---|---|
 | [request-options.mjs](../tests/request-options.mjs) | 旧连接兼容、供应商与密钥绑定、Google AI Studio 旧预设与 Vertex AI 地址隔离、模型过滤、DeepSeek 快照、OpenAI 推理模型与输出上限、自定义参数匹配、Qwen 思考强度与预算互斥、JSON 回退与排除字段、采样预览、零值、流式开关与 YAML 注入 |
 | [streaming.mjs](../tests/streaming.mjs) | SSE 单字节分片、UTF-8、CRLF、JSON 回退与中止、Gemini 候选、Anthropic 分块与结束标记、推理隔离、CSRF、用量与错误分类、超时和 429 跨批退避及 Retry-After |
-| [ai-transport.mjs](../tests/ai-transport.mjs) | 双宿主传输、模型列表鉴权、多站点鉴权、Kimi 原生与 MiniMax 兼容请求、Vertex 项目及 Express 分流、助手预检、静默请求按 ID 取消且不打断主聊天 |
+| [ai-transport.mjs](../tests/ai-transport.mjs) | 双宿主传输、模型列表鉴权、多站点鉴权、Kimi 原生与 MiniMax、千问兼容请求、Vertex 项目及 Express 分流、助手预检、静默请求按 ID 取消且不打断主聊天 |
 | [sillytavern-lifecycle.mjs](../tests/sillytavern-lifecycle.mjs) | 后台停止事件保留主流式状态，其他或无 ID 的停止事件沿用原行为 |
 | [privacy.mjs](../tests/privacy.mjs) | 异常、日志、DOM 与通信快照中的正文和凭据脱敏，全局日志清空及 HTTP 状态保留 |
 | [luker-host.mjs](../tests/luker-host.mjs) | AI 表单与手填模型焦点、DeepSeek 输出方式、Claude 思考档位随模型和宿主切换、API 预设与提示词隔离、零值和流式校验、切换确认失效、模型列表路由与迟到响应、integrity |
@@ -197,6 +197,7 @@ node --test tests/persistence.mjs
 | AI 进度通知 | Luker 拖动卡片并最小化，核对胶囊旁无独立按钮，跨批次或重试时不自动展开，恢复后可终止当前请求。两宿主分别验证关闭只隐藏、终止只触发一次 |
 | Vertex AI | 项目、区域或鉴权方式改变后，即使地址与令牌相同也要丢弃旧列表。令牌过期时停止鉴权失败的批次。Express 和 SillyTavern 手填模型，Luker 分别验证两种鉴权的 JSON 与 SSE。检查通信记录不含项目或凭据 |
 | 自定义与 Claude | 切换通用、自动和手动参数匹配，确保地址、密钥和带前缀的模型 ID 不变。验证强度、提示词约束、上限字段与排除项，复核预览及深度清理分批。Claude 分别检查自适应强度、预算过小提示与兼容接口限制。 |
+| 千问 | 在百炼切换 DashScope 和业务空间，取消时原连接不变。换为 QwenCloud 后按地域重填凭据，确认套餐密钥未发出。核对 Qwen4-Max 的强度与总上限，Qwen3.5-Plus 思考时的提示词约束 JSON，以及两宿主手填模型回退。 |
 | MiniMax | 选择按量付费站点，核对 M3 开关和 M4 强度、上限字段、固定采样过滤与提示词 JSON。美国托管不应接受订阅密钥或 M3。 |
 | 接入站点 | Kimi 中国站和国际站分别刷新模型。切换时先取消再确认，检查地址、凭据清空、迟到列表与 API 预设恢复。K2.6 关闭思考，K3.2 Flash 选择极高，检查两宿主只接收可见正文。 |
 | 供应商模板 | 旧自定义连接保持原地址。旧 `gemini` 预设显示 Google AI Studio 和 Gemini Developer API，Anthropic 显示 Claude API。官方模板地址只读、空凭据不请求、拉取后手选。切换取消或确认，复核密钥清空和预设恢复。分别试普通改写和小批深度清理，核对流式与非流式、取消、截断与拒答。检查 OpenAI 推理模型上限、Google AI Studio 两种 JSON 方式和 Anthropic 填 0 时的 4096 上限。检查两宿主的实际协议及密钥隔离 |

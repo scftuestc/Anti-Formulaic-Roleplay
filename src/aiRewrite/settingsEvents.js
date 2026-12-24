@@ -16,6 +16,7 @@ import { aiProviders, getAiProtocol, getAiProvider, getAiProviderModes, normaliz
 import { parseAiRequestOptions } from './requestOptions.js';
 import { getThinkingOptions, thinkingLabels } from './thinking.js';
 import { customProfiles, customProfileId, customTokenField, promptOnly, resolveCustomProfile } from './customProfile.js';
+import { bailianWorkspaceUrl } from './qwen.js';
 
 const apiPresetKeys = new Set(Object.keys(normalizeAiApiPresetEntry(defaultAiRewriteSettings)));
 const numericFields = {
@@ -89,6 +90,11 @@ export function bindAiSettingsEvents() {
         $('#blai-ai-provider').val(provider.id);
         $('.blai-ai-endpoint-option').prop('hidden', !provider.endpoints);
         const sites = document.createDocumentFragment();
+        if (provider.id === 'bailian') {
+            const workspace = bailianWorkspaceUrl(aiSettings.baseUrl);
+            if (workspace) sites.appendChild(new Option('业务空间 · ' + new URL(workspace).hostname, workspace));
+            sites.appendChild(new Option('填写业务空间域名…', 'workspace'));
+        }
         for (const [url, label] of Object.entries(provider.endpoints || {})) sites.appendChild(new Option(label, url));
         $('#blai-ai-endpoint').empty().append(sites).val(aiSettings.baseUrl);
         $('#blai-ai-endpoint-help').text(provider.endpointHelp || '');
@@ -270,10 +276,24 @@ export function bindAiSettingsEvents() {
         const connection = { providerId: next.id };
         let previous = current.id, label = next.label;
         if (this.id === 'blai-ai-endpoint') {
-            if (!current.endpoints || !Object.hasOwn(current.endpoints, selected) || baseUrl === selected) return;
+            if (!current.endpoints || baseUrl === selected) return;
             previous = baseUrl;
-            label += ' · ' + current.endpoints[selected];
-            connection.baseUrl = selected;
+            $(this).val(previous);
+            if (current.id === 'bailian' && selected === 'workspace') {
+                const host = prompt('请粘贴百炼业务空间的 API Host，例如 llm-xxx.cn-beijing.maas.aliyuncs.com');
+                if (!host) return;
+                connection.baseUrl = bailianWorkspaceUrl(host);
+                if (!connection.baseUrl) {
+                    showToast('无法识别百炼业务空间域名，已保留原连接。请从控制台复制 API Host。');
+                    return;
+                }
+                if (connection.baseUrl === baseUrl) return;
+                label += ' · ' + new URL(connection.baseUrl).hostname;
+            } else {
+                if (!Object.hasOwn(current.endpoints, selected)) return;
+                label += ' · ' + current.endpoints[selected];
+                connection.baseUrl = selected;
+            }
         } else if (this.id === 'blai-ai-vertex-auth') {
             if (current.id !== 'vertexai' || vertexAuth === selected) return;
             previous = vertexAuth;
