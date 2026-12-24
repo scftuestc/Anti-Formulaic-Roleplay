@@ -4,7 +4,7 @@ import { isLukerHost } from '../integrations/luker.js';
 
 export const vertexBaseUrl = 'https://aiplatform.googleapis.com';
 
-export function vertexSettings(settings) {
+export function vertexSettings(settings = {}) {
     const vertex = settings.providerId === 'vertexai';
     const express = vertex && settings.vertexAuth === 'express';
     return {

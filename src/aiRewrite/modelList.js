@@ -98,8 +98,11 @@ export async function runAiModelsHealthCheck(settings) {
         if (requestId !== aiApiCheckSequence) return false;
         const current = settings.aiRewrite;
         const endpoint = resolveAiEndpoint(current);
+        const vertex = vertexSettings(current);
         if (current?.enabled === true && endpoint.providerId === providerId
-            && endpoint.baseUrl === apiurl && endpoint.apiKey === key) return true;
+            && endpoint.baseUrl === apiurl && endpoint.apiKey === key
+            && vertex.vertexAuth === connection.vertexAuth && vertex.vertexProject === connection.vertexProject
+            && vertex.vertexRegion === connection.vertexRegion) return true;
         resetAiApiCheckState(current);
         return false;
     };

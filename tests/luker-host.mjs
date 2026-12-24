@@ -647,6 +647,27 @@ test('Claude thinking controls follow the model and host, reset invalid strength
     assert.match(ui.field('#blai-ai-thinking-help').text, /兼容/u);
 });
 
+test('late Vertex model results cannot cross project, region or authentication changes on a replaced connection', async t => {
+    const { host, settings } = installFakeHost();
+    installRewriteHost(t, { luker: true }, host);
+    const ui = bindModelSettings(t);
+    await ui.input('#blai-ai-provider', 'vertexai', 'change');
+    ui.input('#blai-ai-vertex-project', 'fixture-project', 'change');
+    ui.input('#blai-ai-api-key', 'fixture-key');
+    const original = settings.aiRewrite;
+    let pending;
+    t.mock.method(globalThis, 'fetch', () => pending.promise);
+    for (const change of [{ vertexProject: 'other-project' }, { vertexRegion: 'europe-west4' }, { vertexAuth: 'express' }]) {
+        settings.aiRewrite = structuredClone(original);
+        pending = deferred();
+        const refresh = ui.refresh();
+        settings.aiRewrite = { ...original, ...change, modelOptions: [] };
+        pending.resolve(Response.json({ data: [{ id: 'gemini-2.5-flash' }] }));
+        assert.equal(await refresh, false);
+        assert.deepEqual(settings.aiRewrite.modelOptions, []);
+    }
+});
+
 test('Vertex auth switches clear credentials and manual model entry works without unsupported discovery', async t => {
     const { host, settings } = installFakeHost();
     installRewriteHost(t, { luker: true }, host);
