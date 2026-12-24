@@ -82,7 +82,7 @@ test('OpenAI applies one completion limit, keeps valid chat sampling and filters
     assert.doesNotMatch(formatAiSamplingPreview(ai), /Top K|重复惩罚|接口默认/);
     for (const model of ['o3-mini', 'o4-mini', 'gpt-5', 'gpt-5.4']) {
         const settings = { ...ai, model, additionalParameters: '{"max_tokens":42,"max_completion_tokens":70,"temperature":0.7,"reasoning_effort":"high","stop":["x"]}' };
-        assert.equal(formatAiSamplingPreview(settings), 'Max Completion Tokens 70');
+        assert.equal(formatAiSamplingPreview(settings), 'Max Completion Tokens 70 · 思考 高');
         const reasoning = buildAiRewriteGenerateRawConfig('JSON', settings).custom_api;
         assert.equal(reasoning.custom_include_body.reasoning_effort, 'high');
         for (const key of ['temperature', 'top_p', 'frequency_penalty', 'presence_penalty', 'stop']) {
@@ -94,6 +94,32 @@ test('OpenAI applies one completion limit, keeps valid chat sampling and filters
         assert.match(formatAiSamplingPreview({ ...ai, excludedParameters }), /^Max Tokens 接口默认/u);
     }
     assert.equal(buildAiRewriteGenerateRawConfig('JSON', { ...ai, providerId: 'custom' }).custom_api.top_k, 10);
+});
+
+test('OpenAI official thinking modes follow Chat Completions model capabilities and survive preset snapshots', () => {
+    const ai = { providerId: 'openai', apiKey: 'fixture', temperature: 0.4, topP: 0.6, maxTokens: 4096 };
+    for (const [model, thinkingMode] of [['o3-mini', 'low'], ['gpt-5-mini', 'minimal'], ['gpt-5.1', 'none'],
+        ['gpt-5.4', 'xhigh'], ['gpt-5.5', 'none'], ['gpt-6.3-astra', 'xhigh']]) {
+        const preset = normalizeAiApiPresetEntry({ ...ai, model, thinkingMode,
+            additionalParameters: '{"reasoning_effort":"medium","thinking":{},"reasoning":{"effort":"medium"},"enable_thinking":true}' });
+        const task = snapshotAiRewriteTaskSettings({}, preset).aiSettings;
+        preset.thinkingMode = 'default';
+        assert.equal(task.thinkingMode, thinkingMode, model);
+        const api = buildAiRewriteGenerateRawConfig('P', task).custom_api;
+        assert.deepEqual(api.custom_include_body, { response_format: { type: 'json_object' }, max_completion_tokens: 4096, reasoning_effort: thinkingMode });
+        assert.equal(api.temperature, model === 'gpt-5.1' ? 0.4 : undefined);
+        assert.equal(snapshotAiRequestSettings(api).thinkingMode, thinkingMode === 'none' ? 'off' : thinkingMode);
+        const excluded = buildAiRewriteGenerateRawConfig('P', { ...task, excludedParameters: 'reasoning_effort' }).custom_api;
+        assert.equal(excluded.custom_include_body.reasoning_effort, undefined);
+    }
+    for (const [model, thinkingMode] of [['o3', 'none'], ['gpt-5', 'none'], ['gpt-5.1', 'xhigh'], ['gpt-5.4', 'minimal'],
+        ['gpt-6-astra', 'none'], ['gpt-4o', 'high'], ['gpt-5-chat-latest', 'low']]) {
+        const api = buildAiRewriteGenerateRawConfig('P', { ...ai, model, thinkingMode }).custom_api;
+        assert.equal(api.custom_include_body.reasoning_effort, undefined, model);
+    }
+    const legacy = normalizeAiApiPresetEntry({ ...ai, model: 'gpt-5.4', thinkingMode: 'off' });
+    assert.equal(legacy.thinkingMode, 'default');
+    assert.equal(buildAiRewriteGenerateRawConfig('P', legacy).custom_api.custom_include_body.reasoning_effort, undefined);
 });
 
 test('Luker sampling preview omits neutral proxy fields but keeps explicit additional parameters', t => {

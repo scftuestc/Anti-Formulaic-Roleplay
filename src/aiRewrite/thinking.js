@@ -11,6 +11,22 @@ export const thinkingLabels = {
 export const deepSeekThinkingModes = ['off', 'low', 'high', 'max'];
 const levels = ['low', 'medium', 'high'];
 
+function openAiThinking(model, custom = false) {
+    const id = String(model || '').trim().toLowerCase();
+    let efforts = [];
+    if (!/-(?:chat|pro|codex)(?:-|$)/.test(id)) {
+        if (/^(?:o1(?!-(?:preview|mini))|o3|o4)(?:-|$)/.test(id)) efforts = levels;
+        else if (/^gpt-5(?:-|$)/.test(id)) efforts = ['minimal', ...levels];
+        else if (/^gpt-5\.1(?:-|$)/.test(id)) efforts = ['none', ...levels];
+        else if (/^gpt-5\.[2-5](?:-|$)/.test(id)) efforts = ['none', ...levels, 'xhigh'];
+        else if (/^gpt-6(?:\.[1-3])?-(?:astra|sol)(?:-|$)/.test(id)) efforts = [...levels, 'xhigh'];
+        else if (custom && !/^gpt-/.test(id)) efforts = ['none', 'minimal', ...levels, 'xhigh'];
+    }
+    return { modes: ['default', ...efforts], help: efforts.length
+        ? '通过 reasoning_effort 设置强度。思考和正文共用输出上限。'
+        : '请选择支持调整推理强度的 OpenAI 对话模型。未识别的型号沿用接口默认值。' };
+}
+
 function claudeThinking(model, native) {
     const later = /^claude-(?:(?:opus|sonnet|haiku|fable|mythos)-5|mythos-preview)/i.test(model);
     const recent = /^claude-(?:opus|sonnet)-4[.-][7-9](?:-|$)/i.test(model);
@@ -54,6 +70,7 @@ export function kimiThinking(model) {
 }
 
 export function getThinkingOptions(settings) {
+    if (settings.providerId === 'openai') return openAiThinking(settings.model);
     if (isQwenSite(settings.providerId)) return qwenThinking(settings.model);
     if (settings.providerId === 'minimax') return miniMaxThinking(settings.model);
     if (settings.providerId === 'moonshot') return kimiThinking(settings.model);
@@ -66,12 +83,7 @@ export function getThinkingOptions(settings) {
         if (id === 'qwen') return qwenThinking(model);
         if (id === 'openrouter') return { modes: ['default', 'none', 'minimal', ...levels, 'xhigh', 'max'], help: '通过 reasoning.effort 设置强度，支持的档位由模型决定。' };
         let modes = ['none', 'minimal', ...levels, 'xhigh'];
-        if (id === 'openai') {
-            if (/^o\d+/.test(model)) modes = levels;
-            else if (/^gpt-5(?:-|$)/.test(model)) modes = ['minimal', ...levels];
-            else if (/^gpt-5\.1(?:-|$)/.test(model)) modes = ['none', ...levels];
-            else if (/^gpt-/.test(model)) modes = /^gpt-(?:[5-9]|\d{2,})/.test(model) ? ['none', ...levels, 'xhigh'] : [];
-        }
+        if (id === 'openai') return openAiThinking(model, true);
         if (id === 'gemini') {
             modes = /^gemini-3.*flash/.test(model) ? ['minimal', ...levels] : levels;
             if (/^gemini-3-pro/.test(model)) modes = ['low', 'high'];

@@ -17,8 +17,9 @@ function applyOpenAiLimit(api, excluded) {
     }
 }
 
-function applyOpenAiOptions(api, excluded, { customTokenField }, model) {
+function applyOpenAiOptions(api, excluded, { customTokenField, thinkingMode }, model) {
     const extra = api.custom_include_body;
+    applyCustomThinking(extra, excluded, 'openai', thinkingMode);
     const unsupported = ['top_k', 'repetition_penalty', 'thinking'];
     if (customTokenField === 'auto') {
         applyOpenAiLimit(api, excluded);
@@ -189,7 +190,7 @@ export function applyProviderOptions(api, settings, native) {
         delete extra.response_format;
         if (api.source === 'custom') excluded.add('response_format');
     }
-    if (custom && !['moonshot', 'minimax', 'qwen'].includes(profile.id)) applyCustomThinking(extra, excluded, profile.id, modes.thinkingMode);
+    if (custom && !['moonshot', 'minimax', 'qwen', 'openai'].includes(profile.id)) applyCustomThinking(extra, excluded, profile.id, modes.thinkingMode);
     if (custom && profile.id === 'anthropic' && modes.customTokenField === 'auto' && excluded.has('max_tokens')) {
         modes.customTokenField = 'omit';
     }

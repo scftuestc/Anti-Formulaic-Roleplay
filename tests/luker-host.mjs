@@ -373,12 +373,13 @@ test('DeepSeek options reset on provider changes, follow API presets and leave r
     ui.input(json, 'prompt', 'change');
     assert.equal(badge.writes, writes);
     await ui.input('#blai-ai-provider', 'openai', 'change');
-    assert.equal(fields.hidden, true);
-    assert.equal(settings.aiRewrite.thinkingMode, 'off');
+    assert.equal(fields.hidden, false);
+    assert.equal(ui.field(thinking).disabled, true);
+    assert.equal(settings.aiRewrite.thinkingMode, 'default');
     assert.equal(settings.aiRewrite.jsonMode, 'json_object');
     assert.equal(settings.aiRewrite.preferStableBatch, false);
     ui.input(thinking, 'low', 'change');
-    assert.equal(settings.aiRewrite.thinkingMode, 'off');
+    assert.equal(settings.aiRewrite.thinkingMode, 'default');
     await ui.input('#blai-ai-api-preset', 'ds', 'change');
     assert.equal(fields.hidden, false);
     assert.equal(stream.checked, true);
@@ -584,6 +585,24 @@ test('Bailian allows verified workspace hosts and restores the old site when the
     assert.equal(settings.aiRewrite.apiKey, '');
     assert.equal(ui.field(site).options.length, 6);
     assert.match(settings.aiRewrite.baseUrl, /ap-southeast-1\.maas\.qwencloudapi\.com/u);
+});
+
+test('OpenAI official selector refreshes efforts and clears unsupported selections on model changes', async t => {
+    const { host, settings } = installFakeHost();
+    installRewriteHost(t, { luker: true }, host);
+    const ui = bindModelSettings(t);
+    const modes = () => ui.field('#blai-ai-thinking-mode').options.map(o => o.value);
+    await ui.input('#blai-ai-provider', 'openai', 'change');
+    ui.input('#blai-ai-model-manual', 'gpt-5.4', 'change');
+    assert.deepEqual(modes(), ['default', 'none', 'low', 'medium', 'high', 'xhigh']);
+    ui.input('#blai-ai-thinking-mode', 'xhigh', 'change');
+    assert.match(ui.field('#blai-ai-sampling-preview').text, /思考 极高/u);
+    ui.input('#blai-ai-model-manual', 'o3-mini', 'change');
+    assert.deepEqual(modes(), ['default', 'low', 'medium', 'high']);
+    assert.equal(settings.aiRewrite.thinkingMode, 'default');
+    ui.input('#blai-ai-model-manual', 'gpt-4o-mini', 'change');
+    assert.deepEqual(modes(), ['default']);
+    assert.equal(ui.field('#blai-ai-thinking-mode').disabled, true);
 });
 
 test('MiniMax shows shared subscription sites and only offers thinking controls supported by the model', async t => {

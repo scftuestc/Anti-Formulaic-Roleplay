@@ -55,7 +55,7 @@ node --test tests/persistence.mjs
 
 | 文件 | 覆盖重点 |
 |---|---|
-| [request-options.mjs](../tests/request-options.mjs) | 旧连接兼容、供应商与密钥绑定、已知套餐密钥错配拦截、Google AI Studio 旧预设与 Vertex AI 地址隔离、模型过滤、DeepSeek 快照、OpenAI 推理模型与输出上限、自定义参数匹配、Qwen 思考强度与预算互斥、JSON 回退与排除字段、采样预览、零值、流式开关与 YAML 注入 |
+| [request-options.mjs](../tests/request-options.mjs) | 旧连接兼容、供应商与密钥绑定、已知套餐密钥错配拦截、Google AI Studio 旧预设与 Vertex AI 地址隔离、模型过滤、DeepSeek 快照、OpenAI 型号与档位、关闭思考后的采样和输出上限、自定义参数匹配、Qwen 思考强度与预算互斥、JSON 回退与排除字段、采样预览、零值、流式开关与 YAML 注入 |
 | [streaming.mjs](../tests/streaming.mjs) | SSE 单字节分片、UTF-8、CRLF、JSON 回退与中止、Gemini 候选、Anthropic 分块与结束标记、MiniMax 分离推理与空响应分类、推理隔离、CSRF、用量与错误分类、超时和 429 跨批退避及 Retry-After |
 | [ai-transport.mjs](../tests/ai-transport.mjs) | 双宿主传输、模型列表鉴权、多站点鉴权、Kimi 原生与 MiniMax、千问兼容请求、Vertex 项目及 Express 分流、助手预检、静默请求按 ID 取消且不打断主聊天 |
 | [sillytavern-lifecycle.mjs](../tests/sillytavern-lifecycle.mjs) | 后台停止事件保留主流式状态，其他或无 ID 的停止事件沿用原行为 |
@@ -201,7 +201,7 @@ node --test tests/persistence.mjs
 | MiniMax | 选择按量付费站点，核对 M3 开关和 M4 强度、上限字段、固定采样过滤与提示词 JSON。美国托管不应接受订阅密钥或 M3。 |
 | 接入站点 | Kimi 中国站和国际站分别刷新模型。切换时先取消再确认，检查地址、凭据清空、迟到列表与 API 预设恢复。K2.6 关闭思考，K3.2 Flash 选择极高，检查两宿主只接收可见正文。 |
 | 供应商模板 | 旧自定义连接保持原地址。旧 `gemini` 预设显示 Google AI Studio 和 Gemini Developer API，Anthropic 显示 Claude API。官方模板地址只读、空凭据不请求、拉取后手选。切换取消或确认，复核密钥清空和预设恢复。分别试普通改写和小批深度清理，核对流式与非流式、取消、截断与拒答。检查 OpenAI 推理模型上限、Google AI Studio 两种 JSON 方式和 Anthropic 填 0 时的 4096 上限。检查两宿主的实际协议及密钥隔离 |
-| AI 设置交互 | DeepSeek 关闭及三档思考、JSON Object 与提示词约束、流式与预设恢复。悬停、点击或 Tab 聚焦核对生成及请求设置说明，勿遮挡温度等输入框。窄屏大字号下检查输出方式名称和说明换行，避免末尾单字成行 |
+| AI 设置交互 | 切换 OpenAI 的 GPT-5、GPT-5.4 和 o3-mini 检查极低、关闭和可用强度，旧连接保持接口默认。DeepSeek 关闭及三档思考、JSON Object 与提示词约束、流式与预设恢复。悬停、点击或 Tab 聚焦核对生成及请求设置说明，勿遮挡温度等输入框。窄屏大字号下检查输出方式名称和说明换行，避免末尾单字成行 |
 | 模型列表 | 两宿主拉取中编辑提示词和手填模型，检查刷新、选择提示及焦点。换连接重拉后忽略旧响应。两个 API 预设分别保存零与非零 Max Tokens，对照普通与深度清理预览。核对规则集与 API 参数隔离，Esc 和移动端返回可取消覆盖或放弃修改 |
 | Luker | 有无酒馆助手都不读取助手全局。检查原生按钮、输入区局部和整体重建、快捷回复共存、模型列表与复制。设置页确认旧脚本维护后应提示不可用，不改脚本库 |
 | SillyTavern | 新装时在有无助手、助手延迟就绪及同 ID 用户脚本存在时切换按钮并刷新，脚本库应保持原样。检查输入框重建后仅一个内置按钮，与快捷回复共存，单击只发起一次手动改写。分别在有无规则路由时检查生成和模型列表，路径见[硬边界](architecture.md#硬边界)第 6 条 |

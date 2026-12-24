@@ -145,7 +145,7 @@ test('OpenAI uses the Luker native key and a single completion budget without in
     const reads = installRewriteHost(t, { luker: true }, host);
     const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ choices: [{ message: { content: '{}' } }] }));
     const ai = { ...settings, providerId: 'openai', baseUrl: 'https://api.openai.com/v1', model: 'o3-mini',
-        maxTokens: 512, topK: 12, additionalParameters: '{"top_p":0.9,"repetition_penalty":1.1}' };
+        thinkingMode: 'low', maxTokens: 512, topK: 12, additionalParameters: '{"top_p":0.9,"repetition_penalty":1.1}' };
     assert.equal(await requestAiRewrite('JSON', ai), '{}');
     const body = JSON.parse(fetch.mock.calls[0].arguments[1].body);
     assert.equal(body.type, 'quiet');
@@ -153,7 +153,7 @@ test('OpenAI uses the Luker native key and a single completion budget without in
     assert.equal(body.proxy_password, ai.apiKey);
     assert.equal(body.base_url, ai.baseUrl);
     assert.equal(body.max_completion_tokens, 512);
-    assert.deepEqual(JSON.parse(body.custom_include_body), { response_format: { type: 'json_object' } });
+    assert.deepEqual(JSON.parse(body.custom_include_body), { response_format: { type: 'json_object' }, reasoning_effort: 'low' });
     for (const key of ['max_tokens', 'top_p', 'top_k', 'temperature', 'custom_url', 'custom_include_headers']) {
         assert.equal(Object.hasOwn(body, key), false);
     }
