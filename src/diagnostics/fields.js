@@ -1,6 +1,7 @@
 // Owns validation of shared local diagnostic fields. Model names stay out of shared reports.
 import { projectAiResponseDiagnostics } from '../aiRewrite/responseDiagnostics.js';
 import { thinkingLabels } from '../aiRewrite/thinking.js';
+import { readGeminiThinkingMode } from '../aiRewrite/geminiThinking.js';
 import { getAiRequestLimits } from '../aiRewrite/requestOptions.js';
 
 const aiFailures = {
@@ -55,7 +56,8 @@ export function projectAiRequestSettings(value) {
 // Read the prepared request, never the current form or the provider's inferred defaults.
 export function snapshotAiRequestSettings(api, configuredMaxTokens) {
     const extra = api.custom_include_body;
-    const effort = api.reasoning_effort ?? extra.reasoning_effort ?? extra.output_config?.effort ?? extra.reasoning?.effort;
+    const effort = api.reasoning_effort ?? extra.reasoning_effort ?? extra.output_config?.effort ?? extra.reasoning?.effort
+        ?? readGeminiThinkingMode(extra);
     let thinkingMode = effort === 'none' ? 'off' : effort;
     if (typeof extra.enable_thinking === 'boolean') thinkingMode = extra.enable_thinking ? effort ?? 'enabled' : 'off';
     else if (extra.thinking?.type === 'disabled') thinkingMode = 'off';

@@ -366,6 +366,55 @@ test('native Gemini and Claude previews match filtered sampling and effective li
     assert.equal(formatAiSamplingPreview({ providerId: 'anthropic', model: 'claude-opus-4-7' }), 'Max Tokens 4096');
 });
 
+test('native Google effort uses one budget or level, honors exclusions and preserves unrelated generation settings', t => {
+    installRewriteHost(t, { luker: true });
+    const ai = { providerId: 'gemini', apiKey: 'fixture', model: 'models/gemini-2.5-flash', thinkingMode: 'none',
+        additionalParameters: JSON.stringify({ generationConfig: { seed: 12, thinkingConfig: { thinkingLevel: 'HIGH', thinkingBudget: 700 } },
+            reasoning_effort: 'high', thinking_budget: 200, thinkingConfig: {}, enable_thinking: true }) };
+    const config = patch => buildAiRewriteGenerateRawConfig('JSON', { ...ai, ...patch }).custom_api;
+    for (const [model, thinkingMode, thinkingConfig] of [
+        ['models/gemini-2.5-flash', 'none', { thinkingBudget: 0 }],
+        ['gemini-2.5-flash-lite', 'low', { thinkingBudget: 1024 }],
+        ['gemini-2.5-pro', 'medium', { thinkingBudget: 8192 }],
+        ['gemini-3-flash-preview', 'minimal', { thinkingLevel: 'MINIMAL' }],
+        ['gemini-3.1-pro-preview', 'medium', { thinkingLevel: 'MEDIUM' }],
+        ['gemini-4-neon', 'xhigh', { thinkingLevel: 'XHIGH' }],
+    ]) {
+        const api = config({ model, thinkingMode });
+        assert.equal(api.reasoning_effort, undefined);
+        assert.equal(api.seed, 12);
+        assert.deepEqual(api.custom_include_body, { generationConfig: { thinkingConfig } });
+        assert.equal(snapshotAiRequestSettings(api).thinkingMode, thinkingMode === 'none' ? 'off' : thinkingMode);
+    }
+    for (const excludedParameters of ['generationConfig', 'generationConfig.thinkingConfig', 'thinkingConfig', 'generationConfig.thinkingConfig.thinkingBudget']) {
+        assert.equal(config({ excludedParameters }).custom_include_body.generationConfig?.thinkingConfig, undefined);
+    }
+    assert.match(formatAiSamplingPreview(ai), /思考 关闭/u);
+    assert.deepEqual(config({ thinkingMode: 'off', additionalParameters: '' }).custom_include_body, {});
+});
+
+test('Google compatible effort handles model prefixes, Vertex overrides and custom body conflicts', () => {
+    const ai = { providerId: 'gemini', apiKey: 'fixture', model: 'models/gemini-2.5-flash-lite', thinkingMode: 'none' };
+    const config = patch => buildAiRewriteGenerateRawConfig('JSON', { ...ai, ...patch }).custom_api.custom_include_body;
+    assert.equal(config().reasoning_effort, 'none');
+    const vertex = { providerId: 'vertexai', vertexProject: 'fixture-project', model: 'publishers/google/models/gemini-2.5-flash' };
+    const saved = normalizeAiApiPresetEntry({ ...ai, ...vertex });
+    assert.equal(saved.thinkingMode, 'none');
+    assert.equal(config(saved).extra_body.google.thinking_config.thinking_budget, 0);
+    assert.equal(config(saved).reasoning_effort, undefined);
+    assert.equal(config({ ...saved, excludedParameters: 'extra_body.google.thinking_config' }).extra_body, undefined);
+    assert.equal(config({ ...saved, model: 'google/gemini-3-flash-preview', thinkingMode: 'minimal' }).reasoning_effort, 'minimal');
+    const additionalParameters = '{"extra_body":{"google":{"thinking_config":{"thinking_budget":512},"other":true}},"generationConfig":{},"reasoning_effort":"high"}';
+    assert.deepEqual(config({ thinkingMode: 'low', additionalParameters }), {
+        response_format: { type: 'json_object' }, reasoning_effort: 'low', extra_body: { google: { other: true } },
+    });
+    assert.equal(config({ thinkingMode: 'low', additionalParameters, excludedParameters: 'reasoning_effort' }).reasoning_effort, undefined);
+    for (const [model, thinkingMode] of [['gemini-2.5-pro', 'none'], ['gemini-3-pro-preview', 'medium'],
+        ['gemini-3.7-flash', 'minimal'], ['gemini-3.1-pro-preview', 'none'], ['gemini-2.0-flash', 'high']]) {
+        assert.equal(config({ model, thinkingMode }).reasoning_effort, undefined, model);
+    }
+});
+
 test('Gemini native overrides keep the output mode, sampling exclusions and nested request budget consistent', t => {
     installRewriteHost(t, { luker: true });
     const ai = { providerId: 'gemini', model: 'gemini-2.5-flash', apiKey: 'fixture', maxTokens: 2048,
@@ -376,7 +425,7 @@ test('Gemini native overrides keep the output mode, sampling exclusions and nest
     assert.equal(api.max_tokens, 500);
     assert.deepEqual(api.custom_include_body, { generationConfig: { thinkingConfig: { thinkingBudget: 0 } } });
     assert.equal(api.responseMimeType, undefined);
-    assert.equal(formatAiSamplingPreview(ai), 'Max Tokens 500 · 温度 0.3');
+    assert.equal(formatAiSamplingPreview(ai), 'Max Tokens 500 · 温度 0.3 · 思考 关闭');
     assert.equal(buildAiRewriteGenerateRawConfig('JSON', { ...ai, excludedParameters: 'max_tokens' }).custom_api.max_tokens, 'unset');
 });
 

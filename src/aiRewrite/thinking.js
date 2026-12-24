@@ -3,6 +3,7 @@ import { isLukerHost } from '../integrations/luker.js';
 import { isRecord } from '../util/primitives.js';
 import { resolveCustomProfile } from './customProfile.js';
 import { isQwenSite, qwenThinking } from './qwen.js';
+import { geminiThinking } from './geminiThinking.js';
 
 export const thinkingLabels = {
     default: '接口默认', off: '关闭', none: '关闭', enabled: '开启', minimal: '极低',
@@ -70,6 +71,7 @@ export function kimiThinking(model) {
 }
 
 export function getThinkingOptions(settings) {
+    if (settings.providerId === 'gemini' || settings.providerId === 'vertexai') return geminiThinking(settings.model);
     if (settings.providerId === 'openai') return openAiThinking(settings.model);
     if (isQwenSite(settings.providerId)) return qwenThinking(settings.model);
     if (settings.providerId === 'minimax') return miniMaxThinking(settings.model);
@@ -82,14 +84,9 @@ export function getThinkingOptions(settings) {
         if (id === 'deepseek') return { modes: ['default', 'none', 'low', 'high', 'max'], help: '通过 thinking 和 reasoning_effort 控制思考。' };
         if (id === 'qwen') return qwenThinking(model);
         if (id === 'openrouter') return { modes: ['default', 'none', 'minimal', ...levels, 'xhigh', 'max'], help: '通过 reasoning.effort 设置强度，支持的档位由模型决定。' };
-        let modes = ['none', 'minimal', ...levels, 'xhigh'];
         if (id === 'openai') return openAiThinking(model, true);
-        if (id === 'gemini') {
-            modes = /^gemini-3.*flash/.test(model) ? ['minimal', ...levels] : levels;
-            if (/^gemini-3-pro/.test(model)) modes = ['low', 'high'];
-            if (/^gemini-2\.5-flash/.test(model)) modes = ['none', ...levels];
-        }
-        return { modes: ['default', ...modes], help: '通过 reasoning_effort 设置强度。选「接口默认」保留手填参数。' };
+        if (id === 'gemini') return geminiThinking(model, true);
+        return { modes: ['default', 'none', 'minimal', ...levels, 'xhigh'], help: '通过 reasoning_effort 设置强度。选「接口默认」保留手填参数。' };
     }
     if (settings.providerId === 'deepseek') {
         return { modes: deepSeekThinkingModes, help: '开启思考可能增加耗时和输出令牌用量。' };

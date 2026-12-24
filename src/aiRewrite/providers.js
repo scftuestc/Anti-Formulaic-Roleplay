@@ -169,7 +169,7 @@ export function getAiProviderModes(settings, { forStorage = false } = {}) {
     // Loading an API preset on another host must not erase its native-only effort.
     const modes = forStorage && provider.id === 'anthropic'
         ? Object.keys(thinkingLabels).filter(mode => !['off', 'minimal'].includes(mode))
-        : getThinkingOptions({ ...settings, providerId: provider.id }).modes;
+        : getThinkingOptions({ ...settings, providerId: provider.id, model: normalizeAiModelId(provider.id, settings.model) }).modes;
     return {
         customTokenField: customTokenField(settings),
         thinkingMode: modes.includes(settings.thinkingMode) ? settings.thinkingMode : modes[0] || 'off',

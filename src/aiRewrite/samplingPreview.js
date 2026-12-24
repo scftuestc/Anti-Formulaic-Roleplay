@@ -33,7 +33,7 @@ export function formatAiSamplingPreview(aiSettings = {}) {
             const value = Object.hasOwn(extra, field) ? extra[field] : base[field];
             if (Number.isFinite(value)) parts.push(`${label} ${value}`);
         }
-        if (qwen || ['anthropic', 'custom', 'moonshot', 'minimax', 'openai'].includes(aiSettings.providerId)) {
+        if (aiSettings.providerId && aiSettings.providerId !== 'deepseek') {
             const budget = extra.thinking?.budget_tokens;
             if (Number.isSafeInteger(budget)) parts.push('思考预算 ' + budget);
             else if (thinkingMode && thinkingMode !== 'default') parts.push('思考 ' + thinkingLabels[thinkingMode]);

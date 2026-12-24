@@ -587,6 +587,25 @@ test('Bailian allows verified workspace hosts and restores the old site when the
     assert.match(settings.aiRewrite.baseUrl, /ap-southeast-1\.maas\.qwencloudapi\.com/u);
 });
 
+test('both Google templates distinguish off, minimal and model-specific effort modes', async t => {
+    const { host } = installFakeHost();
+    installRewriteHost(t, { luker: true }, host);
+    const ui = bindModelSettings(t);
+    const modes = () => ui.field('#blai-ai-thinking-mode').options.map(o => o.value);
+    for (const provider of ['gemini', 'vertexai']) {
+        await ui.input('#blai-ai-provider', provider, 'change');
+        ui.input('#blai-ai-model-manual', 'gemini-2.5-flash', 'change');
+        assert.deepEqual(modes(), ['default', 'none', 'low', 'medium', 'high']);
+        ui.input('#blai-ai-thinking-mode', 'none', 'change');
+        assert.match(ui.field('#blai-ai-sampling-preview').text, /思考 关闭|项目 ID/u);
+        ui.input('#blai-ai-model-manual', 'gemini-3-flash-preview', 'change');
+        assert.deepEqual(modes(), ['default', 'minimal', 'low', 'medium', 'high']);
+        ui.input('#blai-ai-model-manual', 'gemini-3-pro-preview', 'change');
+        assert.deepEqual(modes(), ['default', 'low', 'high']);
+        ui.input('#blai-ai-model-manual', '', 'change');
+    }
+});
+
 test('OpenAI official selector refreshes efforts and clears unsupported selections on model changes', async t => {
     const { host, settings } = installFakeHost();
     installRewriteHost(t, { luker: true }, host);

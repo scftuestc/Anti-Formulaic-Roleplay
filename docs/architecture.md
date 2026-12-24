@@ -122,6 +122,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/aiRewrite/providers.js` | 供应商地址、能力与连接快照。旧连接保留自定义地址。DeepSeek 默认关闭思考并用 JSON Object | `getAiProvider`、`getAiProviderIssue`、`getAiCredentialIssue`、`resolveAiEndpoint`、`snapshotAiConnection` |
 | `src/aiRewrite/vertex.js` | Vertex AI 鉴权、项目和区域校验及官方端点派生 | `vertexSettings`、`getVertexIssue`、`vertexOrigin`、`vertexEndpoint` |
 | `src/aiRewrite/qwen.js` | 百炼工作空间域名、QwenCloud 地域、千问思考开关、有效强度、预算互斥及思考时的 JSON 兼容策略 | `bailianWorkspaceUrl`、`qwenThinking`、`applyQwenOptions` |
+| `src/aiRewrite/geminiThinking.js` | Gemini 型号档位、原生预算或强度、兼容协议映射和请求诊断读取 | `geminiThinking`、`applyGeminiThinking`、`readGeminiThinkingMode` |
 | `src/aiRewrite/thinking.js` | 根据宿主和模型提供思考档位，按 OpenAI 对话模型限制强度，映射 Claude 自适应强度或预算。预设保留跨宿主档位，请求只用当前支持的值 | `getThinkingOptions`、`applyClaudeThinking` |
 | `src/aiRewrite/settingsEvents.js` | 切换供应商时重置连接并退出当前 API 预设，有待清空的输入或模型列表时先确认。同步表单、保存提示与请求预览 | `bindAiSettingsEvents`、`updateAiRewriteSetting`、`syncAiRewriteSettingsUI` |
 | `src/aiRewrite/modelList.js` | 模型列表及手填回退。核对请求序号与连接，切换预设使旧请求失效 | `runAiModelsHealthCheck`、`resetAiApiCheckState`、`syncAiModelControl` |
@@ -225,6 +226,7 @@ index.js（唯一直接导入宿主模块的组合根）
    - MiniMax 使用两宿主的 `custom` 兼容路由，按站点固定地址并显式覆盖鉴权。M Plan 与按量密钥不互相回退。美国托管限制按量 M4 系列。M2 请求分离推理，M3 开关、M3.1 Flash 和 M4 强度按型号过滤。统一使用提示词约束 JSON。
    - 千问按密钥来源区分 `bailian` 与 `qwencloud`，在两宿主走 `custom` 兼容路由。百炼接受列出的 DashScope 站点或经校验的业务空间域名，QwenCloud 仅用本平台地域域名。两者都拒绝套餐密钥。支持总输出上限的 Max、Plus 和 Flash 使用 `max_completion_tokens`。模型列表只经宿主尝试兼容接口，失败则手填，不改用其他地域或计费通道。
    - Google AI Studio 沿用旧预设标识 `providerId: 'gemini'`，仅连接 `generativelanguage.googleapis.com` 的 Gemini Developer API。禁止按模型名推断供应商或将密钥转给 Vertex AI。去掉模型名前的 `models/`，由 Luker 将采样和 JSON MIME 类型写入 `generationConfig`。
+   - Gemini 显式档位在原生路由用 `generationConfig.thinkingConfig`，2.5 用预算，后续型号用强度。兼容路由用 `reasoning_effort`，Vertex 项目模式的零预算和 XHIGH 用 `extra_body.google.thinking_config`。同一请求只保留一套思考控制，接口默认保留高级参数。
    - SillyTavern 的两条生成路径都用 `custom` 对话补全。Google AI Studio 的模型列表和生成共用官方 `/v1beta/openai` 地址。模板先核对保存的固定地址再选兼容地址，助手显式覆盖自定义请求头，避免沿用主聊天的额外凭据。
    - 原生流式只提取 Gemini 首个候选和 Anthropic 文本块。Gemini 须有结束原因，Anthropic 还须收到 `message_stop`。推理、工具调用、过滤、拒答或截断不能作为改写正文。两种输出方式共用 JSON 和目标 ID 校验。
 7. **深度清理资源写入只允许 `deepClean/apply/*` 的 unit。** 不得在扫描、Review 或 UI 中直接写世界书/人设/角色/聊天。

@@ -100,6 +100,8 @@ https://github.com/scftuestc/Anti-Formulaic-Roleplay.git
 
 **OpenAI 思考模式**　选好模型后，在「思考模式」中调整[推理强度](https://developers.openai.com/api/docs/guides/reasoning)。例如 GPT-5.4 可以关闭思考，GPT-5 的「极低」仍允许推理，o3-mini 可选低、中、高。沿用「接口默认」不会额外指定强度。思考与正文共用输出上限。
 
+**Google 思考模式**　Google AI Studio 和 Vertex AI 都按 Gemini 型号显示[可用档位](https://docs.cloud.google.com/gemini/platform/models/capabilities/thinking)。2.5 的低、中、高对应 1024、8192、24576 个思考令牌，请为正文留足输出空间。2.5 Flash 可以关闭，2.5 Pro 不能关闭。3 系列按强度设置，「极低」仍可能思考。
+
 **Claude 思考模式**　先选模型，再看「思考模式」提供的档位。「接口默认」保留手填的高级参数。Luker 可为支持自适应思考的型号设置强度。预算型模型的低、中、高分别使用输出上限的 25%、50%、75%，最低 1024 个令牌，Max Tokens 须大于 1024。请为改写正文留出空间。SillyTavern 走 [Claude 兼容接口](https://platform.claude.com/docs/en/api/openai-sdk)，部分型号只能开启思考或沿用默认设置。
 
 ## 深度清理

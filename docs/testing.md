@@ -55,7 +55,7 @@ node --test tests/persistence.mjs
 
 | 文件 | 覆盖重点 |
 |---|---|
-| [request-options.mjs](../tests/request-options.mjs) | 旧连接兼容、供应商与密钥绑定、已知套餐密钥错配拦截、Google AI Studio 旧预设与 Vertex AI 地址隔离、模型过滤、DeepSeek 快照、OpenAI 型号与档位、关闭思考后的采样和输出上限、自定义参数匹配、Qwen 思考强度与预算互斥、JSON 回退与排除字段、采样预览、零值、流式开关与 YAML 注入 |
+| [request-options.mjs](../tests/request-options.mjs) | 旧连接兼容、供应商与密钥绑定、已知套餐密钥错配拦截、Google AI Studio 旧预设与 Vertex AI 地址隔离、Gemini 分型号档位、预算和强度互斥、模型过滤、DeepSeek 快照、OpenAI 型号与档位、关闭思考后的采样和输出上限、自定义参数匹配、Qwen 思考强度与预算互斥、JSON 回退与排除字段、采样预览、零值、流式开关与 YAML 注入 |
 | [streaming.mjs](../tests/streaming.mjs) | SSE 单字节分片、UTF-8、CRLF、JSON 回退与中止、Gemini 候选、Anthropic 分块与结束标记、MiniMax 分离推理与空响应分类、推理隔离、CSRF、用量与错误分类、超时和 429 跨批退避及 Retry-After |
 | [ai-transport.mjs](../tests/ai-transport.mjs) | 双宿主传输、模型列表鉴权、多站点鉴权、Kimi 原生与 MiniMax、千问兼容请求、Vertex 项目及 Express 分流、助手预检、静默请求按 ID 取消且不打断主聊天 |
 | [sillytavern-lifecycle.mjs](../tests/sillytavern-lifecycle.mjs) | 后台停止事件保留主流式状态，其他或无 ID 的停止事件沿用原行为 |
@@ -195,6 +195,7 @@ node --test tests/persistence.mjs
 | 主窗口导航 | 两宿主分别以 100% 和 160% 字号检查。窄屏底栏避开系统手势区，软键盘开合后主窗口跟随宿主高度。横屏 844×390 和更矮的窗口可滚动侧栏进入设置页，内容避开屏幕缺口 |
 | 设置页窄屏 | 宽度 320–600px 时，分别以 100% 和 160% 字号检查“旧版维护”和“诊断”。说明应正常换行，按钮在说明下方占满行宽，无重叠或横向溢出。超过 600px 后恢复左右排列 |
 | AI 进度通知 | Luker 拖动卡片并最小化，核对胶囊旁无独立按钮，跨批次或重试时不自动展开，恢复后可终止当前请求。两宿主分别验证关闭只隐藏、终止只触发一次 |
+| Gemini 思考 | 在 AI Studio、Vertex 项目和 Express 间切换。2.5 Flash 关闭后核对零预算或 `none`，2.5 Pro 不提供关闭。3 Flash 选极低，3 Pro 验证只提供低和高两种强度。检查预设恢复、排除字段和请求诊断 |
 | Vertex AI | 项目、区域或鉴权方式改变后，即使地址与令牌相同也要丢弃旧列表。令牌过期时停止鉴权失败的批次。Express 和 SillyTavern 手填模型，Luker 分别验证两种鉴权的 JSON 与 SSE。检查通信记录不含项目或凭据 |
 | 自定义与 Claude | 切换通用、自动和手动参数匹配，确保地址、密钥和带前缀的模型 ID 不变。验证强度、提示词约束、上限字段与排除项，复核预览及深度清理分批。Claude 分别检查自适应强度、预算过小提示与兼容接口限制。 |
 | 千问 | 在百炼切换 DashScope 和业务空间，取消时原连接不变。换为 QwenCloud 后按地域重填凭据，确认套餐密钥未发出。核对 Qwen4-Max 的强度与总上限，Qwen3.5-Plus 思考时的提示词约束 JSON，以及两宿主手填模型回退。 |

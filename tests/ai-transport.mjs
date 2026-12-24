@@ -25,14 +25,14 @@ test('Vertex OAuth uses a project-scoped endpoint, Google model and explicit cre
     const { host } = installFakeHost();
     installRewriteHost(t, { luker: true }, host);
     const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ choices: [{ message: { content: '{}' } }] }));
-    assert.equal(await requestAiRewrite('JSON', vertex), '{}');
+    assert.equal(await requestAiRewrite('JSON', { ...vertex, thinkingMode: 'low' }), '{}');
     const body = JSON.parse(fetch.mock.calls[0].arguments[1].body);
     assert.equal(body.type, 'quiet');
     assert.equal(body.chat_completion_source, 'openai');
     assert.equal(body.base_url, 'https://aiplatform.googleapis.com/v1/projects/fixture-project/locations/global/endpoints/openapi');
     assert.equal(body.proxy_password, vertex.apiKey);
     assert.equal(body.model, 'google/gemini-2.5-flash');
-    assert.deepEqual(JSON.parse(body.custom_include_body), { response_format: { type: 'json_object' } });
+    assert.deepEqual(JSON.parse(body.custom_include_body), { response_format: { type: 'json_object' }, reasoning_effort: 'low' });
     assert.doesNotMatch(JSON.stringify(getAiCommunicationRecords()[0]), /fixture-project|fixture-key/);
     delete globalThis.Luker;
     const api = buildAiRewriteGenerateRawConfig('JSON', { ...vertex, vertexRegion: 'us-central1' }).custom_api;
@@ -49,10 +49,11 @@ test('Vertex Express uses the Luker Gemini decoder and a plugin API key without 
     const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({
         candidates: [{ content: { parts: [{ thought: true, text: 'private' }, { text: '{}' }] }, finishReason: 'STOP' }],
     }));
-    assert.equal(await requestAiRewrite('JSON', { ...vertex, vertexAuth: 'express', vertexProject: '' }), '{}');
+    assert.equal(await requestAiRewrite('JSON', { ...vertex, vertexAuth: 'express', vertexProject: '', thinkingMode: 'none' }), '{}');
     const body = JSON.parse(fetch.mock.calls[0].arguments[1].body);
     assert.equal(body.chat_completion_source, 'vertexai');
     assert.equal(body.reverse_proxy, vertex.baseUrl);
+    assert.deepEqual(JSON.parse(body.custom_include_body).generationConfig.thinkingConfig, { thinkingBudget: 0 });
     assert.equal(body.model, 'gemini-2.5-flash');
     assert.equal(body.responseMimeType, 'application/json');
     assert.equal(JSON.parse(body.custom_include_headers)['x-goog-api-key'], vertex.apiKey);
