@@ -15,6 +15,7 @@ import { resetAiApiCheckState, runAiModelsHealthCheck, syncAiModelControl } from
 import { aiProviders, getAiProtocol, getAiProvider, getAiProviderModes, normalizeAiModelId, resolveAiEndpoint, snapshotAiConnection } from './providers.js';
 import { parseAiRequestOptions } from './requestOptions.js';
 import { getThinkingOptions, thinkingLabels } from './thinking.js';
+import { customProfiles, customProfileId, resolveCustomProfile } from './customProfile.js';
 
 const apiPresetKeys = new Set(Object.keys(normalizeAiApiPresetEntry(defaultAiRewriteSettings)));
 const numericFields = {
@@ -64,7 +65,15 @@ export function bindAiSettingsEvents() {
         $('#blai-ai-api-key').attr('type', visible ? 'text' : 'password');
         $('#blai-ai-api-key-reveal').find('i').attr('class', visible ? 'fas fa-eye-slash' : 'fas fa-eye');
     };
-    const syncThinking = (aiSettings) => {
+    const syncProviderOptions = (aiSettings) => {
+        const provider = getAiProvider(aiSettings.providerId);
+        const custom = provider.id === 'custom';
+        const profile = custom ? resolveCustomProfile(aiSettings).id : provider.id;
+        $('.blai-ai-custom-option').prop('hidden', !custom);
+        $('#blai-ai-custom-profile').val(customProfileId(aiSettings));
+        if (custom) $('#blai-ai-custom-help').text('当前匹配「' + customProfiles[profile] + '」。只调整请求参数，保留地址、密钥和模型 ID。'
+            + (profile === 'anthropic' ? '使用提示词约束 JSON。' : ''));
+        $('.blai-ai-json-option').prop('hidden', !provider.jsonOutput || profile === 'anthropic');
         const { modes, help } = getThinkingOptions(aiSettings);
         $('.blai-ai-thinking-option').prop('hidden', !modes.length);
         const options = document.createDocumentFragment();
@@ -85,8 +94,6 @@ export function bindAiSettingsEvents() {
         $('#blai-ai-vertex-project').val(aiSettings.vertexProject);
         $('#blai-ai-vertex-region').val(aiSettings.vertexRegion);
         $('#blai-ai-key-label').text(project ? 'OAuth 访问令牌' : 'API Key');
-        syncThinking(aiSettings);
-        $('.blai-ai-json-option').prop('hidden', !provider.jsonOutput);
         $('#blai-ai-json-mode').val(aiSettings.jsonMode);
         $('#blai-ai-streaming-enabled').prop('checked', aiSettings.streamingEnabled);
         const protocol = provider.nativeProtocol && getAiProtocol(provider.id, aiSettings) === 'chat-completions'
@@ -102,6 +109,7 @@ export function bindAiSettingsEvents() {
         $('#blai-ai-http-warning').prop('hidden', isLocalHttpUrl(aiSettings.baseUrl));
         syncRequestOptionsValidation(aiSettings);
         syncAiModelControl(aiSettings, { rebuild: true });
+        syncProviderOptions(aiSettings);
         resetAiApiCheckState(aiSettings);
     };
     const syncAiRewriteSettingsUI = ({ aiOnly = false } = {}) => {
@@ -125,9 +133,9 @@ export function bindAiSettingsEvents() {
         const aiSettings = settings.aiRewrite;
         if (aiSettings[key] === value) return;
         aiSettings[key] = value;
-        if (key === 'model') {
+        if (key === 'model' || key === 'customProfile') {
             aiSettings.thinkingMode = getAiProviderModes(aiSettings).thinkingMode;
-            syncThinking(aiSettings);
+            syncProviderOptions(aiSettings);
         }
         const connectionChanged = ['baseUrl', 'apiKey', 'vertexProject', 'vertexRegion'].includes(key);
         if (connectionChanged && aiSettings.modelOptions.length) {
@@ -193,6 +201,9 @@ export function bindAiSettingsEvents() {
         providers.appendChild(new Option(label, id));
     }
     $('#blai-ai-provider').empty().append(providers);
+    const profiles = document.createDocumentFragment();
+    for (const [id, label] of Object.entries(customProfiles)) profiles.appendChild(new Option(label, id));
+    $('#blai-ai-custom-profile').empty().append(profiles);
     syncAiRewriteSettingsUI();
     bindAiApiPresetEvents(() => syncAiRewriteSettingsUI({ aiOnly: true }));
     syncAiResponsiveLayout();
@@ -211,6 +222,11 @@ export function bindAiSettingsEvents() {
 
     $(document).off('change', '#blai-ai-streaming-enabled').on('change', '#blai-ai-streaming-enabled', function() {
         updateAiRewriteSetting('streamingEnabled', $(this).prop('checked') === true);
+    });
+
+    $(document).off('change', '#blai-ai-custom-profile').on('change', '#blai-ai-custom-profile', function() {
+        if (settings.aiRewrite.providerId !== 'custom') return;
+        updateAiRewriteSetting('customProfile', customProfileId({ providerId: 'custom', customProfile: $(this).val() }));
     });
 
     $(document).off('change', '#blai-ai-thinking-mode, #blai-ai-json-mode').on('change', '#blai-ai-thinking-mode, #blai-ai-json-mode', function() {
@@ -374,9 +390,14 @@ export function bindAiSettingsEvents() {
         showToast('API Key 已清空');
     });
 
-    $(document).off('click', '#blai-ai-model-fetch').on('click', '#blai-ai-model-fetch', function(e) {
+    $(document).off('click', '#blai-ai-model-fetch').on('click', '#blai-ai-model-fetch', async function(e) {
         e.preventDefault();
-        return runAiModelsHealthCheck(settings);
+        const ok = await runAiModelsHealthCheck(settings);
+        if (ok) {
+            syncProviderOptions(settings.aiRewrite);
+            syncSamplingPreview(settings.aiRewrite);
+        }
+        return ok;
     });
 
     if (settings.enableVisualDiff === false) {

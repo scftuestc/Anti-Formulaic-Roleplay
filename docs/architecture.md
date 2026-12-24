@@ -116,7 +116,8 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/aiRewrite/responseDiagnostics.js` | 提取响应类型、结束原因、长度与用量，排除正文和推理 | `collectAiResponseDiagnostics`、`projectAiResponseDiagnostics` |
 | `src/aiRewrite/nativeResponse.js` | 解析 Gemini 候选和 Anthropic 内容块，将原生结束原因及用量映射到共享诊断，只返回可见文字 | `readGeminiResponsePart`、`readClaudeResponsePart` |
 | `src/aiRewrite/deepSeek.js` | 官方模板的思考、输出和采样约束。原生由 Luker 转换，兼容路径用附加参数 | `applyDeepSeekOptions` |
-| `src/aiRewrite/providerOptions.js` | 官方模板的参数过滤、原生来源和输出上限转换，自定义连接保留原语义 | `applyProviderOptions` |
+| `src/aiRewrite/providerOptions.js` | 模板参数过滤、原生来源和输出上限转换。自定义匹配只复用兼容参数策略 | `applyProviderOptions` |
+| `src/aiRewrite/customProfile.js` | 自定义参数格式、按模型名匹配与兼容思考字段。默认通用，匹配只读模型名副本，不改连接和模型 ID | `customProfileId`、`resolveCustomProfile`、`applyCustomThinking` |
 | `src/aiRewrite/isolatedRequest.js` | quiet chat-completions 代理、SSE 处理和 Luker 的自定义及供应商模型列表 | `hasRuleRouter`、`requestAiRewriteViaProxy`、`requestAiModelListViaProxy` |
 | `src/aiRewrite/providers.js` | 供应商地址、能力与连接快照。旧连接保留自定义地址。DeepSeek 默认关闭思考并用 JSON Object | `getAiProvider`、`getAiProviderIssue`、`resolveAiEndpoint`、`snapshotAiConnection` |
 | `src/aiRewrite/vertex.js` | Vertex AI 鉴权、项目和区域校验及官方端点派生 | `vertexSettings`、`getVertexIssue`、`vertexOrigin`、`vertexEndpoint` |

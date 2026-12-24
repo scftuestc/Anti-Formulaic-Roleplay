@@ -1,6 +1,7 @@
-/** Owns official template parameter filtering before preview, batching and generation. */
+/** Owns template and opt-in custom parameter filtering before preview, batching and generation. */
 import { getAiProvider, getAiProviderModes } from './providers.js';
-import { applyDeepSeekOptions } from './deepSeek.js';
+import { applyDeepSeekOptions, filterDeepSeekSampling } from './deepSeek.js';
+import { applyCustomThinking, resolveCustomProfile } from './customProfile.js';
 import { applyClaudeThinking } from './thinking.js';
 import { isRecord } from '../util/primitives.js';
 
@@ -100,28 +101,36 @@ const policies = {
 
 export function applyProviderOptions(api, settings, native) {
     const provider = getAiProvider(settings.providerId);
-    if (provider.id === 'custom' || !provider.canGenerate) return;
+    const custom = provider.id === 'custom';
+    const modes = getAiProviderModes(settings);
+    const profile = custom ? resolveCustomProfile(settings) : provider;
+    if (custom && profile.id === 'raw' && modes.jsonMode !== 'prompt' && ['off', 'default'].includes(modes.thinkingMode)) return;
     const vertexChat = provider.id === 'vertexai' && settings.vertexAuth !== 'express';
-    if (native) api.source = vertexChat ? 'openai' : provider.lukerSource;
+    if (native && !custom) api.source = vertexChat ? 'openai' : provider.lukerSource;
     const excluded = new Set(api.custom_exclude_body);
     const extra = api.custom_include_body;
     for (const field of ['model', 'messages', 'contents', 'stream', 'n']) {
         delete extra[field];
         excluded.delete(field);
     }
-    const modes = getAiProviderModes(settings);
-    if (modes.jsonMode === 'prompt') {
+    if (modes.jsonMode === 'prompt' || profile.id === 'anthropic') {
         delete extra.response_format;
-        if (!native) excluded.add('response_format');
+        if (api.source === 'custom') excluded.add('response_format');
     }
-    const unsupported = policies[provider.id](api, excluded, modes);
+    if (custom) applyCustomThinking(extra, excluded, profile.id, modes.thinkingMode);
+    const originalModel = api.model;
+    if (custom) api.model = profile.model;
+    const unsupported = custom && profile.id === 'deepseek'
+        ? filterDeepSeekSampling(api, extra.thinking?.type !== 'disabled')
+        : policies[profile.id]?.(api, excluded, modes) ?? [];
+    api.model = originalModel;
     if (vertexChat) api.model = 'google/' + api.model;
     if (excluded.has('max_tokens')) api.max_tokens = 'unset';
     for (const field of unsupported) {
         delete extra[field];
         delete api[field];
         // Missing fields can inherit the main chat's sampling defaults in TavernHelper.
-        if (!native) excluded.add(field);
+        if (api.source === 'custom') excluded.add(field);
     }
     if (excluded.size) api.custom_exclude_body = [...excluded];
     else delete api.custom_exclude_body;

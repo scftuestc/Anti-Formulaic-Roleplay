@@ -78,6 +78,12 @@ Vertex AI 目前支持 Google 的 Gemini 文本模型。手填示例为 `gemini-
 
 「OpenAI 兼容」表示请求格式，密钥仍由所选供应商提供。使用中转或自建服务时，选「自定义」并填写支持 OpenAI 对话补全的服务地址。
 
+**自定义连接的参数匹配**　默认「通用」保留原参数。选择「按模型名匹配」可识别 GPT 和 o 系列、DeepSeek、Gemini、Claude 及部分 Qwen 型号，无法识别时回到通用。匹配只影响请求参数，不更换服务地址、密钥或模型 ID。中转使用别名时，可以手动选择参数格式。
+
+- 例如，中转模型名为 `gateway/deepseek-v4-pro` 时，选择自动匹配后即可设置思考强度。服务不接受 JSON Object 时，改选「提示词约束 JSON」。
+- 通用模式通过 `reasoning_effort` 传递强度。使用 OpenRouter 的 `reasoning.effort` 时手选「OpenRouter」。Qwen 格式使用 `enable_thinking` 开关。以服务实际支持的字段为准。
+- 选「接口默认」保留手填的思考参数。选择具体档位会替换冲突的思考字段。设置随 API 预设保存。
+
 **Claude 思考模式**　先选模型，再看「思考模式」提供的档位。「接口默认」保留手填的高级参数。Luker 可为支持自适应思考的型号设置强度。预算型模型的低、中、高分别使用输出上限的 25%、50%、75%，最低 1024 个令牌，Max Tokens 须大于 1024。请为改写正文留出空间。SillyTavern 走 [Claude 兼容接口](https://platform.claude.com/docs/en/api/openai-sdk)，部分型号只能开启思考或沿用默认设置。
 
 ## 深度清理

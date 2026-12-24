@@ -15,6 +15,11 @@ export function applyDeepSeekOptions(api, excluded, { thinkingMode, jsonMode }) 
         if (thinking) extra.reasoning_effort = thinkingMode;
     }
 
+    return filterDeepSeekSampling(api, thinking);
+}
+
+export function filterDeepSeekSampling(api, thinking) {
+    const extra = api.custom_include_body;
     const unsupported = ['top_k', 'repetition_penalty', 'frequency_penalty', 'presence_penalty', 'max_completion_tokens'];
     if (thinking) unsupported.push('temperature', 'logprobs', 'top_logprobs', 'tool_choice');
     const topP = extra.top_p ?? api.top_p;

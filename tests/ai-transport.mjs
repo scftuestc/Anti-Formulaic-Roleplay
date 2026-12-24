@@ -220,6 +220,26 @@ test('unknown transports fail without inspecting TavernHelper', async t => {
 });
 
 for (const [name, environment, transport] of rewriteHosts) {
+    test(`${name} keeps custom credentials and the wire model when matching parameter profiles`, async t => {
+        const { host } = installFakeHost();
+        const helper = { generateRaw: t.mock.fn(async () => '{}'), stopGenerationById() {} };
+        installRewriteHost(t, environment, host, helper);
+        const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ choices: [{ message: { content: '{}' } }] }));
+        const ai = { ...settings, providerId: 'custom', customProfile: 'auto', model: 'alias/deepseek-v4-pro',
+            baseUrl: 'https://fixture.invalid/v1', thinkingMode: 'low', jsonMode: 'prompt', temperature: 0.5,
+            additionalParameters: '{"model":"different","n":3,"thinking":{"type":"disabled"}}' };
+        assert.equal(await requestAiRewrite('P', ai), '{}');
+        const proxy = transport === 'proxy';
+        const api = proxy ? JSON.parse(fetch.mock.calls[0].arguments[1].body) : helper.generateRaw.mock.calls[0].arguments[0].custom_api;
+        assert.equal(proxy ? api.chat_completion_source : api.source, 'custom');
+        assert.equal(proxy ? api.custom_url : api.apiurl, ai.baseUrl);
+        assert.equal(proxy ? JSON.parse(api.custom_include_headers).Authorization : 'Bearer ' + api.key, 'Bearer ' + ai.apiKey);
+        assert.equal(api.model, ai.model);
+        assert.equal(api.temperature, undefined);
+        assert.deepEqual(proxy ? JSON.parse(api.custom_include_body) : api.custom_include_body,
+            { thinking: { type: 'enabled' }, reasoning_effort: 'low' });
+    });
+
     for (const [providerId, source, model, baseUrl, compatibleUrl, response] of [
         ['gemini', 'makersuite', 'gemini-2.5-flash', 'https://generativelanguage.googleapis.com',
             'https://generativelanguage.googleapis.com/v1beta/openai',

@@ -2,10 +2,11 @@
 import { isLukerHost } from '../integrations/luker.js';
 import { getVertexIssue, invalidVertexCredential, vertexBaseUrl, vertexSettings } from './vertex.js';
 import { getThinkingOptions, thinkingLabels } from './thinking.js';
+import { customProfileId } from './customProfile.js';
 
 export const aiProviders = {
     custom: {
-        id: 'custom', label: '自定义', baseUrl: '', protocol: 'OpenAI 兼容 · 对话补全', canGenerate: true,
+        id: 'custom', label: '自定义', baseUrl: '', protocol: 'OpenAI 兼容 · 对话补全', jsonOutput: true, canGenerate: true,
     },
     deepseek: {
         id: 'deepseek', label: 'DeepSeek', baseUrl: 'https://api.deepseek.com', lukerSource: 'deepseek',
@@ -87,7 +88,7 @@ export function getAiProviderModes(settings, { forStorage = false } = {}) {
     // Loading an API preset on another host must not erase its native-only effort.
     const modes = forStorage && provider.id === 'anthropic'
         ? Object.keys(thinkingLabels).filter(mode => !['off', 'minimal'].includes(mode))
-        : getThinkingOptions(settings).modes;
+        : getThinkingOptions({ ...settings, providerId: provider.id }).modes;
     return {
         thinkingMode: modes.includes(settings.thinkingMode) ? settings.thinkingMode : modes[0] || 'off',
         jsonMode: provider.id === 'anthropic' || (provider.jsonOutput && settings.jsonMode === 'prompt') ? 'prompt' : 'json_object',
@@ -98,6 +99,7 @@ export function snapshotAiConnection(settings = {}) {
     return {
         ...resolveAiEndpoint(settings),
         ...vertexSettings(settings),
+        customProfile: customProfileId(settings),
         ...getAiProviderModes(settings, { forStorage: true }),
         preferStableBatch: settings.providerId === 'deepseek' && settings.preferStableBatch === true,
         model: normalizeAiModelId(settings.providerId, settings.model),

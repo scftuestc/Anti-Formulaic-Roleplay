@@ -55,7 +55,7 @@ node --test tests/persistence.mjs
 
 | 文件 | 覆盖重点 |
 |---|---|
-| [request-options.mjs](../tests/request-options.mjs) | 旧连接兼容、供应商与密钥绑定、Google AI Studio 旧预设与 Vertex AI 地址隔离、模型过滤、DeepSeek 快照、OpenAI 推理模型与输出上限、采样预览、零值和排除参数、流式开关与 YAML 注入 |
+| [request-options.mjs](../tests/request-options.mjs) | 旧连接兼容、供应商与密钥绑定、Google AI Studio 旧预设与 Vertex AI 地址隔离、模型过滤、DeepSeek 快照、OpenAI 推理模型与输出上限、自定义参数匹配、思考强度与排除字段、采样预览、零值、流式开关与 YAML 注入 |
 | [streaming.mjs](../tests/streaming.mjs) | SSE 单字节分片、UTF-8、CRLF、JSON 回退与中止、Gemini 候选、Anthropic 分块与结束标记、推理隔离、CSRF、用量与错误分类、超时和 429 跨批退避及 Retry-After |
 | [ai-transport.mjs](../tests/ai-transport.mjs) | 双宿主传输、模型列表鉴权、五种模板的原生与兼容请求、Vertex 项目及 Express 分流、助手预检、静默请求按 ID 取消且不打断主聊天 |
 | [sillytavern-lifecycle.mjs](../tests/sillytavern-lifecycle.mjs) | 后台停止事件保留主流式状态，其他或无 ID 的停止事件沿用原行为 |

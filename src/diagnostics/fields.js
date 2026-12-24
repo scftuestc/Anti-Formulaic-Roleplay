@@ -55,9 +55,10 @@ export function projectAiRequestSettings(value) {
 // Read the prepared request, never the current form or the provider's inferred defaults.
 export function snapshotAiRequestSettings(api, configuredMaxTokens) {
     const extra = api.custom_include_body;
-    const effort = api.reasoning_effort ?? extra.reasoning_effort ?? extra.output_config?.effort;
+    const effort = api.reasoning_effort ?? extra.reasoning_effort ?? extra.output_config?.effort ?? extra.reasoning?.effort;
     let thinkingMode = effort === 'none' ? 'off' : effort;
-    if (extra.thinking?.type === 'disabled') thinkingMode = 'off';
+    if (typeof extra.enable_thinking === 'boolean') thinkingMode = extra.enable_thinking ? 'enabled' : 'off';
+    else if (extra.thinking?.type === 'disabled') thinkingMode = 'off';
     else if (extra.thinking?.type === 'enabled' && !['low', 'high', 'max'].includes(effort)) thinkingMode = 'enabled';
     else if (extra.thinking == null && effort == null) thinkingMode = 'default';
     return projectAiRequestSettings({

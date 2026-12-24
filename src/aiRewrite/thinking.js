@@ -1,6 +1,7 @@
 // Shared by the selector and the request builder. "default" preserves advanced fields.
 import { isLukerHost } from '../integrations/luker.js';
 import { isRecord } from '../util/primitives.js';
+import { resolveCustomProfile } from './customProfile.js';
 
 export const thinkingLabels = {
     default: '接口默认', off: '关闭', none: '关闭', enabled: '开启', minimal: '极低',
@@ -31,6 +32,26 @@ function claudeThinking(model, native) {
 }
 
 export function getThinkingOptions(settings) {
+    if (settings.providerId === 'custom') {
+        const { id, model } = resolveCustomProfile(settings);
+        if (id === 'anthropic') return claudeThinking(model, false);
+        if (id === 'deepseek') return { modes: ['default', 'none', 'low', 'high', 'max'], help: '通过 thinking 和 reasoning_effort 控制思考。' };
+        if (id === 'qwen') return { modes: ['default', 'none', 'enabled'], help: '通过 enable_thinking 开关思考。仅适用于可切换的模型。' };
+        if (id === 'openrouter') return { modes: ['default', 'none', 'minimal', ...levels, 'xhigh', 'max'], help: '通过 reasoning.effort 设置强度，支持的档位由模型决定。' };
+        let modes = ['none', 'minimal', ...levels, 'xhigh'];
+        if (id === 'openai') {
+            if (/^o\d+/.test(model)) modes = levels;
+            else if (/^gpt-5(?:-|$)/.test(model)) modes = ['minimal', ...levels];
+            else if (/^gpt-5\.1(?:-|$)/.test(model)) modes = ['none', ...levels];
+            else if (/^gpt-/.test(model)) modes = /^gpt-(?:[5-9]|\d{2,})/.test(model) ? ['none', ...levels, 'xhigh'] : [];
+        }
+        if (id === 'gemini') {
+            modes = /^gemini-3.*flash/.test(model) ? ['minimal', ...levels] : levels;
+            if (/^gemini-3-pro/.test(model)) modes = ['low', 'high'];
+            if (/^gemini-2\.5-flash/.test(model)) modes = ['none', ...levels];
+        }
+        return { modes: ['default', ...modes], help: '通过 reasoning_effort 设置强度。选「接口默认」保留手填参数。' };
+    }
     if (settings.providerId === 'deepseek') {
         return { modes: deepSeekThinkingModes, help: '开启思考可能增加耗时和输出令牌用量。' };
     }

@@ -339,7 +339,8 @@ test('DeepSeek options reset on provider changes, follow API presets and leave r
     const { settings, ui, apiSelect, badge } = bindSavedSettings(t);
     t.after(installGlobals({ prompt: () => 'ds' }));
     const fields = ui.field('.blai-ai-thinking-option');
-    assert.equal(fields.hidden, true);
+    assert.equal(fields.hidden, false);
+    assert.equal(ui.field('#blai-ai-thinking-mode').value, 'default');
     const stream = ui.field('#blai-ai-streaming-enabled');
     stream.checked = true;
     ui.input('#blai-ai-streaming-enabled', '', 'change');
@@ -578,6 +579,42 @@ test('Luker identifies the direct API separately from the provider and restores 
     assert.equal(ui.field('#blai-ai-json-mode').value, 'prompt');
     assert.equal(ui.field('.blai-ai-json-option').hidden, false);
     assert.equal(reads(), 0);
+});
+
+test('custom profiles show the matched format and keep settings in the API preset without changing the connection', async t => {
+    const { host, settings } = installFakeHost();
+    installRewriteHost(t, { luker: true }, host);
+    t.after(installGlobals({ prompt: () => 'custom-options' }));
+    const ui = bindModelSettings(t);
+    const profile = '#blai-ai-custom-profile';
+    const thinking = '#blai-ai-thinking-mode';
+    assert.equal(ui.field(profile).value, 'raw');
+    assert.equal(ui.field('.blai-ai-json-option').hidden, false);
+    ui.input('#blai-ai-base-url', 'https://fixture.invalid/v1');
+    ui.input('#blai-ai-api-key', 'fixture');
+    ui.input('#blai-ai-model-manual', 'proxy/deepseek-v4-pro', 'change');
+    ui.input(profile, 'auto', 'change');
+    assert.match(ui.field('#blai-ai-custom-help').text, /DeepSeek/);
+    assert.deepEqual(ui.field(thinking).options.map(option => option.value), ['default', 'none', 'low', 'high', 'max']);
+    ui.input(thinking, 'max', 'change');
+    ui.input('#blai-ai-json-mode', 'prompt', 'change');
+    await ui.click('#blai-ai-api-preset-new');
+    ui.input(profile, 'anthropic', 'change');
+    assert.equal(ui.field('.blai-ai-json-option').hidden, true);
+    assert.equal(settings.aiRewrite.apiKey, 'fixture');
+    assert.equal(settings.aiRewrite.model, 'proxy/deepseek-v4-pro');
+    assert.equal(settings.aiRewrite.baseUrl, 'https://fixture.invalid/v1');
+    assert.equal(settings.aiRewrite.apiPresets['custom-options'].customProfile, 'auto');
+    assert.equal(settings.aiRewrite.apiPresets['custom-options'].thinkingMode, 'max');
+    assert.equal(settings.aiRewrite.apiPresets['custom-options'].jsonMode, 'prompt');
+    const switching = ui.input('#blai-ai-provider', 'gemini', 'change');
+    ui.click('#blai-risk-confirm-ok');
+    await switching;
+    assert.equal(ui.field('.blai-ai-custom-option').hidden, true);
+    assert.equal(settings.aiRewrite.customProfile, 'raw');
+    await ui.input('#blai-ai-api-preset', 'custom-options', 'change');
+    assert.equal(ui.field(profile).value, 'auto');
+    assert.equal(ui.field(thinking).value, 'max');
 });
 
 test('Claude thinking controls follow the model and host, reset invalid strengths and preserve presets', async t => {
