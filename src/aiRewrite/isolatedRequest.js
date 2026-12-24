@@ -1,6 +1,7 @@
 import { getSillyTavernContextSnapshot } from '../host/context.js';
 import { getAppContext } from '../host/appContext.js';
 import { collectAiResponseDiagnostics } from './responseDiagnostics.js';
+import { readClaudeResponsePart, readGeminiResponsePart } from './nativeResponse.js';
 import { getAiProvider, resolveAiEndpoint } from './providers.js';
 
 export const aiRewriteProxyEndpoint = '/api/backends/chat-completions/generate';
@@ -36,7 +37,7 @@ export function hasRuleRouter() {
 
 export function buildAiRewriteProxyBody(requestConfig) {
     const api = requestConfig.custom_api;
-    const native = api.source === 'deepseek' || api.source === 'openai';
+    const native = ['deepseek', 'openai', 'makersuite', 'claude'].includes(api.source);
     const body = {
         type: 'quiet',
         chat_completion_source: native ? api.source : 'custom',
@@ -45,6 +46,9 @@ export function buildAiRewriteProxyBody(requestConfig) {
             proxy_password: api.key,
             ...(api.reasoning_effort && { reasoning_effort: api.reasoning_effort }),
             ...(api.max_completion_tokens && { max_completion_tokens: api.max_completion_tokens }),
+            ...(api.responseMimeType && { responseMimeType: api.responseMimeType }),
+            ...(api.seed !== undefined && { seed: api.seed }),
+            ...(api.stop && { stop: api.stop }),
         } : {
             custom_url: normalizeBaseUrl(api.apiurl),
             custom_include_headers: buildCustomAuthorizationHeaders(api.key),
@@ -69,11 +73,14 @@ export function buildAiRewriteProxyBody(requestConfig) {
     return body;
 }
 
-function readResponsePart(data, diagnostics) {
+function readResponsePart(data, diagnostics, source) {
     const choices = Array.isArray(data?.choices) ? data.choices : null;
-    if (data?.error || data?.quota_error || (!choices && (data?.detail || data?.moderation || data?.message))) {
+    const start = source === 'claude' && data?.type === 'message_start';
+    if (data?.error || data?.type === 'error' || data?.quota_error || (!choices && (data?.detail || data?.moderation || (data?.message && !start)))) {
         throw new AiProxyResponseError('provider_error', 'AI 改写接口返回错误，请检查改写接口配置');
     }
+    if (source === 'makersuite') return readGeminiResponsePart(data, diagnostics);
+    if (source === 'claude') return readClaudeResponsePart(data, diagnostics);
     const choice = choices?.find(item => item && (item.index ?? 0) === 0);
     const message = diagnostics.streaming ? choice?.delta : choice?.message;
     collectAiResponseDiagnostics(diagnostics, choice, message, data?.usage);
@@ -81,12 +88,12 @@ function readResponsePart(data, diagnostics) {
 }
 
 function validateProxyContent(content, { streaming, finishReason, contentType }) {
+    if (contentType === 'refusal') throw new AiProxyResponseError('refusal', 'AI 改写接口拒绝回答');
     if (finishReason === 'length') throw new AiProxyResponseError('output_truncated', 'AI 改写结果被截断');
     if (finishReason === 'content_filter') throw new AiProxyResponseError('content_filtered', 'AI 改写结果被接口过滤');
     if (finishReason === 'aborted' || finishReason === 'insufficient_system_resource') {
         throw new AiProxyResponseError('provider_error', 'AI 改写接口提前终止生成');
     }
-    if (contentType === 'refusal') throw new AiProxyResponseError('refusal', 'AI 改写接口拒绝回答');
     if (contentType === 'non_string' || (!streaming && contentType === 'missing')
         || finishReason === 'tool_calls' || finishReason === 'function_call') {
         throw new AiProxyResponseError('unsupported_response', 'AI 改写接口返回不支持的响应格式');
@@ -97,7 +104,7 @@ function validateProxyContent(content, { streaming, finishReason, contentType })
     return content;
 }
 
-async function readStreamedRewrite(response, signal, diagnostics) {
+async function readStreamedRewrite(response, signal, diagnostics, source) {
     let reader;
     const cancel = () => { reader?.cancel().catch(() => {}); };
     try {
@@ -115,15 +122,20 @@ async function readStreamedRewrite(response, signal, diagnostics) {
             if (done) break;
             const text = String(value?.data ?? '').trim();
             if (value?.type === 'error') throw new AiProxyResponseError('provider_error', 'AI 改写流式接口返回错误，请检查改写接口配置');
-            if (text === '[DONE]') { completed = true; break; }
+            if (text === '[DONE]') { completed = source !== 'claude' && source !== 'makersuite'; break; }
             if (!text) continue;
             let data;
             try { data = JSON.parse(text); }
             catch { throw new AiProxyResponseError('invalid_stream_json', 'AI 改写流式返回格式错误，未应用改写'); }
-            content += readResponsePart(data, diagnostics);
+            content += readResponsePart(data, diagnostics, source);
+            if (source === 'claude' && data?.type === 'message_stop') {
+                completed = true;
+                break;
+            }
         }
         signal?.throwIfAborted();
-        if (!completed && !diagnostics.finishReason) throw new AiProxyResponseError('stream_interrupted', 'AI 改写流式响应中断，未应用改写');
+        const finished = source === 'claude' ? completed && diagnostics.finishReason : completed || diagnostics.finishReason;
+        if (!finished) throw new AiProxyResponseError('stream_interrupted', 'AI 改写流式响应中断，未应用改写');
         return validateProxyContent(content, diagnostics);
     } finally {
         signal?.removeEventListener('abort', cancel);
@@ -200,13 +212,14 @@ export async function requestAiRewriteViaProxy(requestConfig, signal, diagnostic
     const contentType = (response.headers?.get?.('content-type') || '').toLowerCase();
     diagnostics.streaming = contentType.includes('text/event-stream')
         || (requestConfig.should_stream === true && !contentType.includes('application/json'));
-    if (diagnostics.streaming) return readStreamedRewrite(response, signal, diagnostics);
+    const source = requestConfig.custom_api.source;
+    if (diagnostics.streaming) return readStreamedRewrite(response, signal, diagnostics, source);
     let data;
     try { data = await response.json(); }
     catch (error) {
         if (!(error instanceof SyntaxError)) throw error;
         throw new AiProxyResponseError('invalid_envelope', 'AI 改写代理返回格式错误');
     }
-    const content = readResponsePart(data, diagnostics);
+    const content = readResponsePart(data, diagnostics, source);
     return validateProxyContent(content, diagnostics);
 }

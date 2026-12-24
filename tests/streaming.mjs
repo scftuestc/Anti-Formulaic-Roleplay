@@ -62,6 +62,83 @@ function respond(text, { splitBytes = 7, keepOpen = false, contentType = 'text/e
 }
 const request = (signal, diagnostics) => requestAiRewriteViaProxy(buildAiRewriteGenerateRawConfig('Neutral fixture', settings), signal, diagnostics);
 
+const nativeRequest = (providerId, diagnostics) => requestAiRewriteViaProxy({
+    should_stream: true, ordered_prompts: [{ role: 'user', content: 'JSON' }],
+    custom_api: { source: providerId === 'gemini' ? 'makersuite' : 'claude', key: settings.apiKey, model: settings.model },
+}, undefined, diagnostics);
+const event = data => (data.type ? 'event: ' + data.type + '\n' : '') + 'data: ' + JSON.stringify(data) + '\n\n';
+
+test('Gemini SSE reads only visible text, requires a finish signal and keeps safe usage', async t => {
+    t.after(installGlobals({ Luker: { getContext() {} } }));
+    const partial = event({ candidates: [{ content: { parts: [{ text: 'private', thought: true }, { text: '{"a":' }] } }] })
+        + event({ candidates: [{ content: { parts: [{ text: '"字"}', thoughtSignature: 'private' }] } }] });
+    const diagnostics = {};
+    respond(partial + event({ candidates: [{ finishReason: 'STOP' }],
+        usageMetadata: { candidatesTokenCount: 7, thoughtsTokenCount: 2, extra: 'private' } }), { splitBytes: 1 });
+    assert.equal(await nativeRequest('gemini', diagnostics), '{"a":"字"}');
+    assert.deepEqual(diagnostics, { streaming: true, contentType: 'text', contentLength: 9,
+        finishReason: 'stop', completionTokens: 7, reasoningTokenCount: 2 });
+    for (const [suffix, reason] of [
+        ['', 'stream_interrupted'], ['data: [DONE]\n\n', 'stream_interrupted'],
+        [event({ candidates: [{ finishReason: 'MAX_TOKENS' }] }), 'output_truncated'],
+        [event({ candidates: [{ finishReason: 'RECITATION' }] }), 'content_filtered'],
+        [event({ promptFeedback: { blockReason: 'SAFETY' } }), 'content_filtered'],
+        [event({ candidates: [{ finishReason: 'OTHER' }] }), 'provider_error'],
+    ]) {
+        respond(partial + suffix);
+        await assert.rejects(nativeRequest('gemini'), { reason });
+    }
+});
+
+test('Anthropic SSE requires message_stop, skips thinking and signatures and rejects error or truncation', async t => {
+    t.after(installGlobals({ Luker: { getContext() {} } }));
+    const partial = [
+        { type: 'message_start', message: { content: [], usage: { output_tokens: 1 } } },
+        { type: 'ping' },
+        { type: 'content_block_start', content_block: { type: 'thinking', thinking: '' } },
+        { type: 'content_block_delta', delta: { type: 'thinking_delta', thinking: 'private' } },
+        { type: 'content_block_delta', delta: { type: 'signature_delta', signature: 'private' } },
+        { type: 'content_block_stop' },
+        { type: 'content_block_start', content_block: { type: 'text', text: '' } },
+        { type: 'content_block_delta', delta: { type: 'text_delta', text: '{' } },
+        { type: 'content_block_delta', delta: { type: 'text_delta', text: '}' } },
+        { type: 'content_block_stop' },
+    ].map(event).join('');
+    const stop = stop_reason => event({ type: 'message_delta', delta: { stop_reason }, usage: { output_tokens: 15 } });
+    const end = event({ type: 'message_stop' });
+    const diagnostics = {};
+    respond(partial + stop('end_turn') + end, { keepOpen: true });
+    assert.equal(await nativeRequest('anthropic', diagnostics), '{}');
+    assert.deepEqual(diagnostics, { streaming: true, contentType: 'text', contentLength: 2,
+        finishReason: 'stop', completionTokens: 15 });
+    for (const [suffix, reason] of [
+        ['', 'stream_interrupted'], [stop('end_turn'), 'stream_interrupted'],
+        [stop('max_tokens') + end, 'output_truncated'], [stop('model_context_window_exceeded') + end, 'output_truncated'],
+        [stop('tool_use') + end, 'unsupported_response'], [stop('refusal') + end, 'refusal'],
+        [event({ type: 'error', error: { message: 'private' } }), 'provider_error'],
+    ]) {
+        respond(partial + suffix);
+        await assert.rejects(nativeRequest('anthropic'), { reason });
+    }
+});
+
+test('native JSON fallback never accepts thought-only output, tool calls or blocked prompts', async t => {
+    t.after(installGlobals({ Luker: { getContext() {} } }));
+    for (const [providerId, payload, reason] of [
+        ['gemini', { promptFeedback: { blockReason: 'SAFETY' } }, 'content_filtered'],
+        ['gemini', { candidates: [{ content: { parts: [{ text: 'private', thought: true }] }, finishReason: 'STOP' }] }, 'reasoning_only'],
+        ['gemini', { candidates: [{ content: { parts: [{ text: '{}' }, { functionCall: {} }] }, finishReason: 'STOP' }] }, 'unsupported_response'],
+        ['anthropic', { content: [{ type: 'redacted_thinking', data: 'private' }], stop_reason: 'end_turn' }, 'reasoning_only'],
+        ['anthropic', { content: [{ type: 'text', text: '{}' }], stop_reason: 'pause_turn' }, 'provider_error'],
+        ['anthropic', { error: { message: 'private' } }, 'provider_error'],
+    ]) {
+        const diagnostics = {};
+        respond(JSON.stringify(payload), { contentType: 'application/json' });
+        await assert.rejects(nativeRequest(providerId, diagnostics), { reason });
+        assert.doesNotMatch(JSON.stringify(diagnostics), /private/);
+    }
+});
+
 test('default remains non-streaming and enabled flag reaches proxy config', () => {
     assert.equal(buildAiRewriteGenerateRawConfig('P', {}).should_stream, false);
     const config = buildAiRewriteGenerateRawConfig('P', settings);
