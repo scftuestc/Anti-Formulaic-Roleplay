@@ -14,6 +14,7 @@ import { executeDeepCleanAiRequests, getDeepCleanAiTransportIssue } from '../src
 import { deepCleanRuntimeState } from '../src/deepClean/state.js';
 import { requestDeepCleanStop } from '../src/deepClean/lifecycle.js';
 import { requestAiModelListViaProxy } from '../src/aiRewrite/isolatedRequest.js';
+import { getAiCommunicationRecords } from '../src/aiRewrite/communicationMonitor.js';
 
 const settings = makeRewriteSettings([], { streamingEnabled: true }).aiRewrite;
 
@@ -163,6 +164,76 @@ test('unknown transports fail without inspecting TavernHelper', async t => {
 });
 
 for (const [name, environment, transport] of rewriteHosts) {
+    for (const [providerId, source, model, baseUrl, compatibleUrl, response] of [
+        ['gemini', 'makersuite', 'gemini-2.5-flash', 'https://generativelanguage.googleapis.com',
+            'https://generativelanguage.googleapis.com/v1beta/openai',
+            { candidates: [{ index: 1, content: { parts: [{ text: 'other' }] } },
+                { index: 0, content: { parts: [{ thought: true, text: 'private' }, { text: '{' }, { text: '}' }] }, finishReason: 'STOP' }] }],
+        ['anthropic', 'claude', 'claude-sonnet-4-5', 'https://api.anthropic.com/v1', 'https://api.anthropic.com/v1',
+            { type: 'message', content: [{ type: 'thinking', thinking: 'private' }, { type: 'text', text: '{}' }], stop_reason: 'end_turn' }],
+    ]) {
+        test(`${name} uses ${providerId} for quiet generation with isolated credentials and text only`, async t => {
+            const { host } = installFakeHost();
+            const helper = { generateRaw: t.mock.fn(async () => '{}'), stopGenerationById() {} };
+            const reads = installRewriteHost(t, environment, host, helper);
+            const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json(environment.luker
+                ? response : { choices: [{ message: { content: '{}' } }] }));
+            const ai = { ...settings, providerId, baseUrl, model: providerId === 'gemini' ? 'models/' + model : model,
+                topK: 7, temperature: 0.4, topP: 0.7, frequencyPenalty: 1.5, repetitionPenalty: 1.2,
+                additionalParameters: '{"model":"other","contents":[],"messages":[],"max_completion_tokens":1,"presence_penalty":1,"n":3}' };
+            assert.equal(await requestAiRewrite('JSON', ai), '{}');
+            const record = getAiCommunicationRecords()[0];
+            assert.doesNotMatch(JSON.stringify(record), /fixture-key|private/);
+            let extra;
+            if (transport === 'proxy') {
+                assert.equal(reads(), 0);
+                const [url, options] = fetch.mock.calls[0].arguments;
+                const body = JSON.parse(options.body);
+                assert.equal(url, '/api/backends/chat-completions/generate');
+                assert.equal(body.type, 'quiet');
+                assert.equal(body.model, model);
+                assert.equal(body.stream, true);
+                assert.equal(body.chat_completion_source, environment.luker ? source : 'custom');
+                assert.deepEqual(body.messages, [{ role: 'user', content: 'JSON' }]);
+                if (environment.luker) {
+                    assert.equal(body.base_url, baseUrl);
+                    assert.equal(body.proxy_password, ai.apiKey);
+                    assert.equal(body.custom_url, undefined);
+                    assert.equal(body.custom_include_headers, undefined);
+                } else {
+                    assert.equal(body.custom_url, compatibleUrl);
+                    assert.deepEqual(JSON.parse(body.custom_include_headers), { Authorization: 'Bearer ' + ai.apiKey });
+                }
+                if (providerId === 'anthropic') {
+                    assert.equal(body.max_tokens, 4096);
+                    assert.equal(body.top_p, undefined);
+                } else if (environment.luker) {
+                    assert.equal(body.responseMimeType, 'application/json');
+                    assert.equal(body.top_k, 7);
+                }
+                assert.equal(body.frequency_penalty, undefined);
+                extra = JSON.parse(body.custom_include_body);
+            } else {
+                assert.equal(fetch.mock.callCount(), 0);
+                const [config] = helper.generateRaw.mock.calls[0].arguments;
+                assert.equal(config.should_silence, true);
+                assert.match(config.generation_id, /^veridis-ai-rewrite-/);
+                const api = config.custom_api;
+                assert.equal(api.source, 'custom');
+                assert.equal(api.model, model);
+                assert.equal(api.apiurl, compatibleUrl);
+                assert.equal(api.key, ai.apiKey);
+                assert.ok(api.custom_exclude_body.includes('top_k'));
+                if (providerId === 'anthropic') {
+                    assert.equal(api.max_tokens, 4096);
+                    assert.ok(api.custom_exclude_body.includes('response_format'));
+                }
+                extra = api.custom_include_body;
+            }
+            assert.deepEqual(extra, providerId === 'gemini' && !environment.luker ? { response_format: { type: 'json_object' } } : {});
+        });
+    }
+
     test(`${name} sends quiet rewrites via ${transport}`, async t => {
         const { host } = installFakeHost();
         const helper = { generateRaw: t.mock.fn(async () => '{}'), stopGenerationById() {} };

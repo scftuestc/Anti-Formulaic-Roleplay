@@ -62,10 +62,9 @@ function respond(text, { splitBytes = 7, keepOpen = false, contentType = 'text/e
 }
 const request = (signal, diagnostics) => requestAiRewriteViaProxy(buildAiRewriteGenerateRawConfig('Neutral fixture', settings), signal, diagnostics);
 
-const nativeRequest = (providerId, diagnostics) => requestAiRewriteViaProxy({
-    should_stream: true, ordered_prompts: [{ role: 'user', content: 'JSON' }],
-    custom_api: { source: providerId === 'gemini' ? 'makersuite' : 'claude', key: settings.apiKey, model: settings.model },
-}, undefined, diagnostics);
+const nativeRequest = (providerId, diagnostics) => requestAiRewriteViaProxy(buildAiRewriteGenerateRawConfig('JSON', {
+    ...settings, providerId, baseUrl: '', model: providerId === 'gemini' ? 'gemini-2.5-flash' : 'claude-sonnet-4-5',
+}), undefined, diagnostics);
 const event = data => (data.type ? 'event: ' + data.type + '\n' : '') + 'data: ' + JSON.stringify(data) + '\n\n';
 
 test('Gemini SSE reads only visible text, requires a finish signal and keeps safe usage', async t => {
