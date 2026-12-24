@@ -212,18 +212,10 @@ test('connection snapshots bind the provider, endpoint and key without passing e
     assert.throws(() => buildAiRewriteGenerateRawConfig('P', { ...ai, baseUrl: connection.baseUrl }), /API Key/);
 });
 
-test('catalog-only templates cannot send a custom chat completion', () => {
-    for (const providerId of ['anthropic']) {
-        const ai = { ...connection, providerId };
-        assert.equal(getAiConfigIssue(ai).code, 'unsupported-provider');
-        assert.throws(() => buildAiRewriteGenerateRawConfig('P', ai), /拉取模型/);
-    }
-});
-
-test('Gemini binds official credentials and normalizes model IDs in presets and task snapshots', t => {
+test('Gemini and Anthropic bind official credentials and normalize model IDs in presets and task snapshots', t => {
     installRewriteHost(t, { luker: true });
-    for (const providerId of ['gemini']) {
-        const model = 'models/gemini-2.5-flash';
+    for (const providerId of ['gemini', 'anthropic']) {
+        const model = providerId === 'gemini' ? 'models/gemini-2.5-flash' : 'claude-sonnet-4-5';
         const ai = { enabled: true, providerId, apiKey: ' fixture ', model, streamingEnabled: true };
         assert.equal(getAiConfigIssue(ai), null);
         const preset = normalizeAiApiPresetEntry(ai);
@@ -240,7 +232,7 @@ test('Gemini binds official credentials and normalizes model IDs in presets and 
     }
 });
 
-test('native Gemini preview matches filtered sampling and effective limits', t => {
+test('native Gemini and Claude previews match filtered sampling and effective limits', t => {
     installRewriteHost(t, { luker: true });
     const ai = { providerId: 'gemini', model: 'gemini-2.5-flash', temperature: 0.7, topK: 20, topP: 0.8,
         maxTokens: 128, repetitionPenalty: 1.2, frequencyPenalty: 1, presencePenalty: -1,
@@ -248,6 +240,11 @@ test('native Gemini preview matches filtered sampling and effective limits', t =
     assert.equal(formatAiSamplingPreview(ai), 'Max Tokens 240 · 温度 0.7 · Top P 0.6 · Top K 20');
     assert.equal(formatAiSamplingPreview({ ...ai, model: 'gemini-4-neon' }), 'Max Tokens 240');
     assert.equal(formatAiSamplingPreview({ ...ai, model: 'gemini-3.5-flash' }), 'Max Tokens 240');
+    const claude = { ...ai, providerId: 'anthropic', model: 'claude-sonnet-4-5', temperature: 1.9 };
+    assert.equal(formatAiSamplingPreview({ ...claude, temperature: 0.7 }), 'Max Tokens 240 · 温度 0.7');
+    assert.equal(formatAiSamplingPreview({ ...claude, model: 'claude-opus-4-7' }), 'Max Tokens 240');
+    assert.equal(formatAiSamplingPreview({ ...claude, excludedParameters: 'max_tokens temperature' }), 'Max Tokens 4096 · Top P 0.6');
+    assert.equal(formatAiSamplingPreview({ providerId: 'anthropic', model: 'claude-opus-4-7' }), 'Max Tokens 4096');
 });
 
 test('Gemini native overrides keep the output mode, sampling exclusions and nested request budget consistent', t => {
@@ -265,7 +262,7 @@ test('Gemini native overrides keep the output mode, sampling exclusions and nest
 });
 
 test('compatible templates isolate helper headers and respect the saved prompt-only mode', () => {
-    for (const providerId of ['gemini', 'openai', 'deepseek']) {
+    for (const providerId of ['gemini', 'anthropic', 'openai', 'deepseek']) {
         const preset = normalizeAiApiPresetEntry({ providerId, apiKey: 'fixture', model: 'fixture', jsonMode: 'prompt' });
         const { custom_api: api } = buildAiRewriteGenerateRawConfig('JSON', preset);
         assert.equal(preset.jsonMode, 'prompt');

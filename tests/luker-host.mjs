@@ -432,10 +432,6 @@ test('provider changes require approval to clear connection inputs and leave bot
     assert.equal(url.value, officialUrl);
     for (const id of ['gemini', 'anthropic']) {
         await ui.input('#blai-ai-provider', id, 'change');
-        if (id === 'anthropic') {
-            assert.match(ui.field('#blai-ai-provider-protocol').text, /仅.*拉取模型.*改写/u);
-            continue;
-        }
         assert.match(ui.field('#blai-ai-provider-protocol').text, /兼容.*对话补全/u);
         assert.doesNotMatch(select.options.find(option => option.value === id).text, /仅拉取/u);
         assert.equal(ui.field('.blai-ai-json-option').hidden, id === 'anthropic');
@@ -564,7 +560,7 @@ test('Luker templates show native protocols, normalize manual Gemini IDs and res
     const switching = ui.input('#blai-ai-provider', 'anthropic', 'change');
     ui.click('#blai-risk-confirm-ok');
     await switching;
-    assert.match(ui.field('#blai-ai-provider-protocol').text, /仅.*拉取模型/u);
+    assert.match(ui.field('#blai-ai-provider-protocol').text, /Messages.*提示词/u);
     assert.equal(ui.field('.blai-ai-json-option').hidden, true);
     await ui.input('#blai-ai-api-preset', 'gem', 'change');
     assert.equal(ui.field('#blai-ai-json-mode').value, 'prompt');

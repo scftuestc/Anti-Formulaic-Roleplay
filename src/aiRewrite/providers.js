@@ -20,7 +20,7 @@ export const aiProviders = {
     },
     anthropic: {
         id: 'anthropic', label: 'Anthropic', baseUrl: 'https://api.anthropic.com/v1', lukerSource: 'claude',
-        protocol: 'Anthropic · Messages', canGenerate: false,
+        protocol: 'Anthropic · Messages', nativeProtocol: 'messages', canGenerate: true,
     },
 };
 
@@ -38,7 +38,7 @@ export function normalizeAiModelId(providerId, model) {
     return providerId === 'gemini' ? id.replace(/^models\//, '') : id;
 }
 
-export function getAiModelIssue(providerId, model) {
+export function getAiProviderIssue(providerId, model) {
     const provider = getAiProvider(providerId);
     const id = normalizeAiModelId(providerId, model);
     // Luker interpolates the Gemini ID directly into the generateContent URL.
@@ -48,11 +48,6 @@ export function getAiModelIssue(providerId, model) {
         return provider.label + ' 模板需要支持对话的文本模型。';
     }
     return '';
-}
-
-export function getAiProviderIssue(providerId, model) {
-    const provider = getAiProvider(providerId);
-    return provider.canGenerate ? getAiModelIssue(providerId, model) : provider.label + ' 模板当前仅支持拉取模型，尚未支持 AI 改写。';
 }
 
 // Legacy URLs never imply a provider. Never redirect an existing key to a different endpoint.
@@ -74,7 +69,7 @@ export function getAiProviderModes(settings) {
     const provider = getAiProvider(settings.providerId);
     return {
         thinkingMode: provider.id === 'deepseek' && deepSeekThinkingModes.includes(settings.thinkingMode) ? settings.thinkingMode : 'off',
-        jsonMode: (provider.jsonOutput && settings.jsonMode === 'prompt') ? 'prompt' : 'json_object',
+        jsonMode: provider.id === 'anthropic' || (provider.jsonOutput && settings.jsonMode === 'prompt') ? 'prompt' : 'json_object',
     };
 }
 

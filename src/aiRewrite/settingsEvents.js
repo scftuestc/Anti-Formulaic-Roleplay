@@ -12,7 +12,7 @@ import { formatAiSamplingPreview } from './samplingPreview.js';
 import { normalizeAiApiPresetEntry, syncAiApiPresetLabel } from './apiPresets.js';
 import { bindAiApiPresetEvents, syncAiApiPresetSelect } from './apiPresetEvents.js';
 import { resetAiApiCheckState, runAiModelsHealthCheck, syncAiModelControl } from './modelList.js';
-import { aiProviders, getAiProtocol, getAiProvider, getAiProviderIssue, getAiProviderModes, normalizeAiModelId, resolveAiEndpoint, snapshotAiConnection } from './providers.js';
+import { aiProviders, getAiProtocol, getAiProvider, getAiProviderModes, normalizeAiModelId, resolveAiEndpoint, snapshotAiConnection } from './providers.js';
 import { parseAiRequestOptions } from './requestOptions.js';
 
 const apiPresetKeys = new Set(Object.keys(normalizeAiApiPresetEntry(defaultAiRewriteSettings)));
@@ -71,10 +71,9 @@ export function bindAiSettingsEvents() {
         $('#blai-ai-thinking-mode').val(aiSettings.thinkingMode);
         $('#blai-ai-json-mode').val(aiSettings.jsonMode);
         $('#blai-ai-streaming-enabled').prop('checked', aiSettings.streamingEnabled);
-        const issue = getAiProviderIssue(provider.id);
         const protocol = provider.nativeProtocol && getAiProtocol(provider.id) === 'chat-completions'
             ? provider.label + ' · OpenAI 兼容对话补全' : provider.protocol;
-        $('#blai-ai-provider-protocol').text(issue ? protocol + '。' + issue : protocol);
+        $('#blai-ai-provider-protocol').text(provider.id === 'anthropic' ? protocol + ' · 提示词约束 JSON' : protocol);
         $('#blai-ai-base-url').prop('readOnly', provider.id !== 'custom').val(aiSettings.baseUrl);
         setApiKeyVisible(false);
         $('#blai-ai-api-key').val(aiSettings.apiKey);
@@ -166,8 +165,8 @@ export function bindAiSettingsEvents() {
         closeAiPromptEditor();
     };
     const providers = document.createDocumentFragment();
-    for (const { id, label, canGenerate } of Object.values(aiProviders)) {
-        providers.appendChild(new Option(canGenerate ? label : `${label}（仅拉取模型）`, id));
+    for (const { id, label } of Object.values(aiProviders)) {
+        providers.appendChild(new Option(label, id));
     }
     $('#blai-ai-provider').empty().append(providers);
     syncAiRewriteSettingsUI();

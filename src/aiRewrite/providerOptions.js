@@ -65,10 +65,34 @@ function applyGeminiOptions(api, excluded) {
     return unsupported;
 }
 
+function applyAnthropicOptions(api, excluded) {
+    const extra = api.custom_include_body;
+    // Messages requires a positive max_tokens even when the profile uses 0 (API default).
+    const limit = excluded.has('max_tokens') ? null : extra.max_tokens ?? api.max_tokens;
+    api.max_tokens = Number.isSafeInteger(limit) && limit > 0 ? limit : 4096;
+    delete extra.max_tokens;
+    excluded.delete('max_tokens');
+    const unsupported = ['top_k', 'repetition_penalty', 'frequency_penalty', 'presence_penalty',
+        'response_format', 'max_completion_tokens', 'reasoning_effort', 'generationConfig'];
+    // Recent Claude families reject sampling. Older models accept temperature OR top_p.
+    const supportsSampling = /^claude-(?:3|(?:haiku|sonnet|opus)-4(?![.-][7-9](?:-|$)))/i.test(api.model);
+    if (!supportsSampling || (extra.thinking && extra.thinking.type !== 'disabled')) {
+        unsupported.push('temperature', 'top_p');
+    } else if (!excluded.has('temperature') && (extra.temperature ?? api.temperature) !== 1) {
+        api.temperature = Math.min(1, Math.max(0, extra.temperature ?? api.temperature));
+        delete extra.temperature;
+        unsupported.push('top_p');
+    } else {
+        unsupported.push('temperature');
+    }
+    return unsupported;
+}
+
 const policies = {
     deepseek: applyDeepSeekOptions,
     openai: applyOpenAiOptions,
     gemini: applyGeminiOptions,
+    anthropic: applyAnthropicOptions,
 };
 
 export function applyProviderOptions(api, settings, native) {
