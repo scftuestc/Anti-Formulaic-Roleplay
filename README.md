@@ -60,21 +60,23 @@ https://github.com/scftuestc/Anti-Formulaic-Roleplay.git
 2. **连接模型**　根据凭据来源选择供应商和接入站点。填入对应凭据，点「刷新模型列表」并选择文本对话模型。也可以手填模型 ID。
 3. **查看效果**　在「净化前文透视」里点「AI 改写」。满意后再开启自动触发。
 
+「自定义」单独置顶。官方供应商先列国内，再列国外，组内按名称首字母排序，中文取拼音。国际站仍在对应供应商的「接入站点」中选择。
+
 请按密钥的签发平台选择模板。官方模板会拦截已识别的套餐密钥误用，不会用其他站点的密钥重试。
 
 | 凭据 | 模板与填写方式 |
 |---|---|
-| [DeepSeek 开放平台](https://api-docs.deepseek.com/zh-cn/quick_start/your_first_api_call/) | 选「DeepSeek」。使用其他平台提供的 DeepSeek 模型时，按实际接入平台选择。 |
-| [OpenAI API](https://help.openai.com/en/articles/9039756-managing-billing-for-chatgpt-and-the-api-platform) | 选「OpenAI」。API 与 ChatGPT 订阅分开计费。 |
-| [Claude Console](https://code.claude.com/docs/en/legal-and-compliance) | 选「Anthropic」，填 Claude API Key。请勿粘贴 Claude Code 登录令牌。 |
 | [阿里云百炼](https://help.aliyun.com/zh/model-studio/regions/) | 选「阿里云百炼（Qwen）」。在「接入站点」选「填写业务空间域名…」并粘贴控制台的 API Host，或选密钥所在地域的 DashScope 站点。 |
-| [QwenCloud](https://docs.qwencloud.com/developer-guides/getting-started/regions) | 选「QwenCloud」和签发密钥的地域。默认新加坡。 |
+| [DeepSeek 开放平台](https://api-docs.deepseek.com/zh-cn/quick_start/your_first_api_call/) | 选「DeepSeek」。使用其他平台提供的 DeepSeek 模型时，按实际接入平台选择。 |
 | [MiniMax 开放平台](https://platform.minimax.cn/docs/api-reference/text-openai-api) | 选「MiniMax」和密钥所属站点。M3 可开关思考，M3.1 Flash 与 M4 可调强度。若无列表，手填模型 ID。 |
+| [QwenCloud](https://docs.qwencloud.com/developer-guides/getting-started/regions) | 选「QwenCloud」和签发密钥的地域。默认新加坡。 |
 | [Kimi 开放平台](https://platform.kimi.com/docs/api/models-overview) | 选「月之暗面（Kimi）」和对应站点。K2.5、K2.6 可开关思考，K3 系列可调强度。 |
 | [智谱中国站](https://docs.bigmodel.cn/cn/coding-plan/notice/api-key-management) 或 [Z.AI 国际站](https://docs.z.ai/api-reference/llm/chat-completion) | 选「智谱 / Z.AI（GLM）」和密钥所属站点。默认中国站标准 API。列表不可用时可手填 `glm-4.7-flash`、`glm-5.2` 等对话模型。 |
+| [Claude Console](https://code.claude.com/docs/en/legal-and-compliance) | 选「Anthropic」，填 Claude API Key。请勿粘贴 Claude Code 登录令牌。 |
 | [AI Studio 密钥](https://ai.google.dev/gemini-api/docs/api-key) | 选「Google AI Studio」。原「Gemini」预设可继续使用。 |
 | [Google Cloud OAuth 访问令牌](https://cloud.google.com/vertex-ai/generative-ai/docs/start/openai) | 选「Google Vertex AI」的项目模式，填项目 ID、区域（默认 `global`）和令牌。令牌过期后手动更新。Luker 可刷新模型，SillyTavern 请手填。 |
 | [Vertex AI Express API Key](https://cloud.google.com/vertex-ai/generative-ai/docs/start/express-mode/vertex-ai-express-mode-api-reference) | 在 Luker 选「Google Vertex AI」的 Express 模式，填密钥并手填 Gemini 模型 ID。 |
+| [OpenAI API](https://help.openai.com/en/articles/9039756-managing-billing-for-chatgpt-and-the-api-platform) | 选「OpenAI」。API 与 ChatGPT 订阅分开计费。 |
 
 **千问接口**　使用按量付费密钥。百炼 [Coding Plan](https://help.aliyun.com/zh/model-studio/coding-plan) 和 [Token Plan](https://help.aliyun.com/zh/model-studio/token-plan-permissions-and-usage)、[QwenCloud Token Plan](https://docs.qwencloud.com/token-plan/token-plan-permissions-and-usage) 有专用地址和交互使用限制，不适用于插件自动改写或批量清理。模型列表不可用时，手填所在地域支持的模型 ID，如 `qwen-plus`。部分开源型号需开启「流式返回」。
 

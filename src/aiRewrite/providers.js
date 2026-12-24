@@ -14,19 +14,57 @@ function compatibleSites(endpoints) {
     return { endpoints, baseUrl: Object.keys(endpoints)[0], protocol: 'OpenAI 兼容对话补全', canGenerate: true };
 }
 
-export const aiProviders = {
-    custom: {
-        id: 'custom', label: '自定义', baseUrl: '', protocol: 'OpenAI 兼容 · 对话补全', jsonOutput: true, canGenerate: true,
+// Picker order uses the provider name (pinyin for Chinese), independently of the selected API site.
+const domesticProviders = {
+    bailian: {
+        id: 'bailian', label: '阿里云百炼（Qwen）', apiName: '百炼按量付费', jsonOutput: true,
+        ...compatibleSites({
+            'https://dashscope.aliyuncs.com/compatible-mode/v1': '北京 · DashScope',
+            'https://dashscope-intl.aliyuncs.com/compatible-mode/v1': '新加坡 · DashScope',
+            'https://cn-hongkong.dashscope.aliyuncs.com/compatible-mode/v1': '中国香港 · DashScope',
+            'https://dashscope-us.aliyuncs.com/compatible-mode/v1': '美国弗吉尼亚 · DashScope',
+        }),
+        endpointHelp: '推荐选择「填写业务空间域名」，粘贴百炼控制台的 API Host。请使用同地域的百炼 API Key，不支持 Coding Plan 或 Token Plan。',
     },
     deepseek: {
         id: 'deepseek', label: 'DeepSeek', baseUrl: 'https://api.deepseek.com', lukerSource: 'deepseek',
         apiName: 'DeepSeek API', protocol: 'OpenAI 兼容对话补全', jsonOutput: true, canGenerate: true,
         credentialHint: '使用 DeepSeek 开放平台 API Key',
     },
-    openai: {
-        id: 'openai', label: 'OpenAI', baseUrl: 'https://api.openai.com/v1', lukerSource: 'openai',
-        apiName: 'OpenAI API', protocol: '对话补全', jsonOutput: true, canGenerate: true,
-        credentialHint: 'API 与 ChatGPT 订阅分开计费',
+    minimax: {
+        id: 'minimax', label: 'MiniMax', apiName: 'MiniMax 开放平台',
+        ...compatibleSites({
+            'https://api.minimax.cn/v1': '中国站', 'https://api.minimax.io/v1': '国际站',
+            [miniMaxUS]: '美国托管 · 仅按量付费 M4 系列',
+        }),
+        endpointHelp: '中国站和国际站各自的按量付费与 M Plan 共用地址，按密钥计费。订阅面向个人交互，自动改写和批量清理请使用按量密钥。美国托管仅按量付费。',
+    },
+    qwencloud: {
+        id: 'qwencloud', label: 'QwenCloud', apiName: 'QwenCloud 按量付费', jsonOutput: true,
+        ...compatibleSites(qwenCloudSites),
+        endpointHelp: '请使用对应地域的 QwenCloud 按量付费密钥。Token Plan 仅供编程或智能体工具交互使用。',
+    },
+    moonshot: {
+        id: 'moonshot', label: '月之暗面（Kimi）', apiName: 'Kimi 开放平台', lukerSource: 'moonshot', jsonOutput: true,
+        ...compatibleSites({ 'https://api.moonshot.cn/v1': '中国站', 'https://api.moonshot.ai/v1': '国际站' }),
+        endpointHelp: '请使用对应站点的开放平台 API Key。Kimi Code 会员密钥用于编程工具。',
+    },
+    zai: {
+        id: 'zai', label: '智谱 / Z.AI（GLM）', apiName: 'GLM API', lukerSource: 'zai', jsonOutput: true,
+        ...compatibleSites({
+            'https://open.bigmodel.cn/api/paas/v4': '智谱中国站 · 标准 API',
+            'https://api.z.ai/api/paas/v4': 'Z.AI 国际站 · 标准 API',
+            [zaiCoding]: 'Z.AI 国际站 · Coding Plan（仅 SillyTavern）',
+        }),
+        endpointHelp: '按站点和计费方式填写对应密钥。标准 API 可能产生按量费用。国际站 Coding Plan 仅供 SillyTavern 使用，不自动切换计费地址。',
+    },
+};
+
+const internationalProviders = {
+    anthropic: {
+        id: 'anthropic', label: 'Anthropic', baseUrl: 'https://api.anthropic.com/v1', lukerSource: 'claude',
+        apiName: 'Claude API', protocol: 'Messages', nativeProtocol: 'messages', canGenerate: true,
+        credentialHint: '使用 Claude Console API Key，请勿填写 Claude Code 登录令牌',
     },
     // Saved presets use "gemini" for Google AI Studio only. Vertex AI has a separate host route.
     gemini: {
@@ -39,48 +77,21 @@ export const aiProviders = {
         id: 'vertexai', label: 'Google Vertex AI', baseUrl: vertexBaseUrl, lukerSource: 'vertexai',
         apiName: 'Vertex AI', protocol: 'generateContent', nativeProtocol: 'generateContent', jsonOutput: true, canGenerate: true,
     },
-    anthropic: {
-        id: 'anthropic', label: 'Anthropic', baseUrl: 'https://api.anthropic.com/v1', lukerSource: 'claude',
-        apiName: 'Claude API', protocol: 'Messages', nativeProtocol: 'messages', canGenerate: true,
-        credentialHint: '使用 Claude Console API Key，请勿填写 Claude Code 登录令牌',
+    openai: {
+        id: 'openai', label: 'OpenAI', baseUrl: 'https://api.openai.com/v1', lukerSource: 'openai',
+        apiName: 'OpenAI API', protocol: '对话补全', jsonOutput: true, canGenerate: true,
+        credentialHint: 'API 与 ChatGPT 订阅分开计费',
     },
-    moonshot: {
-        id: 'moonshot', label: '月之暗面（Kimi）', apiName: 'Kimi 开放平台', lukerSource: 'moonshot', jsonOutput: true,
-        ...compatibleSites({ 'https://api.moonshot.cn/v1': '中国站', 'https://api.moonshot.ai/v1': '国际站' }),
-        endpointHelp: '请使用对应站点的开放平台 API Key。Kimi Code 会员密钥用于编程工具。',
+};
+
+export const aiProviderGroups = { 国内: domesticProviders, 国外: internationalProviders };
+
+export const aiProviders = {
+    custom: {
+        id: 'custom', label: '自定义', baseUrl: '', protocol: 'OpenAI 兼容 · 对话补全', jsonOutput: true, canGenerate: true,
     },
-    minimax: {
-        id: 'minimax', label: 'MiniMax', apiName: 'MiniMax 开放平台',
-        ...compatibleSites({
-            'https://api.minimax.cn/v1': '中国站', 'https://api.minimax.io/v1': '国际站',
-            [miniMaxUS]: '美国托管 · 仅按量付费 M4 系列',
-        }),
-        endpointHelp: '中国站和国际站各自的按量付费与 M Plan 共用地址，按密钥计费。订阅面向个人交互，自动改写和批量清理请使用按量密钥。美国托管仅按量付费。',
-    },
-    bailian: {
-        id: 'bailian', label: '阿里云百炼（Qwen）', apiName: '百炼按量付费', jsonOutput: true,
-        ...compatibleSites({
-            'https://dashscope.aliyuncs.com/compatible-mode/v1': '北京 · DashScope',
-            'https://dashscope-intl.aliyuncs.com/compatible-mode/v1': '新加坡 · DashScope',
-            'https://cn-hongkong.dashscope.aliyuncs.com/compatible-mode/v1': '中国香港 · DashScope',
-            'https://dashscope-us.aliyuncs.com/compatible-mode/v1': '美国弗吉尼亚 · DashScope',
-        }),
-        endpointHelp: '推荐选择「填写业务空间域名」，粘贴百炼控制台的 API Host。请使用同地域的百炼 API Key，不支持 Coding Plan 或 Token Plan。',
-    },
-    qwencloud: {
-        id: 'qwencloud', label: 'QwenCloud', apiName: 'QwenCloud 按量付费', jsonOutput: true,
-        ...compatibleSites(qwenCloudSites),
-        endpointHelp: '请使用对应地域的 QwenCloud 按量付费密钥。Token Plan 仅供编程或智能体工具交互使用。',
-    },
-    zai: {
-        id: 'zai', label: '智谱 / Z.AI（GLM）', apiName: 'GLM API', lukerSource: 'zai', jsonOutput: true,
-        ...compatibleSites({
-            'https://open.bigmodel.cn/api/paas/v4': '智谱中国站 · 标准 API',
-            'https://api.z.ai/api/paas/v4': 'Z.AI 国际站 · 标准 API',
-            [zaiCoding]: 'Z.AI 国际站 · Coding Plan（仅 SillyTavern）',
-        }),
-        endpointHelp: '按站点和计费方式填写对应密钥。标准 API 可能产生按量费用。国际站 Coding Plan 仅供 SillyTavern 使用，不自动切换计费地址。',
-    },
+    ...domesticProviders,
+    ...internationalProviders,
 };
 
 export function getAiProvider(providerId) {

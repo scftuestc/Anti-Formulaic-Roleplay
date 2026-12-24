@@ -60,7 +60,7 @@ node --test tests/persistence.mjs
 | [ai-transport.mjs](../tests/ai-transport.mjs) | 双宿主传输、模型列表鉴权、多站点鉴权、Kimi 原生与 MiniMax、千问兼容请求、Vertex 项目及 Express 分流、助手预检、静默请求按 ID 取消且不打断主聊天 |
 | [sillytavern-lifecycle.mjs](../tests/sillytavern-lifecycle.mjs) | 后台停止事件保留主流式状态，其他或无 ID 的停止事件沿用原行为 |
 | [privacy.mjs](../tests/privacy.mjs) | 异常、日志、DOM 与通信快照中的正文和凭据脱敏，全局日志清空及 HTTP 状态保留 |
-| [luker-host.mjs](../tests/luker-host.mjs) | AI 表单与手填模型焦点、DeepSeek 输出方式、OpenAI、Gemini、Claude、Kimi、MiniMax、GLM 和千问思考控件与站点切换、API 预设与提示词隔离、零值和流式校验、切换确认失效、模型列表路由与迟到响应、integrity |
+| [luker-host.mjs](../tests/luker-host.mjs) | AI 表单与手填模型焦点、供应商分组排序、GLM 跨组切换和预设恢复、DeepSeek 输出方式、OpenAI、Gemini、Claude、Kimi、MiniMax、GLM 和千问思考控件与站点切换、API 预设与提示词隔离、零值和流式校验、切换确认失效、模型列表路由与迟到响应、integrity |
 | [tavern-helper-boundary.mjs](../tests/tavern-helper-boundary.mjs) | Luker 不读取助手，普通宿主在本窗口或父窗口发现助手，等待就绪、超时与取消，原生按钮与脚本接口隔离 |
 | [diagnostics-clipboard.mjs](../tests/diagnostics-clipboard.mjs) | 核对复制、下载与本地版本查询的宿主来源，模拟原生复制、旧宿主回退与不可用错误 |
 | [diagnostics-export.mjs](../tests/diagnostics-export.mjs) | 日志、深度清理与 AI 上下文分别清除和导出，最近两次失败、请求白名单与原文边界、旧请求不回填、下载失败 |
@@ -202,7 +202,7 @@ node --test tests/persistence.mjs
 | 千问 | 在百炼切换 DashScope 和业务空间，取消时原连接不变。换为 QwenCloud 后按地域重填凭据，确认套餐密钥未发出。核对 Qwen4-Max 的强度与总上限，Qwen3.5-Plus 思考时的提示词约束 JSON，以及两宿主手填模型回退。 |
 | MiniMax | 选择按量付费站点，核对 M3 开关和 M4 强度、上限字段、固定采样过滤与提示词 JSON。美国托管不应接受订阅密钥或 M3。 |
 | 接入站点 | Kimi 中国站和国际站分别刷新模型。切换时先取消再确认，检查地址、凭据清空、迟到列表与 API 预设恢复。K2.6 关闭思考，K3.2 Flash 选择极高，检查两宿主只接收可见正文。 |
-| 供应商模板 | 旧自定义连接保持原地址。旧 `gemini` 预设显示 Google AI Studio 和 Gemini Developer API，Anthropic 显示 Claude API。官方模板地址只读、空凭据不请求、拉取后手选。切换取消或确认，复核密钥清空和预设恢复。分别试普通改写和小批深度清理，核对流式与非流式、取消、截断与拒答。检查 OpenAI 推理模型上限、Google AI Studio 两种 JSON 方式和 Anthropic 填 0 时的 4096 上限。检查两宿主的实际协议及密钥隔离 |
+| 供应商模板 | 「自定义」单独置顶，国内、国外组内按首字母排序。切换到其他组再恢复 GLM 国际站预设，核对站点、模型和强度。旧自定义连接保持原地址。旧 `gemini` 预设显示 Google AI Studio 和 Gemini Developer API，Anthropic 显示 Claude API。官方模板地址只读、空凭据不请求、拉取后手选。切换取消或确认，复核密钥清空和预设恢复。分别试普通改写和小批深度清理，核对流式与非流式、取消、截断与拒答。检查 OpenAI 推理模型上限、Google AI Studio 两种 JSON 方式和 Anthropic 填 0 时的 4096 上限。检查两宿主的实际协议及密钥隔离 |
 | AI 设置交互 | 切换 OpenAI 的 GPT-5、GPT-5.4 和 o3-mini 检查极低、关闭和可用强度，旧连接保持接口默认。DeepSeek 关闭及三档思考、JSON Object 与提示词约束、流式与预设恢复。悬停、点击或 Tab 聚焦核对生成及请求设置说明，勿遮挡温度等输入框。窄屏大字号下检查输出方式名称和说明换行，避免末尾单字成行 |
 | 模型列表 | 两宿主拉取中编辑提示词和手填模型，检查刷新、选择提示及焦点。换连接重拉后忽略旧响应。两个 API 预设分别保存零与非零 Max Tokens，对照普通与深度清理预览。核对规则集与 API 参数隔离，Esc 和移动端返回可取消覆盖或放弃修改 |
 | Luker | 有无酒馆助手都不读取助手全局。检查原生按钮、输入区局部和整体重建、快捷回复共存、模型列表与复制。设置页确认旧脚本维护后应提示不可用，不改脚本库 |

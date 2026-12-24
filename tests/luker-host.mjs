@@ -5,6 +5,7 @@ import { isLukerHost, getHostRuntimeLabel } from '../src/integrations/luker.js';
 import { getAiRewriteTransport } from '../src/aiRewrite/generation.js';
 import { requestAiModelListViaProxy } from '../src/aiRewrite/isolatedRequest.js';
 import { bindAiSettingsEvents } from '../src/aiRewrite/settingsEvents.js';
+import { aiProviders } from '../src/aiRewrite/providers.js';
 import { buildPresetEntry } from '../src/presets/model.js';
 import { syncPresetPromptUI } from '../src/presets/view.js';
 import { ensureSettingsShape } from '../src/settings/migration.js';
@@ -40,6 +41,7 @@ test('Luker and rule-routed hosts use the native proxy; plain SillyTavern keeps 
 function bindModelSettings(t) {
     t.after(installDocumentStub());
     document.createDocumentFragment = () => ({ children: [], appendChild(option) { this.children.push(option); } });
+    document.createElement = tag => ({ ...document.createDocumentFragment(), tagName: tag.toUpperCase() });
     class Option {
         constructor(text, value) { Object.assign(this, { text, value }); }
     }
@@ -70,8 +72,15 @@ function bindModelSettings(t) {
         is() { return node === document.activeElement; },
         text(value) { node.text = value; node.writes++; return this; },
         val(value) { return arguments.length ? this.attr('value', value) : node.value; },
-        empty() { node.options = []; return this; },
-        append(fragment) { if (fragment.children) node.options.push(...fragment.children); return this; },
+        empty() { node.options = []; node.children = []; return this; },
+        append(fragment) {
+            for (const child of fragment.children || []) {
+                node.children.push(child);
+                if (child.tagName === 'OPTGROUP') node.options.push(...child.children);
+                else node.options.push(child);
+            }
+            return this;
+        },
         find() { return this; }, remove() { return this; },
         trigger() { document.activeElement = node; return this; },
         toggleClass() { return this; }, insertAfter() { return this; }, appendTo() { return this; },
@@ -389,20 +398,51 @@ test('DeepSeek options reset on provider changes, follow API presets and leave r
     assert.equal(apiSelect.selectedOptions[0].text, 'ds');
 });
 
+test('provider picker keeps custom separate and groups each official provider by origin and name', t => {
+    const { ui } = bindSavedSettings(t);
+    const select = ui.field('#blai-ai-provider');
+    assert.deepEqual(select.children.map(node => node.label ?? node.text), ['自定义', '国内', '国外']);
+    assert.deepEqual(select.children.slice(1).map(group => group.children.map(option => option.text)), [
+        ['阿里云百炼（Qwen）', 'DeepSeek', 'MiniMax', 'QwenCloud', '月之暗面（Kimi）', '智谱 / Z.AI（GLM）'],
+        ['Anthropic', 'Google AI Studio', 'Google Vertex AI', 'OpenAI'],
+    ]);
+    assert.deepEqual(select.options.map(option => option.value).sort(), Object.keys(aiProviders).sort());
+    for (const option of select.options) assert.equal(option.text, aiProviders[option.value].label);
+});
+
+test('restoring a GLM preset selects its domestic provider and retains the international site and effort', async t => {
+    const { settings, host } = installFakeHost();
+    installRewriteHost(t, { luker: true }, host);
+    t.after(installGlobals({ prompt: () => 'glm' }));
+    const ui = bindModelSettings(t);
+    const provider = '#blai-ai-provider';
+    const site = 'https://api.z.ai/api/paas/v4';
+    await ui.input(provider, 'zai', 'change');
+    await ui.input('#blai-ai-endpoint', site, 'change');
+    ui.input('#blai-ai-model-manual', 'glm-5.2', 'change');
+    ui.input('#blai-ai-thinking-mode', 'high', 'change');
+    ui.input('#blai-ai-api-key', 'fixture');
+    await ui.click('#blai-ai-api-preset-new');
+    const change = ui.input(provider, 'openai', 'change');
+    ui.click('#blai-risk-confirm-ok');
+    await change;
+    assert.equal(settings.aiRewrite.apiKey, '');
+    await ui.input('#blai-ai-api-preset', 'glm', 'change');
+    const select = ui.field(provider);
+    assert.equal(select.value, 'zai');
+    assert.ok(select.children.find(group => group.label === '国内').children.includes(select.selectedOptions[0]));
+    assert.equal(ui.field('#blai-ai-endpoint').value, site);
+    assert.equal(ui.field('#blai-ai-thinking-mode').value, 'high');
+    assert.equal(settings.aiRewrite.apiKey, 'fixture');
+    assert.equal(settings.aiRewrite.model, 'glm-5.2');
+});
+
 test('provider changes require approval to clear connection inputs and leave both saved presets and rules intact', async t => {
     const { settings, ui, apiSelect, model } = bindSavedSettings(t);
     const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ data: [] }));
     const select = ui.field('#blai-ai-provider');
     const url = ui.field('#blai-ai-base-url');
     const key = ui.field('#blai-ai-api-key');
-    assert.deepEqual(select.options.map(({ value, text }) => [value, text]), [
-        ['custom', '自定义'], ['deepseek', 'DeepSeek'], ['openai', 'OpenAI'],
-        ['gemini', 'Google AI Studio'], ['vertexai', 'Google Vertex AI'], ['anthropic', 'Anthropic'],
-        ['moonshot', '月之暗面（Kimi）'],
-        ['minimax', 'MiniMax'],
-        ['bailian', '阿里云百炼（Qwen）'], ['qwencloud', 'QwenCloud'],
-        ['zai', '智谱 / Z.AI（GLM）'],
-    ]);
     assert.equal(select.value, 'custom');
     assert.equal(url.readOnly, false);
     ui.input('#blai-ai-temperature', '0.8');

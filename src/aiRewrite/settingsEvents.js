@@ -12,7 +12,7 @@ import { formatAiSamplingPreview } from './samplingPreview.js';
 import { normalizeAiApiPresetEntry, syncAiApiPresetLabel } from './apiPresets.js';
 import { bindAiApiPresetEvents, syncAiApiPresetSelect } from './apiPresetEvents.js';
 import { resetAiApiCheckState, runAiModelsHealthCheck, syncAiModelControl } from './modelList.js';
-import { aiProviders, getAiCredentialIssue, getAiEndpointIssue, getAiProtocol, getAiProvider, getAiProviderModes, normalizeAiModelId, resolveAiEndpoint, snapshotAiConnection } from './providers.js';
+import { aiProviderGroups, aiProviders, getAiCredentialIssue, getAiEndpointIssue, getAiProtocol, getAiProvider, getAiProviderModes, normalizeAiModelId, resolveAiEndpoint, snapshotAiConnection } from './providers.js';
 import { parseAiRequestOptions } from './requestOptions.js';
 import { getThinkingOptions, thinkingLabels } from './thinking.js';
 import { customProfiles, customProfileId, customTokenField, promptOnly, resolveCustomProfile } from './customProfile.js';
@@ -216,8 +216,12 @@ export function bindAiSettingsEvents() {
         closeAiPromptEditor();
     };
     const providers = document.createDocumentFragment();
-    for (const { id, label } of Object.values(aiProviders)) {
-        providers.appendChild(new Option(label, id));
+    providers.appendChild(new Option(aiProviders.custom.label, aiProviders.custom.id));
+    for (const [region, templates] of Object.entries(aiProviderGroups)) {
+        const group = document.createElement('optgroup');
+        group.label = region;
+        for (const { id, label } of Object.values(templates)) group.appendChild(new Option(label, id));
+        providers.appendChild(group);
     }
     $('#blai-ai-provider').empty().append(providers);
     const profiles = document.createDocumentFragment();
