@@ -72,8 +72,10 @@ export function bindAiSettingsEvents() {
         $('#blai-ai-json-mode').val(aiSettings.jsonMode);
         $('#blai-ai-streaming-enabled').prop('checked', aiSettings.streamingEnabled);
         const protocol = provider.nativeProtocol && getAiProtocol(provider.id) === 'chat-completions'
-            ? provider.label + ' · OpenAI 兼容对话补全' : provider.protocol;
-        $('#blai-ai-provider-protocol').text(provider.id === 'anthropic' ? protocol + ' · 提示词约束 JSON' : protocol);
+            ? 'OpenAI 兼容对话补全' : provider.protocol;
+        const details = [provider.apiName, protocol];
+        if (provider.id === 'anthropic') details.push('提示词约束 JSON');
+        $('#blai-ai-provider-protocol').text(details.filter(Boolean).join(' · '));
         $('#blai-ai-base-url').prop('readOnly', provider.id !== 'custom').val(aiSettings.baseUrl);
         setApiKeyVisible(false);
         $('#blai-ai-api-key').val(aiSettings.apiKey);

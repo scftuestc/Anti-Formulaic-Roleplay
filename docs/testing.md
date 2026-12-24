@@ -55,7 +55,7 @@ node --test tests/persistence.mjs
 
 | 文件 | 覆盖重点 |
 |---|---|
-| [request-options.mjs](../tests/request-options.mjs) | 旧连接兼容、供应商与密钥绑定、模型过滤、DeepSeek 快照、OpenAI 推理模型与输出上限、采样预览、零值和排除参数、流式开关与 YAML 注入 |
+| [request-options.mjs](../tests/request-options.mjs) | 旧连接兼容、供应商与密钥绑定、Google AI Studio 旧预设与 Vertex AI 地址隔离、模型过滤、DeepSeek 快照、OpenAI 推理模型与输出上限、采样预览、零值和排除参数、流式开关与 YAML 注入 |
 | [streaming.mjs](../tests/streaming.mjs) | SSE 单字节分片、UTF-8、CRLF、JSON 回退与中止、Gemini 候选、Anthropic 分块与结束标记、推理隔离、CSRF、用量与错误分类、超时和 429 跨批退避及 Retry-After |
 | [ai-transport.mjs](../tests/ai-transport.mjs) | 双宿主传输、模型列表鉴权、四家模板的原生与兼容请求、助手预检、静默请求按 ID 取消且不打断主聊天 |
 | [sillytavern-lifecycle.mjs](../tests/sillytavern-lifecycle.mjs) | 后台停止事件保留主流式状态，其他或无 ID 的停止事件沿用原行为 |
@@ -195,7 +195,7 @@ node --test tests/persistence.mjs
 | 主窗口导航 | 两宿主分别以 100% 和 160% 字号检查。窄屏底栏避开系统手势区，软键盘开合后主窗口跟随宿主高度。横屏 844×390 和更矮的窗口可滚动侧栏进入设置页，内容避开屏幕缺口 |
 | 设置页窄屏 | 宽度 320–600px 时，分别以 100% 和 160% 字号检查“旧版维护”和“诊断”。说明应正常换行，按钮在说明下方占满行宽，无重叠或横向溢出。超过 600px 后恢复左右排列 |
 | AI 进度通知 | Luker 拖动卡片并最小化，核对胶囊旁无独立按钮，跨批次或重试时不自动展开，恢复后可终止当前请求。两宿主分别验证关闭只隐藏、终止只触发一次 |
-| 供应商模板 | 旧连接保留自定义。四家模板地址只读、空密钥不请求、拉取后手选。切换取消或确认，复核密钥清空和预设恢复。分别试普通改写和小批深度清理，核对流式与非流式、取消、截断与拒答。检查 OpenAI 推理模型上限、Gemini 两种 JSON 方式和 Anthropic 填 0 时的 4096 上限。检查两宿主的实际协议及密钥隔离 |
+| 供应商模板 | 旧自定义连接保持原地址。旧 `gemini` 预设显示 Google AI Studio 和 Gemini Developer API，Anthropic 显示 Claude API。四家模板地址只读、空密钥不请求、拉取后手选。切换取消或确认，复核密钥清空和预设恢复。分别试普通改写和小批深度清理，核对流式与非流式、取消、截断与拒答。检查 OpenAI 推理模型上限、Google AI Studio 两种 JSON 方式和 Anthropic 填 0 时的 4096 上限。检查两宿主的实际协议及密钥隔离 |
 | AI 设置交互 | DeepSeek 关闭及三档思考、JSON Object 与提示词约束、流式与预设恢复。悬停、点击或 Tab 聚焦核对生成及请求设置说明，勿遮挡温度等输入框。窄屏大字号下检查输出方式名称和说明换行，避免末尾单字成行 |
 | 模型列表 | 两宿主拉取中编辑提示词和手填模型，检查刷新、选择提示及焦点。换连接重拉后忽略旧响应。两个 API 预设分别保存零与非零 Max Tokens，对照普通与深度清理预览。核对规则集与 API 参数隔离，Esc 和移动端返回可取消覆盖或放弃修改 |
 | Luker | 有无酒馆助手都不读取助手全局。检查原生按钮、输入区局部和整体重建、快捷回复共存、模型列表与复制。设置页确认旧脚本维护后应提示不可用，不改脚本库 |

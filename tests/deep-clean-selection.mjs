@@ -132,7 +132,7 @@ test('Deep Clean validates the Gemini model before reading and freezes the corre
     const selection = await startDeepCleanRun();
     selection.processingMode = 'program-ai';
     selection.characterKeys = ['fixture.png'];
-    await assert.rejects(runDeepCleanScan(), /Gemini.*模型/u);
+    await assert.rejects(runDeepCleanScan(), /Google AI Studio.*模型 ID/u);
     assert.equal(getDeepCleanInitialSelection(), selection);
     assert.equal(paths.includes('/api/characters/get'), false);
     settings.aiRewrite.model = 'models/gemini-2.5-flash';

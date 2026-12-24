@@ -7,20 +7,21 @@ export const aiProviders = {
     },
     deepseek: {
         id: 'deepseek', label: 'DeepSeek', baseUrl: 'https://api.deepseek.com', lukerSource: 'deepseek',
-        protocol: 'OpenAI 兼容 · 对话补全', jsonOutput: true, canGenerate: true,
+        apiName: 'DeepSeek API', protocol: 'OpenAI 兼容对话补全', jsonOutput: true, canGenerate: true,
     },
     openai: {
         id: 'openai', label: 'OpenAI', baseUrl: 'https://api.openai.com/v1', lukerSource: 'openai',
-        protocol: 'OpenAI · 对话补全', jsonOutput: true, canGenerate: true,
+        apiName: 'OpenAI API', protocol: '对话补全', jsonOutput: true, canGenerate: true,
     },
+    // Saved presets use "gemini" for Google AI Studio only. Vertex AI has a separate host route.
     gemini: {
-        id: 'gemini', label: 'Gemini', baseUrl: 'https://generativelanguage.googleapis.com', lukerSource: 'makersuite',
+        id: 'gemini', label: 'Google AI Studio', baseUrl: 'https://generativelanguage.googleapis.com', lukerSource: 'makersuite',
         compatibleUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
-        protocol: 'Gemini · generateContent', nativeProtocol: 'generateContent', jsonOutput: true, canGenerate: true,
+        apiName: 'Gemini Developer API', protocol: 'generateContent', nativeProtocol: 'generateContent', jsonOutput: true, canGenerate: true,
     },
     anthropic: {
         id: 'anthropic', label: 'Anthropic', baseUrl: 'https://api.anthropic.com/v1', lukerSource: 'claude',
-        protocol: 'Anthropic · Messages', nativeProtocol: 'messages', canGenerate: true,
+        apiName: 'Claude API', protocol: 'Messages', nativeProtocol: 'messages', canGenerate: true,
     },
 };
 
@@ -42,7 +43,9 @@ export function getAiProviderIssue(providerId, model) {
     const provider = getAiProvider(providerId);
     const id = normalizeAiModelId(providerId, model);
     // Luker interpolates the Gemini ID directly into the generateContent URL.
-    if (providerId === 'gemini' && model && !/^[a-z0-9][a-z0-9._-]*$/i.test(id)) return 'Gemini 模型 ID 无效，请重新选择模型。';
+    if (providerId === 'gemini' && model && !/^[a-z0-9][a-z0-9._-]*$/i.test(id)) {
+        return provider.label + ' 的模型 ID 无效，请重新选择模型。';
+    }
     if ((providerId === 'openai' || providerId === 'gemini')
         && /(^|-)(embedding|whisper|tts|transcribe|image|imagen|dall-e|realtime|moderation|sora|veo|audio|live|lyria|instruct|codex|deep-research)(-|$)/i.test(id)) {
         return provider.label + ' 模板需要支持对话的文本模型。';

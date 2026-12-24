@@ -199,6 +199,29 @@ test('legacy connections stay custom even on official domains and API presets ke
     assert.equal(Object.hasOwn(getCurrentPresetAiRewriteSettings(apiPresets.official), 'providerId'), false);
 });
 
+test('saved gemini connections stay on Google AI Studio and never reuse a Vertex AI endpoint key', () => {
+    const baseUrl = 'https://generativelanguage.googleapis.com';
+    const saved = { providerId: 'gemini', baseUrl, model: 'gemini-2.5-flash', apiKey: 'fixture' };
+    const vertex = { ...saved, baseUrl: 'https://us-central1-aiplatform.googleapis.com' };
+    const settings = structuredClone(defaultSettings);
+    settings.aiRewrite = { ...saved, apiPresets: { saved, vertex, custom: { ...vertex, providerId: 'custom' } } };
+    initAppContext({ extension_settings: { [extensionName]: settings } });
+    ensureSettingsShape();
+    const { apiPresets } = settings.aiRewrite;
+    for (const ai of [settings.aiRewrite, apiPresets.saved]) {
+        assert.equal(ai.providerId, 'gemini');
+        assert.equal(ai.baseUrl, baseUrl);
+        assert.equal(ai.apiKey, saved.apiKey);
+        assert.equal(ai.model, saved.model);
+    }
+    assert.equal(apiPresets.vertex.apiKey, '');
+    assert.throws(() => buildAiRewriteGenerateRawConfig('P', vertex), /API Key/);
+    assert.equal(apiPresets.custom.providerId, 'custom');
+    assert.equal(apiPresets.custom.baseUrl, vertex.baseUrl);
+    assert.equal(apiPresets.custom.apiKey, vertex.apiKey);
+    assert.match(formatAiSamplingPreview({ ...saved, model: 'gemini-live-flash' }), /Google AI Studio.*文本模型/u);
+});
+
 test('connection snapshots bind the provider, endpoint and key without passing extra fields to the helper', () => {
     const ai = { ...connection, providerId: 'deepseek', baseUrl: 'https://api.deepseek.com', apiKey: ' fixture ' };
     const { aiSettings } = snapshotAiRewriteTaskSettings({}, ai);

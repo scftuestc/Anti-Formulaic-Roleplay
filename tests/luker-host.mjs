@@ -392,7 +392,10 @@ test('provider changes require approval to clear connection inputs and leave bot
     const select = ui.field('#blai-ai-provider');
     const url = ui.field('#blai-ai-base-url');
     const key = ui.field('#blai-ai-api-key');
-    assert.deepEqual(select.options.map(option => option.value), ['custom', 'deepseek', 'openai', 'gemini', 'anthropic']);
+    assert.deepEqual(select.options.map(({ value, text }) => [value, text]), [
+        ['custom', '自定义'], ['deepseek', 'DeepSeek'], ['openai', 'OpenAI'],
+        ['gemini', 'Google AI Studio'], ['anthropic', 'Anthropic'],
+    ]);
     assert.equal(select.value, 'custom');
     assert.equal(url.readOnly, false);
     ui.input('#blai-ai-temperature', '0.8');
@@ -430,10 +433,9 @@ test('provider changes require approval to clear connection inputs and leave bot
     ui.input('#blai-ai-base-url', 'https://other.invalid', 'change');
     assert.equal(settings.aiRewrite.baseUrl, officialUrl);
     assert.equal(url.value, officialUrl);
-    for (const id of ['gemini', 'anthropic']) {
+    for (const [id, api] of [['gemini', 'Gemini Developer API'], ['anthropic', 'Claude API']]) {
         await ui.input('#blai-ai-provider', id, 'change');
-        assert.match(ui.field('#blai-ai-provider-protocol').text, /兼容.*对话补全/u);
-        assert.doesNotMatch(select.options.find(option => option.value === id).text, /仅拉取/u);
+        assert.ok(ui.field('#blai-ai-provider-protocol').text.startsWith(api + ' · OpenAI 兼容对话补全'));
         assert.equal(ui.field('.blai-ai-json-option').hidden, id === 'anthropic');
     }
     await ui.input('#blai-ai-provider', 'custom', 'change');
@@ -546,13 +548,18 @@ test('Luker templates leave model choice explicit, preserve manual input on an e
     assert.equal(settings.aiRewrite.model, 'first');
 });
 
-test('Luker templates show native protocols, normalize manual Gemini IDs and restore JSON selection', async t => {
+test('Luker identifies the direct API separately from the provider and restores Google AI Studio presets', async t => {
     const { host, settings } = installFakeHost();
     const reads = installRewriteHost(t, { luker: true }, host);
     t.after(installGlobals({ prompt: () => 'gem' }));
     const ui = bindModelSettings(t);
+    const protocol = ui.field('#blai-ai-provider-protocol');
+    await ui.input('#blai-ai-provider', 'deepseek', 'change');
+    assert.match(protocol.text, /^DeepSeek API .*OpenAI 兼容对话补全/u);
+    await ui.input('#blai-ai-provider', 'openai', 'change');
+    assert.match(protocol.text, /^OpenAI API .*对话补全/u);
     await ui.input('#blai-ai-provider', 'gemini', 'change');
-    assert.match(ui.field('#blai-ai-provider-protocol').text, /generateContent/);
+    assert.match(protocol.text, /^Gemini Developer API .*generateContent/u);
     ui.input('#blai-ai-model-manual', 'models/gemini-2.5-flash', 'change');
     ui.input('#blai-ai-json-mode', 'prompt', 'change');
     await ui.click('#blai-ai-api-preset-new');
@@ -560,9 +567,13 @@ test('Luker templates show native protocols, normalize manual Gemini IDs and res
     const switching = ui.input('#blai-ai-provider', 'anthropic', 'change');
     ui.click('#blai-risk-confirm-ok');
     await switching;
-    assert.match(ui.field('#blai-ai-provider-protocol').text, /Messages.*提示词/u);
+    assert.match(protocol.text, /^Claude API .*Messages.*提示词/u);
     assert.equal(ui.field('.blai-ai-json-option').hidden, true);
     await ui.input('#blai-ai-api-preset', 'gem', 'change');
+    assert.equal(ui.field('#blai-ai-provider').selectedOptions[0].text, 'Google AI Studio');
+    assert.equal(ui.field('#blai-ai-base-url').value, 'https://generativelanguage.googleapis.com');
+    assert.equal(settings.aiRewrite.providerId, 'gemini');
+    assert.match(protocol.text, /^Gemini Developer API .*generateContent/u);
     assert.equal(ui.field('#blai-ai-json-mode').value, 'prompt');
     assert.equal(ui.field('.blai-ai-json-option').hidden, false);
     assert.equal(reads(), 0);
