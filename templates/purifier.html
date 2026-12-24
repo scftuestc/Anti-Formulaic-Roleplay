@@ -420,37 +420,35 @@
                     </section>
                     <section class="page-panel" data-page="tools">
                         <div class="blai-tools-page">
-                            <section class="blai-tools-section" aria-labelledby="blai-tools-binding-title">
-                                <header class="blai-tools-section-header blai-tools-binding-header">
-                                    <div>
-                                        <h2 id="blai-tools-binding-title">规则集绑定</h2>
-                                        <div class="blai-tools-header-description">
-                                            <p>配置角色或对话补全预设使用的规则集。</p>
-                                            <span class="blai-tools-warning-badge"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i>角色与补全互斥</span>
-                                        </div>
-                                    </div>
+                            <section class="blai-tools-section blai-tools-bindings" aria-labelledby="blai-tools-binding-title">
+                                <header class="blai-tools-section-header">
+                                    <h2 id="blai-tools-binding-title">规则集绑定</h2>
+                                    <span class="blai-tools-meta">当前规则集 <strong id="blai-tools-active-preset">临时规则</strong></span>
                                 </header>
-
-                                <div class="blai-tools-binding-list" aria-label="规则集绑定层级">
+                                <div class="blai-tools-binding-list">
                                     <div class="blai-tools-binding-item">
                                         <div class="blai-tools-binding-row">
                                             <button type="button" class="blai-tools-binding-main-action" id="blai-default-toggle">
+                                                <i class="fas fa-globe" aria-hidden="true"></i>
                                                 <span class="blai-tools-binding-copy">
-                                                    <span class="blai-tools-binding-title"><span class="blai-tools-binding-icon" aria-hidden="true"><i class="fas fa-globe"></i></span><strong>全局默认规则集</strong></span>
-                                                    <span class="blai-tools-binding-value"><span class="blai-tools-binding-description">作为未命中角色或补全绑定时的默认规则集。</span><span class="blai-tools-binding-current-value">当前设置：<strong id="blai-tools-global-preset">无</strong></span></span>
+                                                    <strong>全局默认规则集</strong>
+                                                    <span id="blai-tools-global-preset">当前默认：无</span>
                                                 </span>
+                                                <span class="blai-tools-binding-action" id="blai-tools-default-action">设为默认</span>
                                             </button>
                                         </div>
                                     </div>
                                     <div class="blai-tools-binding-item">
                                         <div class="blai-tools-binding-row">
                                             <button type="button" class="blai-tools-binding-main-action" id="blai-bind-current-character">
+                                                <i class="fas fa-user" aria-hidden="true"></i>
                                                 <span class="blai-tools-binding-copy">
-                                                    <span class="blai-tools-binding-title"><span class="blai-tools-binding-icon" aria-hidden="true"><i class="fas fa-user"></i></span><strong>当前角色</strong></span>
-                                                    <span class="blai-tools-binding-value"><span class="blai-tools-binding-context-value">当前角色：<strong id="blai-tools-character-context">无</strong></span><span class="blai-tools-binding-current-value">当前绑定：<strong id="blai-tools-character-binding">未绑定</strong></span></span>
+                                                    <strong>当前角色</strong>
+                                                    <span id="blai-tools-character-context">尚未选择角色</span>
                                                 </span>
+                                                <span class="blai-tools-binding-action" id="blai-tools-character-action">绑定</span>
                                             </button>
-                                            <button type="button" class="blai-tools-binding-disclosure" data-blai-binding-disclosure aria-expanded="false" aria-controls="blai-tools-character-detail" aria-label="展开当前角色详情"><i class="fas fa-chevron-down" aria-hidden="true"></i></button>
+                                            <button type="button" class="blai-tools-binding-disclosure" data-blai-binding-disclosure aria-expanded="false" aria-controls="blai-tools-character-detail" aria-label="当前角色绑定详情"><i class="fas fa-chevron-down" aria-hidden="true"></i></button>
                                         </div>
                                         <div id="blai-tools-character-detail" class="blai-tools-binding-detail" hidden>
                                             <div id="blai-tools-character-detail-list" class="blai-tools-binding-detail-list"></div>
@@ -459,18 +457,21 @@
                                     <div class="blai-tools-binding-item">
                                         <div class="blai-tools-binding-row">
                                             <button type="button" class="blai-tools-binding-main-action" id="blai-bind-current-chat-preset">
+                                                <i class="fas fa-comments" aria-hidden="true"></i>
                                                 <span class="blai-tools-binding-copy">
-                                                    <span class="blai-tools-binding-title"><span class="blai-tools-binding-icon" aria-hidden="true"><i class="fas fa-comments"></i></span><strong>对话补全预设</strong></span>
-                                                    <span class="blai-tools-binding-value"><span class="blai-tools-binding-context-value">当前补全预设：<strong id="blai-tools-chat-context">无</strong></span><span class="blai-tools-binding-current-value">当前绑定：<strong id="blai-tools-chat-binding">未绑定</strong></span></span>
+                                                    <strong>对话补全预设</strong>
+                                                    <span id="blai-tools-chat-context">尚未选择补全预设</span>
                                                 </span>
+                                                <span class="blai-tools-binding-action" id="blai-tools-chat-action">绑定</span>
                                             </button>
-                                            <button type="button" class="blai-tools-binding-disclosure" data-blai-binding-disclosure aria-expanded="false" aria-controls="blai-tools-chat-detail" aria-label="展开对话补全预设详情"><i class="fas fa-chevron-down" aria-hidden="true"></i></button>
+                                            <button type="button" class="blai-tools-binding-disclosure" data-blai-binding-disclosure aria-expanded="false" aria-controls="blai-tools-chat-detail" aria-label="对话补全预设绑定详情"><i class="fas fa-chevron-down" aria-hidden="true"></i></button>
                                         </div>
                                         <div id="blai-tools-chat-detail" class="blai-tools-binding-detail" hidden>
                                             <div id="blai-tools-chat-detail-list" class="blai-tools-binding-detail-list"></div>
                                         </div>
                                     </div>
                                 </div>
+                                <p class="blai-tools-binding-note"><i class="fas fa-circle-info" aria-hidden="true"></i>同一规则集不能同时绑定角色和对话补全预设。</p>
                             </section>
 
                             <section class="blai-tools-section" aria-labelledby="blai-tools-integration-title">

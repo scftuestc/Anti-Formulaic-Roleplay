@@ -1,6 +1,6 @@
 # 当前架构与领域契约
 
-> 类型：手册 | 状态：current | 最后核对：2026-12-24 | 适用：本文所在分支
+> 类型：手册 | 状态：current | 最后核对：2026-12-25 | 适用：本文所在分支
 
 按[修改导航](#修改导航)查 owner、陷阱、契约和测试。以源码与可执行测试为准。
 
@@ -195,7 +195,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/presets/application.js` | 应用规则和提示词，统一刷新工具栏与卡片。自动绑定保护见 P-20 | `applyPresetByName`、`applyCharacterPresetBinding`、`refreshPresetUI` |
 | `src/presets/model.js` | 规则集序列化、提示词归一、规则和提示词快照比较、导入格式兼容 | `buildPresetEntry`、`hasPresetContentChanges`、`normalizePresetAiRewriteSettings`、`applyPresetAiSettings` |
 | `src/presets/events.js` | 管理规则集与绑定，保存按钮和关闭前确认共用保存流程 | `bindPresetEvents`、`saveCurrentPreset` |
-| `src/presets/view.js` | 同步按钮和未保存提示。只改提示词可复用规则比较，切换或放弃前复核 | `syncPresetSaveStateUI`、`updateToolbarUI`、`refreshCharacterBindingUI` |
+| `src/presets/view.js` | 同步按钮、未保存提示和设置页绑定状态。按当前规则集与实际绑定的关系区分绑定、改绑和已绑定。只改提示词可复用规则比较，切换或放弃前复核 | `syncPresetSaveStateUI`、`updateToolbarUI`、`refreshCharacterBindingUI` |
 | `src/presets/builtin.js` | 内置默认预设身份、构造、补建与删除/重命名保护 | `builtinPresetName`、`buildBuiltinPresetEntry`、`ensureBuiltinPreset`、`isBuiltinPreset`、`getPresetMutationBlockReason` |
 | `src/presets/builtinPrompt.js` | 默认规则集附加约束，供预设构造和旧版提示词识别共用 | `withBuiltinPresetConstraints` |
 | `src/presets/builtinRules.js` | 由 `rule set/Default rule set.json` 生成的内置规则与提示词协议版本，不手改 | `builtinDefaultRules`、`builtinDefaultAiRewrite` |

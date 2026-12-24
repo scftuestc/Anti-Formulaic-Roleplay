@@ -158,6 +158,20 @@ test('settings use one responsive grid in reading order with diagnostics spannin
     assert.doesNotMatch(toolsCss, /font-size:\s*(?:calc\()?9px/u);
 });
 
+test('binding actions and disclosure buttons remain separate, with the active ruleset in view', () => {
+    assert.match(markup, /当前规则集\s*<strong id="blai-tools-active-preset"/u);
+    assert.match(markup, /同一规则集不能同时绑定角色和对话补全预设/u);
+    for (const target of ['character', 'chat']) {
+        const id = 'blai-tools-' + target;
+        const button = markup.match(new RegExp('<button [^>]*id="blai-bind-current-' + target + '[^"]*">([\\s\\S]*?)</button>'))?.[1];
+        assert.ok(button?.includes(id + '-context') && button.includes(id + '-action'));
+        assert.ok(markup.includes('aria-controls="' + id + '-detail"'));
+        assert.ok(markup.includes('id="' + id + '-detail" class="blai-tools-binding-detail" hidden'));
+    }
+    assert.match(toolsCss, /\.blai-tools-binding-copy\s*\{[^}]*overflow-wrap:\s*anywhere/u);
+    assert.match(toolsCss, /#blai-default-toggle\s*\{[^}]*flex-wrap:\s*wrap/u);
+});
+
 test('mobile tools stack cleanup and diagnostics buttons below their descriptions', () => {
     const rows = markup.matchAll(/<div class="[^"]*\bblai-tools-action-row\b[^"]*">\s*<div[^>]*>[\s\S]*?<\/div>\s*<button id="([^"]+)"/gu);
     const actions = Array.from(rows, match => match[1]);

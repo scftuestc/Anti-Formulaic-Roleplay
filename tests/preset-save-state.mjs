@@ -241,6 +241,9 @@ function installBindingActions(t, active) {
     const register = (selector, attrs = {}) => nodes.set(selector, { attrs, classes: new Set(), props: {} });
     for (const selector of [presetSelect, mutationButtons, '#blai-home-rule-grid', '#blai-ai-prompt',
         '#blai-default-toggle', '#blai-bind-current-character', '#blai-bind-current-chat-preset']) register(selector);
+    for (const id of ['active-preset', 'global-preset', 'default-action', 'character-context', 'character-action', 'chat-context', 'chat-action']) {
+        register('#blai-tools-' + id);
+    }
     presetView.updateToolbarUI();
     const toggle = action => trigger('#blai-bind-current-' + action);
     return { settings, nodes, toggle, trigger };
@@ -275,16 +278,43 @@ test('native binding controls reflect default changes and disable unavailable ac
     trigger('#blai-default-toggle');
     assert.equal(settings.defaultPreset, 'Active');
     assert.equal(button.attrs['aria-pressed'], 'true');
+    assert.equal(nodes.get('#blai-tools-default-action').text, '已设为默认');
     trigger('#blai-default-toggle');
     assert.equal(settings.defaultPreset, '');
     assert.equal(button.attrs['aria-pressed'], 'false');
+    assert.equal(nodes.get('#blai-tools-default-action').text, '设为默认');
     settings.activePreset = '';
     presetView.refreshCharacterBindingUI();
+    assert.equal(nodes.get('#blai-tools-active-preset').text, '临时规则');
     for (const id of ['#blai-default-toggle', '#blai-bind-current-character', '#blai-bind-current-chat-preset']) {
         assert.equal(nodes.get(id).props.disabled, true);
         assert.equal(nodes.get(id).attrs['aria-pressed'], 'false');
         assert.match(nodes.get(id).attrs.title, /选择.*规则集/u);
     }
+});
+
+test('binding rows distinguish an existing assignment from the active ruleset and refresh on fallback', async t => {
+    const { settings, nodes, toggle } = installBindingActions(t, 'Active');
+    const text = id => nodes.get('#blai-tools-' + id).text;
+    settings.defaultPreset = 'Other';
+    presetView.refreshCharacterBindingUI();
+    assert.equal(text('active-preset'), 'Active');
+    assert.match(text('global-preset'), /Other/u);
+    assert.equal(text('default-action'), '设为默认');
+    assert.equal(text('character-action'), '已绑定');
+    assert.match(text('character-context'), /Fixture.*Active/u);
+    assert.equal(text('chat-action'), '改绑');
+    assert.match(text('chat-context'), /Completion.*Other/u);
+    await toggle('character');
+    assert.equal(text('active-preset'), 'Other');
+    assert.equal(text('default-action'), '已设为默认');
+    assert.equal(text('character-action'), '绑定');
+    assert.match(text('character-context'), /Fixture.*未绑定/u);
+    assert.equal(text('chat-action'), '已绑定');
+    document.querySelector('#settings_preset_openai').selectedIndex = -1;
+    presetView.refreshCharacterBindingUI();
+    assert.equal(nodes.get('#blai-bind-current-chat-preset').props.disabled, true);
+    assert.match(text('chat-context'), /未选择/u);
 });
 
 test('removing the completion binding leaves a simultaneous character binding intact', async t => {

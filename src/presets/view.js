@@ -53,14 +53,19 @@ export function refreshCharacterBindingUI() {
     const isChatPresetBound = !!(chatCompletionPresetName && activePreset && currentChatBound === activePreset);
     const roleBindingWillSwitchFromChatPreset = !!(activePreset && activeUsage.hasChatCompletionPresetBindings && !isCharacterBound);
     const chatPresetBindingWillSwitchFromRole = !!(activePreset && activeUsage.hasCharacterBindings && !isChatPresetBound);
-    $('#blai-tools-global-preset').text(settings.defaultPreset || '无');
-    $('#blai-tools-character-context').text(context.key ? context.name : '无');
-    $('#blai-tools-character-binding').text(currentBound || '未绑定');
-    $('#blai-tools-chat-context').text(chatCompletionPresetName || '无');
-    $('#blai-tools-chat-binding').text(currentChatBound || '未绑定');
-    $('#blai-tools-global-preset').closest('.blai-tools-binding-item').toggleClass('is-bound', !!settings.defaultPreset);
-    $('#blai-tools-character-binding').closest('.blai-tools-binding-item').toggleClass('is-bound', !!currentBound);
-    $('#blai-tools-chat-binding').closest('.blai-tools-binding-item').toggleClass('is-bound', !!currentChatBound);
+    $('#blai-tools-active-preset').text(activePreset || '临时规则');
+    $('#blai-tools-global-preset').text(isDefaultActive
+        ? '未命中其他绑定时使用'
+        : `当前默认：${settings.defaultPreset || '无'}`);
+    $('#blai-tools-default-action').text(isDefaultActive ? '已设为默认' : '设为默认');
+
+    function showBinding(target, name, bound, isActive, emptyText) {
+        $(`#blai-tools-${target}-context`).text(name ? `${name} · ${bound || '未绑定'}` : emptyText);
+        $(`#blai-tools-${target}-action`).text(isActive ? '已绑定' : bound ? '改绑' : '绑定');
+    }
+    showBinding('character', context.key && context.name, currentBound, isCharacterBound, '尚未选择角色');
+    showBinding('chat', chatCompletionPresetName, currentChatBound, isChatPresetBound, '尚未选择补全预设');
+
     const renderInspectionRows = (selector, entries, emptyText) => {
         const $list = $(selector).empty();
         if (!entries.length) {

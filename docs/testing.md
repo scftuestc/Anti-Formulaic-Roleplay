@@ -103,7 +103,7 @@ node --test tests/persistence.mjs
 | [theme-surfaces.mjs](../tests/theme-surfaces.mjs) | 自动主题背景与弹窗不透明、`[hidden]` 优先级、人设按钮配色回退 |
 | [theme.mjs](../tests/theme.mjs) | 主题非法值归一、现有 surface 投影、切换循环与保存次数、迁移确认前的启动主题应用 |
 | [rules-focus.mjs](../tests/rules-focus.mjs) | 新增规则的滚动与高亮、复选框定位与键盘焦点、批量选择框显隐 |
-| [ui-markup.mjs](../tests/ui-markup.mjs) | 提示词与参数说明、ARIA 和键盘焦点、弹窗滚动锁、设置页分区顺序与字号控件换行、移动导航与安全区、旧控件移除 |
+| [ui-markup.mjs](../tests/ui-markup.mjs) | 提示词与参数说明、ARIA 和键盘焦点、弹窗滚动锁、设置页分区顺序、独立的绑定和详情按钮、字号控件换行、移动导航与安全区、旧控件移除 |
 | [ui-layers.mjs](../tests/ui-layers.mjs) | 弹窗、风险确认、导览与 toast 层级，功能和响应式样式不得覆盖根层级 |
 | [ui-flows.mjs](../tests/ui-flows.mjs) | 规则批量操作与转移、子规则草稿、搜索与编辑保存、返回焦点、快捷键隔离、嵌套 Esc 和 Luker 返回、并发确认与关闭清理 |
 | [guided-tour.mjs](../tests/guided-tour.mjs) | 主界面与深度清理导览文案、Esc 与 Luker 返回协调、首次已读状态和焦点恢复 |
@@ -117,7 +117,7 @@ node --test tests/persistence.mjs
 | [legacy-maintenance.mjs](../tests/legacy-maintenance.mjs) | 确认与取消、历史模板与停用副本、嵌套文件夹、同 ID 修改保护、并发编辑、写后重读、部分失败与无法核实、设置页绑定 |
 | [diff-button-live.mjs](../tests/diff-button-live.mjs) | 聊天输入框与组合输入保护、光标选区、DOM 重建和按钮投影、键盘访问、渲染不改正文、编辑后清缓存 |
 | [presets.mjs](../tests/presets.mjs) | 规则集与 API 参数隔离、旧参数移除与提示词继承、Gemini 温度迁移、自动绑定时具名保存与临时草稿保护、确认失效 |
-| [preset-save-state.mjs](../tests/preset-save-state.mjs) | 未保存提示与 AI 计数、提示词比较、临时规则另存、新建确认、角色与补全预设解绑回退、切换期间防误操作 |
+| [preset-save-state.mjs](../tests/preset-save-state.mjs) | 未保存提示与 AI 计数、提示词比较、临时规则另存、新建确认、当前规则集与绑定状态、角色与补全预设解绑回退、切换期间防误操作 |
 | [builtin-preset.mjs](../tests/builtin-preset.mjs) | 内置数据同步、XML 正则与否定保护、京味及古风等可选规则的幂等性、新装与补建、删除和重命名保护 |
 | [settings-cleanup.mjs](../tests/settings-cleanup.mjs) | 已移除的中文变体设置字段和 OpenCC 词典本地缓存的清理 |
 | [docs-integrity.mjs](../tests/docs-integrity.mjs) | 文档结构、导航和测试清单，检查范围见[文档校验](README.md#校验) |
@@ -189,7 +189,7 @@ node --test tests/persistence.mjs
 | UI | 桌面/移动、auto/明/暗主题与不透明弹层、并发确认逐项操作和关闭清理、嵌套风险确认/toast 遮挡、双字号、Esc/焦点恢复/滚动锁、减少动效 |
 | 插件快捷键 | 两宿主聊天框保留草稿，在插件内按 Ctrl/Alt+Enter 和方向键，核对无发送、续写、重生成或 Swipe。验证组合输入、普通 Enter、提示词 Ctrl/Cmd+S、楼层数滑块 Esc、导览及嵌套弹窗逐层关闭、未保存提示和关闭后的聊天快捷键 |
 | Luker 移动端返回 | 在安卓和鸿蒙客户端排除全屏和网页后退的优先处理后，依次退出导览、确认框、工作区和主窗口。核对聊天未关闭、深度清理任务未被终止、未保存提示有效，随后返回由宿主处理 |
-| 规则集绑定 | 规则页和导览导入、新建、重命名、导出、内置删除保护。提示词普通/全屏编辑及还原、未保存提示、批量与单项 AI 计数。角色和补全分别绑定、解绑，核对独立回退、卡片、提示词和操作按钮。临时预览取消或放弃，确认中切换到同目标角色须使旧确认失效 |
+| 规则集绑定 | 规则页和导览导入、新建、重命名、导出、内置删除保护。提示词普通/全屏编辑及还原、未保存提示、批量与单项 AI 计数。角色和补全分别绑定、改绑、解绑，核对独立回退、卡片、提示词和操作按钮。展开箭头只查看详情。无角色时仍可查看绑定列表，长名称能换行。临时预览取消或放弃，确认中切换到同目标角色须使旧确认失效 |
 | 规则开关与键盘操作 | 长列表滚动后点击组名、开关、批选及子规则，顶栏和列表不跳动。Tab 可达开关与子规则，仅批量模式可达选择框。空格切换后焦点留在原处，取消编辑不改原规则 |
 | 条件显示和主题 | 窄屏无模型列表时仅显示手填框，切换子规则模式时隐藏无关字段。分别在两宿主的明暗主题下检查人设保护按钮启停时的文字和边框 |
 | 主窗口导航 | 两宿主分别以 100% 和 160% 字号检查。窄屏底栏避开系统手势区，软键盘开合后主窗口跟随宿主高度。横屏 844×390 和更矮的窗口可滚动侧栏进入设置页，内容避开屏幕缺口 |
