@@ -12,7 +12,7 @@ import { formatAiSamplingPreview } from './samplingPreview.js';
 import { normalizeAiApiPresetEntry, syncAiApiPresetLabel } from './apiPresets.js';
 import { bindAiApiPresetEvents, syncAiApiPresetSelect } from './apiPresetEvents.js';
 import { resetAiApiCheckState, runAiModelsHealthCheck, syncAiModelControl } from './modelList.js';
-import { aiProviders, getAiProvider, getAiProviderIssue, getDeepSeekModes, resolveAiEndpoint, snapshotAiConnection } from './providers.js';
+import { aiProviders, getAiProvider, getAiProviderIssue, getAiProviderModes, resolveAiEndpoint, snapshotAiConnection } from './providers.js';
 import { parseAiRequestOptions } from './requestOptions.js';
 
 const apiPresetKeys = new Set(Object.keys(normalizeAiApiPresetEntry(defaultAiRewriteSettings)));
@@ -67,6 +67,7 @@ export function bindAiSettingsEvents() {
         const provider = getAiProvider(aiSettings.providerId);
         $('#blai-ai-provider').val(provider.id);
         $('.blai-ai-deepseek-option').prop('hidden', provider.id !== 'deepseek');
+        $('.blai-ai-json-option').prop('hidden', !provider.jsonOutput);
         $('#blai-ai-thinking-mode').val(aiSettings.thinkingMode);
         $('#blai-ai-json-mode').val(aiSettings.jsonMode);
         $('#blai-ai-streaming-enabled').prop('checked', aiSettings.streamingEnabled);
@@ -189,9 +190,9 @@ export function bindAiSettingsEvents() {
 
     $(document).off('change', '#blai-ai-thinking-mode, #blai-ai-json-mode').on('change', '#blai-ai-thinking-mode, #blai-ai-json-mode', function() {
         const { providerId } = settings.aiRewrite;
-        if (providerId !== 'deepseek') return;
         const key = this.id === 'blai-ai-thinking-mode' ? 'thinkingMode' : 'jsonMode';
-        updateAiRewriteSetting(key, getDeepSeekModes({ providerId, [key]: $(this).val() })[key]);
+        if (key === 'thinkingMode' ? providerId !== 'deepseek' : !getAiProvider(providerId).jsonOutput) return;
+        updateAiRewriteSetting(key, getAiProviderModes({ providerId, [key]: $(this).val() })[key]);
     });
 
     $(document).off('input change', '#blai-ai-excluded-parameters, #blai-ai-additional-parameters').on('input change', '#blai-ai-excluded-parameters, #blai-ai-additional-parameters', function() {

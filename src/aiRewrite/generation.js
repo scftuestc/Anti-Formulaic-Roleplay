@@ -3,7 +3,7 @@ import { normalizeAiSamplingSettings } from '../settings/defaults.js';
 import { logger } from '../log.js';
 import { recordAiRewriteDebug, safeAiRequestError } from './debug.js';
 import { parseAiRequestOptions } from './requestOptions.js';
-import { getAiProviderIssue, resolveAiEndpoint } from './providers.js';
+import { getAiProvider, getAiProviderIssue, resolveAiEndpoint } from './providers.js';
 import { applyProviderOptions } from './providerOptions.js';
 import { AiProxyResponseError, aiRewriteProxyEndpoint, buildAiRewriteProxyBody, hasRuleRouter, requestAiRewriteViaProxy } from './isolatedRequest.js';
 import { isLukerHost } from '../integrations/luker.js';
@@ -48,12 +48,18 @@ export function buildAiRewriteGenerateRawConfig(prompt, aiSettings = {}, generat
     const providerIssue = getAiProviderIssue(providerId);
     if (providerIssue) throw new Error(providerIssue);
     if (providerId !== 'custom' && !apiKey) throw new Error('请为当前供应商填写 API Key。');
+    const parameters = buildAiRequestParameters(aiSettings);
+    const apiurl = parameters.source === 'custom' ? getAiProvider(providerId).compatibleUrl || baseUrl : baseUrl;
+    // TavernHelper otherwise merges this key into the main chat's custom headers.
+    if (providerId !== 'custom' && parameters.source === 'custom') {
+        parameters.custom_include_headers = { Authorization: `Bearer ${apiKey}` };
+    }
     return {
         generation_id: String(generationId || ''),
         ordered_prompts: [{ role: 'user', content: String(prompt ?? '') }],
         should_stream: aiSettings.streamingEnabled === true,
         should_silence: true,
-        custom_api: { apiurl: baseUrl, key: apiKey, ...buildAiRequestParameters(aiSettings) },
+        custom_api: { apiurl, key: apiKey, ...parameters },
     };
 }
 

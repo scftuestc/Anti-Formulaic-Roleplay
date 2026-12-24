@@ -5,15 +5,15 @@ export const aiProviders = {
     },
     deepseek: {
         id: 'deepseek', label: 'DeepSeek', baseUrl: 'https://api.deepseek.com', lukerSource: 'deepseek',
-        protocol: 'OpenAI 兼容 · 对话补全', canGenerate: true,
+        protocol: 'OpenAI 兼容 · 对话补全', jsonOutput: true, canGenerate: true,
     },
     openai: {
         id: 'openai', label: 'OpenAI', baseUrl: 'https://api.openai.com/v1', lukerSource: 'openai',
-        protocol: 'OpenAI · 对话补全', canGenerate: true,
+        protocol: 'OpenAI · 对话补全', jsonOutput: true, canGenerate: true,
     },
     gemini: {
         id: 'gemini', label: 'Gemini', baseUrl: 'https://generativelanguage.googleapis.com', lukerSource: 'makersuite',
-        helperModelUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
+        compatibleUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
         protocol: 'Gemini · generateContent', canGenerate: false,
     },
     anthropic: {
@@ -47,18 +47,18 @@ export function resolveAiEndpoint({ providerId, baseUrl, apiKey } = {}) {
 
 export const deepSeekThinkingModes = ['off', 'low', 'high', 'max'];
 
-export function getDeepSeekModes(settings) {
-    const enabled = settings.providerId === 'deepseek';
+export function getAiProviderModes(settings) {
+    const provider = getAiProvider(settings.providerId);
     return {
-        thinkingMode: enabled && deepSeekThinkingModes.includes(settings.thinkingMode) ? settings.thinkingMode : 'off',
-        jsonMode: enabled && settings.jsonMode === 'prompt' ? 'prompt' : 'json_object',
+        thinkingMode: provider.id === 'deepseek' && deepSeekThinkingModes.includes(settings.thinkingMode) ? settings.thinkingMode : 'off',
+        jsonMode: (provider.jsonOutput && settings.jsonMode === 'prompt') ? 'prompt' : 'json_object',
     };
 }
 
 export function snapshotAiConnection(settings = {}) {
     return {
         ...resolveAiEndpoint(settings),
-        ...getDeepSeekModes(settings),
+        ...getAiProviderModes(settings),
         preferStableBatch: settings.providerId === 'deepseek' && settings.preferStableBatch === true,
         model: String(settings.model || '').trim(),
         excludedParameters: String(settings.excludedParameters || ''),

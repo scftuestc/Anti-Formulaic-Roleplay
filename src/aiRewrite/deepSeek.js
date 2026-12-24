@@ -1,9 +1,6 @@
 // Only the official template uses this policy. Luker translates reasoning_effort
 // into the two upstream fields, while the custom transport must supply both itself.
-import { getDeepSeekModes } from './providers.js';
-
-export function applyDeepSeekOptions(api, settings, excluded) {
-    const { thinkingMode, jsonMode } = getDeepSeekModes(settings);
+export function applyDeepSeekOptions(api, excluded, { thinkingMode, jsonMode }) {
     const thinking = thinkingMode !== 'off';
     const extra = api.custom_include_body;
     for (const field of ['thinking', 'reasoning_effort', 'response_format']) {

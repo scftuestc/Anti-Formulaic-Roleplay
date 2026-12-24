@@ -100,7 +100,7 @@ export async function runAiModelsHealthCheck(settings) {
     try {
         const options = usesNativeModelList
             ? await requestAiModelListViaProxy(connection)
-            : await tavernHelper.getModelList({ apiurl: getAiProvider(providerId).helperModelUrl || apiurl, key });
+            : await tavernHelper.getModelList({ apiurl: getAiProvider(providerId).compatibleUrl || apiurl, key });
         if (!isCurrentCheck()) return false;
         const modelIds = normalizeAiModelOptions(options, providerId);
         if (!modelIds.length) {

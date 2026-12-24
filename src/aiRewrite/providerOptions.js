@@ -1,5 +1,5 @@
 /** Owns official template parameter filtering before preview, batching and generation. */
-import { getAiProvider } from './providers.js';
+import { getAiProvider, getAiProviderModes } from './providers.js';
 import { applyDeepSeekOptions } from './deepSeek.js';
 
 function applyOpenAiOptions(api, excluded) {
@@ -22,19 +22,28 @@ function applyOpenAiOptions(api, excluded) {
     return unsupported;
 }
 
+const policies = {
+    deepseek: applyDeepSeekOptions,
+    openai: applyOpenAiOptions,
+};
+
 export function applyProviderOptions(api, settings, native) {
     const provider = getAiProvider(settings.providerId);
     if (provider.id === 'custom' || !provider.canGenerate) return;
     if (native) api.source = provider.lukerSource;
     const excluded = new Set(api.custom_exclude_body);
     const extra = api.custom_include_body;
-    for (const field of ['model', 'messages', 'stream', 'n']) {
+    for (const field of ['model', 'messages', 'contents', 'stream', 'n']) {
         delete extra[field];
         excluded.delete(field);
     }
-    const unsupported = provider.id === 'deepseek'
-        ? applyDeepSeekOptions(api, settings, excluded)
-        : applyOpenAiOptions(api, excluded);
+    const modes = getAiProviderModes(settings);
+    if (modes.jsonMode === 'prompt') {
+        delete extra.response_format;
+        if (!native) excluded.add('response_format');
+    }
+    const unsupported = policies[provider.id](api, excluded, modes);
+    if (excluded.has('max_tokens')) api.max_tokens = 'unset';
     for (const field of unsupported) {
         delete extra[field];
         delete api[field];

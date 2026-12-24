@@ -220,6 +220,16 @@ test('catalog-only templates cannot send a custom chat completion', () => {
     }
 });
 
+test('compatible templates isolate helper headers and respect the saved prompt-only mode', () => {
+    for (const providerId of ['openai', 'deepseek']) {
+        const preset = normalizeAiApiPresetEntry({ providerId, apiKey: 'fixture', model: 'fixture', jsonMode: 'prompt' });
+        const { custom_api: api } = buildAiRewriteGenerateRawConfig('JSON', preset);
+        assert.equal(preset.jsonMode, 'prompt');
+        assert.deepEqual(api.custom_include_headers, { Authorization: 'Bearer fixture' });
+        assert.equal(api.custom_include_body.response_format, undefined);
+    }
+});
+
 test('official model lists skip non-text endpoints and leave custom model IDs alone', () => {
     const models = ['chat-model', 'text-embedding-3-small', 'whisper-1', 'gpt-image-1', 'tts-1', 'gpt-realtime'];
     assert.deepEqual(normalizeAiModelOptions(models, 'openai'), ['chat-model']);
