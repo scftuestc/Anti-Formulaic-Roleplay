@@ -5,6 +5,7 @@ import { getAiConnectionIssue } from './providers.js';
 import { thinkingLabels } from './thinking.js';
 import { resolveCustomProfile } from './customProfile.js';
 import { isQwenSite } from './qwen.js';
+import { glmThinkingPreview } from './glm.js';
 
 const labels = {
     temperature: '温度', top_p: 'Top P', top_k: 'Top K',
@@ -26,7 +27,8 @@ export function formatAiSamplingPreview(aiSettings = {}) {
         const base = getAiRewriteTransport() === 'sillytavern-chat-completions-proxy'
             ? buildAiRewriteProxyBody({ custom_api: api, ordered_prompts: [] }) : api;
         const extra = api.custom_include_body;
-        const profile = aiSettings.providerId === 'custom' ? resolveCustomProfile(aiSettings).id : aiSettings.providerId;
+        const custom = aiSettings.providerId === 'custom' ? resolveCustomProfile(aiSettings) : null;
+        const profile = custom?.id ?? aiSettings.providerId;
         if ((isQwenSite(profile) || profile === 'qwen' || profile === 'zai') && !extra.response_format) parts.push('提示词约束 JSON');
         for (const [field, label] of Object.entries(labels)) {
             if (api.custom_exclude_body?.includes(field)) continue;
@@ -35,8 +37,10 @@ export function formatAiSamplingPreview(aiSettings = {}) {
         }
         if (aiSettings.providerId && aiSettings.providerId !== 'deepseek') {
             const budget = extra.thinking?.budget_tokens;
+            const mode = profile === 'zai'
+                ? glmThinkingPreview(custom?.model ?? api.model, extra.reasoning_effort, thinkingMode) : thinkingMode;
             if (Number.isSafeInteger(budget)) parts.push('思考预算 ' + budget);
-            else if (thinkingMode && thinkingMode !== 'default') parts.push('思考 ' + thinkingLabels[thinkingMode]);
+            else if (mode && mode !== 'default') parts.push('思考 ' + thinkingLabels[mode]);
         }
         return parts.join(' · ');
     } catch (error) {

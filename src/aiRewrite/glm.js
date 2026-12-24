@@ -1,4 +1,6 @@
 // GLM uses Chat Completions on both sites. Model capabilities also apply to custom gateways.
+const glm52 = /^glm-5\.2(?:-|$)/i;
+
 export function glmJsonOutput(model) {
     return /^glm-5\.[34](?:-|$)/i.test(model);
 }
@@ -7,13 +9,22 @@ export function glmThinking(model) {
     if (glmJsonOutput(model)) {
         return { modes: ['default', 'low', 'high', 'max'], help: '此型号始终思考，可调整推理强度。' };
     }
-    if (/^glm-5\.2(?:-|$)/i.test(model)) {
+    if (glm52.test(model)) {
         return { modes: ['default', 'none', 'enabled', 'high', 'max'], help: '可关闭思考或选择强度。「开启」由接口决定强度。使用提示词约束 JSON。' };
     }
     if (/^glm-(?:4\.[567]|5(?:\.1)?)v?(?:-|$)/i.test(model)) {
         return { modes: ['default', 'none', 'enabled'], help: '此型号可开关思考，使用提示词约束 JSON。' };
     }
     return { modes: ['default'], help: '沿用接口默认思考设置，使用提示词约束 JSON。' };
+}
+
+// Show what 5.2 does with effort aliases without rewriting the advanced request body.
+export function glmThinkingPreview(model, effort, mode) {
+    if (!glm52.test(model)) return mode;
+    if (effort === 'none' || effort === 'minimal') return 'off';
+    if (effort === 'low' || effort === 'medium') return 'high';
+    if (effort === 'xhigh') return 'max';
+    return mode;
 }
 
 export function applyGlmOptions(api, excluded, { thinkingMode }, model) {

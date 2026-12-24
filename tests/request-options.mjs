@@ -565,6 +565,25 @@ test('custom GLM profiles use supported thinking fields without changing the gat
     assert.match(formatAiSamplingPreview({ ...ai, model: 'glm-5.2', thinkingMode: 'high' }), /提示词约束 JSON.*思考 高/u);
 });
 
+test('GLM-5.2 previews the effective effort without rewriting advanced request fields or unrelated profiles', () => {
+    const direct = { providerId: 'zai', model: 'glm-5.2', apiKey: 'fixture', thinkingMode: 'default' };
+    const custom = { ...connection, providerId: 'custom', model: 'gateway/GLM-5.2:free', customProfile: 'auto' };
+    for (const ai of [direct, custom]) {
+        for (const [effort, label] of [['none', '关闭'], ['minimal', '关闭'], ['low', '高'], ['medium', '高'], ['xhigh', '最高']]) {
+            const fields = { thinking: { type: 'enabled' }, reasoning_effort: effort };
+            const input = { ...ai, additionalParameters: JSON.stringify(fields) };
+            assert.ok(formatAiSamplingPreview(input).endsWith('思考 ' + label), effort);
+            assert.deepEqual(buildAiRewriteGenerateRawConfig('P', input).custom_api.custom_include_body, fields);
+        }
+    }
+    const additionalParameters = '{"reasoning_effort":"low"}';
+    assert.match(formatAiSamplingPreview({ ...direct, additionalParameters }), /思考 高$/u);
+    assert.match(formatAiSamplingPreview({ ...direct, additionalParameters, thinkingMode: 'none' }), /思考 关闭$/u);
+    assert.doesNotMatch(formatAiSamplingPreview({ ...direct, additionalParameters, excludedParameters: 'reasoning_effort' }), /思考/u);
+    assert.match(formatAiSamplingPreview({ ...direct, additionalParameters, model: 'glm-5.3-flash' }), /思考 低$/u);
+    assert.match(formatAiSamplingPreview({ ...custom, additionalParameters, customProfile: 'raw' }), /思考 低$/u);
+});
+
 test('GLM sampling uses two decimals, accepts zero temperature and respects do_sample and exclusions', () => {
     const ai = { ...connection, providerId: 'custom', customProfile: 'auto', model: 'glm-5.1', temperature: 2, topP: 0 };
     const api = patch => buildAiRewriteGenerateRawConfig('P', { ...ai, ...patch }).custom_api;
