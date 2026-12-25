@@ -38,7 +38,8 @@ async function runCorrection(t, mode) {
     assert.equal(prompts.length, 2);
     const ids = [...prompts[1].matchAll(/<rewrite_target id="([^"]+)"/g)].map(match => match[1]);
     assert.deepEqual(ids, ['hit-1']);
-    assert.ok(prompts[1].includes('替换边界纠正'));
+    assert.match(prompts[1], /【替换边界纠正】.*保留例外.*无法判断时保留原文/u);
+    assert.doesNotMatch(prompts[1], /仍须完成上述绑定的措辞清理|不要仅为避错照抄/u);
     return { msg, key, result };
 }
 

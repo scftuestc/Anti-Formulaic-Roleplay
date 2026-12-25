@@ -4192,5 +4192,5 @@ export const builtinDefaultRules = [
 ];
 
 export const builtinDefaultAiRewrite = {
-  "promptProtocolVersion": 10
+  "promptProtocolVersion": 11
 };

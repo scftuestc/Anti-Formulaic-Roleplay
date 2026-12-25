@@ -4192,6 +4192,6 @@
     }
   ],
   "aiRewrite": {
-    "promptProtocolVersion": 10
+    "promptProtocolVersion": 11
   }
 }

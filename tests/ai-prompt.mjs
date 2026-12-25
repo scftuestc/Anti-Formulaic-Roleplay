@@ -15,11 +15,12 @@ import {
     needsCustomGlobalPromptMigrationConfirmation,
     protocol8AiRewritePrompt,
     protocol9AiRewritePrompt,
+    protocol10AiRewritePrompt,
 } from '../src/settings/defaults.js';
 import { migrateOldData } from '../src/settings/migration.js';
 
-test('the installed default global prompt is the built-in protocol 10 contract', () => {
-    assert.equal(aiRewritePromptProtocolVersion, 10);
+test('the installed default global prompt is the built-in protocol 11 contract', () => {
+    assert.equal(aiRewritePromptProtocolVersion, 11);
     assert.equal(defaultAiRewriteSettings.promptProtocolVersion, aiRewritePromptProtocolVersion);
     assert.equal(defaultAiRewriteSettings.promptTemplate, defaultAiRewritePrompt);
     assert.equal(defaultSettings.aiRewrite.promptTemplate, defaultAiRewritePrompt);
@@ -32,7 +33,11 @@ test('the installed default global prompt is the built-in protocol 10 contract',
         '先逐条核对适用条件和保留例外',
         '只修改确实命中的部分',
         '没有适用规则时原样返回',
-        '规则的明确要求优先于本提示中与它冲突的保留或自然化要求',
+        '事实和明确意愿优先于任何改写要求',
+        '同一处的实指或事实保留条件成立时，其他规则不得绕过',
+        '同一目标内不同位置独立判断',
+        '只改标点',
+        '无法判断时保留该处原文',
         '不得新增破折号',
         '原文已有的破折号保持原样',
         '<locked_context>',
@@ -40,7 +45,27 @@ test('the installed default global prompt is the built-in protocol 10 contract',
     ]) {
         assert.ok(defaultAiRewritePrompt.includes(phrase), `missing prompt clause: ${phrase}`);
     }
-    assert.doesNotMatch(defaultAiRewritePrompt, /绝对禁止输出改写后出现破折号|自然改写整个目标文本/u);
+    assert.doesNotMatch(defaultAiRewritePrompt, /绝对禁止输出改写后出现破折号|自然改写整个目标文本|例外只排除该条规则|规则的明确要求优先于本提示/u);
+});
+
+test('ordinary and multi-item prompts preserve exceptions even when a bound rule demands deletion', () => {
+    const text = '她跌进泥坑，身体陷下去。她还在喊。';
+    const item = {
+        id: 'hit-1', start: 0, end: text.length,
+        matches: [{ aiPromptTemplate: '命中即删' }, { aiPromptTemplate: '实际下陷保留' }],
+    };
+    const aiSettings = { ...defaultAiRewriteSettings, promptTemplate: buildBuiltinPresetPrompt() };
+    for (const prompt of [
+        renderPromptPure(text, [item], defaultSettings, aiSettings),
+        renderMultiItemPromptPure([{ itemIndex: 0, requestSource: text, rewriteItems: [item] }], defaultSettings, aiSettings),
+    ]) {
+        assert.ok(prompt.includes('rules="r1,r2"'));
+        assert.ok(prompt.includes('角色台词是人物原话'));
+        const guard = prompt.split('【最终输出格式】').at(-1);
+        assert.match(guard, /保留例外/u);
+        assert.match(guard, /允许删除整个目标且不丢失事实/u);
+        assert.doesNotMatch(guard, /完成本轮清理/u);
+    }
 });
 
 test('the default prompt renders rules, annotated source and the response guard', () => {
@@ -117,11 +142,13 @@ test('the protocol 8 built-in prompt migrates to the current default', () => {
     assert.equal(isKnownBuiltInAiRewritePrompt('my custom prompt'), false);
 });
 
-test('protocol 9 upgrades plain and guarded prompts separately without replacing user edits', () => {
-    const guarded = withBuiltinPresetConstraints(protocol9AiRewritePrompt);
+for (const [version, plain, digest] of [
+    [9, protocol9AiRewritePrompt, 'a037ad5ebbcb66d78d85cd70d3846cbd5273f3d5495538985011831711fb826d'],
+    [10, protocol10AiRewritePrompt, 'a2acea994ebb748180a6e993a789370e97b81b047cdec1c15a744dc7b754b61b'],
+]) test(`protocol ${version} upgrades plain and guarded prompts separately without replacing user edits`, () => {
+    const guarded = withBuiltinPresetConstraints(plain);
     // Pin the shipped text independently of the helper used to rebuild it.
-    assert.equal(createHash('sha256').update(guarded).digest('hex'),
-        'a037ad5ebbcb66d78d85cd70d3846cbd5273f3d5495538985011831711fb826d');
+    assert.equal(createHash('sha256').update(guarded).digest('hex'), digest);
     const edited = guarded.replace('角色台词是人物原话', '自定义台词要求');
     const settings = structuredClone(defaultSettings);
     settings.logLevel = 0;
@@ -129,13 +156,13 @@ test('protocol 9 upgrades plain and guarded prompts separately without replacing
     const previous = {
         ...defaultAiRewriteSettings,
         promptTemplate: guarded.replace(/\n/gu, '  \r\n'),
-        promptProtocolVersion: 9,
+        promptProtocolVersion: version,
         globalPromptMigrationDecisionMade: false,
     };
     settings.aiRewrite = { ...previous };
     settings.presets = {
         [builtinPresetName]: { rules: [], aiRewrite: { ...previous, temperature: 0.7 } },
-        Plain: { rules: [], aiRewrite: { ...previous, promptTemplate: protocol9AiRewritePrompt } },
+        Plain: { rules: [], aiRewrite: { ...previous, promptTemplate: plain } },
         Custom: { rules: [], aiRewrite: { ...previous, promptTemplate: edited } },
     };
     installFakeHost({ settings });

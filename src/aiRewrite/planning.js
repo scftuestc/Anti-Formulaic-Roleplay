@@ -4,7 +4,7 @@ import { collectXmlCommentRanges, maskXmlCommentRanges } from './commentProtecti
 import { recordAiRewriteDebug } from './debug.js';
 import { collectVariableUpdateRanges } from '../text/variableUpdates.js';
 
-const responseGuard = `【最终输出格式】严格输出一个 JSON 对象，每个 rewrite_target 的 id 对应一个完整替换字符串，键不增不减。删除本目标时返回空字符串；无需修改时返回本目标原文。按各目标绑定的启用规则完成本轮清理，保留必要事实、数量、否定和动作。完整替换只指标签内已有范围；目标可能是半句，在原位置与保留的前后文拼接通顺即可。locked_context 仅供理解，禁止复制或近义复述进结果，不补入标签外对白、主语或相邻动作。不得输出修改数组、代码块或解释。`;
+const responseGuard = `【最终输出格式】严格输出一个 JSON 对象，每个 rewrite_target 的 id 对应一个完整替换字符串，键不增不减。遵守保留例外，保留事实、意愿、数量、否定和动作。只改确定适用的部分，无需修改时返回本目标原文。仅在适用规则允许删除整个目标且不丢失事实或意愿时返回空字符串。完整替换只指标签内已有范围。目标可能是半句，在原位置与保留的前后文拼接通顺即可。locked_context 仅供理解，禁止复制或近义复述进结果，不补入标签外对白、主语或相邻动作。不得输出修改数组、代码块或解释。`;
 
 export function normalizeLimit(value, fallback, min, max) {
     const parsed = Number(value);
