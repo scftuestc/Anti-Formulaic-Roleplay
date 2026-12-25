@@ -7,11 +7,12 @@ import {
     closeDiagnosticsWorkspace,
     openDiagnosticsWorkspace,
     renderDiagnostics,
+    renderDeepCleanDiagnostics,
     showDeepCleanDiagnosticJson,
 } from './view.js';
 import { clearAiRewriteDebugLog, getAiRewriteDebugLogText } from './runtimeLog.js';
 import { clearAiCommunicationRecords, getAiCommunicationSource, renderAiCommunicationMonitor } from '../aiRewrite/communicationMonitor.js';
-import { confirmAction, showToast } from '../ui/notifications.js';
+import { confirmAction, showRiskInfoModal, showToast } from '../ui/notifications.js';
 import { copyDiagnosticText } from './clipboard.js';
 import { downloadDiagnosticReport } from './export.js';
 
@@ -19,6 +20,9 @@ export function bindDiagnosticsEvents() {
     $(document).off('click', '#blai-tools-diagnostics-open').on('click', '#blai-tools-diagnostics-open', () => {
         openDiagnosticsWorkspace();
         renderDiagnostics(getDeepCleanDiagnosticSlots());
+    });
+    $(document).off('click', '#blai-diagnostics-help').on('click', '#blai-diagnostics-help', () => {
+        showRiskInfoModal('排查问题时可先复制脱敏日志。AI 上下文仅导出或清除当前来源，分享前请检查隐私。点深度清理记录可查看详情和安全 JSON。');
     });
     $(document).off('click', '#blai-diagnostics-close').on('click', '#blai-diagnostics-close', () => {
         closeDiagnosticsWorkspace();
@@ -82,6 +86,6 @@ export function bindDiagnosticsEvents() {
             showToast('未能清除深度清理诊断', '请检查本地存储权限。');
             return;
         }
-        renderDiagnostics(getDeepCleanDiagnosticSlots());
+        renderDeepCleanDiagnostics(getDeepCleanDiagnosticSlots());
     });
 }

@@ -136,6 +136,19 @@ test('every modal card declares an accessible labelled dialog', () => {
     }
 });
 
+test('diagnostics reuses the app header, theme and responsive section surfaces', () => {
+    const workspace = markup.split('id="blai-diagnostics-workspace"')[1].split('id="blai-diagnostics-workspace-content"')[0];
+    assert.match(workspace, /blai-global-header/u);
+    assert.match(workspace, /blai-theme-button/u);
+    assert.match(workspace, /id="blai-diagnostics-help"[^>]*aria-label="诊断说明"/u);
+    assert.match(workspace, /id="blai-diagnostics-workspace-title"[^>]*>诊断中心</u);
+    assert.match(css, /\.blai-diagnostics-panel\s*\{[^}]*var\(--blai-panel-line\)/u);
+    const diagnostics = readFileSync(new URL('../styles/diagnostics.css', import.meta.url), 'utf8');
+    assert.match(diagnostics, /\.blai-diagnostics-log\s*\{[^}]*grid-column:\s*1 \/ -1/u);
+    assert.match(diagnostics, /@container blai-diagnostics [^{]*\{\s*[^{}]*\.blai-diagnostics-page\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\)/u);
+    assert.doesNotMatch(diagnostics, /#[a-f0-9]{3,8}\b/iu);
+});
+
 test('full workspaces are labelled modal dialogs with a programmatic focus target', () => {
     for (const id of ['blai-purifier-popup', 'blai-deep-clean-workspace', 'blai-diagnostics-workspace']) {
         const tag = markup.match(new RegExp(`<(?:div|section) id="${id}"[^>]*>`));

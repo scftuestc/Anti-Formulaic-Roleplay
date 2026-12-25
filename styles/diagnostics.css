@@ -1,12 +1,8 @@
-/* Diagnostics workspace. */
-
+/* Diagnostics shares the app header, section surfaces and theme. */
 #blai-diagnostics-workspace {
     position: fixed;
     inset: 0;
     z-index: 1000002;
-    min-width: 0;
-    min-height: 0;
-    overflow: hidden;
     grid-template-rows: auto minmax(0, 1fr);
     background: var(--bg-surface);
     color: var(--text-main);
@@ -20,220 +16,273 @@
     display: grid;
 }
 
-#blai-diagnostics-workspace .blai-diagnostics-workspace-header {
-    min-width: 0;
-    padding: 18px clamp(18px, 4vw, 52px) 13px;
-    border-bottom: 1px solid var(--border-color);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 20px;
+#blai-diagnostics-workspace .blai-global-header {
+    grid-template-columns: 1fr auto 1fr;
+    padding-top: max(6px, env(safe-area-inset-top, 0px));
 }
 
-#blai-diagnostics-workspace .blai-diagnostics-workspace-header > div {
-    min-width: 0;
+#blai-diagnostics-workspace .blai-global-heading {
+    margin: 0;
 }
 
-#blai-diagnostics-workspace .blai-diagnostics-workspace-header span {
-    display: block;
-    color: var(--accent-color);
-    font-size: calc(9px * var(--blai-ui-font-scale, 1));
-    font-weight: 900;
-    letter-spacing: .18em;
+#blai-diagnostics-workspace .blai-global-actions {
+    justify-self: end;
 }
 
-#blai-diagnostics-workspace .blai-diagnostics-workspace-header h2 {
-    margin: 3px 0 0;
-    font-size: calc(clamp(18px, 2.3vw, 27px) * var(--blai-ui-font-scale, 1));
-    line-height: 1.15;
-}
-
-#blai-diagnostics-workspace .blai-diagnostics-workspace-header button {
-    width: 38px;
-    min-width: 38px;
-    height: 38px;
-    padding: 0;
-    border: 0;
-    border-radius: 0;
-    background: transparent;
-    color: var(--text-main);
-}
-
-#blai-diagnostics-workspace .blai-diagnostics-workspace-header button:hover {
-    color: var(--accent-color);
-}
-
-#blai-diagnostics-workspace .blai-diagnostics-workspace-content {
-    min-width: 0;
-    min-height: 0;
-    overflow-x: hidden;
+#blai-diagnostics-workspace-content {
+    container: blai-diagnostics / inline-size;
     overflow-y: auto;
-    padding: clamp(20px, 4vw, 48px) clamp(18px, 5vw, 72px) 60px;
+    padding: 18px 20px max(24px, env(safe-area-inset-bottom, 0px));
+    font-size: calc(14px * var(--blai-ui-font-scale, 1));
 }
 
 #blai-diagnostics-workspace .blai-diagnostics-page {
-    width: min(1040px, 100%);
-    margin: 0 auto;
-}
-
-#blai-diagnostics-workspace .blai-diagnostics-panel {
-    padding-bottom: 8px;
-}
-
-#blai-diagnostics-workspace .blai-diagnostics-panel + .blai-diagnostics-panel {
-    margin-top: 32px;
-    padding-top: 32px;
-    border-top: 1px solid var(--border-color);
-}
-
-#blai-diagnostics-workspace .blai-diagnostics-heading {
-    padding-bottom: 18px;
-    display: flex;
-    align-items: start;
-    justify-content: space-between;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 16px;
 }
 
-#blai-diagnostics-workspace .blai-diagnostics-heading h2,
-#blai-diagnostics-workspace .blai-diagnostics-heading p {
-    margin: 0;
+#blai-diagnostics-workspace .blai-diagnostics-panel {
+    display: flex;
+    flex-direction: column;
+    padding-block: 0;
 }
 
-#blai-diagnostics-workspace .blai-diagnostics-heading p {
-    margin-top: 5px;
-    color: var(--text-secondary);
-    font-size: calc(12px * var(--blai-ui-font-scale, 1));
-    line-height: 1.55;
+#blai-diagnostics-workspace .blai-diagnostics-log {
+    grid-column: 1 / -1;
 }
 
-#blai-diagnostics-workspace .blai-diagnostics-actions {
+#blai-diagnostics-workspace .blai-diagnostics-page:has(details[open]) {
+    align-items: start;
+}
+
+#blai-diagnostics-workspace :is(.blai-diagnostics-heading, .blai-diagnostics-actions) {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px;
-    max-width: 100%;
+    align-items: center;
+    gap: 7px;
 }
 
-#blai-diagnostics-workspace .blai-diagnostics-heading button,
-#blai-diagnostics-workspace .blai-diagnostics-record-heading button {
-    min-height: 32px;
-    padding: 0 10px;
-    flex: none;
-    border: 0;
-    border-radius: 0;
-    background: transparent;
-    color: var(--text-main);
-    font: inherit;
-    font-size: calc(12px * var(--blai-ui-font-scale, 1));
-    font-weight: 760;
+#blai-diagnostics-workspace .blai-diagnostics-heading {
+    justify-content: space-between;
+    padding: 15px 0 13px;
+    border-bottom: 1px solid var(--blai-panel-line);
+    font-size: .91em;
+    color: var(--text-secondary);
 }
 
-#blai-diagnostics-workspace .blai-diagnostics-heading button:hover,
-#blai-diagnostics-workspace .blai-diagnostics-record-heading button:hover {
+#blai-diagnostics-workspace :is(h2:not(.blai-global-heading), strong, .blai-diagnostics-panel button, footer p) {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+#blai-diagnostics-workspace :is(h2, footer p) i {
     color: var(--accent-color);
 }
 
-#blai-diagnostics-workspace .blai-diagnostics-log-output {
-    max-width: 100%;
-    min-height: 142px;
-    max-height: 420px;
+#blai-diagnostics-workspace .blai-diagnostics-panel button {
+    justify-content: center;
+    min-height: 36px;
     margin: 0;
-    padding: 12px 14px;
-    overflow: auto;
-    box-sizing: border-box;
+    padding: 6px 11px;
     border: 1px solid var(--border-color);
-    border-radius: 9px;
-    background: var(--bg-base);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-main);
+    font: inherit;
+    font-size: calc(13px * var(--blai-ui-font-scale, 1));
+    font-weight: 600;
+    box-shadow: none;
+}
+
+#blai-diagnostics-workspace .blai-diagnostics-panel button:hover:not(:disabled) {
+    background: var(--bg-surface);
+    color: var(--accent-color);
+}
+
+#blai-diagnostics-workspace .blai-diagnostics-panel .blai-diagnostics-clear {
+    border-color: transparent;
     color: var(--text-secondary);
-    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-    font-size: calc(12px * var(--blai-ui-font-scale, 1));
-    line-height: 1.55;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
 }
 
-#blai-diagnostics-workspace .blai-diagnostics-record {
-    padding: 22px 0;
-    border-top: 1px solid var(--border-color);
+#blai-diagnostics-workspace .blai-diagnostics-panel .blai-diagnostics-clear:hover:not(:disabled) {
+    color: var(--status-danger);
 }
 
-#blai-diagnostics-workspace .blai-diagnostics-record-heading {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 20px;
-}
-
-#blai-diagnostics-workspace .blai-diagnostics-record-heading h3 {
-    margin: 0;
-}
-
-#blai-diagnostics-workspace .blai-diagnostics-record dl {
-    margin: 16px 0 0;
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 14px 22px;
-}
-
-#blai-diagnostics-workspace .blai-diagnostics-record dl > div {
+#blai-diagnostics-workspace .blai-diagnostics-list {
+    flex: 1;
     min-width: 0;
 }
 
-#blai-diagnostics-workspace .blai-diagnostics-record dt {
+#blai-diagnostics-workspace .blai-diagnostics-empty {
+    display: grid;
+    place-items: center;
+    margin: 0;
+    min-height: 6em;
+    height: 100%;
+    font-size: .94em;
     color: var(--text-secondary);
-    font-size: calc(9px * var(--blai-ui-font-scale, 1));
-    font-weight: 800;
-    text-transform: uppercase;
-    letter-spacing: .06em;
 }
 
-#blai-diagnostics-workspace .blai-diagnostics-record dd {
-    margin: 4px 0 0;
-    overflow-wrap: anywhere;
-    color: var(--text-main);
-    font-size: calc(12px * var(--blai-ui-font-scale, 1));
+#blai-diagnostics-workspace details + details {
+    border-top: 1px solid var(--blai-panel-line);
 }
 
-#blai-diagnostics-workspace .blai-diagnostics-record pre {
-    max-width: 100%;
-    max-height: 420px;
-    margin: 12px 0 0;
-    padding: 14px;
+#blai-diagnostics-workspace summary {
+    display: grid;
+    align-items: center;
+    grid-template-columns: minmax(8em, 1fr) minmax(0, 1fr) auto auto;
+    gap: 4px 10px;
+    min-height: 52px;
+    padding: 9px 0;
+    font-size: .97em;
+    list-style: none;
+    cursor: pointer;
+}
+
+#blai-diagnostics-workspace summary::-webkit-details-marker {
+    display: none;
+}
+
+#blai-diagnostics-workspace summary:focus-visible {
+    outline: 2px solid var(--accent-color);
+}
+
+#blai-diagnostics-workspace summary > .fa-chevron-down {
+    font-size: .84em;
+    color: var(--text-secondary);
+}
+
+#blai-diagnostics-workspace details[open] > summary > .fa-chevron-down {
+    transform: rotate(180deg);
+}
+
+#blai-diagnostics-workspace :is(time, .blai-diagnostics-brief) {
+    font-size: .94em;
+    color: var(--text-secondary);
+    font-variant-numeric: tabular-nums;
+}
+
+#blai-diagnostics-workspace .blai-diagnostics-brief {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+#blai-diagnostics-workspace .blai-diagnostics-success {
+    color: var(--status-success);
+}
+
+#blai-diagnostics-workspace .blai-diagnostics-warning {
+    color: var(--status-warning);
+}
+
+#blai-diagnostics-workspace .blai-diagnostics-record[open] {
+    padding-bottom: 14px;
+}
+
+#blai-diagnostics-workspace dl {
+    margin: 0 0 12px;
+    font-size: .93em;
+}
+
+#blai-diagnostics-workspace dl > div {
+    display: grid;
+    grid-template-columns: 2fr 3fr;
+    gap: 10px;
+    padding: 4px 0;
+}
+
+#blai-diagnostics-workspace dt {
+    font-weight: 500;
+    color: var(--text-secondary);
+}
+
+#blai-diagnostics-workspace dd {
+    margin: 0;
+}
+
+#blai-diagnostics-workspace pre {
+    max-height: 24em;
+    margin: 10px 0;
+    padding: 12px;
     overflow: auto;
-    box-sizing: border-box;
-    border: 1px solid var(--border-color);
-    border-radius: 9px;
+    border-radius: 8px;
     background: var(--bg-base);
     color: var(--text-main);
-    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-    font-size: calc(12px * var(--blai-ui-font-scale, 1));
-    line-height: 1.55;
+    font: .91em/1.6 ui-monospace, SFMono-Regular, Consolas, monospace;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+    user-select: text;
 }
 
-#blai-diagnostics-workspace .blai-diagnostics-no-record {
-    margin: 12px 0 0;
+#blai-diagnostics-workspace footer {
+    display: grid;
+    gap: 14px;
+    padding: 14px 0 16px;
+}
+
+#blai-diagnostics-workspace footer p {
+    margin: 0;
+    padding: 10px 12px;
+    border-radius: 8px;
     color: var(--text-secondary);
-    font-size: calc(12px * var(--blai-ui-font-scale, 1));
+    background: var(--bg-base);
+    font-size: .91em;
+    text-wrap: balance;
+}
+
+#blai-diagnostics-workspace footer .blai-diagnostics-actions {
+    justify-content: space-between;
+}
+
+@container blai-diagnostics (max-width: 50em) {
+    #blai-diagnostics-workspace .blai-diagnostics-page {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 12px;
+    }
+}
+
+@container blai-diagnostics (max-width: 30em) {
+    #blai-diagnostics-workspace .blai-diagnostics-record summary {
+        grid-template-columns: 1fr auto auto;
+    }
+
+    #blai-diagnostics-workspace .blai-diagnostics-record .blai-diagnostics-brief {
+        grid-row: 2;
+        grid-column: 1 / 3;
+        padding-left: 1.65em;
+    }
+
+    #blai-diagnostics-workspace .blai-diagnostics-record .fa-chevron-down {
+        grid-area: 1 / 3 / 3 / 4;
+    }
+
+    #blai-diagnostics-workspace footer .blai-diagnostics-actions {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 9em), 1fr));
+    }
+
+    #blai-diagnostics-workspace footer button {
+        padding-inline: 3px;
+    }
 }
 
 @media (max-width: 600px) {
-    #blai-diagnostics-workspace .blai-diagnostics-workspace-header {
-        padding: calc(13px + env(safe-area-inset-top, 0px)) 16px 11px;
+    #blai-diagnostics-workspace-content {
+        padding: 12px 12px calc(18px + env(safe-area-inset-bottom, 0px));
+    }
+}
+
+@media (pointer: coarse) {
+    #blai-diagnostics-workspace .blai-global-header {
+        --blai-header-button-size: 44px;
+        column-gap: 4px;
+        padding-inline: 6px;
     }
 
-    #blai-diagnostics-workspace .blai-diagnostics-workspace-content {
-        padding: 22px 16px calc(44px + env(safe-area-inset-bottom, 0px));
-    }
-
-    #blai-diagnostics-workspace .blai-diagnostics-heading,
-    #blai-diagnostics-workspace .blai-diagnostics-record-heading {
-        align-items: flex-start;
-        flex-direction: column;
-        gap: 12px;
-    }
-
-    #blai-diagnostics-workspace .blai-diagnostics-record dl {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+    #blai-diagnostics-workspace .blai-diagnostics-panel button {
+        min-height: 44px;
     }
 }

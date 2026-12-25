@@ -23,10 +23,10 @@ export function applyThemeMode(mode) {
     };
     settings.themeMode = normalized;
     $(themeSurfaceSelector).attr('data-theme', normalized);
-    $('#blai-theme-toggle')
+    $('.blai-theme-button')
         .attr('title', `当前主题：${labels[normalized]}，点击切换`)
         .attr('aria-label', `当前主题：${labels[normalized]}，点击切换`);
-    $('#blai-theme-toggle i').attr('class', `fas ${icons[normalized]}`);
+    $('.blai-theme-button i').attr('class', `fas ${icons[normalized]}`);
 }
 
 export function bindThemeEvents() {
@@ -34,7 +34,7 @@ export function bindThemeEvents() {
     const settings = extension_settings[extensionName];
     applyThemeMode(settings.themeMode || 'auto');
 
-    $(document).off('click', '#blai-theme-toggle').on('click', '#blai-theme-toggle', function(e) {
+    $(document).off('click', '.blai-theme-button').on('click', '.blai-theme-button', function(e) {
         e.preventDefault();
         e.stopPropagation();
         const modes = ['auto', 'light', 'dark'];

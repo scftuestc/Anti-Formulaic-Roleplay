@@ -653,6 +653,22 @@ test('only a confirmed reasoning budget exhaustion prompts advice in the result 
     }
 });
 
+test('diagnostics combine missing slots and only enable failure export for failures', t => {
+    const fixture = installViewFixture(t);
+    const panel = fixture.register('#blai-diagnostics-workspace-content');
+    fixture.register('#blai-ai-debug-log').parent = panel;
+    fixture.register('#blai-ai-monitor-output').parent = panel;
+    renderDiagnostics({});
+    assert.equal(panel.innerHTML.match(/暂无深度清理记录/gu)?.length, 1);
+    assert.doesNotMatch(panel.innerHTML, /data-diagnostics-slot/u);
+    assert.match(panel.innerHTML, /id="blai-diagnostics-clear-deep-clean"[^>]*disabled/u);
+    renderDiagnostics({ lastSuccess: { outcome: 'success', endedAt: '2026-12-22T01:00:00Z' } });
+    assert.match(panel.innerHTML, /<details[^>]*data-diagnostics-slot="lastSuccess"[^>]*>\s*<summary>[\s\S]*最近一次成功/u);
+    assert.match(panel.innerHTML, /id="blai-diagnostics-export-failures"[^>]*disabled/u);
+    assert.doesNotMatch(panel.innerHTML, /id="blai-diagnostics-clear-deep-clean"[^>]*disabled/u);
+    assert.doesNotMatch(panel.innerHTML, /上一次失败|最近一次失败/u);
+});
+
 test('diagnostics distinguish write failures from AI failures without reclassifying older records', t => {
     const fixture = installViewFixture(t);
     const panel = fixture.register('#blai-diagnostics-workspace-content');
@@ -676,10 +692,12 @@ test('diagnostics distinguish write failures from AI failures without reclassify
     assert.match(panel.innerHTML, /id="blai-ai-monitor-source"[^>]*aria-label="AI 上下文来源"/);
     assert.match(panel.innerHTML, /value="rewrite"[^>]*>普通改写/);
     assert.match(panel.innerHTML, /value="deep-clean"[^>]*>深度清理<\/option>/u);
-    assert.match(panel.innerHTML, /id="blai-diagnostics-deep-clean-title">深度清理诊断/u);
+    assert.match(panel.innerHTML, /id="blai-diagnostics-deep-clean-title"[^>]*>.*深度清理诊断/u);
+    assert.match(panel.innerHTML, /data-diagnostics-slot="latestFailure"[\s\S]*展开安全 JSON/u);
+    assert.doesNotMatch(panel.innerHTML, /id="blai-diagnostics-export-failures"[^>]*disabled/u);
     assert.match(panel.innerHTML, /导出文件.*聊天正文.*分享/);
     assert.match(panel.innerHTML, /id="blai-ai-monitor-clear" type="button">清除上下文/);
-    assert.match(panel.innerHTML, /id="blai-diagnostics-export-failures"[^>]*>导出失败记录/);
+    assert.match(panel.innerHTML, /id="blai-diagnostics-export-failures"[^>]*>.*导出失败记录/);
     assert.match(panel.innerHTML, /AI 计划请求<\/dt><dd>3/);
     assert.match(panel.innerHTML, /设置的 Max Tokens<\/dt><dd>0/);
     assert.match(panel.innerHTML, /请求 max_tokens<\/dt><dd>未指定/);

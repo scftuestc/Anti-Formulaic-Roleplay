@@ -74,8 +74,8 @@ function installThemeFixture(themeMode = 'auto') {
         }
         if (selector === '#blai-purifier-popup') return makeWrapper([main]);
         if (selector === '.blai-toast') return makeWrapper([surfaces.at(-1)]);
-        if (selector.includes('#blai-theme-toggle') && selector.includes(' i')) return makeWrapper([icon]);
-        if (selector.includes('#blai-theme-toggle')) return makeWrapper([toggle]);
+        if (selector.includes('.blai-theme-button') && selector.includes(' i')) return makeWrapper([icon]);
+        if (selector.includes('.blai-theme-button')) return makeWrapper([toggle]);
         return empty();
     };
 
@@ -86,7 +86,7 @@ function installThemeFixture(themeMode = 'auto') {
         icon,
         saves: () => saves,
         click() {
-            const handler = handlers.get('click:#blai-theme-toggle');
+            const handler = handlers.get('click:.blai-theme-button');
             assert.equal(typeof handler, 'function');
             handler({ preventDefault() {}, stopPropagation() {} });
         },
