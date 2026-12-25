@@ -629,11 +629,34 @@ test('GLM sites bind credentials and preserve an unsupported Coding Plan preset 
     assert.throws(() => buildAiRewriteGenerateRawConfig('P', { ...ai, model: 'qwen-plus' }), /GLM/);
 });
 
+test('Grok filters non-chat IDs, unsupported effort, penalties and stop while keeping JSON and max_tokens', t => {
+    const ai = { providerId: 'xai', apiKey: 'fixture', model: 'grok-4.3', maxTokens: 2048, frequencyPenalty: 1, topK: 12,
+        additionalParameters: '{"stop":["x"],"thinking":{},"presence_penalty":1,"reasoning_effort":"max","repetition_penalty":1.5}' };
+    const config = (model, thinkingMode, patch) => buildAiRewriteGenerateRawConfig('P', { ...ai, model, thinkingMode, ...patch }).custom_api;
+    const json = { response_format: { type: 'json_object' } };
+    const api = config('grok-4.3', 'none');
+    assert.equal(api.max_tokens, 2048);
+    assert.deepEqual(api.custom_include_body, { ...json, reasoning_effort: 'none' });
+    for (const field of ['top_k', 'stop', 'frequency_penalty', 'presence_penalty', 'repetition_penalty']) {
+        assert.equal(api[field], undefined);
+        assert.ok(api.custom_exclude_body.includes(field));
+    }
+    assert.deepEqual(config('grok-4.5', 'xhigh').custom_include_body, json);
+    assert.deepEqual(config('grok-4.6', 'xhigh', { excludedParameters: 'reasoning_effort' }).custom_include_body, json);
+    assert.deepEqual(config('grok-3-mini', 'low').custom_include_body, { ...json, reasoning_effort: 'low' });
+    assert.deepEqual(normalizeAiModelOptions(['grok-4-1-fast-reasoning', 'grok-4.7', 'grok-2-image', 'grok-imagine-video',
+        'grok-voice', 'grok-4.20-multi-agent', 'gpt-5'], 'xai'), ['grok-4-1-fast-reasoning', 'grok-4.7']);
+    assert.equal(normalizeAiApiPresetEntry({ ...ai, baseUrl: 'https://api.x.ai.invalid/v1' }).apiKey, '');
+    installRewriteHost(t, { luker: true });
+    assert.ok(config('grok-4-1-fast-reasoning', 'high').custom_exclude_body.includes('reasoning_effort'));
+    assert.equal(config('grok-4.7', 'high').source, 'xai');
+});
+
 test('official API connections reject recognizable subscription credentials without retargeting existing custom connections', t => {
     installRewriteHost(t, { luker: true });
-    for (const providerId of ['deepseek', 'openai', 'gemini', 'vertexai', 'anthropic', 'moonshot', 'minimax', 'bailian', 'qwencloud', 'zai']) {
+    for (const providerId of ['deepseek', 'openai', 'gemini', 'vertexai', 'anthropic', 'moonshot', 'minimax', 'bailian', 'qwencloud', 'zai', 'xai']) {
         const model = { gemini: 'gemini-flash', vertexai: 'gemini-flash', minimax: 'MiniMax-M4', moonshot: 'kimi-k3',
-            bailian: 'qwen-plus', qwencloud: 'qwen-plus', zai: 'glm-5.4' }[providerId] || 'model';
+            bailian: 'qwen-plus', qwencloud: 'qwen-plus', zai: 'glm-5.4', xai: 'grok-4.6' }[providerId] || 'model';
         for (const prefix of ['sk-sp-', 'sk-kimi-', 'sk-ant-oat01-', 'sk-cp-']) {
             if (prefix === 'sk-cp-' && providerId === 'minimax') continue;
             const apiKey = prefix + 'fixture';

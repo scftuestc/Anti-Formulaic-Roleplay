@@ -429,7 +429,7 @@ test('provider picker keeps custom separate and groups each official provider by
     assert.deepEqual(select.children.map(node => node.label ?? node.text), ['自定义', '国内', '国外']);
     assert.deepEqual(select.children.slice(1).map(group => group.children.map(option => option.text)), [
         ['阿里云百炼（Qwen）', 'DeepSeek', 'MiniMax', 'QwenCloud', '月之暗面（Kimi）', '智谱 / Z.AI（GLM）'],
-        ['Anthropic', 'Google AI Studio', 'Google Vertex AI', 'OpenAI'],
+        ['Anthropic', 'Google AI Studio', 'Google Vertex AI', 'OpenAI', 'xAI（Grok）'],
     ]);
     assert.deepEqual(select.options.map(option => option.value).sort(), Object.keys(aiProviders).sort());
     for (const option of select.options) assert.equal(option.text, aiProviders[option.value].label);
@@ -671,6 +671,27 @@ test('both Google templates distinguish off, minimal and model-specific effort m
         assert.deepEqual(modes(), ['default', 'low', 'high']);
         ui.input('#blai-ai-model-manual', '', 'change');
     }
+});
+
+test('Grok offers only model-specific effort levels and never reuses a key on the alternate site', async t => {
+    const { host, settings } = installFakeHost();
+    installRewriteHost(t, { luker: true }, host);
+    const ui = bindModelSettings(t);
+    await ui.input('#blai-ai-provider', 'xai', 'change');
+    assert.equal(settings.aiRewrite.baseUrl, 'https://api.x.ai/v1');
+    const modes = () => ui.field('#blai-ai-thinking-mode').options.map(o => o.value);
+    ui.input('#blai-ai-model-manual', 'grok-4.7-latest', 'change');
+    assert.deepEqual(modes(), ['default', 'low', 'medium', 'high', 'xhigh']);
+    ui.input('#blai-ai-thinking-mode', 'xhigh', 'change');
+    ui.input('#blai-ai-model-manual', 'grok-4.3', 'change');
+    assert.deepEqual(modes(), ['default', 'none', 'low', 'medium']);
+    assert.equal(settings.aiRewrite.thinkingMode, 'default');
+    ui.input('#blai-ai-api-key', 'fixture');
+    const change = ui.input('#blai-ai-endpoint', 'https://api.grok.com/v1', 'change');
+    ui.click('#blai-risk-confirm-ok');
+    await change;
+    assert.equal(settings.aiRewrite.baseUrl, 'https://api.grok.com/v1');
+    assert.equal(settings.aiRewrite.apiKey, '');
 });
 
 test('OpenAI official selector refreshes efforts and clears unsupported selections on model changes', async t => {

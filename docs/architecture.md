@@ -223,6 +223,7 @@ index.js（唯一直接导入宿主模块的组合根）
    - Luker 拉取模型时向 `/status` 提交对应来源、固定地址及非空插件凭据，避免回退宿主密钥。自定义连接沿用原鉴权。
    - Google Vertex AI 用独立的 `vertexai` 预设。项目模式将冻结的项目、区域和 OAuth 令牌用于 Google 的 `endpoints/openapi`，模型名前仅加一次 `google/`。Luker 用 `openai` quiet 路由和 `vertexai` 的 OAuth 模型列表。Express 仅限 Luker，用 `vertexai`、固定官方 `reverse_proxy` 和 `x-goog-api-key`，清除宿主生成的 Authorization，复用 Gemini 解析。Express 和 SillyTavern 的 Vertex 连接只手填模型。
    - Luker 生成沿用同一来源和密钥。DeepSeek、OpenAI、Google AI Studio、Anthropic 分别走 `deepseek`、`openai`、`makersuite`、`claude`。Anthropic 使用 Claude API 的 Messages 和提示词约束 JSON。
+   - xAI 的 Grok 对话模型在 Luker 生成和拉取列表均走 `xai`，两个官方地址显式选用。按型号限制 `reasoning_effort`，过滤冲突的惩罚和停止参数，接口默认排除宿主推断的强度。
    - 「接入站点」以 API 预设中的 `baseUrl` 为准。只接受当前模板列出的地址，地址不符不带原密钥。跨站切换沿用换供应商确认并使旧模型列表失效。月之暗面开放平台在 Luker 走 `moonshot`，K2.5/2.6 用思考开关，K3 按模型限制强度，排除宿主补入的冲突字段。Kimi Code 会员密钥不能用于开放平台。
    - MiniMax 使用两宿主的 `custom` 兼容路由，按站点固定地址并显式覆盖鉴权。M Plan 与按量密钥不互相回退。美国托管限制按量 M4 系列。M2 请求分离推理，M3 开关、M3.1 Flash 和 M4 强度按型号过滤。统一使用提示词约束 JSON。
    - 智谱和 Z.AI 共用 `zai` 模板。Luker 生成走原生 `zai`，模型列表走 `custom` 的 `/status`，均固定所选标准站点和插件凭据。国际站 Coding Plan 仅在 SillyTavern 提供。Luker 载入该预设时保留地址和密钥，由 `getAiEndpointIssue` 在刷新、预检、生成前拦截，不回退标准站点。官方和自定义匹配共用 GLM 参数策略，5.3 以前只用提示词约束 JSON。

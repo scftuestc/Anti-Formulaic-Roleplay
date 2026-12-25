@@ -82,6 +82,11 @@ const internationalProviders = {
         apiName: 'OpenAI API', protocol: '对话补全', jsonOutput: true, canGenerate: true,
         credentialHint: 'API 与 ChatGPT 订阅分开计费',
     },
+    xai: {
+        id: 'xai', label: 'xAI（Grok）', apiName: 'Grok API', lukerSource: 'xai', jsonOutput: true,
+        ...compatibleSites({ 'https://api.x.ai/v1': 'api.x.ai', 'https://api.grok.com/v1': 'api.grok.com' }),
+        endpointHelp: '使用开发者 API Key。请选择支持对话补全的 Grok 文本模型，两个地址不会自动切换。',
+    },
 };
 
 export const aiProviderGroups = { 国内: domesticProviders, 国外: internationalProviders };
@@ -113,6 +118,10 @@ export function normalizeAiModelId(providerId, model) {
 export function getAiProviderIssue(providerId, model) {
     const provider = getAiProvider(providerId);
     const id = normalizeAiModelId(providerId, model);
+    if (providerId === 'xai' && id && (!/^grok-[\w.-]+$/iu.test(id)
+        || /-(?:imagine|image|video|voice|audio|tts|realtime|embedding|multi-agent)(?:-|$)/iu.test(id))) {
+        return '请填写支持对话补全的 Grok 文本模型 ID，例如 grok-4.6。';
+    }
     if (providerId === 'zai' && id && (!/^glm-(?:[45]v?|z1)(?:[.-][\w.-]+)?$/iu.test(id)
         || /(?:^|-)(?:voice|asr|tts|image|audio|realtime|embedding|ocr|video)(?:-|$)/iu.test(id))) {
         return '请填写 GLM 文本对话模型 ID，例如 glm-4.7-flash 或 glm-5.2。';

@@ -61,7 +61,7 @@ Luker 无需酒馆助手；SillyTavern 通常需要先启用酒馆助手（Taver
 2. **连接模型**　在「API 连接」选择供应商和接入站点，填入对应凭据，点「刷新模型列表」并选择文本对话模型；列表不可用时也可手填模型 ID。
 3. **查看效果**　在「净化前文透视」里点「AI 改写」。满意后再开启自动触发。
 
-支持阿里云百炼（Qwen）、QwenCloud、DeepSeek、MiniMax、Kimi、智谱 / Z.AI（GLM）、Anthropic、Google AI Studio、Google Vertex AI、OpenAI 和自定义服务。请按密钥的签发平台选择模板，并使用开放平台的按量付费 API 凭据；订阅或编程会员凭据、登录令牌不等同于普通 API Key，部分不适用于自动改写。使用中转或自建服务时，选「自定义」并填写服务地址。
+支持阿里云百炼（Qwen）、QwenCloud、DeepSeek、MiniMax、Kimi、智谱 / Z.AI（GLM）、Anthropic、Google AI Studio、Google Vertex AI、OpenAI、[xAI（Grok）](https://docs.grok.com/developers/model-capabilities/text/reasoning) 和自定义服务。请按密钥的签发平台选择模板，并使用开放平台的按量付费 API 凭据；订阅或编程会员凭据、登录令牌不等同于普通 API Key，部分不适用于自动改写。使用中转或自建服务时，选「自定义」并填写服务地址。
 
 插件会检查返回格式和改写目标。若模型不支持所选的 JSON 输出方式，可在「输出方式」选择「提示词约束 JSON」。生成参数和请求设置可在「AI」页直接调整，不确定时点「参数说明」查看。
 

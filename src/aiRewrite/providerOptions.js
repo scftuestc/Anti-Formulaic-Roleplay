@@ -2,7 +2,7 @@
 import { getAiProvider, getAiProviderModes } from './providers.js';
 import { applyDeepSeekOptions, filterDeepSeekSampling } from './deepSeek.js';
 import { applyCustomLimit, applyCustomThinking, promptOnly, resolveCustomProfile } from './customProfile.js';
-import { applyClaudeThinking, kimiThinking, miniMaxThinking } from './thinking.js';
+import { applyClaudeThinking, grokThinking, kimiThinking, miniMaxThinking } from './thinking.js';
 import { isRecord } from '../util/primitives.js';
 import { applyQwenOptions } from './qwen.js';
 import { applyGeminiThinking } from './geminiThinking.js';
@@ -138,6 +138,15 @@ function applyMiniMaxOptions(api, excluded, { thinkingMode, customTokenField }, 
     return [...unsupported, ...fixedSampling, 'response_format'];
 }
 
+function applyGrokOptions(api, excluded, { thinkingMode }, model) {
+    const unsupported = applyChatThinking(api, excluded, thinkingMode, grokThinking(model).modes);
+    // The native dispatcher may infer an effort even when no override was requested.
+    if (api.source === 'xai' && (!api.custom_include_body.reasoning_effort || unsupported.includes('reasoning_effort'))) {
+        excluded.add('reasoning_effort');
+    }
+    return [...unsupported, 'frequency_penalty', 'presence_penalty', 'stop', 'max_completion_tokens'];
+}
+
 function applyKimiOptions(api, excluded, { thinkingMode }, model) {
     const unsupported = applyChatThinking(api, excluded, thinkingMode, kimiThinking(model).modes, 'enabled');
     unsupported.push('max_completion_tokens');
@@ -163,6 +172,7 @@ function applyQwenSiteOptions(api, excluded, modes, model) {
 const policies = {
     deepseek: applyDeepSeekOptions,
     openai: applyOpenAiOptions,
+    xai: applyGrokOptions,
     gemini: applyGeminiOptions,
     vertexai: applyGeminiOptions,
     anthropic: applyAnthropicOptions,

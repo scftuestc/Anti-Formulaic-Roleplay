@@ -71,7 +71,17 @@ export function kimiThinking(model) {
     return { modes: ['default'], help: '此型号沿用接口默认设置。K2.7 Code 始终思考。' };
 }
 
+export function grokThinking(model) {
+    const modes = ['default'];
+    if (/^grok-4\.[67](?:-|$)/i.test(model)) modes.push(...levels, 'xhigh');
+    else if (/^grok-4\.5(?:-|$)/i.test(model)) modes.push(...levels);
+    else if (/^grok-4\.3(?:-|$)/i.test(model)) modes.push('none', 'low', 'medium');
+    else if (/^grok-3-mini(?:-|$)/i.test(model)) modes.push('low', 'high');
+    return { modes, help: modes.length > 1 ? '按当前 Grok 型号选择推理强度。' : '此型号沿用接口默认思考设置。' };
+}
+
 export function getThinkingOptions(settings) {
+    if (settings.providerId === 'xai') return grokThinking(settings.model);
     if (settings.providerId === 'zai') return glmThinking(settings.model);
     if (settings.providerId === 'gemini' || settings.providerId === 'vertexai') return geminiThinking(settings.model);
     if (settings.providerId === 'openai') return openAiThinking(settings.model);

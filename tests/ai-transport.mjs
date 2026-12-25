@@ -218,6 +218,7 @@ test('official model discovery uses only the Luker status endpoint and each nati
         ['openai', 'openai', 'https://api.openai.com/v1'],
         ['gemini', 'makersuite', 'https://generativelanguage.googleapis.com'],
         ['anthropic', 'claude', 'https://api.anthropic.com/v1'],
+        ['xai', 'xai', 'https://api.grok.com/v1'],
     ]) {
         const ids = await requestAiModelListViaProxy({ providerId, apiurl, key: ' fixture ' }, host);
         assert.deepEqual(ids, ['fixture-model']);
@@ -227,7 +228,7 @@ test('official model discovery uses only the Luker status endpoint and each nati
             chat_completion_source: source, base_url: apiurl, proxy_password: 'fixture',
         });
     }
-    assert.equal(fetch.mock.callCount(), 4);
+    assert.equal(fetch.mock.callCount(), 5);
 });
 
 test('template discovery never falls back to host credentials, sends to a changed domain or accepts a bypass', async t => {
@@ -273,6 +274,7 @@ for (const [name, environment, transport] of rewriteHosts) {
     for (const [providerId, source, model, baseUrl, thinkingMode, expected] of [
         ['moonshot', 'moonshot', 'kimi-k2.6', 'https://api.moonshot.ai/v1', 'none', { thinking: { type: 'disabled' } }],
         ['zai', 'zai', 'glm-5.4', 'https://open.bigmodel.cn/api/paas/v4', 'low', { reasoning_effort: 'low' }],
+        ['xai', 'xai', 'grok-4.6', 'https://api.x.ai/v1', 'xhigh', { reasoning_effort: 'xhigh' }],
         ['minimax', 'custom', 'MiniMax-M4', 'https://api.minimax.io/v1', 'medium', { reasoning_effort: 'medium', max_completion_tokens: 2048 }],
         ['bailian', 'custom', 'qwen-plus', 'https://dashscope.aliyuncs.com/compatible-mode/v1', 'none', { enable_thinking: false }],
         ['qwencloud', 'custom', 'qwen4-max', 'https://ap-southeast-1.maas.qwencloudapi.com/compatible-mode/v1', 'xhigh',
