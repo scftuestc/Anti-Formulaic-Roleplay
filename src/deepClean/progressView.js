@@ -1,6 +1,9 @@
 // Progress and batch summaries reuse the current run's frozen presentation data.
 import { deepCleanRuntimeState } from './state.js';
-import { deepCleanBatchIdentity, deepCleanSafeHtml, deepCleanWideLayout, formatDeepCleanError, setDeepCleanRunningHeader } from './workspaceView.js';
+import {
+    deepCleanApplyResourceTypeLabel, deepCleanBatchIdentity, deepCleanSafeHtml,
+    deepCleanWideLayout, formatDeepCleanError, setDeepCleanRunningHeader,
+} from './workspaceView.js';
 
 const deepCleanScanStageLabels = {
     prepare: '准备资源',
@@ -242,15 +245,6 @@ export function renderDeepCleanLookaheadProgress(progress = null) {
     target.html(html);
     if (open !== undefined) target.find('.blai-deep-clean-batch-body').prop('open', open);
     lookaheadMarkup.set(target[0], html);
-}
-
-function deepCleanApplyResourceTypeLabel(resourceType) {
-    return {
-        character: '角色',
-        'chat-branch': '聊天分支',
-        'persona-settings': 'User 设定',
-        'world-book': '世界书',
-    }[resourceType] || resourceType;
 }
 
 function deepCleanApplyStatusLabel(status) {

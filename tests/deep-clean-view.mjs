@@ -19,6 +19,7 @@ import {
     renderDeepCleanReview,
     renderDeepCleanScanProgress,
     renderDeepCleanScanResult,
+    renderDeepCleanStopped,
     showDeepCleanInitialSelectionError,
     updateDeepCleanSelectionProjection,
 } from '../src/deepClean/view.js';
@@ -581,6 +582,58 @@ test('an interrupted run shows prior writes, failed resources and missing receip
     assert.doesNotMatch(content.html, /成功应用|回滚|&lt;book&gt;/u);
 });
 
+test('empty runs lead with the write outcome and keep zero AI counts in a closed disclosure', t => {
+    const { content } = installViewFixture(t);
+    const run = {
+        input: { characterKeys: [], chats: ['first'], processingMode: 'program-ai' },
+        scanResult: { scannedItemCount: 0, affectedItemCount: 0, affectedItemIndexes: [] },
+    };
+    const lifecycle = { run, aiBatchSummaries: [], applyResults: [] };
+    $('#blai-deep-clean-live').text('正在写入');
+    renderDeepCleanComplete(deriveDeepCleanCompletionSummary(lifecycle));
+    assert.equal($('#blai-deep-clean-title').text(), '深度清理');
+    assert.match($('#blai-deep-clean-header-actions').html(), /aria-label="关闭"/u);
+    assert.match($('#blai-deep-clean-live').text(), /已完成.*没有写入/u);
+    assert.match(content.html, /未扫描到可处理的内容[\s\S]*成功应用[\s\S]*处理范围[\s\S]*扫描内容项[\s\S]*受影响内容项/u);
+    assert.match(content.html, /<details[^>]*>\s*<summary>[\s\S]*AI 处理明细[\s\S]*未发起 AI 请求[\s\S]*<\/summary>/u);
+    assert.doesNotMatch(content.html, /<details[^>]* open|Content Items|Program \+ AI|NaN|undefined/u);
+    assert.equal(content.html.split('</summary>')[1].match(/<dd>0<\/dd>/gu).length, 13);
+    assert.match(content.html, /id="blai-deep-clean-close"[^>]*>关闭<\/button>/u);
+
+    run.input.processingMode = 'program';
+    run.scanResult.scannedItemCount = 1024;
+    renderDeepCleanComplete(deriveDeepCleanCompletionSummary(lifecycle));
+    assert.match(content.html, /没有命中规则[\s\S]*扫描内容项<\/dt>\s*<dd>1,024/u);
+    assert.doesNotMatch(content.html, /未扫描到|AI 处理明细|<details|失败 \/ 需复核资源/u);
+});
+
+test('oversized content explains skipped AI work without counting it as a failure', t => {
+    const { content } = installViewFixture(t);
+    const summary = deriveDeepCleanCompletionSummary({
+        run: {
+            input: { characterKeys: ['a'], chats: [], processingMode: 'program-ai' },
+            scanResult: { scannedItemCount: 1, affectedItemCount: 1, affectedItemIndexes: [0] },
+        },
+        aiBatchSummaries: [{ requestCount: 0, partialRequestCount: 0, failedRequestCount: 0,
+            oversizedItemIndexes: [0], failedItemIndexes: [] }],
+        applyResults: [{ unitResults: [{ status: 'applied', itemIndexes: [0] }] }],
+    });
+    renderDeepCleanComplete(summary);
+    assert.match(content.html, /成功应用<\/dt>\s*<dd>1<\/dd>/u);
+    assert.match(content.html, /<small>[^<]*未发起 AI 请求[^<]*1 项因超长跳过 AI<\/small>/u);
+    assert.doesNotMatch(content.html, /存在失败项|NaN|undefined/u);
+});
+
+test('the stopped screen replaces stale progress without inventing missing receipts', t => {
+    const { content } = installViewFixture(t);
+    renderDeepCleanScanProgress();
+    renderDeepCleanStopped();
+    assert.match($('#blai-deep-clean-live').text(), /已停止/u);
+    assert.doesNotMatch($('#blai-deep-clean-header-actions').html(), /停止处理/u);
+    assert.match(content.html, /blai-deep-clean-panel[\s\S]*已停止[\s\S]*未应用的修改已丢弃/u);
+    assert.doesNotMatch(content.html, /成功应用|保留原文|AI 处理明细|已完成/u);
+});
+
 test('completion reports failed items separately from applied and retained items across batches', t => {
     const { content } = installViewFixture(t);
     const lifecycle = {
@@ -591,11 +644,13 @@ test('completion reports failed items separately from applied and retained items
         aiBatchSummaries: [],
         applyResults: [
             { unitResults: [{ status: 'applied', itemIndexes: [0, 1, 2] }] },
-            { unitResults: [{ status: 'failed', itemIndexes: [3, 4], resourceType: 'character', resourceKey: 'fixture.png', error: 'conflict' }] },
+            { unitResults: [{ status: 'failed', partialWrite: true, itemIndexes: [3, 4], resourceType: 'character', resourceKey: 'fixture.png', error: 'conflict' }] },
         ],
     };
     renderDeepCleanComplete(deriveDeepCleanCompletionSummary(lifecycle));
-    assert.match(content.html, /<h3>深度清理 · 已完成，存在失败项<\/h3>/u);
+    assert.match(content.html, /已完成，存在失败项/u);
+    assert.match($('#blai-deep-clean-live').text(), /存在失败项/u);
+    assert.match(content.html, /1 个写入单元可能已部分生效[\s\S]*角色<\/strong> fixture\.png：conflict[\s\S]*处理范围/u);
     assert.match(content.html, /有 2 项写入失败或需复核/u);
     assert.match(content.html, /成功应用<\/dt>\s*<dd>3<\/dd>/u);
     assert.match(content.html, /保留原文<\/dt>\s*<dd>1<\/dd>/u);
@@ -605,9 +660,9 @@ test('completion reports failed items separately from applied and retained items
 
     lifecycle.applyResults[1].unitResults[0].status = 'applied';
     renderDeepCleanComplete(deriveDeepCleanCompletionSummary(lifecycle));
-    assert.match(content.html, /<h3>深度清理 · 已完成<\/h3>/u);
+    assert.match(content.html, /<h3>已完成<\/h3>/u);
     assert.match(content.html, /写入失败或需复核<\/dt>\s*<dd>0<\/dd>/u);
-    assert.doesNotMatch(content.html, /存在失败项|fixture\.png|conflict/u);
+    assert.doesNotMatch(content.html, /存在失败项|部分生效|fixture\.png|conflict/u);
 });
 
 test('completion separates failed AI items from successful fallback writes', t => {
@@ -622,6 +677,7 @@ test('completion separates failed AI items from successful fallback writes', t =
         aiFailedItemCount: 1, aiFailedAppliedItemCount: 1, aiFailedOriginalItemCount: 0, oversizedAiItemCount: 0,
     });
     assert.match(content.html, /已完成，存在失败项/);
+    assert.match(content.html, /1 项 AI 处理失败[\s\S]*<details[\s\S]*计划 1 组[\s\S]*尝试调用 2 次/u);
     assert.match(content.html, /部分成功<\/dt>\s*<dd>1/);
     assert.match(content.html, /AI 实际修改<\/dt>\s*<dd>0/);
     assert.match(content.html, /AI 返回原文<\/dt>\s*<dd>1/);

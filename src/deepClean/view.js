@@ -3,7 +3,7 @@ import { normalizeAiGenerationSettings } from '../settings/defaults.js';
 import { formatAiSamplingPreview } from '../aiRewrite/samplingPreview.js';
 import { balancedBatch, resolveDeepCleanAiBatchMode, stableBatch } from './aiPlanning.js';
 import { offerDeepCleanTourFirstUse } from '../ui/tour.js';
-import { deepCleanSafeHtml, deepCleanWideLayout, setDeepCleanWorkspaceHeader } from './workspaceView.js';
+import { deepCleanSafeHtml, deepCleanWideLayout, setDeepCleanClosableHeader } from './workspaceView.js';
 
 export { openDeepCleanInitialSelection, closeDeepCleanWorkspace } from './workspaceView.js';
 export {
@@ -231,8 +231,7 @@ export function renderDeepCleanInitialSelection(selection, settings = {}) {
     ];
     const totalSelected = tabs.reduce((total, [, , count]) => total + count, 0);
     workspace.attr('data-deep-clean-active-resource', activeTab);
-    const close = '<button id="blai-deep-clean-cancel" type="button" class="blai-global-icon-button" aria-label="取消并关闭"><i class="fas fa-xmark" aria-hidden="true"></i></button>';
-    setDeepCleanWorkspaceHeader('', '深度清理', '', close, true);
+    setDeepCleanClosableHeader(true);
     $('#blai-deep-clean-content').removeAttr('data-deep-clean-progress-key').html(`
         <div class="blai-deep-clean-page blai-deep-clean-selection">
             <div class="blai-deep-clean-selection-body">

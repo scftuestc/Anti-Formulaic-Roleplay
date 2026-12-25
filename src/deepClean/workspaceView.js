@@ -33,6 +33,21 @@ export function setDeepCleanRunningHeader(review = false) {
     $('#blai-deep-clean-help').prop('hidden', false);
 }
 
+export function setDeepCleanClosableHeader(initialSelection = false) {
+    const label = initialSelection ? '取消并关闭' : '关闭';
+    const close = `<button id="blai-deep-clean-cancel" type="button" class="blai-global-icon-button" aria-label="${label}"><i class="fas fa-xmark" aria-hidden="true"></i></button>`;
+    setDeepCleanWorkspaceHeader('', '深度清理', '', close, initialSelection);
+}
+
+export function deepCleanApplyResourceTypeLabel(resourceType) {
+    return {
+        character: '角色',
+        'chat-branch': '聊天分支',
+        'persona-settings': 'User 设定',
+        'world-book': '世界书',
+    }[resourceType] || resourceType;
+}
+
 export function openDeepCleanInitialSelection(options = {}) {
     openModal('#blai-deep-clean-workspace', {
         display: 'grid',

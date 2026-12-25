@@ -85,7 +85,7 @@ node --test tests/persistence.mjs
 | [deep-clean-planning.mjs](../tests/deep-clean-planning.mjs) | 审核与直接应用分批、V1 同归属不跨批、三种合批上限、DeepSeek 默认值、示例 ID、提示词与输出预算、自定义上限字段切换与省略、超长回退 |
 | [deep-clean-execution.mjs](../tests/deep-clean-execution.mjs) | 冻结参数、响应分类与通信记录、部分恢复与跨批预算、截断二分、拒答和仅推理不重试、401/403 拦截、429 退避、超时与停止、稀疏审核 |
 | [deep-clean-summary.mjs](../tests/deep-clean-summary.mjs) | 空目录与取消、审核替换、EJS、跨批汇总、AI 改动与写入分计、恢复次数、旧诊断兼容及隐私 |
-| [deep-clean-view.mjs](../tests/deep-clean-view.mjs) | 独立勾选、搜索和冻结、请求预览、分组与长标题转义、限流进度、直接应用失败状态、审查比较与应用锁定、停止与跨批回执、失败展示、转义与零值、思考耗尽提示 |
+| [deep-clean-view.mjs](../tests/deep-clean-view.mjs) | 独立勾选、搜索和冻结、请求预览、分组与长标题转义、限流进度、直接应用失败状态、审查比较与应用锁定、停止与跨批回执、结束页零命中和 AI 明细、部分写入复核、思考耗尽提示 |
 | [deep-clean-write-safety.mjs](../tests/deep-clean-write-safety.mjs) | 世界书、角色卡和人设的写前重读、指纹冲突、条件写入、合并、缓存与回执，四类资源重读期间停止 |
 | [deep-clean-write-chat.mjs](../tests/deep-clean-write-chat.mjs) | 聊天整档重读与写回，跨角色同名聊天隔离、并发编辑与切换、Swipe 形态与无效槽、Luker integrity 和回执 |
 | [deep-clean-write-lifecycle.mjs](../tests/deep-clean-write-lifecycle.mjs) | 审核和直接应用的停止、运行隔离、部分写入与跨批回执、预处理异常、存储受限 |
@@ -186,6 +186,7 @@ node --test tests/persistence.mjs
 | 深度清理预检 | 普通 SillyTavern 无规则路由时，模拟助手缺少生成或取消能力。“程序 + AI”保留已加载的目录与选择，不读所选正文，可改用“仅程序”。Luker 和规则路由走代理，不依赖助手 |
 | 深度清理条件写入 | 在 Luker 最后一次重读后并发修改目标条目、重排角色开场白和内嵌条目或切换人设，确认冲突后无整份保存。核对世界书缓存保留其他条目的新编辑，回执异常时提示复核。普通 SillyTavern 仍使用原接口 |
 | 深度清理停止 | 直接和审核应用分别在重读、保存、V1 迁移后停止。检查没有后续保存或重试，已发请求返回后只显示一次结果，旧运行不覆盖新页面。横屏大字号检查长列表能滚动到关闭按钮 |
+| 深度清理结束页 | 对照零扫描、零命中与部分失败。核对写入结果、需复核资源和未确认项。仅程序模式不显示 AI 明细。程序 + AI 模式展开明细，分别核对调用次数和写入项数，检查窄屏下的长资源名和两个关闭入口 |
 | Shujuku V1 迁移 | 迁移后重读前、后续保存时分别并发追加。冲突提示部分写入，不采用对方版本或重试。保留本地编辑，重载后新增消息仍在，临时故障重试不重复迁移 |
 | Shujuku | V1 样本、V2 同楼隐藏再恢复、跨键隐藏后检查旧表不可见、列重排后的隐藏状态、唯一值冲突拒写与同批交换、追加后用宿主重读、行/列/原值变化、arm 后新增日志，首行写入后模拟次行失败，核对部分写入和后续回调的重试范围 |
 | UI | 桌面/移动、auto/明/暗主题与不透明弹层、并发确认逐项操作和关闭清理、嵌套风险确认/toast 遮挡、双字号、Esc/焦点恢复/滚动锁、减少动效 |

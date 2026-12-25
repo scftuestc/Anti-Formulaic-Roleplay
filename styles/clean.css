@@ -728,14 +728,14 @@
     background: var(--bg-surface);
 }
 
-#blai-deep-clean-workspace .blai-deep-clean-error, #blai-deep-clean-workspace .blai-deep-clean-empty {
+#blai-deep-clean-workspace .blai-deep-clean-empty {
     color: var(--text-secondary);
     font-size: calc(12px * var(--blai-ui-font-scale, 1));
     line-height: 1.55;
     text-align: center;
 }
 
-#blai-deep-clean-workspace .blai-deep-clean-primary-action, #blai-deep-clean-workspace .blai-deep-clean-secondary-action, #blai-deep-clean-workspace .blai-deep-clean-actions button, #blai-deep-clean-workspace .blai-deep-clean-state button, #blai-deep-clean-workspace .blai-deep-clean-review-apply button {
+#blai-deep-clean-workspace .blai-deep-clean-primary-action, #blai-deep-clean-workspace .blai-deep-clean-secondary-action, #blai-deep-clean-workspace .blai-deep-clean-actions button, #blai-deep-clean-workspace .blai-deep-clean-review-apply button {
     min-height: 36px;
     padding: 6px 14px;
     border: 1px solid var(--border-color);
@@ -1497,97 +1497,140 @@
     line-height: 1.55;
 }
 
-#blai-deep-clean-workspace .blai-deep-clean-complete-state {
-    width: min(720px, calc(100% - 40px));
-    padding: 30px 24px;
-    overflow-y: auto;
+#blai-deep-clean-workspace .blai-deep-clean-page.blai-deep-clean-finish {
+    max-width: 840px;
+    gap: var(--dc-gap);
 }
 
-#blai-deep-clean-workspace .blai-deep-clean-complete-state > p {
-    max-width: 52em;
+#blai-deep-clean-workspace .blai-deep-clean-finish > * {
+    flex: none;
+    overflow: visible;
 }
 
-#blai-deep-clean-workspace .blai-deep-clean-completion-summary {
-    width: 100%;
-    margin-top: 10px;
-    border-block: 1px solid var(--border-color);
-    text-align: left;
+#blai-deep-clean-workspace .blai-deep-clean-finish .blai-deep-clean-selection-actions {
+    margin-top: 0;
+    justify-content: flex-end;
 }
 
-#blai-deep-clean-workspace .blai-deep-clean-completion-summary > section {
-    padding: 13px 0 15px;
+#blai-deep-clean-workspace .blai-deep-clean-finish button {
+    min-width: 6em;
+    justify-content: center;
 }
 
-#blai-deep-clean-workspace .blai-deep-clean-completion-summary > section + section {
-    border-top: 1px solid var(--border-color);
+#blai-deep-clean-workspace .blai-deep-clean-outcome header {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding-block: 18px;
 }
 
-#blai-deep-clean-workspace .blai-deep-clean-completion-summary h4 {
-    color: var(--accent-color);
-    font-size: calc(9px * var(--blai-ui-font-scale, 1));
-    font-weight: 760;
-    letter-spacing: .08em;
-    text-transform: uppercase;
+#blai-deep-clean-workspace .blai-deep-clean-outcome.is-error {
+    --dc-result-color: var(--status-danger);
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-outcome.is-warning {
+    --dc-result-color: var(--status-warning);
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-outcome header > i {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 2.25em;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    font-size: 1.35em;
+    color: var(--dc-result-color, var(--accent-color));
+    background: color-mix(in srgb, currentColor 10%, transparent);
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-outcome h3 {
+    font-size: 1.32em;
+    font-weight: 700;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-outcome p,
+#blai-deep-clean-workspace .blai-deep-clean-completion-metrics dt {
+    color: var(--dc-secondary);
+    font-size: .95em;
 }
 
 #blai-deep-clean-workspace .blai-deep-clean-completion-metrics {
-    margin: 9px 0 0;
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-
-#blai-deep-clean-workspace .blai-deep-clean-completion-metrics.is-ai {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    margin: 0;
+    padding-block: 14px;
 }
 
 #blai-deep-clean-workspace .blai-deep-clean-completion-metrics > div {
-    min-width: 0;
-    padding-right: 12px;
-    display: grid;
-    align-content: space-between;
-    gap: 6px;
+    display: flex;
+    flex-direction: column-reverse;
+    justify-content: flex-end;
 }
 
-#blai-deep-clean-workspace .blai-deep-clean-completion-metrics dt, #blai-deep-clean-workspace .blai-deep-clean-completion-metrics dd {
-    margin: 0;
-}
-
-#blai-deep-clean-workspace .blai-deep-clean-completion-metrics dt {
-    color: var(--text-secondary);
-    font-size: calc(9px * var(--blai-ui-font-scale, 1));
-    line-height: 1.35;
+#blai-deep-clean-workspace .blai-deep-clean-completion-metrics > div + div {
+    border-inline-start: 1px solid var(--blai-panel-line);
+    padding-inline-start: clamp(10px, 2cqi, 20px);
 }
 
 #blai-deep-clean-workspace .blai-deep-clean-completion-metrics dd {
+    margin: 0;
     color: var(--text-main);
-    font-size: calc(17px * var(--blai-ui-font-scale, 1));
-    font-weight: 740;
-    font-variant-numeric: tabular-nums;
+    font-size: 1.35em;
+    font-weight: 700;
 }
 
-#blai-deep-clean-workspace .blai-deep-clean-complete-state > button {
-    margin-top: 8px;
+#blai-deep-clean-workspace .blai-deep-clean-outcome dd {
+    font-size: 1.7em;
 }
 
-#blai-deep-clean-workspace .blai-deep-clean-stopped-state h3 {
-    color: var(--accent-color);
-    font-size: calc(18px * var(--blai-ui-font-scale, 1));
-    font-weight: 800;
+#blai-deep-clean-workspace .blai-deep-clean-completion-metrics + :is(dl, h4),
+#blai-deep-clean-workspace .blai-deep-clean-outcome > :is(dl, .blai-deep-clean-receipts) {
+    border-top: 1px solid var(--blai-panel-line);
 }
 
-#blai-deep-clean-workspace .blai-deep-clean-stopped-state p {
-    max-width: 34em;
+#blai-deep-clean-workspace .blai-deep-clean-finish h4 {
+    padding-top: 12px;
+    font-size: 1em;
 }
 
-#blai-deep-clean-workspace .blai-deep-clean-stopped-state,
-#blai-deep-clean-workspace .blai-deep-clean-error-state {
-    align-content: safe center;
-    overflow-y: auto;
-    overflow-wrap: anywhere;
+#blai-deep-clean-workspace .blai-deep-clean-receipts,
+#blai-deep-clean-workspace .blai-deep-clean-failures ul {
+    display: grid;
+    gap: 6px;
+    padding: 12px 0;
+    margin: 0;
+    list-style: none;
 }
 
-#blai-deep-clean-workspace .blai-deep-clean-error-state > i, #blai-deep-clean-workspace .blai-deep-clean-error-state .blai-deep-clean-error {
-    color: var(--status-danger);
+#blai-deep-clean-workspace .blai-deep-clean-failures .blai-deep-clean-panel-head i {
+    color: var(--status-warning);
+}
+
+@container deep-clean (max-width: 38em) {
+    #blai-deep-clean-workspace .blai-deep-clean-completion-metrics {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+    }
+
+    #blai-deep-clean-workspace .blai-deep-clean-completion-metrics > div {
+        flex-direction: row;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 8px;
+    }
+
+    #blai-deep-clean-workspace .blai-deep-clean-completion-metrics > div + div {
+        border: 0;
+        padding: 0;
+    }
+
+    #blai-deep-clean-workspace .blai-deep-clean-completion-metrics dd {
+        font-size: 1.1em;
+        text-align: end;
+    }
 }
 
 #blai-deep-clean-workspace .blai-deep-clean-review-area {
@@ -1796,15 +1839,4 @@
 
 @media (max-width: 600px) {#blai-deep-clean-workspace .blai-deep-clean-result {
     padding: 22px 16px;
-}}
-
-@media (max-width: 600px) {#blai-deep-clean-workspace .blai-deep-clean-complete-state {
-    width: min(calc(100% - 24px), 720px);
-    padding: 22px 12px;
-    place-content: start center;
-}}
-
-@media (max-width: 600px) {#blai-deep-clean-workspace .blai-deep-clean-completion-metrics, #blai-deep-clean-workspace .blai-deep-clean-completion-metrics.is-ai {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    row-gap: 13px;
 }}
