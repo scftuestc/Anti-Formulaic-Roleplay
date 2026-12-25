@@ -118,7 +118,7 @@ node --test tests/persistence.mjs
 | [diff-button-live.mjs](../tests/diff-button-live.mjs) | 聊天输入框与组合输入保护、光标选区、DOM 重建和按钮投影、键盘访问、渲染不改正文、编辑后清缓存 |
 | [presets.mjs](../tests/presets.mjs) | 规则集与 API 参数隔离、旧参数移除与提示词继承、Gemini 温度迁移、自动绑定时具名保存与临时草稿保护、确认失效 |
 | [preset-save-state.mjs](../tests/preset-save-state.mjs) | 规则集保存状态与 AI 计数、提示词比较、临时规则另存、新建确认、当前规则集与绑定状态、角色与补全预设解绑回退、切换期间防误操作 |
-| [builtin-preset.mjs](../tests/builtin-preset.mjs) | 内置数据同步、XML 正则与否定保护、京味及古风等可选规则的幂等性、新装与补建、删除和重命名保护 |
+| [builtin-preset.mjs](../tests/builtin-preset.mjs) | 内置数据同步、启用规则改写和删除例句的匹配覆盖、易混表达的专项规则及回退、同句台词与标点、XML 正则与否定保护、京味及古风等可选规则的幂等性、新装与补建、删除和重命名保护。匹配覆盖不衡量模型改写准确率 |
 | [settings-cleanup.mjs](../tests/settings-cleanup.mjs) | 已移除的中文变体设置字段和 OpenCC 词典本地缓存的清理 |
 | [docs-integrity.mjs](../tests/docs-integrity.mjs) | 文档结构、导航和测试清单，检查范围见[文档校验](README.md#校验) |
 

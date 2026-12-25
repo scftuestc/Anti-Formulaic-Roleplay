@@ -5,7 +5,8 @@ import { installFakeHost } from './helpers/host.mjs';
 import { aiRewritePromptProtocolVersion, defaultAiRewriteSettings, defaultSettings } from '../src/settings/defaults.js';
 import { migrateOldData } from '../src/settings/migration.js';
 import { applyCompiledReplacements, compileProcessors } from '../src/rules/engine.js';
-import { applyAiProgramFallbackMatches, buildRewriteItems, collectAiMatches } from '../src/aiRewrite/matching.js';
+import { applyAiProgramFallbackMatches, buildRewriteItems, collectAiMatches, compileAiMatchers } from '../src/aiRewrite/matching.js';
+import { renderPromptPure } from '../src/aiRewrite/planning.js';
 import { makeSettings } from './helpers/host.mjs';
 import { countEnabledAiSubRules } from '../src/rules/model.js';
 import { compileRegexTarget, iterateRuleMatches } from '../src/rules/regex.js';
@@ -141,6 +142,83 @@ test('parallel negatives with a closing contrast go to AI without dropping facts
         assert.deepEqual(collectAiMatches(source, settings, settings.aiRewrite), []);
         assert.equal(applyCompiledReplacements(source, processors), source);
     }
+});
+
+test('ambiguous expressions reach only their specialist and keep literal facts on fallback', () => {
+    const settings = makeSettings({ rules: builtinDefaultRules });
+    const compiledMatchers = compileAiMatchers(settings);
+    for (const [remark, exception, sentences] of [
+        ['身体坍塌化', /真实空间变化/u, ['她跌进泥坑，身体陷下去。', '她累得瘫塌在他怀里。']],
+        ['视线硬物化', /实物/u, ['他的目光一直钉在她脸上。']],
+        ['关系狩猎与物化模板', /动物/u, ['她捡到一只小野猫。', '“小野猫，回来。”']],
+        ['禁用｜值了够了式价值结算', /数量.*停止/u, ['“这就够了。”', '“那就够了。”', '“这样够了。”', '“够了，别碰我。”']],
+        ['情绪性发酸', /洋葱.*生理/u, ['切洋葱时，她鼻子一酸。', '她委屈得鼻子一酸。']],
+        ['身体反应套话', /生理/u, ['他张嘴却说不出话。', '他紧张得指节泛白。']],
+        ['评价性修饰', /否定事实/u, ['并不存在的危险。']],
+        ['本能等修饰的句内承接', /专业/u, ['这本手册介绍了条件反射。']],
+        ['思维机械化', /真实.*档案/u, ['工人把证据分类整理。']],
+        ['关系评分模板', /考试/u, ['评委给选手打分。']],
+        ['抽象概念承担动作', /具体细节/u, ['这个细节一直在他心里压着，让他担心。']],
+        ['亲吻中的物理术语', /设备/u, ['手术室维持负压。']],
+        ['俗套称呼与台词', /真实游戏/u, ['“游戏开始了。”']],
+        ['机械亲密台词', /日常/u, ['“别夹。”']],
+        ['禁用｜身体比嘴诚实及同义套路', /口头拒绝/u, ['“身体比嘴诚实。”', '“嘴上说不要身体却很诚实。”']],
+    ]) {
+        for (const sentence of sentences) {
+            const source = '<content>' + sentence + '</content>';
+            const matches = collectAiMatches(source, settings, settings.aiRewrite, { compiledMatchers });
+            assert.deepEqual([...new Set(matches.map(match => match.ruleLabel))], [remark], sentence);
+            assert.match(matches[0].aiPromptTemplate, exception, sentence);
+            assert.equal(applyAiProgramFallbackMatches(source, matches), source, sentence);
+        }
+    }
+});
+
+test('literal compounds do not trigger cleanup of their component words', () => {
+    const settings = makeSettings({ rules: builtinDefaultRules });
+    for (const text of ['琴弦断了。', '她被所有人喜欢。', '他被所在学校录取。', '被告所属的公司。',
+        '不存在的危险。', '他在寻找存在感。', '他的脚步陷在泥里。', '这个盒子里有纸。', '“别夹菜。”']) {
+        assert.deepEqual(collectAiMatches('<content>' + text + '</content>', settings, settings.aiRewrite), [], text);
+    }
+});
+
+test('dialogue and punctuation share a target but each instruction limits its own edits', () => {
+    const settings = makeSettings({ rules: builtinDefaultRules });
+    settings.aiRewrite.promptTemplate = buildBuiltinPresetPrompt();
+    for (const [text, mark] of [
+        ['“你能不能关灯，好不好。”', '征询句标点'],
+        ['“你能不能告诉我他在吗。”', '疑问句句末标点'],
+    ]) {
+        const source = '<content>' + text + '</content>';
+        const matches = collectAiMatches(source, settings, settings.aiRewrite);
+        assert.deepEqual(matches.map(match => match.ruleLabel), ['模板台词', mark]);
+        const items = buildRewriteItems(source, matches, settings, settings.aiRewrite);
+        assert.deepEqual(items.map(item => item.text), [text]);
+        const prompt = renderPromptPure(source, items, settings, settings.aiRewrite);
+        assert.ok(prompt.includes('rules="r1,r2"'));
+        assert.match(matches[0].aiPromptTemplate, /真实.*请求/u);
+        assert.match(matches[1].aiPromptTemplate, /本条.*标点/u);
+        assert.doesNotMatch(matches[1].aiPromptTemplate, /其他文字不动|不改台词内容/u);
+    }
+});
+
+test('each enabled AI rewrite or deletion example still reaches its own instruction', () => {
+    const settings = makeSettings({ rules: builtinDefaultRules });
+    const compiledMatchers = compileAiMatchers(settings);
+    let exampleCount = 0;
+    for (const rule of builtinDefaultRules) {
+        if (!rule.enabled) continue;
+        for (const sub of rule.subRules) {
+            if (!sub.enabled || sub.rewriteMode !== 'ai') continue;
+            for (const [, text] of sub.aiPromptTemplate.matchAll(/^\d+\. (?:改写|删除)\n(?:条件：.*\n)?原：(.+)$/gmu)) {
+                const source = '<content>' + text + '</content>';
+                const matches = collectAiMatches(source, settings, settings.aiRewrite, { compiledMatchers });
+                assert.ok(matches.some(m => m.aiPromptTemplate === sub.aiPromptTemplate), sub.remark + ' / ' + text);
+                exampleCount++;
+            }
+        }
+    }
+    assert.ok(exampleCount >= 77);
 });
 
 test('every enabled regex target compiles without warnings or zero-width matches', () => {
