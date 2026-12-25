@@ -948,6 +948,9 @@ test('custom profiles show the matched format and keep settings in the API prese
     const profile = '#blai-ai-custom-profile';
     const thinking = '#blai-ai-thinking-mode';
     assert.equal(ui.field(profile).value, 'raw');
+    for (const id of ['xai', 'volcengine', 'openrouter', 'siliconflow']) {
+        assert.ok(ui.field(profile).options.some(option => option.value === id), id);
+    }
     assert.equal(ui.field('.blai-ai-json-option').hidden, false);
     ui.input('#blai-ai-base-url', 'https://fixture.invalid/v1');
     ui.input('#blai-ai-api-key', 'fixture');

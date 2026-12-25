@@ -756,6 +756,33 @@ test('SiliconFlow separates thinking budgets, effort and answer limits while enf
     }
 });
 
+test('opt-in Grok, Doubao and third-party profiles keep gateway credentials, model slugs and explicit token overrides', t => {
+    installRewriteHost(t, { luker: true });
+    const ai = { ...connection, providerId: 'custom', customProfile: 'auto', jsonMode: 'prompt', maxTokens: 1200 };
+    for (const [model, customProfile, thinkingMode, expected] of [
+        ['gateway/grok-4.7:fast', 'auto', 'xhigh', { reasoning_effort: 'xhigh' }],
+        ['gateway/grok-4.3', 'xai', 'none', { reasoning_effort: 'none' }],
+        ['gateway/doubao-seed-2-0-lite-260428', 'auto', 'none', { thinking: { type: 'disabled' } }],
+        ['ep-20260401-abcde', 'volcengine', 'enabled', { thinking: { type: 'enabled' } }],
+        ['Pro/zai-org/GLM-5.2', 'siliconflow', 'max', { enable_thinking: true, reasoning_effort: 'max' }],
+        ['Qwen/Qwen3-32B', 'siliconflow', 'none', { enable_thinking: false }],
+        ['x-ai/grok-4.6:free', 'openrouter', 'high', { reasoning: { effort: 'high' } }],
+    ]) {
+        const request = { ...ai, model, customProfile, thinkingMode, customTokenField: 'max_completion_tokens' };
+        const saved = normalizeAiApiPresetEntry(request);
+        assert.equal(saved.customProfile, customProfile);
+        assert.equal(saved.thinkingMode, thinkingMode);
+        const api = buildAiRewriteGenerateRawConfig('JSON', saved).custom_api;
+        assert.equal(api.source, 'custom');
+        assert.equal(api.apiurl, connection.baseUrl);
+        assert.equal(api.key, connection.apiKey);
+        assert.equal(api.model, model);
+        assert.deepEqual(api.custom_include_body, { ...expected, max_completion_tokens: 1200 }, model);
+    }
+    const raw = { ...ai, customProfile: 'raw', model: 'gateway/grok-4.7', additionalParameters: '{"stop":["x"]}' };
+    assert.deepEqual(buildAiRewriteGenerateRawConfig('JSON', raw).custom_api.custom_include_body.stop, ['x']);
+});
+
 test('official API connections reject recognizable subscription credentials without retargeting existing custom connections', t => {
     installRewriteHost(t, { luker: true });
     for (const providerId of Object.keys(aiProviders).filter(id => id !== 'custom')) {

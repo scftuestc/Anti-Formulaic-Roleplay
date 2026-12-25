@@ -8,6 +8,7 @@ export const customProfiles = {
     raw: '通用（保留原参数）', auto: '按模型名匹配', openai: 'OpenAI', deepseek: 'DeepSeek',
     gemini: 'Gemini', anthropic: 'Claude', openrouter: 'OpenRouter', qwen: 'Qwen',
     moonshot: 'Kimi', minimax: 'MiniMax', zai: 'GLM',
+    xai: 'Grok', volcengine: '豆包 Doubao', siliconflow: 'SiliconFlow',
 };
 
 export function customProfileId(settings) {
@@ -37,12 +38,16 @@ export function applyCustomLimit(api, excluded, field) {
 }
 
 export function resolveCustomProfile(settings) {
-    const model = String(settings.model || '').trim().split('/').at(-1).split(':')[0].toLowerCase();
     let id = customProfileId(settings);
+    const slug = String(settings.model || '').trim().toLowerCase();
+    // SiliconFlow distinguishes service tiers by path, even for otherwise identical model names.
+    const model = (id === 'siliconflow' ? slug : slug.split('/').at(-1)).split(':')[0];
     if (id === 'auto') {
         if (/^(?:gpt-|o\d+(?:-|$))/.test(model)) id = 'openai';
         else if (/^deepseek-/.test(model)) id = 'deepseek';
         else if (/^gemini-/.test(model)) id = 'gemini';
+        else if (/^grok-/.test(model)) id = 'xai';
+        else if (/^doubao-/.test(model)) id = 'volcengine';
         else if (/^claude-/.test(model)) id = 'anthropic';
         else if (/^kimi-k[23]/.test(model)) id = 'moonshot';
         else if (/^minimax-m\d/.test(model)) id = 'minimax';

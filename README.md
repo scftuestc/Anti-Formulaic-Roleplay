@@ -63,7 +63,7 @@ Luker 无需酒馆助手；SillyTavern 通常需要先启用酒馆助手（Taver
 
 支持阿里云百炼（Qwen）、DeepSeek、[火山方舟（豆包 Doubao）](https://docs.volcengine.com/docs/ark/chat-api?lang=zh)、MiniMax、QwenCloud、Kimi、智谱 / Z.AI（GLM）、Anthropic、Google AI Studio、Google Vertex AI、OpenAI、[xAI（Grok）](https://docs.grok.com/developers/model-capabilities/text/reasoning)。请按密钥的签发平台选择模板，并使用开放平台的按量付费 API 凭据。订阅或编程会员凭据、登录令牌不等同于普通 API Key，部分不适用于自动改写。
 
-「第三方」支持 [OpenRouter](https://openrouter.ai/docs/quickstart) 和 [SiliconFlow（硅基流动）](https://docs.siliconflow.cn/docs/api/chat-completions-post)。请保留完整模型 ID，包括 `Pro/` 前缀或 `:free` 后缀。硅基流动请按密钥来源选择中国站或国际站。其他中转或自建服务可选「自定义」并填写服务地址。
+「第三方」支持 [OpenRouter](https://openrouter.ai/docs/quickstart) 和 [SiliconFlow（硅基流动）](https://docs.siliconflow.cn/docs/api/chat-completions-post)。请保留完整模型 ID，包括 `Pro/` 前缀或 `:free` 后缀。硅基流动请按密钥来源选择中国站或国际站。其他中转或自建服务可选「自定义」并填写服务地址。按模型名匹配可识别 Grok 和豆包。中转使用 OpenRouter 或 SiliconFlow 的参数时，请手选对应格式。
 
 豆包可填模型 ID 或 `ep-` 开头的方舟接入点 ID。请使用标准 API 密钥，标准接口会按量计费，不消耗 [Coding Plan](https://docs.volcengine.com/docs/ark/coding-plan-personal-ai-other-tools?lang=zh) 额度。
 

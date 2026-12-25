@@ -95,34 +95,28 @@ export function doubaoThinking(model) {
 }
 
 export function getThinkingOptions(settings) {
-    if (settings.providerId === 'siliconflow') return siliconFlowThinking(settings.model);
-    if (settings.providerId === 'openrouter' || (settings.providerId === 'custom' && settings.customProfile === 'openrouter')) {
+    const custom = settings.providerId === 'custom';
+    const { id, model } = custom ? resolveCustomProfile(settings) : { id: settings.providerId, model: settings.model };
+    if (id === 'siliconflow') return siliconFlowThinking(model);
+    if (id === 'openrouter') {
         return { modes: ['default', 'none', 'minimal', ...levels, 'xhigh', 'max'], help: '通过 reasoning.effort 设置强度。可用档位和能否关闭思考由所选模型决定。' };
     }
-    if (settings.providerId === 'volcengine') return doubaoThinking(settings.model);
-    if (settings.providerId === 'xai') return grokThinking(settings.model);
-    if (settings.providerId === 'zai') return glmThinking(settings.model);
-    if (settings.providerId === 'gemini' || settings.providerId === 'vertexai') return geminiThinking(settings.model);
-    if (settings.providerId === 'openai') return openAiThinking(settings.model);
-    if (isQwenSite(settings.providerId)) return qwenThinking(settings.model);
-    if (settings.providerId === 'minimax') return miniMaxThinking(settings.model);
-    if (settings.providerId === 'moonshot') return kimiThinking(settings.model);
-    if (settings.providerId === 'custom') {
-        const { id, model } = resolveCustomProfile(settings);
-        if (id === 'minimax') return miniMaxThinking(model);
-        if (id === 'moonshot') return kimiThinking(model);
-        if (id === 'zai') return glmThinking(model);
-        if (id === 'anthropic') return claudeThinking(model, false);
+    if (id === 'volcengine') return doubaoThinking(model);
+    if (id === 'xai') return grokThinking(model);
+    if (id === 'zai') return glmThinking(model);
+    if (id === 'gemini' || id === 'vertexai') return geminiThinking(model, custom);
+    if (id === 'openai') return openAiThinking(model, custom);
+    if (isQwenSite(id) || (custom && id === 'qwen')) return qwenThinking(model);
+    if (id === 'minimax') return miniMaxThinking(model);
+    if (id === 'moonshot') return kimiThinking(model);
+    if (id === 'anthropic') return claudeThinking(model, !custom && isLukerHost());
+    if (custom) {
         if (id === 'deepseek') return { modes: ['default', 'none', 'low', 'high', 'max'], help: '通过 thinking 和 reasoning_effort 控制思考。' };
-        if (id === 'qwen') return qwenThinking(model);
-        if (id === 'openai') return openAiThinking(model, true);
-        if (id === 'gemini') return geminiThinking(model, true);
         return { modes: ['default', 'none', 'minimal', ...levels, 'xhigh'], help: '通过 reasoning_effort 设置强度。选「接口默认」保留手填参数。' };
     }
-    if (settings.providerId === 'deepseek') {
+    if (id === 'deepseek') {
         return { modes: deepSeekThinkingModes, help: '开启思考可能增加耗时和输出令牌用量。' };
     }
-    if (settings.providerId === 'anthropic') return claudeThinking(settings.model, isLukerHost());
     return { modes: [], help: '' };
 }
 
