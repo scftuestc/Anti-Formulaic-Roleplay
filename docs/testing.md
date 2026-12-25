@@ -60,7 +60,7 @@ node --test tests/persistence.mjs
 | [ai-transport.mjs](../tests/ai-transport.mjs) | 双宿主传输、模型列表鉴权、多站点鉴权、Kimi 原生与 MiniMax、千问兼容请求、Vertex 项目及 Express 分流、助手预检、静默请求按 ID 取消且不打断主聊天 |
 | [sillytavern-lifecycle.mjs](../tests/sillytavern-lifecycle.mjs) | 后台停止事件保留主流式状态，其他或无 ID 的停止事件沿用原行为 |
 | [privacy.mjs](../tests/privacy.mjs) | 异常、日志、DOM 与通信快照中的正文和凭据脱敏，全局日志清空及 HTTP 状态保留 |
-| [luker-host.mjs](../tests/luker-host.mjs) | 规则集提示词收放、AI 表单与手填模型焦点、API 预设独立保存状态、高级请求参数状态与出错展开、供应商分组排序、GLM 跨组切换和预设恢复、DeepSeek 输出方式、OpenAI、Gemini、Claude、Kimi、MiniMax、GLM 和千问思考控件与站点切换、API 预设与提示词隔离、零值和流式校验、切换确认失效、模型列表路由与迟到响应、integrity |
+| [luker-host.mjs](../tests/luker-host.mjs) | 规则集提示词收放、AI 表单与手填模型焦点、API 预设独立保存状态、高级请求参数状态与出错展开、供应商分组排序、GLM 跨组切换和预设恢复、DeepSeek 输出方式、OpenAI、Gemini、Claude、Kimi、MiniMax、GLM、千问、Grok、豆包和第三方平台的思考控件与站点切换、API 预设与提示词隔离、零值和流式校验、切换确认失效、模型列表路由与迟到响应、integrity |
 | [tavern-helper-boundary.mjs](../tests/tavern-helper-boundary.mjs) | Luker 不读取助手，普通宿主在本窗口或父窗口发现助手，等待就绪、超时与取消，原生按钮与脚本接口隔离 |
 | [diagnostics-clipboard.mjs](../tests/diagnostics-clipboard.mjs) | 核对复制、下载与本地版本查询的宿主来源，模拟原生复制、旧宿主回退与不可用错误 |
 | [diagnostics-export.mjs](../tests/diagnostics-export.mjs) | 日志、深度清理与 AI 上下文分别清除和导出，最近两次失败、请求白名单与原文边界、旧请求不回填、下载失败 |
@@ -206,6 +206,7 @@ node --test tests/persistence.mjs
 | MiniMax | 选择按量付费站点，核对 M3 开关和 M4 强度、上限字段、固定采样过滤与提示词 JSON。美国托管不应接受订阅密钥或 M3。 |
 | 接入站点 | Kimi 中国站和国际站分别刷新模型。切换时先取消再确认，检查地址、凭据清空、迟到列表与 API 预设恢复。K2.6 关闭思考，K3.2 Flash 选择极高，检查两宿主只接收可见正文。 |
 | OpenRouter | 检查列表、预设恢复和发送时保留 `厂商/模型:free`。选择思考强度时只发送 `reasoning.effort`，接口默认保留手填预算，切换供应商后清空旧密钥。 |
+| SiliconFlow | 在中国站和国际站切换并核对凭据清空，选择带 `Pro/` 前缀的模型。检查 Qwen3 的思考预算、DeepSeek V4 Flash 的强度、R1 的提示词约束 JSON，以及普通和流式请求的正文。 |
 | 火山方舟 | 豆包 Seed 2.0 Pro 关闭思考，2.2 Turbo 选最高，检查固定采样过滤。手填 `ep-` 接入点，验证高级强度保留。检查标准地址和 Coding Plan 地址之间不转移密钥。 |
 | xAI（Grok） | 两个官方地址间切换需重填凭据。4.3 可关、4.5 可选高、4.6 可选极高，固定推理型号保持默认。核对两宿主的模型列表及请求中无惩罚与停止字段。 |
 | 供应商模板 | 「自定义」单独置顶，国内、国外、第三方组内按首字母排序。切换到其他组再恢复 GLM 国际站预设，核对站点、模型和强度。旧自定义连接保持原地址。旧 `gemini` 预设显示 Google AI Studio 和 Gemini Developer API，Anthropic 显示 Claude API。官方模板地址只读、空凭据不请求、拉取后手选。切换取消或确认，复核密钥清空和预设恢复。分别试普通改写和小批深度清理，核对流式与非流式、取消、截断与拒答。检查 OpenAI 推理模型上限、Google AI Studio 两种 JSON 方式和 Anthropic 填 0 时的 4096 上限。检查两宿主的实际协议及密钥隔离 |

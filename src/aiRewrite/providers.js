@@ -101,6 +101,11 @@ const thirdPartyProviders = {
         protocol: 'OpenAI 兼容对话补全', jsonOutput: true, canGenerate: true,
         credentialHint: '使用 OpenRouter API Key，保留完整模型 ID 和 :free 等后缀。',
     },
+    siliconflow: {
+        id: 'siliconflow', label: 'SiliconFlow（硅基流动）', apiName: 'SiliconFlow API', jsonOutput: true,
+        ...compatibleSites({ 'https://api.siliconflow.cn/v1': '中国站', 'https://api.siliconflow.com/v1': '国际站' }),
+        endpointHelp: '使用所选站点的 API Key 和完整模型 ID，保留 Pro/ 等前缀。',
+    },
 };
 
 export const aiProviderGroups = { 国内: domesticProviders, 国外: internationalProviders, 第三方: thirdPartyProviders };
@@ -134,7 +139,8 @@ export function getAiProviderIssue(providerId, model) {
     const provider = getAiProvider(providerId);
     const id = normalizeAiModelId(providerId, model);
     if (Object.hasOwn(thirdPartyProviders, provider.id) && id && (!/^[\w@~.-]+(?:\/[\w@~.-]+)+(?::[\w.-]+)*$/u.test(id)
-        || /(?:^|[/-])(?:embeddings?|rerank(?:er)?|tts|asr|image|video|flux|whisper|speech|realtime)(?:[.:-]|$)/iu.test(id))) {
+        || /(?:^|[/-])(?:embeddings?|rerank(?:er)?|tts|asr|image|video|flux|whisper|speech|realtime|bge|ocr|kolors|stable-diffusion|t2v|i2v)(?:[.:-]|$)/iu.test(id)
+        || /\/(?:SenseVoice|CosyVoice)/iu.test(id))) {
         return provider.label + ' 需要完整的文本对话模型 ID，请从该平台的模型列表选择。';
     }
     if (providerId === 'volcengine' && id && !/^ep-[\w-]+$/iu.test(id)

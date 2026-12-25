@@ -5,6 +5,7 @@ import { resolveCustomProfile } from './customProfile.js';
 import { isQwenSite, qwenThinking } from './qwen.js';
 import { geminiThinking } from './geminiThinking.js';
 import { glmThinking } from './glm.js';
+import { siliconFlowThinking } from './siliconFlow.js';
 
 export const thinkingLabels = {
     default: '接口默认', off: '关闭', none: '关闭', enabled: '开启', minimal: '极低',
@@ -94,6 +95,7 @@ export function doubaoThinking(model) {
 }
 
 export function getThinkingOptions(settings) {
+    if (settings.providerId === 'siliconflow') return siliconFlowThinking(settings.model);
     if (settings.providerId === 'openrouter' || (settings.providerId === 'custom' && settings.customProfile === 'openrouter')) {
         return { modes: ['default', 'none', 'minimal', ...levels, 'xhigh', 'max'], help: '通过 reasoning.effort 设置强度。可用档位和能否关闭思考由所选模型决定。' };
     }

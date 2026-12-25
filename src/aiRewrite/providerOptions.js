@@ -7,6 +7,7 @@ import { isRecord } from '../util/primitives.js';
 import { applyQwenOptions } from './qwen.js';
 import { applyGeminiThinking } from './geminiThinking.js';
 import { applyGlmOptions } from './glm.js';
+import { applySiliconFlowOptions } from './siliconFlow.js';
 
 function applyOpenAiLimit(api, excluded) {
     const extra = api.custom_include_body;
@@ -208,6 +209,7 @@ const policies = {
     deepseek: applyDeepSeekOptions,
     openai: applyOpenAiOptions,
     openrouter: applyOpenRouterOptions,
+    siliconflow: applySiliconFlowOptions,
     xai: applyGrokOptions,
     volcengine: applyDoubaoOptions,
     gemini: applyGeminiOptions,

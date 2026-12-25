@@ -217,6 +217,8 @@ test('compatible discovery pins provider addresses with explicit authorization i
     for (const [providerId, apiurl] of [
         ['volcengine', 'https://ark.cn-beijing.volces.com/api/v3'],
         ['openrouter', 'https://openrouter.ai/api/v1'],
+        ['siliconflow', 'https://api.siliconflow.cn/v1'],
+        ['siliconflow', 'https://api.siliconflow.com/v1'],
     ]) {
         const connection = { providerId, key: ' fixture ', apiurl };
         const before = fetch.mock.callCount();
@@ -296,6 +298,8 @@ for (const [name, environment, transport] of rewriteHosts) {
         ['zai', 'zai', 'glm-5.4', 'https://open.bigmodel.cn/api/paas/v4', 'low', { reasoning_effort: 'low' }],
         ['xai', 'xai', 'grok-4.6', 'https://api.x.ai/v1', 'xhigh', { reasoning_effort: 'xhigh' }],
         ['openrouter', 'custom', 'openai/gpt-5.4:nitro', 'https://openrouter.ai/api/v1', 'medium', { reasoning: { effort: 'medium' } }],
+        ['siliconflow', 'custom', 'deepseek-ai/DeepSeek-V4-Flash', 'https://api.siliconflow.com/v1', 'high',
+            { enable_thinking: true, reasoning_effort: 'high' }],
         ['volcengine', 'custom', 'doubao-seed-2-0-pro-260215', 'https://ark.cn-beijing.volces.com/api/v3', 'none',
             { thinking: { type: 'disabled' } }],
         ['minimax', 'custom', 'MiniMax-M4', 'https://api.minimax.io/v1', 'medium', { reasoning_effort: 'medium', max_completion_tokens: 2048 }],

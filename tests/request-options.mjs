@@ -717,12 +717,51 @@ test('OpenRouter keeps provider/model variants and applies only its own reasonin
         'google/gemini-2.5-flash-image', 'bad id', 'https://other.invalid'], 'openrouter'), models);
 });
 
+test('SiliconFlow preserves platform IDs, isolates both sites and filters known non-chat models', () => {
+    const models = ['Pro/deepseek-ai/DeepSeek-V4', 'deepseek-ai/DeepSeek-V4-Flash', 'Qwen/Qwen3-32B', 'Pro/zai-org/GLM-5.2'];
+    assert.deepEqual(normalizeAiModelOptions([...models, 'Qwen/Qwen3-Embedding-4B', 'BAAI/bge-m3', 'BAAI/bge-reranker-v2-m3',
+        'black-forest-labs/FLUX.1-dev', 'FunAudioLLM/SenseVoiceSmall', 'Qwen/Qwen-Image', 'deepseek-ai/DeepSeek-OCR',
+        'bad id', 'deepseek-chat'], 'siliconflow'), models);
+    const ai = { providerId: 'siliconflow', model: models[0], apiKey: 'fixture', thinkingMode: 'max' };
+    for (const baseUrl of ['https://api.siliconflow.cn/v1', 'https://api.siliconflow.com/v1']) {
+        const saved = normalizeAiApiPresetEntry({ ...ai, baseUrl: baseUrl + '/' });
+        const api = buildAiRewriteGenerateRawConfig('JSON', saved).custom_api;
+        assert.equal(api.apiurl, baseUrl);
+        assert.equal(api.model, ai.model);
+        assert.equal(api.custom_include_body.reasoning_effort, 'max');
+    }
+    assert.equal(normalizeAiApiPresetEntry({ ...ai, baseUrl: 'https://api.siliconflow.cn.invalid/v1' }).apiKey, '');
+});
+
+test('SiliconFlow separates thinking budgets, effort and answer limits while enforcing sampling limits', () => {
+    const ai = { providerId: 'siliconflow', model: 'Qwen/Qwen3-32B', apiKey: 'fixture', maxTokens: 2048, topK: 500,
+        presencePenalty: 1, repetitionPenalty: 1.3, thinkingMode: 'enabled',
+        additionalParameters: '{"thinking_budget":1024,"reasoning_effort":"max","thinking":{},"reasoning":{},"max_completion_tokens":55}' };
+    const config = patch => buildAiRewriteGenerateRawConfig('JSON', { ...ai, ...patch }).custom_api;
+    const json = { response_format: { type: 'json_object' } };
+    const qwen = config();
+    assert.equal(qwen.max_tokens, 2048);
+    assert.equal(qwen.top_k, 100);
+    assert.ok(qwen.custom_exclude_body.includes('presence_penalty'));
+    assert.deepEqual(qwen.custom_include_body, { ...json, enable_thinking: true, thinking_budget: 1024 });
+    assert.match(formatAiSamplingPreview(ai), /思考预算 1024/u);
+    assert.deepEqual(config({ thinkingMode: 'none' }).custom_include_body, { ...json, enable_thinking: false });
+    const glm = { model: 'Pro/zai-org/GLM-5.2', thinkingMode: 'max' };
+    assert.deepEqual(config(glm).custom_include_body, { ...json, enable_thinking: true, reasoning_effort: 'max' });
+    assert.deepEqual(config({ ...glm, excludedParameters: 'enable_thinking reasoning_effort' }).custom_include_body, json);
+    assert.deepEqual(config({ model: 'deepseek-ai/DeepSeek-R1' }).custom_include_body, { thinking_budget: 1024 });
+    assert.deepEqual(config({ model: 'Qwen/Qwen2.5-7B-Instruct', additionalParameters: '' }).custom_include_body, json);
+    for (const budget of [1, 32769, 128.2]) {
+        assert.throws(() => config({ additionalParameters: JSON.stringify({ thinking_budget: budget }) }), /128.*32768/);
+    }
+});
+
 test('official API connections reject recognizable subscription credentials without retargeting existing custom connections', t => {
     installRewriteHost(t, { luker: true });
     for (const providerId of Object.keys(aiProviders).filter(id => id !== 'custom')) {
         const model = { gemini: 'gemini-flash', vertexai: 'gemini-flash', minimax: 'MiniMax-M4', moonshot: 'kimi-k3',
             bailian: 'qwen-plus', qwencloud: 'qwen-plus', zai: 'glm-5.4', xai: 'grok-4.6', volcengine: 'doubao-seed-2-0-pro-260215',
-            openrouter: 'openrouter/auto' }[providerId] || 'model';
+            openrouter: 'openrouter/auto', siliconflow: 'Qwen/Qwen3-32B' }[providerId] || 'model';
         for (const prefix of ['sk-sp-', 'sk-kimi-', 'sk-ant-oat01-', 'sk-cp-']) {
             if (prefix === 'sk-cp-' && providerId === 'minimax') continue;
             const apiKey = prefix + 'fixture';

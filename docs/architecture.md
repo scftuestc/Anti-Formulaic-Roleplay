@@ -121,6 +121,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/aiRewrite/isolatedRequest.js` | quiet chat-completions 代理、SSE 处理和 Luker 的自定义及供应商模型列表 | `hasRuleRouter`、`requestAiRewriteViaProxy`、`requestAiModelListViaProxy` |
 | `src/aiRewrite/providers.js` | 供应商分组与显示顺序、地址、能力和连接快照。分组独立于接入站点，预设仍按 ID 读取。旧连接保留自定义地址。DeepSeek 默认关闭思考并用 JSON Object | `aiProviderGroups`、`getAiProvider`、`getAiProviderIssue`、`getAiCredentialIssue`、`resolveAiEndpoint`、`snapshotAiConnection` |
 | `src/aiRewrite/vertex.js` | Vertex AI 鉴权、项目和区域校验及官方端点派生 | `vertexSettings`、`getVertexIssue`、`vertexOrigin`、`vertexEndpoint` |
+| `src/aiRewrite/siliconFlow.js` | 硅基流动思考开关、强度和预算互斥、采样范围及 JSON 回退 | `siliconFlowThinking`、`applySiliconFlowOptions`、`siliconFlowPromptOnly` |
 | `src/aiRewrite/glm.js` | GLM 思考开关、强度、JSON 能力及采样限制 | `glmThinking`、`glmThinkingPreview`、`glmJsonOutput`、`applyGlmOptions` |
 | `src/aiRewrite/qwen.js` | 百炼工作空间域名、QwenCloud 地域、千问思考开关、有效强度、预算互斥及思考时的 JSON 兼容策略 | `bailianWorkspaceUrl`、`qwenThinking`、`applyQwenOptions` |
 | `src/aiRewrite/geminiThinking.js` | Gemini 型号档位、原生预算或强度、兼容协议映射和请求诊断读取 | `geminiThinking`、`applyGeminiThinking`、`readGeminiThinkingMode` |
@@ -224,6 +225,7 @@ index.js（唯一直接导入宿主模块的组合根）
    - Google Vertex AI 用独立的 `vertexai` 预设。项目模式将冻结的项目、区域和 OAuth 令牌用于 Google 的 `endpoints/openapi`，模型名前仅加一次 `google/`。Luker 用 `openai` quiet 路由和 `vertexai` 的 OAuth 模型列表。Express 仅限 Luker，用 `vertexai`、固定官方 `reverse_proxy` 和 `x-goog-api-key`，清除宿主生成的 Authorization，复用 Gemini 解析。Express 和 SillyTavern 的 Vertex 连接只手填模型。
    - Luker 生成沿用同一来源和密钥。DeepSeek、OpenAI、Google AI Studio、Anthropic 分别走 `deepseek`、`openai`、`makersuite`、`claude`。Anthropic 使用 Claude API 的 Messages 和提示词约束 JSON。
    - 第三方平台在 Luker 通过 `custom` 生成并拉取列表，显式覆盖鉴权以免使用宿主密钥。保留完整模型 ID，不按模型名改用原厂模板。OpenRouter 与自定义的同名参数格式共用 `reasoning.effort`，选定强度时清除冲突开关与预算。
+   - 硅基流动两站显式选择，`Pro/` 前缀属于模型 ID。使用 `enable_thinking`，部分型号支持 `reasoning_effort`，手填 `thinking_budget` 与正文上限分开。DeepSeek R1 系列与原版 V3 使用提示词约束 JSON。
    - xAI 的 Grok 对话模型在 Luker 生成和拉取列表均走 `xai`，两个官方地址显式选用。按型号限制 `reasoning_effort`，过滤冲突的惩罚和停止参数，接口默认排除宿主推断的强度。
    - 「接入站点」以 API 预设中的 `baseUrl` 为准。只接受当前模板列出的地址，地址不符不带原密钥。跨站切换沿用换供应商确认并使旧模型列表失效。月之暗面开放平台在 Luker 走 `moonshot`，K2.5/2.6 用思考开关，K3 按模型限制强度，排除宿主补入的冲突字段。Kimi Code 会员密钥不能用于开放平台。
    - MiniMax 使用两宿主的 `custom` 兼容路由，按站点固定地址并显式覆盖鉴权。M Plan 与按量密钥不互相回退。美国托管限制按量 M4 系列。M2 请求分离推理，M3 开关、M3.1 Flash 和 M4 强度按型号过滤。统一使用提示词约束 JSON。

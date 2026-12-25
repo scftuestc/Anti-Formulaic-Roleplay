@@ -2,6 +2,7 @@
 // Match a copy of the model name. The address, credentials and wire ID never change.
 import { isRecord } from '../util/primitives.js';
 import { glmJsonOutput } from './glm.js';
+import { siliconFlowPromptOnly } from './siliconFlow.js';
 
 export const customProfiles = {
     raw: '通用（保留原参数）', auto: '按模型名匹配', openai: 'OpenAI', deepseek: 'DeepSeek',
@@ -72,5 +73,6 @@ export function applyCustomThinking(extra, excluded, id, mode) {
 }
 
 export function promptOnly(profile, model) {
-    return profile === 'anthropic' || profile === 'minimax' || (profile === 'zai' && !glmJsonOutput(model));
+    return profile === 'anthropic' || profile === 'minimax' || (profile === 'zai' && !glmJsonOutput(model))
+        || (profile === 'siliconflow' && siliconFlowPromptOnly(model));
 }

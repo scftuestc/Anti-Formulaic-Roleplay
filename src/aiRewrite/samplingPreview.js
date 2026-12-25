@@ -29,14 +29,14 @@ export function formatAiSamplingPreview(aiSettings = {}) {
         const extra = api.custom_include_body;
         const custom = aiSettings.providerId === 'custom' ? resolveCustomProfile(aiSettings) : null;
         const profile = custom?.id ?? aiSettings.providerId;
-        if ((isQwenSite(profile) || profile === 'qwen' || profile === 'zai') && !extra.response_format) parts.push('提示词约束 JSON');
+        if ((isQwenSite(profile) || ['qwen', 'zai', 'siliconflow'].includes(profile)) && !extra.response_format) parts.push('提示词约束 JSON');
         for (const [field, label] of Object.entries(labels)) {
             if (api.custom_exclude_body?.includes(field)) continue;
             const value = Object.hasOwn(extra, field) ? extra[field] : base[field];
             if (Number.isFinite(value)) parts.push(`${label} ${value}`);
         }
         if (aiSettings.providerId && aiSettings.providerId !== 'deepseek') {
-            const budget = extra.thinking?.budget_tokens;
+            const budget = profile === 'siliconflow' ? extra.thinking_budget : extra.thinking?.budget_tokens;
             const mode = profile === 'zai'
                 ? glmThinkingPreview(custom?.model ?? api.model, extra.reasoning_effort, thinkingMode) : thinkingMode;
             if (Number.isSafeInteger(budget)) parts.push('思考预算 ' + budget);

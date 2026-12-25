@@ -430,7 +430,7 @@ test('provider picker keeps custom separate and groups each official provider by
     assert.deepEqual(select.children.slice(1).map(group => group.children.map(option => option.text)), [
         ['阿里云百炼（Qwen）', 'DeepSeek', '火山方舟（豆包 Doubao）', 'MiniMax', 'QwenCloud', '月之暗面（Kimi）', '智谱 / Z.AI（GLM）'],
         ['Anthropic', 'Google AI Studio', 'Google Vertex AI', 'OpenAI', 'xAI（Grok）'],
-        ['OpenRouter'],
+        ['OpenRouter', 'SiliconFlow（硅基流动）'],
     ]);
     assert.deepEqual(select.options.map(option => option.value).sort(), Object.keys(aiProviders).sort());
     for (const option of select.options) assert.equal(option.text, aiProviders[option.value].label);
@@ -672,6 +672,32 @@ test('both Google templates distinguish off, minimal and model-specific effort m
         assert.deepEqual(modes(), ['default', 'low', 'high']);
         ui.input('#blai-ai-model-manual', '', 'change');
     }
+});
+
+test('SiliconFlow site changes clear credentials and reset thinking levels for the selected model', async t => {
+    const { host, settings } = installFakeHost();
+    installRewriteHost(t, { luker: true }, host);
+    const ui = bindModelSettings(t);
+    await ui.input('#blai-ai-provider', 'siliconflow', 'change');
+    assert.equal(settings.aiRewrite.baseUrl, 'https://api.siliconflow.cn/v1');
+    const modes = () => ui.field('#blai-ai-thinking-mode').options.map(o => o.value);
+    ui.input('#blai-ai-model-manual', 'Pro/zai-org/GLM-5.2', 'change');
+    assert.deepEqual(modes(), ['default', 'none', 'enabled', 'high', 'max']);
+    ui.input('#blai-ai-thinking-mode', 'max', 'change');
+    ui.input('#blai-ai-model-manual', 'Qwen/Qwen3-32B', 'change');
+    assert.deepEqual(modes(), ['default', 'none', 'enabled']);
+    assert.equal(settings.aiRewrite.thinkingMode, 'default');
+    ui.input('#blai-ai-model-manual', 'deepseek-ai/DeepSeek-R1', 'change');
+    assert.deepEqual(modes(), ['default']);
+    assert.equal(ui.field('.blai-ai-json-option').hidden, true);
+    ui.input('#blai-ai-api-key', 'fixture');
+    const site = 'https://api.siliconflow.com/v1';
+    const change = ui.input('#blai-ai-endpoint', site, 'change');
+    ui.click('#blai-risk-confirm-ok');
+    await change;
+    assert.equal(settings.aiRewrite.baseUrl, site);
+    assert.equal(settings.aiRewrite.apiKey, '');
+    assert.equal(settings.aiRewrite.model, '');
 });
 
 test('OpenRouter refreshes full model slugs on SillyTavern and preserves the selected variant in a preset', async t => {
