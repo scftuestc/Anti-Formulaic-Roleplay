@@ -1,6 +1,7 @@
 /** Owns rule editor actions and saving draft groups and mappings. */
 import { extensionName } from '../settings/defaults.js';
 import { getAppContext } from '../host/appContext.js';
+import { inspectLatestAiRuleHits } from '../aiRewrite/targets.js';
 import { refreshDiffViewer } from '../diff/state.js';
 import { markRulesDataDirty, rulesUiState } from './state.js';
 import { getRuleActivationWarning, isRuleActivationWarningEnabled, normalizeRuleActivationSafety, parseInputToWords } from './model.js';
@@ -10,7 +11,7 @@ import { confirmAction, showRiskInfoModal, showToast } from '../ui/notifications
 import { closeModal } from '../ui/modal.js';
 import { bindRuleBatchEvents } from './batch.js';
 import { bindRuleSearchEvents, clearRuleSearchEditFlow, openRuleSearchModal, renderRuleSearchModal } from './search.js';
-import { focusLatestRuleCard, renderTags, toggleRulePreview } from './view.js';
+import { focusLatestRuleCard, formatAiRuleInspection, renderTags, toggleRulePreview } from './view.js';
 import {
     applySubruleEnabledStateToDom,
     closeEditModal,
@@ -210,6 +211,9 @@ export function bindRuleEvents() {
     bindRuleBatchEvents();
     bindRuleSearchEvents(openRuleEditTarget);
 
+    $(document).off('click', '#blai-check-ai-rules').on('click', '#blai-check-ai-rules', () => {
+        showRiskInfoModal(formatAiRuleInspection(inspectLatestAiRuleHits(), extension_settings[extensionName]));
+    });
     $(document).off('click', '#blai-open-new-rule-btn').on('click', '#blai-open-new-rule-btn', () => openEditModal(-1));
     $(document).off('click keydown', '.blai-rule-risk-indicator').on('click keydown', '.blai-rule-risk-indicator', function(event) {
         if (event.type === 'keydown' && event.key !== 'Enter' && event.key !== ' ') return;

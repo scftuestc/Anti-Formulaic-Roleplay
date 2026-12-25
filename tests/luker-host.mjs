@@ -102,6 +102,27 @@ function bindModelSettings(t) {
     };
 }
 
+test('rules toolbar reflects AI configuration, automatic mode, scope and missing credentials without a request', t => {
+    const { ui } = bindSavedSettings(t);
+    const label = () => ui.field('#blai-ai-enabled-status').text;
+    assert.match(label(), /AI 自动.*<content>/u);
+    ui.field('#blai-ai-auto-trigger-enabled').checked = false;
+    ui.input('#blai-ai-auto-trigger-enabled', '', 'change');
+    assert.match(label(), /AI 手动/u);
+    ui.input('#blai-ai-xml-scope', '', 'change');
+    assert.match(label(), /整条消息/u);
+    ui.input('#blai-ai-additional-parameters', '{');
+    assert.match(label(), /请求参数有误/u);
+    ui.input('#blai-ai-additional-parameters', '');
+    ui.input('#blai-ai-api-key', '');
+    assert.match(label(), /API 未配齐/u);
+    ui.input('#blai-ai-api-key', 'fixture-key');
+    assert.match(label(), /AI 手动/u);
+    ui.field('#blai-ai-enabled').checked = false;
+    ui.input('#blai-ai-enabled', '', 'change');
+    assert.match(label(), /AI 已关闭/u);
+});
+
 function bindSavedSettings(t) {
     const previous = { ...getAppContext() };
     t.after(() => initAppContext(previous));

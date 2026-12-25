@@ -46,6 +46,12 @@ test('desktop and mobile share compact titles and a single save action inside Ru
 
 const aiPage = markup.slice(markup.indexOf('data-page="ai"'), markup.indexOf('data-page="clean"'));
 
+test('the rules toolbar labels enabled counts separately from AI readiness and local inspection', () => {
+    assert.match(markup, /id="blai-ai-rule-count">0<\/b> 个 AI 项已开启/u);
+    assert.match(markup, /<button [^>]*id="blai-check-ai-rules"[^>]*>检查最近回复<\/button>/u);
+    assert.doesNotMatch(markup, /AI 启用中/u);
+});
+
 test('local rule updates have a collapsed summary and two explicit actions', () => {
     const details = markup.match(/<details id="blai-builtin-update"[^>]*hidden>[\s\S]*?<\/details>/u)?.[0];
     assert.match(details, /<summary id="blai-builtin-summary">/u);

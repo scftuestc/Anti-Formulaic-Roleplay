@@ -621,6 +621,33 @@ export function countMatchedAiRules(matches = []) {
     return new Set(matches.map(match => `${match.ruleIndex}:${match.subRuleIndex}`)).size;
 }
 
+// buildRewriteItems orders occurrences by position. Track the furthest end so
+// nested and partially overlapping hits count, but adjacent hits stay distinct.
+export function getMultiRuleTargets(items = []) {
+    const multiple = [];
+    items.forEach((item, index) => {
+        if (!item?.matches || item.matches.length < 2) return;
+        const groups = new Map();
+        let furthest = -1, owner = '', overlap = false;
+        for (const match of item.matches) {
+            const { ruleIndex, subRuleIndex, relativeStart, matchedText } = match;
+            const key = `${ruleIndex}:${subRuleIndex}`;
+            if (!groups.has(ruleIndex)) groups.set(ruleIndex, new Set());
+            groups.get(ruleIndex).add(subRuleIndex);
+            if (relativeStart < furthest && key !== owner) overlap = true;
+            const end = relativeStart + matchedText.length;
+            if (end > furthest) {
+                furthest = end;
+                owner = key;
+            }
+        }
+        if (groups.size > 1 || groups.get(item.matches[0].ruleIndex).size > 1) {
+            multiple.push({ index, groups, overlap });
+        }
+    });
+    return multiple;
+}
+
 export function extractCurrentAiRewriteScope(text, aiSettings) {
     const source = String(text || '');
     const segments = collectAiXmlScopeSegments(source, aiSettings);

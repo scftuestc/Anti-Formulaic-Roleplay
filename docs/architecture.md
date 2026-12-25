@@ -88,7 +88,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/rules/engine.js` | Program/流式临时替换的唯一执行器：编译 processor、范围标签、替换候选、追踪范围 | `buildProcessors`、`applyScopedReplacements`、`applyScopedReplacementsWithTrackedRanges`、`applyStreamingProgram` |
 | `src/rules/regex.js` | 正则与简易通配编译，规则计数、AI 和 Diff 共用非空匹配遍历 | `compileRegexTarget`、`iterateRuleMatches`、`validateRegexTargetInput`、`buildSimpleWildcardPattern` |
 | `src/rules/model.js` | 规则输入文案解析、旧字段迁移、启用风险、启用 AI 子规则计数 | `parseInputToWords`、`normalizeRuleActivationSafety`、`countEnabledAiSubRules` |
-| `src/rules/view.js` | 规则页卡片、统计、批选计数与共用预览文案。每组默认展示首条，展开时只更新该组的映射列表。合集和搜索将 AI 规则的本地替换项标为程序回退 | `renderTags`、`toggleRulePreview`、`getRuleReplacementPreviewText`、`syncBatchSelectionUI`、`applyRuleEnabledStateToDom`、`focusLatestRuleCard` |
+| `src/rules/view.js` | 规则页卡片、统计、配置和命中提示、批选计数与共用预览文案。每组默认展示首条，展开时只更新该组的映射列表。区分随机替换与 AI 程序回退 | `renderTags`、`toggleRulePreview`、`getRuleReplacementPreviewText`、`formatAiRuleStatus`、`formatAiRuleInspection`、`syncBatchSelectionUI`、`applyRuleEnabledStateToDom`、`focusLatestRuleCard` |
 | `src/rules/batch.js` | 从规则页复选框读取选择，管理反序、风险确认、批量删除和跨规则集复制或移动 | `bindRuleBatchEvents` |
 | `src/rules/editorView.js`、`events.js` | 规则编辑、校验、局部启停与焦点，搜索及透视返回路径 | `openEditModal`、`openSingleRuleModal`、`renderSubrulesToModal`、`bindRuleEvents` |
 | `src/rules/search.js` | 搜索、结果菜单与搜索状态，选中结果后交回编辑入口 | `bindRuleSearchEvents`、`openRuleSearchModal`、`closeRuleSearchModal` |
@@ -104,12 +104,12 @@ index.js（唯一直接导入宿主模块的组合根）
 |---|---|---|
 | `src/aiRewrite/index.js` | AI 子系统的公开门面 | runtime/task/debug 的稳定 API |
 | `src/aiRewrite/runtime.js` | 自动/手动任务调度、去重与取消、流式提前请求、终稿事件转交 | `markAiRewriteFinalCleanseReady`、`requestManualAiRewriteForMessage`、`scheduleAiRewriteForMessage`、`cancelAiRewriteTask` |
-| `src/aiRewrite/targets.js` | 自动与手动改写候选、冻结消息与分支身份、确认及查询活动目标 | `buildAiRewriteTaskCheck`、`validateAiRewriteMessageTarget`、`hasInvalidAiRewriteTarget` |
-| `src/aiRewrite/task.js` | 采集配置和编辑标记，核对能力、身份、正文与手动尾部 | `snapshotAiRewriteTaskSettings`、`getAiConfigIssue`、`getTaskFreshnessIssue`、`resolveManualProgramTail` |
-| `src/aiRewrite/matching.js` | AI 规则编译、XML 范围、变量/注释/代码保护、命中与句子目标 | `collectAiMatches`、`buildRewriteItems`、`resolveRewriteTrackedRanges` |
+| `src/aiRewrite/targets.js` | 自动与手动改写候选、冻结消息与分支身份、确认及查询活动目标。最近回复检查复用手动取文和范围，仅返回状态与命中统计，不抽取回退候选、不调度请求 | `buildAiRewriteTaskCheck`、`inspectLatestAiRuleHits`、`validateAiRewriteMessageTarget`、`hasInvalidAiRewriteTarget` |
+| `src/aiRewrite/task.js` | 采集配置和编辑标记，核对能力、身份、正文与手动尾部。工具栏仅校验设置，实际任务和主动检查另核对宿主能力 | `snapshotAiRewriteTaskSettings`、`getAiSettingsIssue`、`getAiConfigIssue`、`getTaskFreshnessIssue`、`resolveManualProgramTail` |
+| `src/aiRewrite/matching.js` | AI 规则编译、XML 范围、变量/注释/代码保护、命中与句子目标。按组和子规则索引去重，区分同一目标内命中区间重叠与分离 | `collectAiMatches`、`buildRewriteItems`、`getMultiRuleTargets`、`resolveRewriteTrackedRanges` |
 | `src/aiRewrite/planning.js` | 上下文窗口与 `locked_context`。规则表只收集非空改写要求，不附带本地候选和回退值。按目标和规则生成 `rewrite_matches`，仅展开模板占位符，示例用首个真实 ID 并列全量 ID | `collectPromptProtectedRanges`、`groupRewriteItemsByPrompt`、`renderPrompt`、`renderMultiItemPromptPure` |
 | `src/aiRewrite/commentProtection.js` | 匹配、提示词和写回共用的注释区间及遮蔽逻辑 | `collectXmlCommentRanges`、`maskXmlCommentRanges` |
-| `src/aiRewrite/status.js` | 进度关闭只隐藏，终止仅针对当前任务。Luker 卡片更新保留最小化状态与位置 | `showAiRewriteProgress`、`notifyAiRewriteStatus`、`clearAiRewriteStatusToast` |
+| `src/aiRewrite/status.js` | 进度显示实际多规则目标数和重叠数。关闭只隐藏，终止仅针对当前任务。Luker 卡片更新保留最小化状态与位置 | `showAiRewriteProgress`、`notifyAiRewriteStatus`、`clearAiRewriteStatusToast` |
 | `src/aiRewrite/execution.js` | 普通消息分组、超时、取消、边界纠正。重试保留已成功组，跳过协议错误 | `executeAiRewriteRequests`、`cancelActiveAiRewriteRequest` |
 | `src/aiRewrite/generation.js` | 改写请求编排、传输选择和按 ID 取消，深度清理复用底层调用 | `buildAiRequestParameters`、`getAiRewriteTransport`、`requestAiRewrite`、`callAiRewriteGenerateRaw` |
 | `src/aiRewrite/samplingPreview.js` | 复用请求构造与供应商过滤，仅预览数值和输出上限，不发请求 | `formatAiSamplingPreview` |

@@ -152,7 +152,7 @@ export function getAiRewriteMessageId(payload) {
         : -1;
 }
 
-export function getAiConfigIssue(aiSettings) {
+export function getAiSettingsIssue(aiSettings) {
     if (aiSettings?.enabled !== true) {
         return {
             code: 'disabled',
@@ -176,7 +176,12 @@ export function getAiConfigIssue(aiSettings) {
 
     try { buildAiRequestParameters(aiSettings); }
     catch (error) { return { code: 'invalid-request-options', reason: error.message }; }
+    return null;
+}
 
+export function getAiConfigIssue(aiSettings) {
+    const issue = getAiSettingsIssue(aiSettings);
+    if (issue) return issue;
     if (getAiRewriteTransport() === 'tavern-helper-custom-api' && !getTavernHelperGenerationApi()) {
         return {
             code: 'tavern-helper-unavailable',

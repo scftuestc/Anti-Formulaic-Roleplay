@@ -14,6 +14,9 @@ import { bindAiApiPresetEvents, syncAiApiPresetSelect } from './apiPresetEvents.
 import { resetAiApiCheckState, runAiModelsHealthCheck, syncAiModelControl } from './modelList.js';
 import { aiProviderGroups, aiProviders, getAiCredentialIssue, getAiEndpointIssue, getAiProtocol, getAiProvider, getAiProviderModes, normalizeAiModelId, resolveAiEndpoint, snapshotAiConnection } from './providers.js';
 import { parseAiRequestOptions } from './requestOptions.js';
+import { getAiSettingsIssue } from './task.js';
+import { getAiXmlScopeTag } from './matching.js';
+import { formatAiRuleStatus } from '../rules/view.js';
 import { getThinkingOptions, thinkingLabels } from './thinking.js';
 import { customProfiles, customProfileId, customTokenField, promptOnly, resolveCustomProfile } from './customProfile.js';
 import { bailianWorkspaceUrl } from './qwen.js';
@@ -63,7 +66,10 @@ export function bindAiSettingsEvents() {
         $('#blai-ai-xml-scope').val(tag ? `<${tag}>` : '');
     };
     const syncEnabledState = () => {
-        $('#blai-ai-enabled-status').text(settings.aiRewrite.enabled ? 'AI 启用中' : 'AI 关闭中');
+        const ai = settings.aiRewrite;
+        const status = formatAiRuleStatus(ai, getAiSettingsIssue(ai)?.code);
+        const scope = getAiXmlScopeTag(ai).startTag || '整条消息';
+        $('#blai-ai-enabled-status').text(`${status} · ${scope}`);
     };
     const setApiKeyVisible = (visible) => {
         $('#blai-ai-api-key').attr('type', visible ? 'text' : 'password');
@@ -133,6 +139,7 @@ export function bindAiSettingsEvents() {
         syncAiModelControl(aiSettings, { rebuild: true });
         syncProviderOptions(aiSettings);
         resetAiApiCheckState(aiSettings);
+        syncEnabledState();
     };
     const syncAiRewriteSettingsUI = ({ aiOnly = false } = {}) => {
         const aiSettings = settings.aiRewrite;
@@ -140,7 +147,6 @@ export function bindAiSettingsEvents() {
         $('#blai-ai-auto-trigger-enabled').prop('checked', aiSettings.autoTriggerEnabled);
         syncConnectionUI(aiSettings);
         syncXmlScope();
-        syncEnabledState();
         syncAiApiPresetSelect(aiSettings);
         $('#blai-ai-protect-comments').prop('checked', aiSettings.protectXmlComments === true);
         for (const [id, key] of Object.entries(numericFields)) {
@@ -165,7 +171,7 @@ export function bindAiSettingsEvents() {
             syncAiModelControl(aiSettings, { rebuild: true });
         }
         if (key === 'baseUrl') $('#blai-ai-http-warning').prop('hidden', isLocalHttpUrl(value));
-        if (key === 'enabled') syncEnabledState();
+        if (key !== 'promptTemplate') syncEnabledState();
         if (connectionChanged || key === 'enabled') resetAiApiCheckState(aiSettings);
         if (['excludedParameters', 'additionalParameters', 'streamingEnabled'].includes(key)) {
             syncRequestOptionsValidation(aiSettings);
@@ -451,6 +457,7 @@ export function bindAiSettingsEvents() {
         e.preventDefault();
         const ok = await runAiModelsHealthCheck(settings);
         if (ok) {
+            syncEnabledState();
             syncProviderOptions(settings.aiRewrite);
             syncSamplingPreview(settings.aiRewrite);
         }

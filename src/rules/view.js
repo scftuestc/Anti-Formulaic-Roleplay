@@ -23,6 +23,42 @@ export function getRewriteMode(sub) {
     return sub?.rewriteMode === 'ai' ? 'ai' : 'program';
 }
 
+export function formatAiRuleStatus(ai, issue) {
+    if (issue === 'disabled') return 'AI 已关闭';
+    if (issue === 'incomplete-config') return 'AI API 未配齐';
+    if (issue === 'invalid-request-options') return 'AI 请求参数有误';
+    if (issue === 'tavern-helper-unavailable') return 'TavernHelper 不可用';
+    if (issue) return 'AI 接口配置有误';
+    return ai.autoTriggerEnabled === true ? 'AI 自动' : 'AI 手动';
+}
+
+export function formatAiRuleInspection(result, settings) {
+    const lines = ['最近助手回复 · 本地检查，未发送请求'];
+    if (result.reason) {
+        lines.push(result.reason);
+        if (result.missingScope) lines.push('请核对「AI → XML 处理触发范围」。清空标签后可检查整条消息。');
+        return lines.join('\n');
+    }
+    const source = result.retained ? '保留的原文' : '当前正文';
+    lines.push(`按手动改写检查${source}，命中 ${result.ruleCount} 条 AI 子规则，合并为 ${result.targetCount} 个目标。`);
+    const status = formatAiRuleStatus(settings.aiRewrite, result.issue);
+    lines.push(result.issue ? `${status}，当前无法发送 AI 请求。` : `${status}，实际是否改写由模型结合上下文判断。`);
+    if (result.blankCount) lines.push(`其中 ${result.blankCount} 条没有 AI 指令，不会为模型提供改写要求。`);
+    if (result.multiple.length) {
+        lines.push('', `多规则命中 ${result.multiple.length} 个目标（按组内子规则编号）`);
+        for (const { index, groups, overlap } of result.multiple.slice(0, 5)) {
+            const labels = Array.from(groups, ([group, subs]) => {
+                const name = settings.rules[group]?.name || `合集 ${group + 1}`;
+                const numbers = Array.from(subs, sub => sub + 1).sort((a, b) => a - b);
+                return `${name} ${numbers.join('、')}`;
+            });
+            lines.push(`目标 ${index + 1} · ${overlap ? '范围重叠' : '不同位置'} · ${labels.join('，')}`);
+        }
+        if (result.multiple.length > 5) lines.push('仅列出前 5 个多规则目标。');
+    }
+    return lines.join('\n');
+}
+
 export function getRulePreviewTagText(mode = 'text') {
     if (mode === 'regex') return '正则';
     if (mode === 'simple') return '简易';
@@ -34,8 +70,16 @@ export function getRuleSourcePreviewText(sub = {}) {
     return safeHtml((sub.targets || []).join(mode === 'text' ? ', ' : ' | ')) || '（空）';
 }
 
+function randomChoiceLabel(sub) {
+    const count = Array.isArray(sub.replacements) ? sub.replacements.length : 0;
+    if (count < 2) return '';
+    return getRewriteMode(sub) === 'ai' ? `程序回退随机 ${count} 项` : `随机替换 · ${count} 项`;
+}
+
 export function getRuleReplacementPreviewText(sub) {
     const preview = formatReplacementPreview(sub.replacements, sub.mode);
+    const random = randomChoiceLabel(sub);
+    if (random) return `${random} · ${preview}`;
     return getRewriteMode(sub) === 'ai' ? '程序回退 · ' + preview : preview;
 }
 
@@ -94,8 +138,9 @@ function renderRulePreviews(subRules, index, expanded = false) {
         const source = getRuleSourcePreviewText(sub);
         const ai = getRewriteMode(sub) === 'ai';
         const replacements = sub.replacements || [];
-        const target = ai ? 'AI 运行时生成' : replacements.length === 1
-            ? formatReplacementCandidatePreview(replacements[0]) : formatReplacementPreview(replacements, mode);
+        const aiRandom = ai && randomChoiceLabel(sub);
+        const target = ai ? ['AI 运行时生成', aiRandom].filter(Boolean).join(' · ') : replacements.length === 1
+            ? formatReplacementCandidatePreview(replacements[0]) : getRuleReplacementPreviewText(sub);
         const label = sub.enabled === false ? '已停用' : getRulePreviewTagText(mode);
         return `
             <button type="button" class="blai-home-rule-item${sub.enabled === false ? ' blai-is-disabled' : ''}"
@@ -103,7 +148,7 @@ function renderRulePreviews(subRules, index, expanded = false) {
                 <span class="blai-home-rule-badge">${label}</span>
                 <span class="blai-home-source-text">${source}</span>
                 <i class="fas fa-arrow-right blai-home-rule-arrow" aria-hidden="true"></i>
-                <span class="blai-home-target-text">${ai ? '<i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i> ' : ''}${target}</span>
+                <span class="blai-home-target-text${aiRandom ? ' blai-home-ai-random' : ''}">${ai ? '<i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i> ' : ''}${target}</span>
             </button>`;
     }).join('');
 }

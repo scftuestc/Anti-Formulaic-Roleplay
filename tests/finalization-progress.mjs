@@ -9,6 +9,25 @@ import { notifyAiRewriteStatus, showAiRewriteProgress } from '../src/aiRewrite/s
 import { installProgressToasts, installReply, setupFinalization, startScheduledRewrite } from './helpers/finalization.mjs';
 import { installTavernHelper } from './helpers/host.mjs';
 
+test('live progress counts targets hit by multiple subrules without including source or rule text', t => {
+    const { msg } = setupFinalization();
+    const toasts = installProgressToasts(t, { luker: true });
+    const match = (subRuleIndex, relativeStart) => ({
+        ruleIndex: 0, subRuleIndex, relativeStart, matchedText: 'private', aiPromptTemplate: 'instruction',
+    });
+    const task = { automatic: true, generationId: 'fixture', messageRef: msg, items: [
+        { matches: [match(0, 0), match(0, 8)] },
+        { matches: [match(0, 0), match(1, 5)] },
+        { matches: [match(0, 0), match(1, 7)] },
+    ] };
+    showAiRewriteProgress(task, () => {}, 1, 2);
+    const message = toasts[0].message;
+    assert.match(message.textContent, /多规则命中 2 处.*重叠 1 处/u);
+    assert.doesNotMatch(message.textContent, /private|instruction/u);
+    showAiRewriteProgress(task, () => {}, 2, 2, 2, 3);
+    assert.match(message.textContent, /多规则命中 2 处.*重叠 1 处.*重试/u);
+});
+
 test('Luker progress stays inside the full card and updates without replacing a minimized toast', t => {
     const { msg } = setupFinalization();
     const task = { automatic: true, generationId: 'fixture', messageRef: msg, items: [1, 2] };

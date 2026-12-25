@@ -3,7 +3,7 @@ import { streamingRuntimeState } from '../host/streamingState.js';
 import { getCurrentChatIdentity } from '../host/context.js';
 import { generationLifecycle } from '../host/generationLifecycle.js';
 import { getMessageDiffBranchKey } from '../chat/messageBranch.js';
-import { isAssistantMessage } from '../diff/tracking.js';
+import { getLatestAssistantMessageIndices, isAssistantMessage } from '../diff/tracking.js';
 import { getMessageDiffMeta, isMessageDiffReverted } from '../diff/messageMeta.js';
 import { aiRewriteState } from './state.js';
 import { recordAiRewriteDebug } from './debug.js';
@@ -20,6 +20,7 @@ import {
 import {
     buildRewriteItems,
     countMatchedAiRules,
+    getMultiRuleTargets,
     extractCurrentAiRewriteScope,
     collectAiMatches,
     collectAiXmlScopeSegments,
@@ -161,7 +162,7 @@ function buildAiRewriteCandidate(payload, options = {}) {
         ? (frozenSnapshot || currentText)
         : (rebaseFromCurrentText ? currentText : (previous?.originalMes ?? currentText));
     if (!sourceText.trim()) {
-        recordAiRewriteDebug('task-source-empty', {
+        if (!options.inspectOnly) recordAiRewriteDebug('task-source-empty', {
             index,
             branchKey,
             manual: !isAutomatic,
@@ -179,7 +180,7 @@ function buildAiRewriteCandidate(payload, options = {}) {
     const { wholeMessage, tagName } = getAiXmlScopeTag(taskSettings.aiSettings);
     const segments = collectAiXmlScopeSegments(sourceText, taskSettings.aiSettings);
     if (segments.length === 0) {
-        return { task: null, reason: `未找到完整 <${tagName}>...</${tagName}>` };
+        return { task: null, reason: `未找到完整 <${tagName}>...</${tagName}>`, missingScope: true };
     }
 
     const matches = collectAiMatches(sourceText, settings, taskSettings.aiSettings);
@@ -191,7 +192,7 @@ function buildAiRewriteCandidate(payload, options = {}) {
         matches,
         taskSettings.settings,
         taskSettings.aiSettings,
-        { includeProgramFallback: !isAutomatic },
+        { includeProgramFallback: !isAutomatic && !options.inspectOnly },
     );
     if (originalItems.length === 0) {
         return { task: null, reason: '命中内容没有可改写句子' };
@@ -244,6 +245,24 @@ function buildAiRewriteCandidate(payload, options = {}) {
             scheduleSource: isAutomatic ? String(payload.source || '') : 'manual',
         },
         reason: '',
+    };
+}
+
+// Inspect the same source and scope as a manual rewrite. Never expose a runnable
+// task, source text, credentials or fallback choices to the rules panel.
+export function inspectLatestAiRuleHits() {
+    const [index] = getLatestAssistantMessageIndices(getAppContext().chat, 1);
+    if (index === undefined) return { reason: '当前聊天暂无助手回复' };
+    const { task, reason, missingScope } = buildAiRewriteCandidate(index, { manual: true, inspectOnly: true });
+    if (!task) return { reason, missingScope };
+    const matches = task.items.flatMap(item => item.matches);
+    return {
+        retained: Boolean(task.claimedMeta && !task.rebaseFromCurrentText),
+        issue: getAiConfigIssue(task.aiSettings)?.code,
+        ruleCount: countMatchedAiRules(matches),
+        blankCount: countMatchedAiRules(matches.filter(match => !match.aiPromptTemplate.trim())),
+        targetCount: task.items.length,
+        multiple: getMultiRuleTargets(task.items),
     };
 }
 

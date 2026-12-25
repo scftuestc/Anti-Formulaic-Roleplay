@@ -1,6 +1,7 @@
 import { logger } from '../log.js';
 import { recordAiRewriteDebug } from './debug.js';
 import { isSameAiRewriteTask } from './task.js';
+import { getMultiRuleTargets } from './matching.js';
 
 // Owns progress and completion toasts. Only the scheduler can terminate a task.
 
@@ -179,15 +180,18 @@ export function notifyAiRewriteStatus(type, title, message, options = {}) {
 }
 
 function formatAiRewriteProgress(task, current, total, attempt = 1, maxAttempts = 1) {
-    const sentenceTargetCount = Math.max(0, Array.isArray(task?.items) ? task.items.length : 0);
+    const items = Array.isArray(task?.items) ? task.items : [];
+    const sentenceTargetCount = items.length;
+    const multiple = getMultiRuleTargets(items);
+    const hits = multiple.length ? ` · 多规则命中 ${multiple.length} 处，其中重叠 ${multiple.filter(hit => hit.overlap).length} 处` : '';
     const safeTotal = Math.max(1, Number(total) || 1);
     const safeCurrent = Math.min(safeTotal, Math.max(1, Number(current) || 1));
     const safeMaxAttempts = Math.max(1, Number(maxAttempts) || 1);
     const safeAttempt = Math.min(safeMaxAttempts, Math.max(1, Number(attempt) || 1));
     if (safeAttempt > 1) {
-        return `句子目标 ${sentenceTargetCount} 处 · 正在重试 ${safeAttempt - 1}/${safeMaxAttempts - 1} · 处理 ${safeCurrent}/${safeTotal}…`;
+        return `句子目标 ${sentenceTargetCount} 处${hits} · 正在重试 ${safeAttempt - 1}/${safeMaxAttempts - 1} · 处理 ${safeCurrent}/${safeTotal}…`;
     }
-    return `句子目标 ${sentenceTargetCount} 处 · 正在处理 ${safeCurrent}/${safeTotal}…`;
+    return `句子目标 ${sentenceTargetCount} 处${hits} · 正在处理 ${safeCurrent}/${safeTotal}…`;
 }
 
 export function showAiRewriteProgress(task, onTerminate, current, total, attempt = 1, maxAttempts = 1) {
