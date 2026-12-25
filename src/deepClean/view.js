@@ -3,7 +3,7 @@ import { normalizeAiGenerationSettings } from '../settings/defaults.js';
 import { formatAiSamplingPreview } from '../aiRewrite/samplingPreview.js';
 import { balancedBatch, resolveDeepCleanAiBatchMode, stableBatch } from './aiPlanning.js';
 import { offerDeepCleanTourFirstUse } from '../ui/tour.js';
-import { deepCleanSafeHtml, setDeepCleanWorkspaceHeader } from './workspaceView.js';
+import { deepCleanSafeHtml, deepCleanWideLayout, setDeepCleanWorkspaceHeader } from './workspaceView.js';
 
 export { openDeepCleanInitialSelection, closeDeepCleanWorkspace } from './workspaceView.js';
 export {
@@ -222,7 +222,7 @@ export function renderDeepCleanInitialSelection(selection, settings = {}) {
     if (!selection) return;
     const workspace = $('#blai-deep-clean-workspace');
     const activeTab = deepCleanActiveResourceTab();
-    const controlsOpen = $('#blai-deep-clean-controls').prop('open') ?? (workspace[0].clientWidth > 705);
+    const controlsOpen = $('#blai-deep-clean-controls').prop('open') ?? deepCleanWideLayout();
     const tabs = [
         ['character', '角色', selection.characterKeys.length],
         ['chat', '聊天分支', selection.chatKeys.length],

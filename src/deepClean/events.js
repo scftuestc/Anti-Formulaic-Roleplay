@@ -3,7 +3,7 @@ import { extensionName } from '../settings/defaults.js';
 import { getAppContext } from '../host/appContext.js';
 import { deepCleanRuntimeState } from './state.js';
 import { logger } from '../log.js';
-import { showToast } from '../ui/notifications.js';
+import { showToast, showRiskInfoModal } from '../ui/notifications.js';
 import { formatDeepCleanError } from './workspaceView.js';
 import {
     cancelDeepCleanInitialSelection,
@@ -197,6 +197,7 @@ $(document).off('click', '[data-deep-clean-review-view]').on('click', '[data-dee
         if (session.viewMode === viewMode) return;
         setDeepCleanReviewViewMode(session, viewMode);
         renderDeepCleanReview(session, getDeepCleanLookaheadProgress());
+        $('[data-deep-clean-review-view][aria-pressed="true"]').trigger('focus');
     });
 });
 
@@ -209,6 +210,12 @@ $(document).off('click', '[data-deep-clean-review-nav]').on('click', '[data-deep
         setDeepCleanReviewCurrentItem(session, session.reviewItemIndexes[nextPosition]);
         renderDeepCleanReview(session, getDeepCleanLookaheadProgress());
     });
+});
+
+$(document).off('click', '#blai-deep-clean-help').on('click', '#blai-deep-clean-help', () => {
+    showRiskInfoModal(getDeepCleanReviewSession()
+        ? '「对照」中划线的片段不会保留。点选原文或净化后片段，可直接编辑选中的文字和未改动的正文。「最终」显示当前结果。正式应用会保存本批所有修改。'
+        : '进度条显示当前步骤的进度。展开摘要可查看批次内容。停止会阻止后续保存，已保存的修改不会撤销。');
 });
 
 $(document).off('click', '#blai-deep-clean-stop').on('click', '#blai-deep-clean-stop', function() {

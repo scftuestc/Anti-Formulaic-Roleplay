@@ -4,7 +4,7 @@ import { resolveDeepCleanFinalProposedText } from './aiProcessing.js';
 import {
     getDeepCleanReviewEntry, getDeepCleanReviewPosition, resolveDeepCleanReviewedText, resolveDeepCleanReviewRunsText,
 } from './review.js';
-import { deepCleanReviewIdentity, deepCleanSafeHtml, setDeepCleanWorkspaceHeader } from './workspaceView.js';
+import { deepCleanBatchIdentity, deepCleanSafeHtml, setDeepCleanRunningHeader } from './workspaceView.js';
 import { deepCleanLookaheadHtml } from './progressView.js';
 
 function deepCleanProtectionLabel(item = {}) {
@@ -26,7 +26,7 @@ function renderDeepCleanReviewDocument(entry) {
         const oldText = resolveDeepCleanReviewRunsText(block.oldRuns);
         const newText = resolveDeepCleanReviewRunsText(block.newRuns);
         return [
-            { type: 'delete', text: oldText, runs: block.oldRuns, blockIndex, branch: 'old', active: block.active, isEmpty: oldText === '', isPureDeletion: newText === '', atomic: true, forceRender: oldText === '' },
+            { type: 'delete', text: oldText, runs: block.oldRuns, blockIndex, branch: 'old', active: block.active, isEmpty: oldText === '', atomic: true, forceRender: oldText === '' },
             { type: 'insert', text: newText, runs: block.newRuns, blockIndex, branch: 'new', active: block.active, isEmpty: newText === '', atomic: true, forceRender: newText === '' },
         ];
     });
@@ -54,16 +54,14 @@ function renderDeepCleanReviewDocument(entry) {
                 data-deep-clean-review-block-index="${operation.blockIndex}"
                 aria-pressed="${selected}"
                 aria-label="${label}${selected ? '，已选择' : '，点击选择'}"
-            >${label}</button>`;
+            >${operation.branch === 'old' ? (selected ? '不新增' : '放弃新增') : (selected ? '已删除' : '删除')}</button>`;
         }
-        const isManualOverride = selected && operation.branch === 'old';
-        const isRestoredDeletion = isManualOverride && operation.isPureDeletion;
         const tag = operation.branch === 'old'
             ? (selected ? 'span' : 'del')
             : 'ins';
         const label = operation.branch === 'old' ? '原文片段' : '净化后片段';
         return `<${tag}
-            class="blai-deep-clean-review-fragment is-${operation.branch} ${selected ? 'is-active' : 'is-inactive'} ${isManualOverride ? 'is-manual-override' : ''} ${isRestoredDeletion ? 'is-restored-deletion' : ''}"
+            class="blai-deep-clean-review-fragment is-${operation.branch} ${selected ? 'is-active' : 'is-inactive'}"
             data-deep-clean-review-block-branch="${operation.branch}"
             data-deep-clean-review-block-index="${operation.blockIndex}"
             tabindex="0"
@@ -72,15 +70,16 @@ function renderDeepCleanReviewDocument(entry) {
             aria-label="${label}${selected ? '，已选择，可直接编辑' : '，点击选择'}"
         >${renderRuns(operation.runs)}</${tag}>`;
     };
-    return `<div class="blai-diff-full-text">${renderFullTextDiffBlocks(operations, renderBranch, {
-        modified: 'blai-diff-full-modified blai-deep-clean-review-modified',
-    })}</div>`;
+    return renderFullTextDiffBlocks(operations, renderBranch, {
+        normal: 'blai-deep-clean-review-normal',
+        modified: 'blai-deep-clean-review-modified',
+    });
 }
 
 function renderDeepCleanReviewViewSwitcher(viewMode) {
-    return `<nav class="blai-deep-clean-review-views" aria-label="审核视图">
+    return `<nav class="blai-deep-clean-option-choices blai-deep-clean-review-views" aria-label="审核视图">
         ${[
-            ['review', 'Review'],
+            ['review', '对照'],
             ['original', '原版'],
             ['cleaned', '净化后'],
             ['final', '最终'],
@@ -92,78 +91,76 @@ function renderDeepCleanReviewViewSwitcher(viewMode) {
     </nav>`;
 }
 
-function renderDeepCleanReviewView(session, itemIndex, item, entry) {
-    const viewMode = ['review', 'original', 'cleaned', 'final'].includes(session.viewMode)
-        ? session.viewMode
-        : 'review';
+function renderDeepCleanReviewView(session, itemIndex, item, entry, viewMode) {
     if (viewMode === 'review') {
         return `<div aria-label="全文差异审核">${renderDeepCleanReviewDocument(entry)}</div>`;
     }
-    const projections = {
-        original: { label: '冻结原版', text: item.originalText },
-        cleaned: { label: '初始净化后结果', text: resolveDeepCleanFinalProposedText(session.processedRun, itemIndex) },
-        final: { label: '当前最终结果', text: resolveDeepCleanReviewedText(session, itemIndex) },
+    const [label, text] = viewMode === 'original' ? ['冻结原版', item.originalText]
+        : viewMode === 'cleaned' ? ['初始净化后结果', resolveDeepCleanFinalProposedText(session.processedRun, itemIndex)]
+            : ['当前最终结果', resolveDeepCleanReviewedText(session, itemIndex)];
+    return `<div class="blai-deep-clean-review-projection" role="document" aria-label="${label}">${deepCleanSafeHtml(text)}</div>`;
+}
+
+function renderSource(item) {
+    const { heading, text, icon } = deepCleanBatchIdentity(item);
+    const name = deepCleanSafeHtml(heading || text);
+    const label = icon ? `<i class="fas fa-${icon}" aria-hidden="true"></i> ${name}` : name;
+    const source = (heading || text).length > 24
+        ? `<details class="blai-deep-clean-source"><summary><span>${label}</span><i class="fas fa-chevron-down" aria-hidden="true"></i></summary></details>`
+        : `<h3>${label}</h3>`;
+    return heading ? `${source}<span>${deepCleanSafeHtml(text)}</span>` : source;
+}
+
+function renderReviewItem(session, total, position) {
+    const itemIndex = session.currentItemIndex;
+    const item = session.processedRun?.contentItems?.[itemIndex];
+    const entry = getDeepCleanReviewEntry(session, itemIndex);
+    if (!item || !entry || position < 0) return '';
+    const mode = ['original', 'cleaned', 'final'].includes(session.viewMode) ? session.viewMode : 'review';
+    const protection = deepCleanProtectionLabel(item);
+    const hints = {
+        original: '扫描时的原文',
+        cleaned: '初始净化结果，不含手动修改。',
+        final: '当前最终结果，包含手动修改。',
+        review: '<span class="is-old">原文</span><span class="is-new">净化后</span>点选要保留的文字，可直接编辑。',
     };
-    const projection = projections[viewMode];
-    return `<div class="blai-deep-clean-review-projection" role="document" aria-label="${projection.label}">${deepCleanSafeHtml(projection.text)}</div>`;
+    return `
+        <header class="blai-deep-clean-panel-head">
+            <h2><i class="fas fa-file-pen" aria-hidden="true"></i>内容审核</h2>
+            ${renderDeepCleanReviewViewSwitcher(mode)}
+        </header>
+        <div class="blai-deep-clean-review-identity">
+            ${renderSource(item)}
+            ${protection ? `<span class="blai-deep-clean-review-protection">${protection}</span>` : ''}
+        </div>
+        <div class="blai-deep-clean-review-scroll">
+            ${renderDeepCleanReviewView(session, itemIndex, item, entry, mode)}
+        </div>
+        <p class="blai-deep-clean-review-hint">${hints[mode]}</p>
+        <nav class="blai-deep-clean-review-navigation" aria-label="审核内容项导航">
+            <button type="button" data-deep-clean-review-nav="previous" ${position === 0 ? 'disabled' : ''}><i class="fas fa-arrow-left" aria-hidden="true"></i>上一个</button>
+            <strong>${position + 1} / ${total}</strong>
+            <button type="button" data-deep-clean-review-nav="next" ${position === total - 1 ? 'disabled' : ''}>下一个<i class="fas fa-arrow-right" aria-hidden="true"></i></button>
+        </nav>`;
 }
 
 export function renderDeepCleanReview(session, lookaheadProgress = null) {
     if (!session) return;
     const total = session.reviewItemIndexes.length;
-    const stopAction = '<button id="blai-deep-clean-stop" class="blai-deep-clean-header-stop" type="button"><i class="fas fa-xmark" aria-hidden="true"></i><span>停止</span></button>';
-    if (total === 0) {
-        setDeepCleanWorkspaceHeader('深度清理', '审核 0 / 0', '本批没有需要审核的文本变更。', stopAction);
-        $('#blai-deep-clean-content').removeAttr('data-deep-clean-progress-key').html(`
-            <section class="blai-deep-clean-review-shell" aria-label="深度清理审核">
-                <div class="blai-deep-clean-review-main">
-                    <section class="blai-deep-clean-review-area"><p class="blai-deep-clean-empty">所有最终候选均与冻结原文相同。</p></section>
-                    <aside id="blai-deep-clean-lookahead" class="blai-deep-clean-batch-summary" aria-live="polite">${deepCleanLookaheadHtml(lookaheadProgress)}</aside>
-                </div>
-                <nav class="blai-deep-clean-review-navigation" aria-label="审核内容项导航"><span></span><strong>当前项 0 / 0</strong><span></span></nav>
-                <footer class="blai-deep-clean-review-apply">
-                    <p>当前批 · <strong>0 个内容项</strong></p>
-                    <button id="blai-deep-clean-apply" type="button">正式应用本批修改</button>
-                </footer>
-            </section>
-        `);
-        return;
-    }
-    const itemIndex = session.currentItemIndex;
-    const position = getDeepCleanReviewPosition(session, itemIndex);
-    const item = session.processedRun?.contentItems?.[itemIndex];
-    const entry = getDeepCleanReviewEntry(session, itemIndex);
-    if (!item || !entry || position < 0) return;
-    const viewMode = ['review', 'original', 'cleaned', 'final'].includes(session.viewMode)
-        ? session.viewMode
-        : 'review';
-    setDeepCleanWorkspaceHeader('深度清理', `审核 ${position + 1} / ${total}`, '', stopAction);
+    const position = total ? getDeepCleanReviewPosition(session, session.currentItemIndex) : -1;
+    const body = total ? renderReviewItem(session, total, position) : '<p class="blai-deep-clean-empty">本批没有需要审核的文本变更。</p>';
+    if (!body) return;
+    setDeepCleanRunningHeader(true);
+    $('#blai-deep-clean-live').text(`审核 ${position + 1} / ${total}`);
     $('#blai-deep-clean-content').removeAttr('data-deep-clean-progress-key').html(`
-        <section class="blai-deep-clean-review-shell" aria-label="深度清理审核">
+        <section class="blai-deep-clean-page blai-deep-clean-review-shell" aria-label="深度清理审核">
             <div class="blai-deep-clean-review-main">
-                <section class="blai-deep-clean-review-area">
-                    <header class="blai-deep-clean-review-head">
-                        <div>
-                            <p>当前审核</p>
-                            <h3>${deepCleanSafeHtml(deepCleanReviewIdentity(item))}</h3>
-                            ${deepCleanProtectionLabel(item) ? `<span class="blai-deep-clean-review-protection">${deepCleanProtectionLabel(item)}</span>` : ''}
-                        </div>
-                        ${renderDeepCleanReviewViewSwitcher(viewMode)}
-                    </header>
-                    <div class="blai-deep-clean-review-scroll">
-                        ${renderDeepCleanReviewView(session, itemIndex, item, entry)}
-                    </div>
-                </section>
-                <aside id="blai-deep-clean-lookahead" class="blai-deep-clean-batch-summary" aria-live="polite">${deepCleanLookaheadHtml(lookaheadProgress)}</aside>
+                <section class="blai-deep-clean-panel blai-deep-clean-review-area">${body}</section>
+                <aside id="blai-deep-clean-lookahead" class="blai-deep-clean-panel blai-deep-clean-batch-summary" aria-live="polite">${deepCleanLookaheadHtml(lookaheadProgress)}</aside>
             </div>
-            <nav class="blai-deep-clean-review-navigation" aria-label="审核内容项导航">
-                <button type="button" data-deep-clean-review-nav="previous" ${position === 0 ? 'disabled' : ''}><i class="fas fa-arrow-left" aria-hidden="true"></i>上一个</button>
-                <strong>当前项 ${position + 1} / ${total}</strong>
-                <button type="button" data-deep-clean-review-nav="next" ${position === total - 1 ? 'disabled' : ''}>下一个<i class="fas fa-arrow-right" aria-hidden="true"></i></button>
-            </nav>
-            <footer class="blai-deep-clean-review-apply">
-                <p>当前批 · <strong>${total} 个内容项</strong></p>
-                <button id="blai-deep-clean-apply" type="button">正式应用本批修改</button>
+            <footer class="blai-deep-clean-selection-actions blai-deep-clean-review-apply">
+                <p><i class="fas fa-layer-group" aria-hidden="true"></i>本批共 ${total} 个审核项，将一并应用。</p>
+                <button id="blai-deep-clean-apply" type="button"><i class="fas fa-check" aria-hidden="true"></i> 正式应用本批修改</button>
             </footer>
         </section>
     `);

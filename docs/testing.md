@@ -85,7 +85,7 @@ node --test tests/persistence.mjs
 | [deep-clean-planning.mjs](../tests/deep-clean-planning.mjs) | 审核与直接应用分批、V1 同归属不跨批、三种合批上限、DeepSeek 默认值、示例 ID、提示词与输出预算、自定义上限字段切换与省略、超长回退 |
 | [deep-clean-execution.mjs](../tests/deep-clean-execution.mjs) | 冻结参数、响应分类与通信记录、部分恢复与跨批预算、截断二分、拒答和仅推理不重试、401/403 拦截、429 退避、超时与停止、稀疏审核 |
 | [deep-clean-summary.mjs](../tests/deep-clean-summary.mjs) | 空目录与取消、审核替换、EJS、跨批汇总、AI 改动与写入分计、恢复次数、旧诊断兼容及隐私 |
-| [deep-clean-view.mjs](../tests/deep-clean-view.mjs) | 独立勾选、搜索和冻结、请求预览、限流进度、审查比较与应用锁定、停止与跨批回执、失败展示、转义与零值、思考耗尽提示 |
+| [deep-clean-view.mjs](../tests/deep-clean-view.mjs) | 独立勾选、搜索和冻结、请求预览、分组与长标题转义、限流进度、直接应用失败状态、审查比较与应用锁定、停止与跨批回执、失败展示、转义与零值、思考耗尽提示 |
 | [deep-clean-write-safety.mjs](../tests/deep-clean-write-safety.mjs) | 世界书、角色卡和人设的写前重读、指纹冲突、条件写入、合并、缓存与回执，四类资源重读期间停止 |
 | [deep-clean-write-chat.mjs](../tests/deep-clean-write-chat.mjs) | 聊天整档重读与写回，跨角色同名聊天隔离、并发编辑与切换、Swipe 形态与无效槽、Luker integrity 和回执 |
 | [deep-clean-write-lifecycle.mjs](../tests/deep-clean-write-lifecycle.mjs) | 审核和直接应用的停止、运行隔离、部分写入与跨批回执、预处理异常、存储受限 |
@@ -179,6 +179,7 @@ node --test tests/persistence.mjs
 | 聊天保存 | 保存或延迟 Swipe 期间切换到同名聊天、重开原聊天、关闭页面、失败重试、integrity 未变化或缺失 |
 | Difference | 片段/全文、相关规则及 `aiUnchanged`。撤回后缩小窗口仍受保护，重新净化使用当前正文。重建工具栏、聊天区、人设抽屉及 Theater 后控件不重不漏 |
 | 深度清理 | 初始零选中不能扫描。四类独立勾选，切换分类、过滤和批选后核对计数。窄屏展开运行设置，核对导览和取消。核对部分失败与 V1 迁移提示。首批成功后让下批直接写入全失败，核对跨批回执与错误页关闭 |
+| 深度清理进度与审核布局 | 在 860px 宽度分别以 100% 和 160% 字号打开，核对运行设置和批次摘要在双栏默认展开、单栏默认收起。检查长来源名和按钮。限流时核对等待时间和组数。展开同一分支的消息，核对顺序和 Swipe。切换对照、原版、净化后、最终，核对本批和下一批分开显示 |
 | 深度清理审查与聊天 | 连续编辑立即切换或应用，保留末次输入，应用中禁止编辑。对象 Swipe 和 `swipes: null` 保留格式与扩展字段。保存中编辑或切分支，核对正文、显示缓存与复核提示 |
 | 深度清理内容保护 | 分别开启人设保护和跳过用户消息，分别勾选角色和聊天分支，核对人设排除、聊天内容项和写回位置。已冻结的运行沿用扫描时的设置 |
 | 深度清理 AI | 同批消息切换规则集，确认档位与生成参数不变。调低单次条目数仅影响“按 AI 设置”，对照“稳定”和“均衡”的固定上限。再调低 Max Tokens 核对提前分组、单条独占和失败范围。模拟 429，核对等待、停止和失败组不重发 |

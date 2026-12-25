@@ -149,6 +149,19 @@ function installViewFixture(t) {
     };
 }
 
+test('settings and summary start collapsed in the single-column layout at larger font sizes', t => {
+    const { content } = installViewFixture(t);
+    $('#blai-deep-clean-workspace')[0].clientWidth = content.clientWidth = 860;
+    t.after(installGlobals({ getComputedStyle: node => node.style }));
+    for (const [fontSize, open] of [['14px', true], ['22.4px', false]]) {
+        content.style = { fontSize };
+        renderDeepCleanInitialSelection(makeSelection());
+        assert.equal(/<details id="blai-deep-clean-controls"[^>]* open/u.test(content.html), open);
+        renderDeepCleanScanProgress();
+        assert.equal(/<details class="blai-deep-clean-batch-body" open/u.test(content.html), open);
+    }
+});
+
 test('AI batch choices and previews follow the API and keep manual choices across ruleset switches', t => {
     const fixture = installViewFixture(t);
     const presets = {
@@ -738,7 +751,8 @@ test('scan progress patches fixed fields and rebuilds for a new stage', t => {
     renderDeepCleanScanProgress({ stage: 'analyze', current: 1, total: 2 });
     assert.equal(sourceReads, 2);
     assert.equal(content.html, initialHtml);
-    assert.equal(nodes.stage.text, '1 / 2 · 50%');
+    assert.equal(nodes.stage.text, '50%');
+    assert.equal(nodes.detail.text, '1 / 2');
     assert.equal(nodes.progress.getAttribute('value'), '1');
     assert.equal(nodes.progress.getAttribute('max'), '2');
     renderDeepCleanScanProgress({ stage: 'summarize' });
@@ -779,8 +793,53 @@ test('the review and next batch share escaped resource labels and the workspace 
         reviewItems: [{ itemIndex: 1, blocks: [] }],
     });
     assert.match(content.html, /<h3>角色 · char&amp;b · 描述<\/h3>/u);
+    assert.match(content.html, /内容审核[\s\S]*对照[\s\S]*原版[\s\S]*净化后[\s\S]*最终/u);
+    assert.match(content.html, /点选[\s\S]*直接编辑/u);
+    assert.match(content.html, /下一个[\s\S]*blai-deep-clean-lookahead[\s\S]*正式应用本批修改/u);
     assert.match(content.html, /id="blai-deep-clean-apply"/u);
     assert.match($('#blai-deep-clean-header-actions').html(), /id="blai-deep-clean-stop"/u);
+});
+
+test('long review source remains available without hiding the message position', t => {
+    const { content } = installProgressFixture(t);
+    const source = '<story>'.repeat(16);
+    const run = progressRun();
+    run.contentItems[0] = { kind: 'assistant-swipe', locator: { chatId: source, messageIndex: 18, swipeIndex: 1 } };
+    renderDeepCleanReview({
+        processedRun: run, reviewItemIndexes: [0], currentItemIndex: 0, reviewItems: [{ itemIndex: 0, blocks: [] }],
+    });
+    assert.match(content.html, /<details class="blai-deep-clean-source"[\s\S]*消息 19 · Swipe 2/u);
+    assert.ok(content.html.includes('&lt;story&gt;'.repeat(16)));
+    assert.doesNotMatch(content.html, /<story>/u);
+});
+
+test('batch details group adjacent messages, preserve order and escape labels', t => {
+    const { content } = installProgressFixture(t);
+    const run = progressRun();
+    run.contentItems = Array.from({ length: 11 }, (_, i) => ({
+        kind: 'assistant-swipe',
+        locator: { characterKey: 'a', chatId: i === 9 ? 'other' : '<branch>', messageIndex: i, swipeIndex: 0 },
+    }));
+    deepCleanRuntimeState.deepCleanSelection = { run };
+    renderDeepCleanBatchProgress({ stage: 'ai-processing', completed: 1, planned: 4,
+        itemIndexes: run.contentItems.map((_, i) => i), itemCount: 11, sourceCharacterCount: 4520 });
+    assert.match(content.html, /处理进度[\s\S]*25%[\s\S]*已完成 1 \/ 4 组 AI 请求/u);
+    assert.doesNotMatch(content.html, /<branch>|id="blai-deep-clean-stop"/u);
+    assert.equal(content.html.match(/&lt;branch&gt;/gu).length, 2);
+    assert.match(content.html, /消息 6[\s\S]*展开其余 3 项[\s\S]*消息 7[\s\S]*other[\s\S]*消息 11/u);
+    assert.match($('#blai-deep-clean-header-actions').html(), /停止处理/u);
+});
+
+test('partial and failed direct batches never show a successful last step', t => {
+    const { content } = installProgressFixture(t);
+    const run = progressRun();
+    run.input = { processingMode: 'program', programApplyPolicy: 'direct' };
+    deepCleanRuntimeState.deepCleanSelection = { run };
+    for (const stage of ['batch-partial', 'batch-failed']) {
+        renderDeepCleanBatchProgress({ stage, itemIndexes: [0], completedBatchCount: 1 });
+        assert.match(content.html, /批次(部分失败|应用失败)/u);
+        assert.doesNotMatch(content.html, /批次已应用|进入审核/u);
+    }
 });
 
 test('batch progress reuses AI stage nodes and rejects a different batch', t => {
@@ -792,13 +851,14 @@ test('batch progress reuses AI stage nodes and rejects a different batch', t => 
     const initialHtml = content.html;
     const waiting = { ...progress, completed: 1, rateLimitWaitMs: 3800 };
     renderDeepCleanBatchProgress(waiting);
-    assert.equal(nodes.stage.text, 'AI 请求限流，等待约 4 秒 · 1 / 2 · 50%');
+    assert.match(nodes.detail.text, /AI 请求限流，等待约 4 秒/u);
+    assert.equal(nodes.stage.text, '50%');
     renderDeepCleanLookaheadProgress(waiting);
     assert.match(nodes.lookahead.html, /AI 请求限流，等待约 4 秒/u);
     renderDeepCleanBatchProgress({ ...progress, completed: 1 });
     assert.equal(content.html, initialHtml);
-    assert.equal(nodes.detail.text, '11 字符 · 2 个内容项');
-    assert.equal(nodes.stage.text, '等待 AI 返回 · 1 / 2 · 50%');
+    assert.equal(nodes.detail.text, '已完成 1 / 2 组 AI 请求');
+    assert.equal(nodes.stage.text, '50%');
     assert.equal(nodes.progress.getAttribute('value'), '1');
     renderDeepCleanBatchProgress({ ...progress, completed: 1, itemIndexes: [0] });
     assert.notEqual(content.html, initialHtml);
@@ -816,8 +876,8 @@ test('apply updates real unit counts and unchanged lookahead skips DOM writes', 
     const initialHtml = content.html;
     renderDeepCleanApplyProgress({ completed: 1, total: 2, resourceType: 'world-book', resourceKey: 'book', status: 'applied' });
     assert.equal(content.html, initialHtml);
-    assert.equal(nodes.detail.text, '世界书 · book · 已应用');
-    assert.equal(nodes.stage.text, '1 / 2');
+    assert.equal(nodes.detail.text, '1 / 2 · 世界书 · book · 已应用');
+    assert.equal(nodes.stage.text, '50%');
     const lookaheadProgress = { stage: 'program-processing', itemIndexes: [0, 1], sourceCharacterCount: 11 };
     renderDeepCleanLookaheadProgress(lookaheadProgress);
     assert.equal(nodes.lookahead.htmlWrites, 1);
@@ -839,7 +899,7 @@ test('a replacement run cannot patch the previous run progress view', t => {
     deepCleanRuntimeState.deepCleanSelection = { run: progressRun() };
     renderDeepCleanBatchProgress({ ...progress, completed: 1 });
     assert.notEqual(content.html, initialHtml);
-    assert.match(content.html, /1 \/ 2 · 50%/u);
+    assert.match(content.html, /50%[\s\S]*已完成 1 \/ 2 组 AI 请求/u);
 });
 
 test('a mode change rebuilds the pipeline instead of reusing its fields', t => {
@@ -866,7 +926,7 @@ test('incomplete progress fields fall back to a full projection', t => {
     nodes.progress.parent = null;
     renderDeepCleanBatchProgress({ ...progress, completed: 1 });
     assert.notEqual(content.html, initialHtml);
-    assert.match(content.html, /1 \/ 2 · 50%/u);
+    assert.match(content.html, /50%[\s\S]*已完成 1 \/ 2 组 AI 请求/u);
 });
 
 test('unchanged lookahead skips both identity projection and DOM writes', t => {
