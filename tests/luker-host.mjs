@@ -428,7 +428,7 @@ test('provider picker keeps custom separate and groups each official provider by
     const select = ui.field('#blai-ai-provider');
     assert.deepEqual(select.children.map(node => node.label ?? node.text), ['自定义', '国内', '国外']);
     assert.deepEqual(select.children.slice(1).map(group => group.children.map(option => option.text)), [
-        ['阿里云百炼（Qwen）', 'DeepSeek', 'MiniMax', 'QwenCloud', '月之暗面（Kimi）', '智谱 / Z.AI（GLM）'],
+        ['阿里云百炼（Qwen）', 'DeepSeek', '火山方舟（豆包 Doubao）', 'MiniMax', 'QwenCloud', '月之暗面（Kimi）', '智谱 / Z.AI（GLM）'],
         ['Anthropic', 'Google AI Studio', 'Google Vertex AI', 'OpenAI', 'xAI（Grok）'],
     ]);
     assert.deepEqual(select.options.map(option => option.value).sort(), Object.keys(aiProviders).sort());
@@ -671,6 +671,25 @@ test('both Google templates distinguish off, minimal and model-specific effort m
         assert.deepEqual(modes(), ['default', 'low', 'high']);
         ui.input('#blai-ai-model-manual', '', 'change');
     }
+});
+
+test('Doubao accepts a manual endpoint ID and adjusts reasoning choices for known Seed models', async t => {
+    const { host, settings } = installFakeHost();
+    installRewriteHost(t, { luker: true }, host);
+    const ui = bindModelSettings(t);
+    await ui.input('#blai-ai-provider', 'volcengine', 'change');
+    assert.equal(settings.aiRewrite.baseUrl, 'https://ark.cn-beijing.volces.com/api/v3');
+    assert.match(ui.field('#blai-ai-provider-protocol').text, /Coding Plan/u);
+    const modes = () => ui.field('#blai-ai-thinking-mode').options.map(o => o.value);
+    ui.input('#blai-ai-model-manual', 'doubao-seed-2-2-turbo-261215', 'change');
+    assert.deepEqual(modes(), ['default', 'none', 'enabled', 'low', 'high', 'max']);
+    ui.input('#blai-ai-thinking-mode', 'max', 'change');
+    ui.input('#blai-ai-model-manual', 'doubao-seed-2-0-pro-260215', 'change');
+    assert.equal(settings.aiRewrite.thinkingMode, 'default');
+    assert.deepEqual(modes(), ['default', 'none', 'enabled', 'low', 'medium', 'high']);
+    ui.input('#blai-ai-model-manual', 'ep-20260401-abcde', 'change');
+    assert.equal(settings.aiRewrite.model, 'ep-20260401-abcde');
+    assert.match(ui.field('#blai-ai-thinking-help').text, /接入点/u);
 });
 
 test('Grok offers only model-specific effort levels and never reuses a key on the alternate site', async t => {

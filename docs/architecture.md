@@ -227,6 +227,7 @@ index.js（唯一直接导入宿主模块的组合根）
    - 「接入站点」以 API 预设中的 `baseUrl` 为准。只接受当前模板列出的地址，地址不符不带原密钥。跨站切换沿用换供应商确认并使旧模型列表失效。月之暗面开放平台在 Luker 走 `moonshot`，K2.5/2.6 用思考开关，K3 按模型限制强度，排除宿主补入的冲突字段。Kimi Code 会员密钥不能用于开放平台。
    - MiniMax 使用两宿主的 `custom` 兼容路由，按站点固定地址并显式覆盖鉴权。M Plan 与按量密钥不互相回退。美国托管限制按量 M4 系列。M2 请求分离推理，M3 开关、M3.1 Flash 和 M4 强度按型号过滤。统一使用提示词约束 JSON。
    - 智谱和 Z.AI 共用 `zai` 模板。Luker 生成走原生 `zai`，模型列表走 `custom` 的 `/status`，均固定所选标准站点和插件凭据。国际站 Coding Plan 仅在 SillyTavern 提供。Luker 载入该预设时保留地址和密钥，由 `getAiEndpointIssue` 在刷新、预检、生成前拦截，不回退标准站点。官方和自定义匹配共用 GLM 参数策略，5.3 以前只用提示词约束 JSON。
+   - `volcengine` 只连接火山方舟标准对话接口，两宿主走 `custom`。接受豆包对话模型和 `ep-` 接入点，后者不从名称推断强度。按 Seed 型号过滤固定采样，显式选择开关或强度只发一种。手填总上限时排除回答上限。
    - 千问按密钥来源区分 `bailian` 与 `qwencloud`，在两宿主走 `custom` 兼容路由。百炼接受列出的 DashScope 站点或经校验的业务空间域名，QwenCloud 仅用本平台地域域名。两者都拒绝套餐密钥。支持总输出上限的 Max、Plus 和 Flash 使用 `max_completion_tokens`。模型列表只经宿主尝试兼容接口，失败则手填，不改用其他地域或计费通道。
    - Google AI Studio 沿用旧预设标识 `providerId: 'gemini'`，仅连接 `generativelanguage.googleapis.com` 的 Gemini Developer API。禁止按模型名推断供应商或将密钥转给 Vertex AI。去掉模型名前的 `models/`，由 Luker 将采样和 JSON MIME 类型写入 `generationConfig`。
    - Gemini 显式档位在原生路由用 `generationConfig.thinkingConfig`，2.5 用预算，后续型号用强度。兼容路由用 `reasoning_effort`，Vertex 项目模式的零预算和 XHIGH 用 `extra_body.google.thinking_config`。同一请求只保留一套思考控制，接口默认保留高级参数。

@@ -652,11 +652,55 @@ test('Grok filters non-chat IDs, unsupported effort, penalties and stop while ke
     assert.equal(config('grok-4.7', 'high').source, 'xai');
 });
 
+test('Ark isolates standard API credentials and permits only Doubao chat models and endpoint IDs', () => {
+    const ai = { providerId: 'volcengine', apiKey: 'fixture', model: 'ep-20260401-abcde', thinkingMode: 'default',
+        additionalParameters: '{"reasoning_effort":"high"}' };
+    const api = buildAiRewriteGenerateRawConfig('P', ai).custom_api;
+    assert.equal(api.model, ai.model);
+    assert.equal(api.custom_include_body.reasoning_effort, 'high');
+    assert.equal(api.apiurl, 'https://ark.cn-beijing.volces.com/api/v3');
+    for (const baseUrl of ['https://ark.cn-beijing.volces.com/api/coding/v3', 'https://ark.cn-beijing.volces.com.invalid/api/v3']) {
+        assert.equal(normalizeAiApiPresetEntry({ ...ai, baseUrl }).apiKey, '');
+        assert.throws(() => buildAiRewriteGenerateRawConfig('P', { ...ai, baseUrl }), /API Key/);
+    }
+    const text = ['doubao-seed-2-0-pro-260215', 'doubao-1-5-pro-32k-250115', 'doubao-seed-evolving', ai.model];
+    assert.deepEqual(normalizeAiModelOptions([...text, 'ep-', 'doubao-embedding-large', 'doubao-seedream-4-5-251128',
+        'doubao-seedance-2-0', 'doubao-seed-tts', 'doubao-vision-pro/image', 'deepseek-v4-pro'], 'volcengine'), text);
+});
+
+test('Doubao resolves thinking conflicts, ignores fixed sampling and sends only one token limit', () => {
+    const config = (model, thinkingMode, patch) => buildAiRewriteGenerateRawConfig('P', {
+        providerId: 'volcengine', model, thinkingMode, apiKey: 'fixture', maxTokens: 2048, temperature: 0.6,
+        additionalParameters: '{"thinking":{"type":"disabled"},"reasoning_effort":"low","enable_thinking":true,"top_p":0.1}',
+        ...patch,
+    }).custom_api;
+    const json = { response_format: { type: 'json_object' } };
+    const pro = 'doubao-seed-2-0-pro-260215';
+    const api = config(pro, 'medium');
+    assert.deepEqual(api.custom_include_body, { ...json, reasoning_effort: 'medium' });
+    assert.equal(api.max_tokens, 2048);
+    for (const field of ['temperature', 'top_p', 'top_k', 'presence_penalty', 'frequency_penalty']) {
+        assert.ok(api.custom_exclude_body.includes(field));
+        assert.equal(api[field], undefined);
+    }
+    assert.deepEqual(config(pro, 'none').custom_include_body, { ...json, thinking: { type: 'disabled' } });
+    assert.deepEqual(config(pro, 'enabled').custom_include_body, { ...json, thinking: { type: 'enabled' } });
+    assert.deepEqual(config(pro, 'none', { excludedParameters: 'thinking' }).custom_include_body, json);
+    assert.deepEqual(config(pro, 'low', { excludedParameters: 'reasoning_effort' }).custom_include_body, json);
+    assert.deepEqual(config('doubao-seed-2-2-turbo-261215', 'max').custom_include_body, { ...json, reasoning_effort: 'max' });
+    const total = config('doubao-seed-2-0-mini-260428', 'low', { additionalParameters: '{"max_completion_tokens":4096,"max_tokens":8}' });
+    assert.equal(total.temperature, 0.6);
+    assert.equal(total.custom_include_body.max_completion_tokens, 4096);
+    assert.equal(total.custom_include_body.max_tokens, undefined);
+    assert.ok(total.custom_exclude_body.includes('max_tokens'));
+    assert.equal(config('doubao-1-5-pro-32k-250115', 'low').custom_include_body.thinking, undefined);
+});
+
 test('official API connections reject recognizable subscription credentials without retargeting existing custom connections', t => {
     installRewriteHost(t, { luker: true });
-    for (const providerId of ['deepseek', 'openai', 'gemini', 'vertexai', 'anthropic', 'moonshot', 'minimax', 'bailian', 'qwencloud', 'zai', 'xai']) {
+    for (const providerId of ['deepseek', 'openai', 'gemini', 'vertexai', 'anthropic', 'moonshot', 'minimax', 'bailian', 'qwencloud', 'zai', 'xai', 'volcengine']) {
         const model = { gemini: 'gemini-flash', vertexai: 'gemini-flash', minimax: 'MiniMax-M4', moonshot: 'kimi-k3',
-            bailian: 'qwen-plus', qwencloud: 'qwen-plus', zai: 'glm-5.4', xai: 'grok-4.6' }[providerId] || 'model';
+            bailian: 'qwen-plus', qwencloud: 'qwen-plus', zai: 'glm-5.4', xai: 'grok-4.6', volcengine: 'doubao-seed-2-0-pro-260215' }[providerId] || 'model';
         for (const prefix of ['sk-sp-', 'sk-kimi-', 'sk-ant-oat01-', 'sk-cp-']) {
             if (prefix === 'sk-cp-' && providerId === 'minimax') continue;
             const apiKey = prefix + 'fixture';

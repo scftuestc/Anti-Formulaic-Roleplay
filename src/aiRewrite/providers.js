@@ -31,6 +31,11 @@ const domesticProviders = {
         apiName: 'DeepSeek API', protocol: 'OpenAI 兼容对话补全', jsonOutput: true, canGenerate: true,
         credentialHint: '使用 DeepSeek 开放平台 API Key',
     },
+    volcengine: {
+        id: 'volcengine', label: '火山方舟（豆包 Doubao）', apiName: '火山方舟 API',
+        baseUrl: 'https://ark.cn-beijing.volces.com/api/v3', protocol: '对话补全', jsonOutput: true, canGenerate: true,
+        credentialHint: '使用方舟标准 API Key，填写豆包模型或 ep- 接入点 ID。按量接口不使用 Coding Plan 额度。',
+    },
     minimax: {
         id: 'minimax', label: 'MiniMax', apiName: 'MiniMax 开放平台',
         ...compatibleSites({
@@ -118,6 +123,11 @@ export function normalizeAiModelId(providerId, model) {
 export function getAiProviderIssue(providerId, model) {
     const provider = getAiProvider(providerId);
     const id = normalizeAiModelId(providerId, model);
+    if (providerId === 'volcengine' && id && !/^ep-[\w-]+$/iu.test(id)
+        && (!/^doubao-[\w.-]+$/iu.test(id)
+            || /-(?:embedding|reranker|seedream|seedance|seededit|seed3d|image|video|asr|tts|realtime|audio|speech)(?:-|$)/iu.test(id))) {
+        return '请填写豆包对话模型 ID 或方舟推理接入点 ID（ep- 开头）。';
+    }
     if (providerId === 'xai' && id && (!/^grok-[\w.-]+$/iu.test(id)
         || /-(?:imagine|image|video|voice|audio|tts|realtime|embedding|multi-agent)(?:-|$)/iu.test(id))) {
         return '请填写支持对话补全的 Grok 文本模型 ID，例如 grok-4.6。';

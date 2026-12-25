@@ -275,6 +275,8 @@ for (const [name, environment, transport] of rewriteHosts) {
         ['moonshot', 'moonshot', 'kimi-k2.6', 'https://api.moonshot.ai/v1', 'none', { thinking: { type: 'disabled' } }],
         ['zai', 'zai', 'glm-5.4', 'https://open.bigmodel.cn/api/paas/v4', 'low', { reasoning_effort: 'low' }],
         ['xai', 'xai', 'grok-4.6', 'https://api.x.ai/v1', 'xhigh', { reasoning_effort: 'xhigh' }],
+        ['volcengine', 'custom', 'doubao-seed-2-0-pro-260215', 'https://ark.cn-beijing.volces.com/api/v3', 'none',
+            { thinking: { type: 'disabled' } }],
         ['minimax', 'custom', 'MiniMax-M4', 'https://api.minimax.io/v1', 'medium', { reasoning_effort: 'medium', max_completion_tokens: 2048 }],
         ['bailian', 'custom', 'qwen-plus', 'https://dashscope.aliyuncs.com/compatible-mode/v1', 'none', { enable_thinking: false }],
         ['qwencloud', 'custom', 'qwen4-max', 'https://ap-southeast-1.maas.qwencloudapi.com/compatible-mode/v1', 'xhigh',

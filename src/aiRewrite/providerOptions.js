@@ -2,7 +2,7 @@
 import { getAiProvider, getAiProviderModes } from './providers.js';
 import { applyDeepSeekOptions, filterDeepSeekSampling } from './deepSeek.js';
 import { applyCustomLimit, applyCustomThinking, promptOnly, resolveCustomProfile } from './customProfile.js';
-import { applyClaudeThinking, grokThinking, kimiThinking, miniMaxThinking } from './thinking.js';
+import { applyClaudeThinking, doubaoThinking, grokThinking, kimiThinking, miniMaxThinking } from './thinking.js';
 import { isRecord } from '../util/primitives.js';
 import { applyQwenOptions } from './qwen.js';
 import { applyGeminiThinking } from './geminiThinking.js';
@@ -138,6 +138,28 @@ function applyMiniMaxOptions(api, excluded, { thinkingMode, customTokenField }, 
     return [...unsupported, ...fixedSampling, 'response_format'];
 }
 
+function applyDoubaoOptions(api, excluded, { thinkingMode }, model) {
+    const extra = api.custom_include_body;
+    const unsupported = ['top_k', 'repetition_penalty', 'enable_thinking', 'thinking_budget', 'reasoning'];
+    if (/^(?:ep-|doubao-seed-(?:2|evolving|character))/i.test(model)) unsupported.push('presence_penalty', 'frequency_penalty');
+    if (/^doubao-seed-(?:2[.-]2-turbo|2[.-]0-pro)(?:-|$)/i.test(model)) unsupported.push('temperature', 'top_p');
+    // Ark distinguishes an answer limit from a total limit (answer + thinking).
+    unsupported.push(Number.isSafeInteger(extra.max_completion_tokens) && extra.max_completion_tokens > 0
+        ? 'max_tokens' : 'max_completion_tokens');
+    const { modes } = doubaoThinking(model);
+    if (!modes.includes('enabled')) unsupported.push('thinking', 'reasoning_effort');
+    else if (thinkingMode === 'none' || thinkingMode === 'enabled') {
+        unsupported.push('reasoning_effort');
+        if (!excluded.has('thinking')) extra.thinking = { type: thinkingMode === 'none' ? 'disabled' : 'enabled' };
+    } else if (thinkingMode !== 'default') {
+        unsupported.push('thinking');
+        if (!excluded.has('reasoning_effort')) extra.reasoning_effort = thinkingMode;
+    } else if (extra.thinking?.type === 'disabled' || (!modes.includes('low') && !/^ep-/i.test(model))) {
+        unsupported.push('reasoning_effort');
+    }
+    return unsupported;
+}
+
 function applyGrokOptions(api, excluded, { thinkingMode }, model) {
     const unsupported = applyChatThinking(api, excluded, thinkingMode, grokThinking(model).modes);
     // The native dispatcher may infer an effort even when no override was requested.
@@ -173,6 +195,7 @@ const policies = {
     deepseek: applyDeepSeekOptions,
     openai: applyOpenAiOptions,
     xai: applyGrokOptions,
+    volcengine: applyDoubaoOptions,
     gemini: applyGeminiOptions,
     vertexai: applyGeminiOptions,
     anthropic: applyAnthropicOptions,

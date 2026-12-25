@@ -80,7 +80,21 @@ export function grokThinking(model) {
     return { modes, help: modes.length > 1 ? '按当前 Grok 型号选择推理强度。' : '此型号沿用接口默认思考设置。' };
 }
 
+export function doubaoThinking(model) {
+    const modes = ['default', 'none', 'enabled'];
+    if (/^ep-/i.test(model)) {
+        return { modes, help: '接入点 ID 无法识别具体型号。请确认接入点支持开关思考，强度可在高级参数中填写。' };
+    }
+    if (/^doubao-seed-(?:evolving|2[.-]2-turbo)(?:-|$)/i.test(model)) modes.push('low', 'high', 'max');
+    else if (/^doubao-seed-(?:2[.-][01]|character|1[.-]6-251015)(?:-|$)/i.test(model)) modes.push(...levels);
+    else if (!/^doubao-seed-1[.-][68](?:-|$)/i.test(model)) {
+        return { modes: ['default'], help: '请选择支持思考的豆包 Seed 型号。' };
+    }
+    return { modes, help: '关闭或开启使用思考开关，选择强度时由方舟按该档位推理。' };
+}
+
 export function getThinkingOptions(settings) {
+    if (settings.providerId === 'volcengine') return doubaoThinking(settings.model);
     if (settings.providerId === 'xai') return grokThinking(settings.model);
     if (settings.providerId === 'zai') return glmThinking(settings.model);
     if (settings.providerId === 'gemini' || settings.providerId === 'vertexai') return geminiThinking(settings.model);
