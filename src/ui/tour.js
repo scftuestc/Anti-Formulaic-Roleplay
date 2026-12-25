@@ -116,7 +116,7 @@ const mainSteps = [
     { title: 'AI八股智能替换 的四个区域', badge: '基础', body: '在「规则」管理规则集，在「AI」配置模型和生成参数。「净化」管理标签范围和深度清理，「设置」提供绑定、诊断和第三方集成。', target: activeNavigationTarget },
     { page: 'overview', title: '当前规则集', badge: '基础', body: '这里显示当前查看和使用的净化规则集。\n\n新安装默认启用内置「默认规则集」；它不能删除或重命名，部分风格子规则默认关闭，可按需启用。', target: currentRulesetTourTarget },
     { page: 'overview', title: '导入规则集', badge: '基础', body: '导入规则集会带入规则和提示词，你的 API 预设和生成参数保持不变。', target: '#blai-preset-import' },
-    { page: 'overview', title: '编辑规则', badge: '基础', body: '「添加」用于建立新的规则组，现有规则显示在下方。\n\n在「规则集提示词」中填写这套规则共用的改写要求。修改规则或提示词后会显示「未保存」，点击顶部保存按钮即可。搜索、批量编辑和反序排序用于规则管理。', target: ruleToolsTourTarget },
+    { page: 'overview', title: '编辑规则', badge: '基础', body: '「添加」用于建立新的规则组，现有规则显示在下方。\n\n在「规则集提示词」中填写这套规则共用的改写要求。修改规则或提示词后会显示「未保存」，点击页顶「保存规则集」即可。搜索、批量编辑和反序排序用于规则管理。', target: ruleToolsTourTarget },
     { page: 'ai', title: 'AI 改写', badge: '按需', body: '先在「改写设置」中打开「启用改写」。再到「API 连接」选择供应商，填入 API Key 后刷新并选择模型。自定义连接还需填写 Base URL。\n\n启用 AI 改写的规则会使用这里配置的连接和模型。\n\n内置规则集默认处理 <content> 范围；正文没有该标签时，将「XML 处理触发范围」留空可在消息结束后处理整条回复。', target: '#blai-ai-connection-title' },
     { page: 'ai', title: '生成参数', badge: '高级', body: '普通改写和深度清理共用当前 AI 设置。调整温度、Max Tokens、重试或批量等参数后，点击页顶的「保存预设」。切换规则集不会改变这些参数。', target: '#blai-ai-generation-section' },
     { page: 'clean', title: '标签作用范围', badge: '可选', body: '这个设置用于限制 XML 标签内容的净化范围。\n\n「保护特定标签」会排除启用标签中的内容；「净化特定标签」只处理启用标签中的内容。\n\n在「保护特定标签」模式下，如果没有启用任何标签，不会额外限制净化范围，普通内容会照常净化。', target: '#blai-clean-scope-title' },

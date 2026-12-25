@@ -60,7 +60,7 @@ node --test tests/persistence.mjs
 | [ai-transport.mjs](../tests/ai-transport.mjs) | 双宿主传输、模型列表鉴权、多站点鉴权、Kimi 原生与 MiniMax、千问兼容请求、Vertex 项目及 Express 分流、助手预检、静默请求按 ID 取消且不打断主聊天 |
 | [sillytavern-lifecycle.mjs](../tests/sillytavern-lifecycle.mjs) | 后台停止事件保留主流式状态，其他或无 ID 的停止事件沿用原行为 |
 | [privacy.mjs](../tests/privacy.mjs) | 异常、日志、DOM 与通信快照中的正文和凭据脱敏，全局日志清空及 HTTP 状态保留 |
-| [luker-host.mjs](../tests/luker-host.mjs) | AI 表单与手填模型焦点、API 预设独立保存状态、高级请求参数状态与出错展开、供应商分组排序、GLM 跨组切换和预设恢复、DeepSeek 输出方式、OpenAI、Gemini、Claude、Kimi、MiniMax、GLM 和千问思考控件与站点切换、API 预设与提示词隔离、零值和流式校验、切换确认失效、模型列表路由与迟到响应、integrity |
+| [luker-host.mjs](../tests/luker-host.mjs) | 规则集提示词收放、AI 表单与手填模型焦点、API 预设独立保存状态、高级请求参数状态与出错展开、供应商分组排序、GLM 跨组切换和预设恢复、DeepSeek 输出方式、OpenAI、Gemini、Claude、Kimi、MiniMax、GLM 和千问思考控件与站点切换、API 预设与提示词隔离、零值和流式校验、切换确认失效、模型列表路由与迟到响应、integrity |
 | [tavern-helper-boundary.mjs](../tests/tavern-helper-boundary.mjs) | Luker 不读取助手，普通宿主在本窗口或父窗口发现助手，等待就绪、超时与取消，原生按钮与脚本接口隔离 |
 | [diagnostics-clipboard.mjs](../tests/diagnostics-clipboard.mjs) | 核对复制、下载与本地版本查询的宿主来源，模拟原生复制、旧宿主回退与不可用错误 |
 | [diagnostics-export.mjs](../tests/diagnostics-export.mjs) | 日志、深度清理与 AI 上下文分别清除和导出，最近两次失败、请求白名单与原文边界、旧请求不回填、下载失败 |
@@ -103,7 +103,7 @@ node --test tests/persistence.mjs
 | [theme-surfaces.mjs](../tests/theme-surfaces.mjs) | 自动主题背景与弹窗不透明、`[hidden]` 优先级、人设按钮配色回退 |
 | [theme.mjs](../tests/theme.mjs) | 主题非法值归一、现有 surface 投影、切换循环与保存次数、迁移确认前的启动主题应用 |
 | [rules-focus.mjs](../tests/rules-focus.mjs) | 新增规则的滚动与高亮、复选框定位与键盘焦点、批量选择框显隐 |
-| [ui-markup.mjs](../tests/ui-markup.mjs) | AI 页顶部预设栏、四个分区、移动端参数就地编辑、提示词与参数说明、ARIA 和键盘焦点、弹窗滚动锁、净化页分区与风险提示、长标签换行、AI、净化和设置共用的主题开关、设置页分区顺序、独立的绑定和详情按钮、字号控件换行、移动导航与安全区、旧控件移除 |
+| [ui-markup.mjs](../tests/ui-markup.mjs) | 规则集与 API 预设栏、AI 页四个分区、移动端参数就地编辑、提示词与参数说明、ARIA 和键盘焦点、弹窗滚动锁、净化页分区与风险提示、长标签换行、AI、净化和设置共用的主题开关、设置页分区顺序、独立的绑定和详情按钮、字号控件换行、移动导航与安全区、旧控件移除 |
 | [ui-layers.mjs](../tests/ui-layers.mjs) | 弹窗、风险确认、导览与 toast 层级，功能和响应式样式不得覆盖根层级 |
 | [ui-flows.mjs](../tests/ui-flows.mjs) | 规则批量操作与转移、子规则草稿、搜索与编辑保存、返回焦点、折叠标题的 Tab 顺序、快捷键隔离、嵌套 Esc 和 Luker 返回、并发确认与关闭清理 |
 | [guided-tour.mjs](../tests/guided-tour.mjs) | 主界面与深度清理导览文案、Esc 与 Luker 返回协调、首次已读状态和焦点恢复 |
@@ -117,7 +117,7 @@ node --test tests/persistence.mjs
 | [legacy-maintenance.mjs](../tests/legacy-maintenance.mjs) | 确认与取消、历史模板与停用副本、嵌套文件夹、同 ID 修改保护、并发编辑、写后重读、部分失败与无法核实、设置页绑定 |
 | [diff-button-live.mjs](../tests/diff-button-live.mjs) | 聊天输入框与组合输入保护、光标选区、DOM 重建和按钮投影、键盘访问、渲染不改正文、编辑后清缓存 |
 | [presets.mjs](../tests/presets.mjs) | 规则集与 API 参数隔离、旧参数移除与提示词继承、Gemini 温度迁移、自动绑定时具名保存与临时草稿保护、确认失效 |
-| [preset-save-state.mjs](../tests/preset-save-state.mjs) | 未保存提示与 AI 计数、提示词比较、临时规则另存、新建确认、当前规则集与绑定状态、角色与补全预设解绑回退、切换期间防误操作 |
+| [preset-save-state.mjs](../tests/preset-save-state.mjs) | 规则集保存状态与 AI 计数、提示词比较、临时规则另存、新建确认、当前规则集与绑定状态、角色与补全预设解绑回退、切换期间防误操作 |
 | [builtin-preset.mjs](../tests/builtin-preset.mjs) | 内置数据同步、XML 正则与否定保护、京味及古风等可选规则的幂等性、新装与补建、删除和重命名保护 |
 | [settings-cleanup.mjs](../tests/settings-cleanup.mjs) | 已移除的中文变体设置字段和 OpenCC 词典本地缓存的清理 |
 | [docs-integrity.mjs](../tests/docs-integrity.mjs) | 文档结构、导航和测试清单，检查范围见[文档校验](README.md#校验) |

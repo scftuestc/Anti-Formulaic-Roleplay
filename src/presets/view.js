@@ -115,12 +115,12 @@ export function syncPresetSaveStateUI({ aiOnly = false } = {}) {
     }
     const hasUnsavedChanges = !!activePreset
         && (presetsRuntimeState.ruleComparison.changed || hasPresetAiRewriteChanges(aiRewrite, saved));
-    const actionLabel = hasUnsavedChanges ? '保存当前规则集（有未保存改动）' : '保存当前规则集';
+    const state = !activePreset ? 'temporary' : hasUnsavedChanges ? 'dirty' : 'saved';
+    const actionLabel = !activePreset ? '另存为规则集' : hasUnsavedChanges ? '保存当前规则集（有未保存改动）' : '保存当前规则集';
     $('#blai-preset-save-state')
-        .text(hasUnsavedChanges ? '未保存' : '')
-        .prop('hidden', !hasUnsavedChanges);
+        .attr('data-state', state)
+        .text({ temporary: '临时规则', dirty: '未保存', saved: '已保存' }[state]);
     $('#blai-preset-save')
-        .toggleClass('blai-has-unsaved-changes', hasUnsavedChanges)
         .attr('title', hasUnsavedChanges
             ? '当前规则集有未保存的规则或提示词改动；点击保存'
             : actionLabel)
@@ -147,8 +147,9 @@ export function updateToolbarUI() {
     const builtinActionTitle = builtinActive ? '内置规则集不能删除或重命名' : '';
     $('#blai-preset-delete, #blai-preset-rename')
         .prop('disabled', builtinActive)
-        .attr('aria-disabled', String(builtinActive))
-        .attr('title', builtinActionTitle);
+        .attr('aria-disabled', String(builtinActive));
+    $('#blai-preset-delete').attr('title', builtinActionTitle || '删除规则集');
+    $('#blai-preset-rename').attr('title', builtinActionTitle || '重命名规则集');
 
     refreshCharacterBindingUI();
 }

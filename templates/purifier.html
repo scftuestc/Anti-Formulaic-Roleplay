@@ -11,18 +11,11 @@
                 </div>
                 <strong id="blai-responsive-title" class="blai-global-heading" data-title>规则</strong>
                 <div class="blai-global-actions">
-                    <button id="blai-preset-save" type="button" class="blai-global-icon-button" title="保存当前规则集" aria-label="保存当前规则集">
-                        <i class="fas fa-floppy-disk" aria-hidden="true"></i>
-                    </button>
-                    <button id="blai-close-btn" type="button" class="blai-global-icon-button" title="关闭" aria-label="关闭">
+                        <button id="blai-close-btn" type="button" class="blai-global-icon-button" title="关闭" aria-label="关闭">
                         <i class="fas fa-xmark" aria-hidden="true"></i>
                     </button>
                 </div>
-                <p
-                    id="blai-responsive-description"
-                    class="blai-global-description"
-                >管理规则集、查看统计并编辑规则。</p>
-            </header>
+                </header>
             <div class="app-main">
                 <nav class="rail">
                     <div class="brand" aria-label="AI八股智能替换"><img src="{{logoUrl}}" alt=""></div>
@@ -33,7 +26,7 @@
                 </nav>
                 <div class="pages">
                     <section class="page-panel active blai-home-page" data-page="overview">
-                        <section class="blai-home-dataset" aria-label="数据集信息与操作">
+                        <div class="blai-home-content">
                             <div id="blai-legacy-purifier-warning" class="blai-legacy-warning" role="status" aria-live="polite" hidden>
                                 <div class="blai-legacy-warning-icon" aria-hidden="true"><i class="fas fa-triangle-exclamation"></i></div>
                                 <div class="blai-legacy-warning-main">
@@ -42,79 +35,81 @@
                                 </div>
                                 <button id="blai-close-legacy-plugin" type="button" class="blai-legacy-warning-action">关闭旧插件</button>
                             </div>
-                            <div class="blai-home-dataset-row">
-                                <div class="blai-home-dataset-summary">
-                                    <label class="blai-home-preset-field">
-                                        <span class="blai-visually-hidden">当前规则集</span>
-                                        <select id="blai-preset-select" class="blai-home-preset-select" aria-label="当前规则集"></select>
-                                    </label>
-                                    <span id="blai-preset-save-state" class="blai-home-preset-save-state" role="status" aria-live="polite" hidden>未保存</span>
-                                    <div class="blai-home-metrics" aria-label="规则集统计">
-                                        <span class="blai-home-metric"><b id="blai-rule-group-count">0</b> 规则组</span>
-                                        <span class="blai-home-metric"><b id="blai-ai-rule-count">0</b> AI 项</span>
-                                        <span class="blai-home-metric"><b id="blai-ai-enabled-status">AI 启用中</b></span>
+                            <section class="blai-home-section blai-preset-bar blai-home-dataset-row" aria-label="当前规则集">
+                                <h2><label for="blai-preset-select">规则集</label></h2>
+                                <div class="blai-preset-picker">
+                                    <select id="blai-preset-select" class="blai-home-preset-select" aria-label="当前规则集" aria-describedby="blai-preset-save-state"></select>
+                                    <div class="blai-preset-actions" aria-label="规则集操作">
+                                        <button type="button" id="blai-preset-new" title="新建规则集" aria-label="新建规则集"><i class="fas fa-plus" aria-hidden="true"></i><span>新建</span></button>
+                                        <button type="button" id="blai-preset-rename" title="重命名规则集" aria-label="重命名规则集"><i class="fas fa-pen" aria-hidden="true"></i><span>重命名</span></button>
+                                        <button type="button" id="blai-preset-import" title="导入规则集" aria-label="导入规则集"><i class="fas fa-file-import" aria-hidden="true"></i><span>导入</span></button>
+                                        <button type="button" id="blai-preset-export" title="导出规则集" aria-label="导出规则集"><i class="fas fa-file-export" aria-hidden="true"></i><span>导出</span></button>
+                                        <button type="button" class="blai-home-danger-action" id="blai-preset-delete" title="删除规则集" aria-label="删除规则集"><i class="fas fa-trash" aria-hidden="true"></i><span>删除</span></button>
                                     </div>
                                 </div>
-                                <div class="blai-home-dataset-actions" aria-label="规则集操作">
-                                    <button type="button" id="blai-preset-new"><i class="fas fa-plus" aria-hidden="true"></i><span>新建</span></button>
-                                    <button type="button" id="blai-preset-rename"><i class="fas fa-pen-to-square" aria-hidden="true"></i><span>重命名</span></button>
-                                    <button type="button" id="blai-preset-import"><i class="fas fa-file-import" aria-hidden="true"></i><span>导入</span></button>
-                                    <button type="button" id="blai-preset-export"><i class="fas fa-file-export" aria-hidden="true"></i><span>导出</span></button>
-                                    <button type="button" class="blai-home-danger-action" id="blai-preset-delete"><i class="fas fa-trash" aria-hidden="true"></i><span>删除</span></button>
+                                <div class="blai-preset-save">
+                                    <span id="blai-preset-save-state" class="blai-home-preset-save-state" role="status" aria-live="polite"></span>
+                                    <button type="button" id="blai-preset-save" title="保存当前规则集"><i class="fas fa-floppy-disk" aria-hidden="true"></i>保存规则集</button>
                                 </div>
+                            </section>
+
+                            <section class="blai-home-section blai-home-prompt" aria-labelledby="blai-ai-prompt-title">
+                                <header>
+                                    <h2 id="blai-ai-prompt-title">规则集提示词</h2>
+                                    <small>应用于当前规则集的所有 AI 改写</small>
+                                    <button type="button" id="blai-ai-prompt-expand" aria-label="全屏编辑规则集提示词"><i class="fas fa-expand" aria-hidden="true"></i>全屏编辑</button>
+                                    <button type="button" id="blai-ai-prompt-toggle" aria-controls="blai-ai-prompt" aria-expanded="true" aria-label="收起提示词" title="收起提示词"><i class="fas fa-chevron-up" aria-hidden="true"></i></button>
+                                </header>
+                                <textarea id="blai-ai-prompt" rows="3" aria-labelledby="blai-ai-prompt-title"></textarea>
+                            </section>
+
+                            <div class="blai-home-sticky-controls">
+                                <section class="blai-home-toolbar" aria-label="规则集工具栏">
+                                    <div class="blai-home-metrics">
+                                        <h2>规则组 <span id="blai-rule-group-count">0</span></h2>
+                                        <span><b id="blai-ai-rule-count">0</b> 个 AI 项</span>
+                                        <span><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i> <b id="blai-ai-enabled-status">AI 启用中</b></span>
+                                    </div>
+                                    <div class="blai-home-toolbar-actions">
+                                        <button id="blai-open-new-rule-btn" type="button" class="blai-home-toolbar-button blai-home-toolbar-button-primary"><i class="fas fa-plus" aria-hidden="true"></i><span>添加</span></button>
+                                        <button id="blai-preset-search" type="button" class="blai-home-toolbar-button"><i class="fas fa-magnifying-glass" aria-hidden="true"></i><span>搜索</span></button>
+                                        <button id="blai-batch-toggle" type="button" class="blai-home-toolbar-button" aria-expanded="false" aria-controls="blai-batch-operations"><i class="fas fa-list-check" aria-hidden="true"></i><span>编辑分组</span></button>
+                                        <button id="blai-rule-sort-toggle" type="button" class="blai-home-toolbar-button" title="反转当前分组顺序" aria-label="反转当前分组顺序"><i class="fas fa-arrows-up-down" aria-hidden="true"></i><span>反序排序</span></button>
+                                    </div>
+                                </section>
+
+                                <section class="blai-home-batch-panel" id="blai-batch-operations" aria-label="批量编辑面板">
+                                    <div class="blai-home-batch-heading">
+                                        <strong>批量编辑模式</strong>
+                                        <span>规则集</span>
+                                    </div>
+                                    <div class="blai-home-batch-actions">
+                                        <button type="button" id="blai-btn-select-all" aria-label="全选"><i class="far fa-square-check" aria-hidden="true"></i><span>全选</span></button>
+                                        <button type="button" id="blai-btn-select-invert" aria-label="反选"><i class="far fa-square-minus" aria-hidden="true"></i><span>反选</span></button>
+                                        <button type="button" id="blai-btn-batch-transfer" aria-label="复制或转移"><i class="far fa-copy" aria-hidden="true"></i><span>复制 / 转移</span></button>
+                                        <button type="button" class="blai-home-danger-action" id="blai-btn-batch-delete" aria-label="删除选中规则组"><i class="far fa-trash-can" aria-hidden="true"></i><span>删除</span></button>
+                                    </div>
+                                </section>
                             </div>
-                            <section class="blai-ai-request-options" aria-labelledby="blai-ai-prompt-title">
-                                <h2 id="blai-ai-prompt-title">规则集提示词</h2>
-                                <div class="blai-ai-helper-row">
-                                    <small>用于当前规则集中的所有 AI 改写，可在单条规则中补充要求。修改后请保存当前规则集。</small>
-                                    <button id="blai-ai-prompt-expand" type="button" class="blai-ai-icon-button" title="全屏编辑规则集提示词" aria-label="全屏编辑规则集提示词"><i class="fas fa-expand" aria-hidden="true"></i></button>
-                                </div>
-                                <textarea id="blai-ai-prompt" class="blai-textarea blai-ai-prompt-input" rows="8" aria-labelledby="blai-ai-prompt-title"></textarea>
-                            </section>
-                        </section>
 
-                        <div class="blai-home-sticky-controls">
-                            <section class="blai-home-toolbar" aria-label="规则集工具栏">
-                                <h2>规则集</h2>
-                                <div class="blai-home-toolbar-actions">
-                                    <button id="blai-open-new-rule-btn" type="button" class="blai-home-toolbar-button blai-home-toolbar-button-primary"><i class="fas fa-plus" aria-hidden="true"></i><span>添加</span></button>
-                                    <button id="blai-preset-search" type="button" class="blai-home-toolbar-button"><i class="fas fa-magnifying-glass" aria-hidden="true"></i><span>搜索</span></button>
-                                    <button id="blai-batch-toggle" type="button" class="blai-home-toolbar-button" aria-expanded="false" aria-controls="blai-batch-operations"><i class="fas fa-list-check" aria-hidden="true"></i><span>编辑分组</span></button>
-                                    <button id="blai-rule-sort-toggle" type="button" class="blai-home-toolbar-button" title="反转当前分组顺序" aria-label="反转当前分组顺序"><i class="fas fa-arrows-up-down" aria-hidden="true"></i><span>反序排序</span></button>
-                                </div>
-                            </section>
-
-                            <section class="blai-home-batch-panel" id="blai-batch-operations" aria-label="批量编辑面板">
-                                <div class="blai-home-batch-heading">
-                                    <strong>批量编辑模式</strong>
-                                    <span>规则集</span>
-                                </div>
-                                <div class="blai-home-batch-actions">
-                                    <button type="button" id="blai-btn-select-all" aria-label="全选"><i class="far fa-square-check" aria-hidden="true"></i><span>全选</span></button>
-                                    <button type="button" id="blai-btn-select-invert" aria-label="反选"><i class="far fa-square-minus" aria-hidden="true"></i><span>反选</span></button>
-                                    <button type="button" id="blai-btn-batch-transfer" aria-label="复制或转移"><i class="far fa-copy" aria-hidden="true"></i><span>复制 / 转移</span></button>
-                                    <button type="button" class="blai-home-danger-action" id="blai-btn-batch-delete" aria-label="删除选中规则组"><i class="far fa-trash-can" aria-hidden="true"></i><span>删除</span></button>
-                                </div>
+                            <section class="blai-home-rules" aria-label="规则卡片列表">
+                                <div id="blai-home-rule-grid" class="blai-home-rule-grid"></div>
                             </section>
                         </div>
-
-                        <section class="blai-home-rules" aria-label="规则卡片列表">
-                            <div id="blai-home-rule-grid" class="blai-home-rule-grid"></div>
-                        </section>
                     </section>
                     <section class="page-panel" data-page="ai">
                         <div id="blai-ai-settings" class="blai-ai-settings">
-                            <section class="blai-ai-section blai-ai-preset-bar" aria-labelledby="blai-ai-api-preset-title">
+                            <section class="blai-ai-section blai-preset-bar" aria-labelledby="blai-ai-api-preset-title">
                                 <h2 id="blai-ai-api-preset-title">API 预设</h2>
-                                <div class="blai-ai-preset-picker">
+                                <div class="blai-preset-picker">
                                     <select id="blai-ai-api-preset" aria-labelledby="blai-ai-api-preset-title" aria-describedby="blai-ai-api-preset-state"></select>
-                                    <div class="blai-ai-api-preset-actions">
+                                    <div class="blai-preset-actions">
                                         <button type="button" id="blai-ai-api-preset-new" class="blai-ai-icon-button" title="将当前 API 配置另存为新 API 预设" aria-label="将当前 API 配置另存为新 API 预设"><i class="fas fa-plus" aria-hidden="true"></i></button>
                                         <button type="button" id="blai-ai-api-preset-edit" class="blai-ai-icon-button" title="重命名当前 API 预设" aria-label="重命名当前 API 预设"><i class="fas fa-pen" aria-hidden="true"></i></button>
                                         <button type="button" id="blai-ai-api-preset-delete" class="blai-ai-icon-button" title="删除当前 API 预设" aria-label="删除当前 API 预设"><i class="fas fa-trash" aria-hidden="true"></i></button>
                                     </div>
                                 </div>
-                                <div class="blai-ai-preset-save">
+                                <div class="blai-preset-save">
                                     <span id="blai-ai-api-preset-state" role="status">未选择</span>
                                     <button type="button" id="blai-ai-api-preset-save" title="保存 API 预设"><i class="fas fa-save" aria-hidden="true"></i>保存预设</button>
                                 </div>

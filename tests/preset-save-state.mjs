@@ -15,7 +15,7 @@ import { applyRuleEnabledStateToDom } from '../src/rules/view.js';
 function installProjectionDom() {
     const nodes = new Map([
         ['#blai-preset-save', { attrs: {}, classes: new Set(), props: {}, text: '' }],
-        ['#blai-preset-save-state', { attrs: { role: 'status' }, classes: new Set(), props: { hidden: true }, text: '' }],
+        ['#blai-preset-save-state', { attrs: { role: 'status' }, classes: new Set(), props: {}, text: '' }],
     ]);
     globalThis.$ = (selector) => {
         const node = nodes.get(selector);
@@ -87,33 +87,27 @@ test('ruleset save state follows both rule and preset-owned AI snapshot changes'
     assert.equal(typeof presetView.syncPresetSaveStateUI, 'function');
 
     presetView.syncPresetSaveStateUI();
-    assert.equal(saveState.props.hidden, true);
-    assert.equal(saveState.text, '');
-    assert.equal(saveButton.classes.has('blai-has-unsaved-changes'), false);
+    assert.equal(saveState.text, '已保存');
     assert.equal(saveButton.attrs['aria-label'], '保存当前规则集');
 
     settings.rules[0].name = 'Dirty rule';
     presetView.syncPresetSaveStateUI();
-    assert.equal(saveState.props.hidden, false);
     assert.equal(saveState.text, '未保存');
     assert.equal(saveState.attrs.role, 'status');
-    assert.equal(saveButton.classes.has('blai-has-unsaved-changes'), true);
     assert.match(saveButton.attrs['aria-label'], /未保存/u);
     assert.match(saveButton.attrs.title, /规则或提示词/u);
 
     settings.rules = structuredClone(settings.presets.Active.rules);
     settings.aiRewrite.temperature = 0.9;
     presetView.syncPresetSaveStateUI();
-    assert.equal(saveState.props.hidden, true);
+    assert.equal(saveState.text, '已保存');
     settings.aiRewrite.promptTemplate = 'New prompt';
     presetView.syncPresetSaveStateUI();
-    assert.equal(saveState.props.hidden, false, 'preset-owned AI edits must remain visible');
+    assert.equal(saveState.text, '未保存', 'preset-owned AI edits must remain visible');
 
     settings.presets.Active = buildPresetEntry(settings.rules, settings.aiRewrite);
     presetView.syncPresetSaveStateUI();
-    assert.equal(saveState.props.hidden, true);
-    assert.equal(saveState.text, '');
-    assert.equal(saveButton.classes.has('blai-has-unsaved-changes'), false);
+    assert.equal(saveState.text, '已保存');
     assert.equal(saveButton.attrs['aria-label'], '保存当前规则集');
 });
 
@@ -131,17 +125,17 @@ test('AI edits reuse the rule comparison without weakening the check before a sw
     for (const prompt of ['new', 'other', 'First prompt']) {
         settings.aiRewrite.promptTemplate = prompt;
         presetView.syncPresetSaveStateUI({ aiOnly: true });
-        assert.equal(state.props.hidden, prompt === 'First prompt');
+        assert.equal(state.text, prompt === 'First prompt' ? '已保存' : '未保存');
     }
     assert.equal(reads, 0);
     settings.rules[0].enabled = false;
     assert.equal(hasActivePresetUnsavedChanges(), true);
     markRulesDataDirty();
     presetView.syncPresetSaveStateUI({ aiOnly: true });
-    assert.equal(state.props.hidden, false);
+    assert.equal(state.text, '未保存');
     settings.presets.Active = buildPresetEntry(settings.rules, settings.aiRewrite);
     presetView.syncPresetSaveStateUI({ aiOnly: true });
-    assert.equal(state.props.hidden, true);
+    assert.equal(state.text, '已保存');
 });
 
 test('single and batch rule toggles synchronize the enabled AI count and save state', () => {
@@ -157,11 +151,11 @@ test('single and batch rule toggles synchronize the enabled AI count and save st
     settings.rules[0].enabled = false;
     applyRuleEnabledStateToDom([0], false);
     assert.equal(count.text, '1');
-    assert.equal(nodes.get('#blai-preset-save-state').props.hidden, false);
+    assert.equal(nodes.get('#blai-preset-save-state').text, '未保存');
     settings.rules[0].enabled = true;
     applyRuleEnabledStateToDom([0, 1], true);
     assert.equal(count.text, '2');
-    assert.equal(nodes.get('#blai-preset-save-state').props.hidden, true);
+    assert.equal(nodes.get('#blai-preset-save-state').text, '已保存');
 });
 
 function installPresetActions(t, name) {
@@ -382,15 +376,14 @@ test('manual save stores the current snapshot and clears the visible dirty state
     settings.rules[0].name = 'Manual save';
     settings.aiRewrite.promptTemplate = 'Edited prompt';
     presetView.syncPresetSaveStateUI();
-    assert.equal(nodes.get('#blai-preset-save-state').props.hidden, false);
+    assert.equal(nodes.get('#blai-preset-save-state').text, '未保存');
 
     const click = installPresetActions(t);
     click('#blai-preset-save');
 
     assert.equal(settings.presets.Active.rules[0].name, 'Manual save');
     assert.equal(settings.presets.Active.aiRewrite.promptTemplate, 'Edited prompt');
-    assert.equal(nodes.get('#blai-preset-save-state').props.hidden, true);
-    assert.equal(nodes.get('#blai-preset-save').classes.has('blai-has-unsaved-changes'), false);
+    assert.equal(nodes.get('#blai-preset-save-state').text, '已保存');
 });
 
 for (const selector of ['#blai-preset-save', '#blai-preset-new']) {
@@ -436,7 +429,7 @@ test('creating an empty ruleset saves pending AI changes only after confirmation
     assert.deepEqual(settings.presets.New, buildPresetEntry([], before.aiRewrite));
     assert.equal(settings.activePreset, 'New');
     assert.deepEqual(settings.rules, []);
-    assert.equal(nodes.get('#blai-preset-save-state').props.hidden, true);
+    assert.equal(nodes.get('#blai-preset-save-state').text, '已保存');
 });
 
 test('cancelling creation keeps pending rule edits and the saved snapshot unchanged', async (t) => {
@@ -449,7 +442,7 @@ test('cancelling creation keeps pending rule edits and the saved snapshot unchan
     click('#blai-risk-confirm-cancel');
     await pending;
     assert.deepEqual(settings, before);
-    assert.equal(nodes.get('#blai-preset-save-state').props.hidden, false);
+    assert.equal(nodes.get('#blai-preset-save-state').text, '未保存');
 });
 
 for (const changed of ['active preset', 'target name']) {
@@ -472,8 +465,8 @@ test('temporary rules do not claim that a named ruleset is dirty', () => {
     settings.activePreset = '';
     settings.rules.push({ name: 'Temporary rule', subRules: [] });
     presetView.syncPresetSaveStateUI();
-    assert.equal(nodes.get('#blai-preset-save-state').props.hidden, true);
-    assert.equal(nodes.get('#blai-preset-save').classes.has('blai-has-unsaved-changes'), false);
+    assert.equal(nodes.get('#blai-preset-save-state').text, '临时规则');
+    assert.match(nodes.get('#blai-preset-save').attrs['aria-label'], /另存/u);
 });
 
 test('ruleset status markup is visible, named and announced without relying on color', () => {
@@ -483,8 +476,7 @@ test('ruleset status markup is visible, named and announced without relying on c
     assert.match(tag[0], /class="[^"]*blai-home-preset-save-state/u);
     assert.match(tag[0], /role="status"/u);
     assert.match(tag[0], /aria-live="polite"/u);
-    assert.match(tag[0], /hidden/u);
-    assert.match(tag[0], />未保存</u);
+    assert.doesNotMatch(tag[0], /hidden/u);
 });
 
 test('extension preset UI uses ruleset terminology instead of archive wording', () => {

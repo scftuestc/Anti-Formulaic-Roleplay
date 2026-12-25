@@ -116,6 +116,20 @@ function bindSavedSettings(t) {
     return { settings, ui, model: ui.field('#blai-ai-model'), apiSelect: ui.field('#blai-ai-api-preset'), badge: ui.field('#blai-preset-save-state') };
 }
 
+test('collapsing and reopening the prompt preserves the draft and ruleset save state', t => {
+    const { ui, badge, settings } = bindSavedSettings(t);
+    const prompt = ui.field('#blai-ai-prompt');
+    const toggle = ui.field('#blai-ai-prompt-toggle');
+    ui.input('#blai-ai-prompt', 'draft');
+    for (const hidden of [true, false]) {
+        ui.click('#blai-ai-prompt-toggle');
+        assert.equal(toggle['aria-expanded'], String(!hidden));
+        assert.equal(prompt.hidden, hidden);
+        assert.equal(settings.aiRewrite.promptTemplate, 'draft');
+        assert.equal(badge.text, '未保存');
+    }
+});
+
 test('prompt, timeout and sampling edits update their own save indicators without rebuilding model or API options', t => {
     const { settings, ui, model, apiSelect, badge } = bindSavedSettings(t);
     const [api] = apiSelect.selectedOptions;
@@ -126,22 +140,22 @@ test('prompt, timeout and sampling edits update their own save indicators withou
     assert.equal(state.text, '已保存');
     const original = settings.aiRewrite.promptTemplate;
     ui.input('#blai-ai-prompt', 'edited');
-    assert.equal(badge.hidden, false);
+    assert.equal(badge.text, '未保存');
     assert.equal(api.text, 'test');
     ui.input('#blai-ai-prompt', original);
-    assert.equal(badge.hidden, true);
+    assert.equal(badge.text, '已保存');
     ui.input('#blai-ai-timeout', '15');
     assert.equal(settings.aiRewrite.timeoutMs, 15000);
-    assert.equal(badge.hidden, true);
+    assert.equal(badge.text, '已保存');
     assert.equal(api.text, 'test');
     assert.equal(ui.field('#blai-ai-api-preset-state').text, '未保存');
     ui.input('#blai-ai-timeout', '120');
     ui.input('#blai-ai-temperature', '1.2');
-    assert.equal(badge.hidden, true);
+    assert.equal(badge.text, '已保存');
     assert.equal(api.text, 'test');
     assert.equal(ui.field('#blai-ai-api-preset-state').text, '未保存');
     ui.input('#blai-ai-temperature', '0.3');
-    assert.equal(badge.hidden, true);
+    assert.equal(badge.text, '已保存');
     assert.equal(api.text, 'test');
     assert.equal(state.text, '已保存');
     assert.equal(validation.writes, validations);
@@ -172,7 +186,7 @@ test('API presets own generation limits and switching profiles leaves the rule p
     const preview = ui.field('#blai-ai-sampling-preview');
     for (const [field, value] of [['max-tokens', 3100], ['timeout', 45], ['max-retries', 0], ['max-items', 14], ['max-context', 3500]]) {
         ui.input('#blai-ai-' + field, String(value), 'change');
-        assert.equal(badge.hidden, true);
+        assert.equal(badge.text, '已保存');
     }
     assert.match(preview.text, /Max Tokens 3100/u);
     assert.equal(apiSelect.selectedOptions[0].text, 'test');
@@ -188,7 +202,7 @@ test('API presets own generation limits and switching profiles leaves the rule p
     ui.input('#blai-ai-prompt', 'custom prompt', 'change');
     await ui.input('#blai-ai-api-preset', 'other', 'change');
     assert.equal(settings.aiRewrite.promptTemplate, 'custom prompt');
-    assert.equal(badge.hidden, false);
+    assert.equal(badge.text, '未保存');
     assert.match(preview.text, /Max Tokens 接口默认/u);
     assert.equal(ui.field('#blai-ai-timeout').value, 120);
     await ui.input('#blai-ai-api-preset', 'test', 'change');
@@ -217,9 +231,9 @@ test('committing normalized fields reflects stored values and switching API pres
     assert.equal(apiSelect.selectedOptions[0].text, 'test');
     assert.equal(ui.field('#blai-ai-api-preset-state').text, '未保存');
     ui.input('#blai-ai-temperature', '0.3');
-    assert.equal(badge.hidden, true);
+    assert.equal(badge.text, '已保存');
     ui.input('#blai-ai-api-preset', 'other', 'change');
-    assert.equal(badge.hidden, true);
+    assert.equal(badge.text, '已保存');
     assert.equal(apiSelect.selectedOptions[0].text, 'other');
     assert.equal(model.value, 'beta');
     assert.equal(ui.field('#blai-ai-temperature').value, 0.9);
@@ -305,7 +319,7 @@ test('renaming an API preset keeps edits separate from its saved snapshot until 
     ui.click('#blai-ai-api-preset-save');
     assert.equal(apiSelect.selectedOptions[0].text, 'Renamed');
     assert.equal(apiPresets.Renamed.model, 'beta');
-    assert.equal(badge.hidden, false);
+    assert.equal(badge.text, '未保存');
     assert.equal(settings.aiRewrite.promptTemplate, 'local prompt');
 });
 

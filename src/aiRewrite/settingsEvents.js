@@ -176,6 +176,11 @@ export function bindAiSettingsEvents() {
         if (apiPresetKeys.has(key) && affectsPreview) syncSamplingPreview(aiSettings);
         saveSettingsDebounced();
     };
+    const setPromptExpanded = (expanded) => {
+        const label = expanded ? '收起提示词' : '展开提示词';
+        $('#blai-ai-prompt').prop('hidden', !expanded);
+        $('#blai-ai-prompt-toggle').attr('aria-expanded', String(expanded)).attr('aria-label', label).attr('title', label);
+    };
     const openAiPromptEditor = () => {
         const aiSettings = settings.aiRewrite;
         $('#blai-ai-prompt-expanded').val(aiSettings.promptTemplate || defaultAiRewriteSettings.promptTemplate);
@@ -206,6 +211,7 @@ export function bindAiSettingsEvents() {
     };
     const applyAiPromptEditor = () => {
         const value = String($('#blai-ai-prompt-expanded').val() || defaultAiRewriteSettings.promptTemplate);
+        setPromptExpanded(true);
         $('#blai-ai-prompt').val(value);
         updateAiRewriteSetting('promptTemplate', value);
         closeAiPromptEditor();
@@ -391,6 +397,10 @@ export function bindAiSettingsEvents() {
         const value = String($(this).val() || defaultAiRewriteSettings.promptTemplate);
         updateAiRewriteSetting('promptTemplate', value);
         if (event.type === 'change') $(this).val(value);
+    });
+
+    $(document).off('click', '#blai-ai-prompt-toggle').on('click', '#blai-ai-prompt-toggle', function() {
+        setPromptExpanded($('#blai-ai-prompt').prop('hidden') === true);
     });
 
     $(document).off('click', '#blai-ai-prompt-expand').on('click', '#blai-ai-prompt-expand', function(e) {

@@ -11,7 +11,7 @@ const homeCss = readFileSync(new URL('../styles/home.css', import.meta.url), 'ut
 const aiCss = readFileSync(new URL('../styles/ai.css', import.meta.url), 'utf8');
 const toolsCss = readFileSync(new URL('../styles/tools.css', import.meta.url), 'utf8');
 
-test('desktop and mobile navigation share titles and show the ruleset save action only on Rules', t => {
+test('desktop and mobile share compact titles and a single save action inside Rules', t => {
     const pages = [['overview', '规则'], ['ai', 'AI'], ['clean', '净化'], ['tools', '设置']];
     const buttons = [...markup.matchAll(/data-page-target="(\w+)"><svg[^>]*>.*?<\/svg><span>([^<]+)<\/span>/gu)];
     assert.deepEqual(buttons.map(([, key, text]) => [key, text]), [...pages, ...pages]);
@@ -28,9 +28,11 @@ test('desktop and mobile navigation share titles and show the ruleset save actio
     for (const [key, text] of [...pages, pages[0]]) {
         showResponsivePage(key);
         assert.equal(fields['[data-title], #blai-responsive-title'], text);
-        assert.equal(fields['#blai-preset-save.hidden'], key !== 'overview');
-        assert.equal(fields['#blai-responsive-description'] === '', key !== 'overview');
     }
+    const overview = markup.slice(markup.indexOf('data-page="overview"'), markup.indexOf('data-page="ai"'));
+    assert.equal(markup.match(/id="blai-preset-save"/gu)?.length, 1);
+    assert.match(overview, /blai-preset-bar[\s\S]*id="blai-preset-save-state"[\s\S]*id="blai-preset-save"[^>]*>.*保存规则集<\/button>/u);
+    assert.doesNotMatch(markup, /blai-responsive-description/u);
     const tour = readFileSync(new URL('../src/ui/tour.js', import.meta.url), 'utf8');
     assert.doesNotMatch(tour, /首页|工具页/u);
 });
@@ -68,11 +70,13 @@ function readCardTag(card) {
     return match[0];
 }
 
-test('ruleset instructions stay visible and only advanced request overrides start collapsed', () => {
-    const prompt = markup.match(/<section class="blai-ai-request-options" aria-labelledby="blai-ai-prompt-title">([\s\S]*?)<\/section>/u)[1];
-    assert.doesNotMatch(prompt, /<details|<summary/u);
-    for (const id of ['blai-ai-prompt', 'blai-ai-prompt-expand']) assert.ok(prompt.includes('id="' + id + '"'), id);
+test('ruleset instructions start open with a compact editor and an independent fullscreen action', () => {
+    assert.match(markup, /id="blai-ai-prompt-toggle"[^>]*aria-controls="blai-ai-prompt"[^>]*aria-expanded="true"/u);
+    assert.match(markup, /id="blai-ai-prompt"[^>]*rows="3"[^>]*aria-labelledby="blai-ai-prompt-title"/u);
+    assert.match(markup, /id="blai-ai-prompt-expand"[^>]*>.*全屏编辑/u);
+});
 
+test('advanced request overrides start collapsed', () => {
     const advanced = aiPage.match(/<details id="blai-ai-request-options" class="blai-ai-request-options">([\s\S]*?)<\/details>/u)[1];
     assert.match(advanced, /<summary[^>]*>[\s\S]*高级请求参数[\s\S]*blai-ai-request-options-state/u);
     for (const id of ['blai-ai-additional-parameters', 'blai-ai-excluded-parameters', 'blai-ai-request-options-error']) {
@@ -88,7 +92,7 @@ test('AI controls stay in the page on phones and share the settings cards and sw
         const input = aiPage.slice(aiPage.indexOf('id="blai-ai-' + id + '"'));
         assert.match(input, /^[^>]*>\s*<span class="blai-switch-track"/u);
     }
-    assert.match(css, /:is\(\.blai-tools-section, \.blai-clean-section, \.blai-ai-section\)/u);
+    assert.match(css, /:is\(\.blai-tools-section, \.blai-clean-section, \.blai-ai-section, \.blai-home-section\)/u);
     assert.match(aiPage, /<header[^>]*>\s*<h2 id="blai-ai-connection-title">API 连接<\/h2>[\s\S]*?id="blai-ai-connection-status"[^>]*role="status"/u);
     assert.match(aiPage, /id="blai-ai-generation-open"[^>]*aria-controls="blai-ai-generation-modal"[^>]*>[\s\S]*?参数说明/u);
     assert.match(markup, /<dl id="blai-ai-generation-modal-body"[^>]*tabindex="0"/u);

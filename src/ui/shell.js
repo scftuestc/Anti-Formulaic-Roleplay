@@ -40,32 +40,10 @@ export function updateLegacyPurifierWarning() {
     return detected;
 }
 
-const responsivePageMetadata = {
-    overview: {
-        title: '规则',
-        description: '管理规则集、查看统计并编辑规则。',
-    },
-    ai: {
-        title: 'AI',
-        description: '',
-    },
-    clean: {
-        title: '净化',
-        description: '',
-    },
-    bind: {
-        title: '绑定',
-        description: '',
-    },
-    tools: {
-        title: '设置',
-        description: '',
-    },
-};
+const pageTitles = { overview: '规则', ai: 'AI', clean: '净化', bind: '绑定', tools: '设置' };
 
 export function showResponsivePage(pageId = 'overview') {
-    const normalizedPage = responsivePageMetadata[pageId] ? pageId : 'overview';
-    const { title, description } = responsivePageMetadata[normalizedPage];
+    const normalizedPage = Object.hasOwn(pageTitles, pageId) ? pageId : 'overview';
     const $popup = $('#blai-purifier-popup');
     if (!$popup.length) return;
 
@@ -75,9 +53,7 @@ export function showResponsivePage(pageId = 'overview') {
     $popup.find('.rail-btn, .nav-item').each(function() {
         $(this).toggleClass('active', String($(this).attr('data-page-target') || '') === normalizedPage);
     });
-    $popup.find('[data-title], #blai-responsive-title').text(title);
-    $popup.find('#blai-preset-save').prop('hidden', normalizedPage !== 'overview');
-    $popup.find('#blai-responsive-description').text(description);
+    $popup.find('[data-title], #blai-responsive-title').text(pageTitles[normalizedPage]);
 }
 
 export async function setupUI(renderTemplate, templateDirectory) {
