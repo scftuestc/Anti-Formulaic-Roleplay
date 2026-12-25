@@ -320,6 +320,59 @@ test('group counts load escaped previews on demand and never toggle the group or
     assert.equal(fixture.saves.length, 0);
 });
 
+test('switching processing modes explains local candidates without changing the draft', t => {
+    const fixture = installFixture();
+    t.after(fixture.restore);
+    bindRuleEvents();
+    openEditModal(0);
+    openSingleRuleModal(0);
+    const field = $('#blai-modal-sub-rep').val('甲\n乙');
+    const mode = '#blai-modal-sub-rewrite-mode';
+    for (const syntax of ['simple', 'text', 'regex']) {
+        $('#blai-modal-sub-mode').val(syntax).data('current-mode', syntax);
+        fixture.change('#blai-modal-sub-mode');
+        assert.doesNotMatch(field.attr('placeholder'), /命中后会直接删除/u);
+        assert.doesNotMatch($('#blai-modal-sub-mode-hint').text(), /随机/u);
+        $(mode).val('ai');
+        fixture.change(mode);
+        assert.equal($('#blai-modal-sub-rep-label').text(), '流式预览 / 程序回退候选');
+        const hint = $('#blai-modal-sub-rep-hint').text();
+        assert.match(hint, /不会.*发送给 AI/u);
+        assert.match(hint, /随机/u);
+        assert.match(hint, /留空.*回退.*删除/u);
+        assert.match($('#blai-modal-sub-ai-prompt-hint').text(), /留空.*保留原文/u);
+        $(mode).val('program');
+        fixture.change(mode);
+        assert.equal($('#blai-modal-sub-rep-label').text(), '替换为');
+        assert.match($('#blai-modal-sub-rep-hint').text(), /随机.*留空.*删除/u);
+        assert.doesNotMatch($('#blai-modal-sub-rep-hint').text(), /AI|回退/u);
+        assert.equal(field.val(), '甲\n乙');
+    }
+    assert.deepEqual(fixture.saves, []);
+});
+
+test('group and search previews distinguish local AI fallback from direct replacement', t => {
+    const fixture = installFixture();
+    t.after(fixture.restore);
+    const [rule] = getAppContext().extension_settings[extensionName].rules;
+    rule.subRules.push(
+        { mode: 'simple', rewriteMode: 'ai', targets: ['old'], replacements: ['<value>'] },
+        { mode: 'text', rewriteMode: 'ai', targets: ['old'], replacements: [] },
+    );
+    bindRuleEvents();
+    openEditModal(0);
+    const group = $('#blai-edit-subrules-container').html();
+    closeEditModal();
+    fixture.click('#blai-preset-search');
+    $('#blai-rule-search-input').val('old');
+    fixture.click('#blai-rule-search-submit');
+    for (const html of [group, $('#blai-rule-search-body').html()]) {
+        assert.match(html, /程序回退 · &lt;value&gt;/u);
+        assert.match(html, /程序回退 · 【直接删除】/u);
+        assert.doesNotMatch(html, /<value>|程序回退 · new/u);
+    }
+});
+
 test('a mapping preview edits the selected subrule through the existing group draft', t => {
     const fixture = installFixture();
     t.after(fixture.restore);

@@ -862,8 +862,8 @@
                     </div>
 
                     <div id="blai-modal-sub-ai-prompt-field" class="blai-subrule-field" style="margin-bottom: 12px;" hidden>
-                        <label class="blai-field-label" style="margin-bottom: 6px; font-weight: 600;">单条改写要求 (可选)</label>
-                        <textarea id="blai-modal-sub-ai-prompt" class="blai-textarea" rows="4" placeholder="只写这条规则命中时的特殊处理。可分情况说明：命中 A 组时只弱化不删除；命中 B 组时保留语气词；留空则只使用规则集提示词。" style="background: var(--bg-surface) !important; border: none !important; border-radius: 8px !important; font-size: calc(14px * var(--blai-ui-font-scale, 1)) !important; padding: 10px 14px !important;"></textarea>
+                        <label for="blai-modal-sub-ai-prompt" class="blai-field-label" style="margin-bottom: 6px; font-weight: 600;">单条改写要求 (可选)</label>
+                        <textarea id="blai-modal-sub-ai-prompt" class="blai-textarea" rows="4" aria-describedby="blai-modal-sub-ai-prompt-hint" placeholder="说明何时改、何时保留，以及怎么改。例如只删重复的情绪渲染，保留真实的生理反应。" style="background: var(--bg-surface) !important; border: none !important; border-radius: 8px !important; font-size: calc(14px * var(--blai-ui-font-scale, 1)) !important; padding: 10px 14px !important;"></textarea>
                         <div id="blai-modal-sub-ai-prompt-hint" class="blai-subrule-mode-hint" aria-live="polite"></div>
                     </div>
 
@@ -875,12 +875,13 @@
 
                     <div class="blai-subrule-field" style="margin-bottom: 15px;">
                         <div class="blai-subrule-replacement-head">
-                            <label id="blai-modal-sub-rep-label" class="blai-field-label" style="margin-bottom: 0; font-weight: 600;">替换为</label>
+                            <label id="blai-modal-sub-rep-label" for="blai-modal-sub-rep" class="blai-field-label" style="margin-bottom: 0; font-weight: 600;">替换为</label>
                             <div id="blai-modal-sub-regex-actions" class="blai-regex-replacement-actions" hidden>
                                 <button id="blai-modal-sub-regex-recognize" type="button" class="blai-subrule-mini-btn">按行识别</button>
                             </div>
                         </div>
-                        <textarea id="blai-modal-sub-rep" class="blai-textarea" rows="4" style="background: var(--bg-surface) !important; border: none !important; border-radius: 8px !important; font-size: calc(14px * var(--blai-ui-font-scale, 1)) !important; padding: 10px 14px !important;"></textarea>
+                        <textarea id="blai-modal-sub-rep" class="blai-textarea" rows="4" aria-describedby="blai-modal-sub-rep-hint" style="background: var(--bg-surface) !important; border: none !important; border-radius: 8px !important; font-size: calc(14px * var(--blai-ui-font-scale, 1)) !important; padding: 10px 14px !important;"></textarea>
+                        <div id="blai-modal-sub-rep-hint" class="blai-subrule-mode-hint" aria-live="polite"></div>
                         <div id="blai-modal-sub-regex-list" class="blai-regex-replacement-list" hidden></div>
                     </div>
                 </div>

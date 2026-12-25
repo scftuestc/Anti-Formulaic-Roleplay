@@ -4,7 +4,7 @@ import { getAppContext } from '../host/appContext.js';
 import { rulesUiState } from './state.js';
 import { parseInputToWords } from './model.js';
 import { clearRuleSearchEditFlow, openRuleSearchModal } from './search.js';
-import { formatReplacementCandidatePreview, formatReplacementPreview, getRewriteMode, getRulePreviewTagText, getRuleSourcePreviewText } from './view.js';
+import { formatReplacementCandidatePreview, getRewriteMode, getRulePreviewTagText, getRuleReplacementPreviewText, getRuleSourcePreviewText } from './view.js';
 import { safeHtml } from '../ui/html.js';
 import { closeModal, openModal } from '../ui/modal.js';
 import { cloneJson } from '../util/primitives.js';
@@ -83,7 +83,7 @@ function syncRegexReplacementInputState() {
         $container.append(`
             <div class="blai-regex-replacement-empty" aria-live="polite">
                 <i class="fas fa-eraser"></i>
-                <span>未添加替换项，命中后将直接删除。</span>
+                <span>未添加替换项。</span>
             </div>
         `);
     }
@@ -212,7 +212,7 @@ export function renderSubrulesToModal() {
         const badgeHTML = `<span class="blai-mapping-badge blai-mode-${mode}">${badgeText}</span>`;
 
         const tPreview = getRuleSourcePreviewText(sub);
-        const rPreview = formatReplacementPreview(sub.replacements || [], mode);
+        const rPreview = getRuleReplacementPreviewText(sub);
         const rewriteBadge = getRewriteMode(sub) === 'ai'
             ? '<span class="blai-mapping-badge blai-mode-ai">AI 改写</span>'
             : '';

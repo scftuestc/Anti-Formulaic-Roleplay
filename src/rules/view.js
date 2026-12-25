@@ -34,6 +34,11 @@ export function getRuleSourcePreviewText(sub = {}) {
     return safeHtml((sub.targets || []).join(mode === 'text' ? ', ' : ' | ')) || '（空）';
 }
 
+export function getRuleReplacementPreviewText(sub) {
+    const preview = formatReplacementPreview(sub.replacements, sub.mode);
+    return getRewriteMode(sub) === 'ai' ? '程序回退 · ' + preview : preview;
+}
+
 export function focusLatestRuleCard() {
     const container = document.getElementById('blai-home-rule-grid');
     if (!container) return;

@@ -11,6 +11,13 @@ const homeCss = readFileSync(new URL('../styles/home.css', import.meta.url), 'ut
 const aiCss = readFileSync(new URL('../styles/ai.css', import.meta.url), 'utf8');
 const toolsCss = readFileSync(new URL('../styles/tools.css', import.meta.url), 'utf8');
 
+test('the replacement field is labelled and linked to its mode-specific hint', () => {
+    assert.match(markup, /<label[^>]*id="blai-modal-sub-rep-label"[^>]*for="blai-modal-sub-rep"/u);
+    assert.match(markup, /<textarea[^>]*id="blai-modal-sub-rep"[^>]*aria-describedby="blai-modal-sub-rep-hint"/u);
+    assert.match(markup, /id="blai-modal-sub-rep-hint"[^>]*aria-live="polite"/u);
+    assert.doesNotMatch(markup, /留空则只使用规则集提示词/u);
+});
+
 test('desktop and mobile share compact titles and a single save action inside Rules', t => {
     const pages = [['overview', '规则'], ['ai', 'AI'], ['clean', '净化'], ['tools', '设置']];
     const buttons = [...markup.matchAll(/data-page-target="(\w+)"><svg[^>]*>.*?<\/svg><span>([^<]+)<\/span>/gu)];

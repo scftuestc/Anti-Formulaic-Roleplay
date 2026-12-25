@@ -103,6 +103,21 @@ test('the default prompt renders rules, annotated source and the response guard'
     assert.ok(!later.includes('"hit-1"'));
 });
 
+test('local replacement choices and resolved fallbacks are absent from both AI prompt paths', () => {
+    const text = '目标';
+    const item = {
+        id: 'hit-1', start: 0, end: text.length,
+        matches: [{ aiPromptTemplate: '本条要求', replacements: ['候选甲', '候选乙'], programFallbackText: '回退结果' }],
+    };
+    for (const prompt of [
+        renderPromptPure(text, [item], defaultSettings, defaultAiRewriteSettings),
+        renderMultiItemPromptPure([{ itemIndex: 0, requestSource: text, rewriteItems: [item] }], defaultSettings, defaultAiRewriteSettings),
+    ]) {
+        assert.ok(prompt.includes('"r1":"本条要求"'));
+        assert.doesNotMatch(prompt, /候选甲|候选乙|回退结果/u);
+    }
+});
+
 test('the default template inserts rule JSON and source literally without re-expanding either', () => {
     const text = '保留 $&、$$ 和 {{rewriteRulesJson}}';
     const instruction = '保留 $&、$$ 和 {{annotatedSource}}';

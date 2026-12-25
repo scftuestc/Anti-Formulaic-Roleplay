@@ -2,7 +2,7 @@
 import { extensionName } from '../settings/defaults.js';
 import { getAppContext } from '../host/appContext.js';
 import { rulesUiState } from './state.js';
-import { formatReplacementPreview, getRulePreviewTagText, getRuleSourcePreviewText } from './view.js';
+import { getRulePreviewTagText, getRuleReplacementPreviewText, getRuleSourcePreviewText } from './view.js';
 import { safeHtml } from '../ui/html.js';
 import { closeModal, openModal } from '../ui/modal.js';
 
@@ -36,7 +36,7 @@ function buildRuleSearchResults(keyword) {
                 groupName: safeHtml(rule.name || `合集 ${ruleIndex + 1}`),
                 tagText: getRulePreviewTagText(mode),
                 sourcePreview: getRuleSourcePreviewText(sub),
-                replacementPreview: formatReplacementPreview(sub.replacements || [], mode),
+                replacementPreview: getRuleReplacementPreviewText(sub),
                 isEnabled: rule.enabled !== false && sub.enabled !== false,
             });
         });
