@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { test, beforeEach, afterEach } from 'node:test';
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { stableStringify } from '../src/util/primitives.js';
 import { installFakeHost } from './helpers/host.mjs';
+import { installGlobals } from './helpers/globals.mjs';
 import { aiRewritePromptProtocolVersion, defaultAiRewriteSettings, defaultSettings } from '../src/settings/defaults.js';
 import { migrateOldData } from '../src/settings/migration.js';
 import { applyCompiledReplacements, compileProcessors } from '../src/rules/engine.js';
@@ -19,6 +22,7 @@ import {
     isBuiltinPreset,
 } from '../src/presets/builtin.js';
 import { builtinDefaultAiRewrite, builtinDefaultRules } from '../src/presets/builtinRules.js';
+import { extractPresetImportAiRewriteSettings } from '../src/presets/events.js';
 
 const presetJson = JSON.parse(readFileSync(
     new URL('../rule set/Default rule set.json', import.meta.url),
@@ -38,10 +42,21 @@ afterEach(() => {
 });
 
 test('the built-in rule module mirrors the canonical JSON preset', () => {
+    assert.equal(createHash('sha256').update(stableStringify(builtinDefaultRules)).digest('hex'),
+        '50672d2d9034f636a6de5860969b95a2820cc082850f39dac2151e046b0603cc', 'review the default rules version and previous digest before changing factory rules');
     assert.equal(presetJson.name, builtinPresetName);
     assert.deepEqual(builtinDefaultRules, presetJson.rules);
     assert.deepEqual(builtinDefaultAiRewrite, presetJson.aiRewrite);
     assert.deepEqual(builtinDefaultAiRewrite, { promptProtocolVersion: aiRewritePromptProtocolVersion });
+});
+
+test('only the bundled JSON with its original rules and prompt metadata inherits built-in constraints', () => {
+    assert.deepEqual(extractPresetImportAiRewriteSettings(presetJson), buildBuiltinPresetEntry().aiRewrite);
+    const changed = structuredClone(presetJson);
+    changed.rules[0].enabled = false;
+    assert.equal(extractPresetImportAiRewriteSettings(changed).promptTemplate, defaultAiRewriteSettings.promptTemplate);
+    const custom = { ...presetJson, aiRewrite: { ...presetJson.aiRewrite, promptTemplate: 'custom' } };
+    assert.equal(extractPresetImportAiRewriteSettings(custom).promptTemplate, 'custom');
 });
 
 test('the built-in default enables only the curated core rules', () => {
@@ -324,10 +339,100 @@ test('migration seeds the built-in preset for a new install', () => {
     assert.ok(settings.presets[builtinPresetName]);
     assert.equal(settings.activePreset, builtinPresetName);
     assert.equal(settings.defaultPreset, builtinPresetName);
+    assert.equal(settings.builtinRulesVersion, 2);
     assert.deepEqual(settings.rules, settings.presets[builtinPresetName].rules);
     assert.equal('samplingOverrides' in settings.aiRewrite, false);
     assert.match(settings.aiRewrite.promptTemplate, /角色台词是人物原话/u);
 });
+
+function previousBuiltinSettings() {
+    const settings = makeSettings();
+    const entry = buildBuiltinPresetEntry();
+    entry.rules[0].name = '旧版规则组';
+    settings.presets[builtinPresetName] = entry;
+    settings.activePreset = builtinPresetName;
+    settings.rules = structuredClone(entry.rules);
+    Object.assign(settings.aiRewrite, entry.aiRewrite, { temperature: 0.77 });
+    settings.characterBindings = { fixture: builtinPresetName };
+    return settings;
+}
+
+// Stand in for the v3.11.0 rules digest without keeping a second copy of the entire preset.
+function installPreviousDigest(t, duringDigest = () => {}) {
+    t.after(installGlobals({ crypto: { subtle: { async digest(algorithm, input) {
+        assert.equal(algorithm, 'SHA-256');
+        assert.ok(new TextDecoder().decode(input).includes('旧版规则组'));
+        duringDigest();
+        return Buffer.from('f35ecc7303b956a89b73cc871847a8933ee81d04d2d9f73be32c25dee776c514', 'hex');
+    } } } }));
+}
+
+test('a known unchanged factory snapshot upgrades once, preserving the API profile and bindings', async t => {
+    const settings = previousBuiltinSettings();
+    installFakeHost({ settings });
+    installPreviousDigest(t);
+    await migrateOldData();
+    assert.equal(settings.builtinRulesVersion, 2);
+    assert.deepEqual(settings.presets[builtinPresetName], buildBuiltinPresetEntry());
+    assert.deepEqual(settings.rules, builtinDefaultRules);
+    assert.notEqual(settings.rules, settings.presets[builtinPresetName].rules);
+    assert.equal(settings.aiRewrite.temperature, 0.77);
+    assert.equal(settings.characterBindings.fixture, builtinPresetName);
+    const result = structuredClone(settings);
+    await migrateOldData();
+    assert.deepEqual(settings, result);
+});
+
+test('a current unversioned preset can be recognized offline without changing its content', async t => {
+    const settings = makeSettings();
+    ensureBuiltinPreset(settings, { activate: true });
+    delete settings.builtinRulesVersion;
+    installFakeHost({ settings });
+    t.after(installGlobals({ crypto: undefined }));
+    await migrateOldData();
+    assert.equal(settings.builtinRulesVersion, 2);
+    assert.deepEqual(settings.presets[builtinPresetName], buildBuiltinPresetEntry());
+});
+
+test('upgrading an inactive factory snapshot leaves another active draft untouched', async t => {
+    const settings = previousBuiltinSettings();
+    settings.activePreset = 'Custom';
+    settings.presets.Custom = { rules: [], aiRewrite: { promptTemplate: 'saved' } };
+    settings.rules = [{ name: 'Draft', enabled: true, subRules: [] }];
+    settings.aiRewrite.promptTemplate = 'draft';
+    installFakeHost({ settings });
+    installPreviousDigest(t);
+    await migrateOldData();
+    assert.deepEqual(settings.presets[builtinPresetName], buildBuiltinPresetEntry());
+    assert.equal(settings.activePreset, 'Custom');
+    assert.equal(settings.rules[0].name, 'Draft');
+    assert.equal(settings.aiRewrite.promptTemplate, 'draft');
+    assert.equal(settings.presets.Custom.aiRewrite.promptTemplate, 'saved');
+});
+
+for (const change of ['saved rules', 'custom prompt', 'missing prompt', 'draft rule', 'draft prompt', 'during check', 'unsupported', 'newer']) {
+    test(`automatic upgrade preserves a default with ${change}`, async t => {
+        const settings = previousBuiltinSettings();
+        const saved = settings.presets[builtinPresetName];
+        if (change === 'saved rules') saved.rules[0].enabled = settings.rules[0].enabled = false;
+        if (change === 'custom prompt') saved.aiRewrite.promptTemplate = settings.aiRewrite.promptTemplate = 'custom';
+        if (change === 'missing prompt') delete saved.aiRewrite;
+        if (change === 'draft rule') settings.rules[0].enabled = false;
+        if (change === 'draft prompt') settings.aiRewrite.promptTemplate = 'draft';
+        if (change === 'newer') settings.builtinRulesVersion = 100;
+        if (change === 'unsupported') t.after(installGlobals({ crypto: undefined }));
+        else if (change !== 'saved rules') installPreviousDigest(t, () => {
+            if (change === 'during check') settings.rules[0].name = 'changed';
+        });
+        installFakeHost({ settings });
+        await migrateOldData();
+        if (change === 'missing prompt') await migrateOldData();
+        assert.equal(settings.presets[builtinPresetName].rules[0].name, '旧版规则组');
+        assert.equal(settings.rules[0].name, change === 'during check' ? 'changed' : '旧版规则组');
+        assert.notEqual(settings.builtinRulesVersion, 2);
+        if (change === 'draft prompt') assert.equal(settings.aiRewrite.promptTemplate, 'draft');
+    });
+}
 
 test('migration adds the built-in preset without replacing an existing active preset', () => {
     const settings = structuredClone(defaultSettings);

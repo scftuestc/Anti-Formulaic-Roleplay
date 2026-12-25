@@ -9,7 +9,7 @@ import { aiRewritePromptProtocolVersion, applyGemini31TemperatureMigration, defa
 import { markRulesDataDirty } from '../rules/state.js';
 import { logger } from '../log.js';
 import { cleanupInvalidPresetBindings } from '../presets/bindings.js';
-import { ensureBuiltinPreset } from '../presets/builtin.js';
+import { builtinPresetName, builtinRulesVersion, ensureBuiltinPreset, upgradeBuiltinPreset } from '../presets/builtin.js';
 import { buildPresetEntry, getCurrentPresetAiRewriteSettings, getPresetAiRewriteSettings, getPresetRules } from '../presets/model.js';
 import { normalizeRuleActivationSafety } from '../rules/model.js';
 import { mergeScopeTagsWithBuiltins, normalizeOptionalXmlTagNameInput, normalizeScopeTagBuiltinDismissedList, normalizeScopeTagCollapsedGroupList, normalizeScopeTagGroupList } from '../scope/model.js';
@@ -290,6 +290,11 @@ export function migrateOldData() {
     }
 
     if (settings) {
+        const previousBuiltin = settings.presets?.[builtinPresetName];
+        // An inherited prompt cannot establish factory provenance on a later boot.
+        if (previousBuiltin && !previousBuiltin.aiRewrite?.promptTemplate && !(settings.builtinRulesVersion >= builtinRulesVersion)) {
+            settings.builtinRulesVersion = null;
+        }
         ensureSettingsShape();
         normalizePresetEntriesShape(settings);
         const wasEmpty = isSettingsEffectivelyEmpty(settings);
@@ -304,5 +309,12 @@ export function migrateOldData() {
         }
         ensureBuiltinPreset(settings, { activate: wasEmpty });
         saveSettings();
+        if (previousBuiltin) {
+            return upgradeBuiltinPreset(settings).then(changed => {
+                if (!changed || getExtensionSettings()[extensionName] !== settings) return;
+                markRulesDataDirty({ presetsUi: true });
+                saveSettings();
+            });
+        }
     }
 }

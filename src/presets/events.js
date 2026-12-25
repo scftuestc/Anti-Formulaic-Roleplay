@@ -10,7 +10,7 @@ import { getCurrentChatCompletionPresetName, getCurrentCharacterContext } from '
 import { deepClone } from './model.js';
 import { normalizeRuleActivationSafety } from '../rules/model.js';
 import { applyPresetAiSettings, buildImportedPresetEntry, buildPresetEntry, getCurrentPresetAiRewriteSettings, normalizeImportedRulesPayload, normalizePresetAiRewriteSettings } from './model.js';
-import { getPresetMutationBlockReason } from './builtin.js';
+import { buildBuiltinPresetPrompt, builtinPresetName, builtinRulesVersion, getPresetMutationBlockReason, installBuiltinPreset, isBundledPresetPayload } from './builtin.js';
 import { getPresetBindingUsage } from './bindings.js';
 import { applyCharacterPresetBinding, applyPresetByName, hasActivePresetUnsavedChanges, refreshPresetUI } from './application.js';
 import { refreshCharacterBindingUI, syncPresetPromptUI, syncPresetSaveStateUI, updateToolbarUI } from './view.js';
@@ -36,9 +36,10 @@ function buildCurrentPresetEntry(rules) {
     return buildPresetEntry(rules, getCurrentPresetAiRewriteSettings(settings.aiRewrite));
 }
 
-function extractPresetImportAiRewriteSettings(payload) {
+export function extractPresetImportAiRewriteSettings(payload) {
     if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return null;
     const direct = normalizePresetAiRewriteSettings(payload.aiRewrite);
+    if (direct && isBundledPresetPayload(payload)) return { ...direct, promptTemplate: buildBuiltinPresetPrompt() };
     if (direct) return direct;
     if ('__content__' in payload) return extractPresetImportAiRewriteSettings(payload.__content__);
     if ('content' in payload) return extractPresetImportAiRewriteSettings(payload.content);
@@ -268,8 +269,38 @@ export function saveCurrentPreset() {
     showToast('保存成功');
 }
 
+async function restoreBuiltinPreset(backup) {
+    const { extension_settings } = getAppContext();
+    const settings = extension_settings[extensionName];
+    const saved = settings.presets?.[builtinPresetName];
+    if (settings.activePreset !== builtinPresetName || !saved) return;
+    const snapshot = () => JSON.stringify([settings.builtinRulesVersion, saved, settings.rules, settings.aiRewrite?.promptTemplate]);
+    const before = snapshot();
+    const dirty = hasActivePresetUnsavedChanges();
+    const action = backup
+        ? '将已保存的配置另存为备份' + (dirty ? '，另存未保存的草稿' : '')
+        : '将覆盖已保存的规则和提示词' + (dirty ? '，并放弃未保存的改动' : '') + '，无法撤销';
+    if (!await confirmAction(`${action}。确定应用默认规则 v${builtinRulesVersion}？原有绑定和 API 设置保持不变。`)) return;
+    if (getAppContext().extension_settings[extensionName] !== settings || settings.activePreset !== builtinPresetName
+        || settings.presets?.[builtinPresetName] !== saved || before !== snapshot()) {
+        showToast('规则集或草稿已变化，未应用推荐配置。');
+        return;
+    }
+    if (backup) {
+        settings.presets[makeUniquePresetName('默认规则集（备份）')] = buildPresetEntry(saved.rules, saved.aiRewrite);
+        if (dirty) settings.presets[makeUniquePresetName('默认规则集（草稿）')] = buildCurrentPresetEntry(settings.rules);
+    }
+    installBuiltinPreset(settings);
+    markPresetsUiDirty(true);
+    applyPresetByName(builtinPresetName);
+    showToast(backup ? '原配置已另存，已应用推荐配置。' : '已恢复推荐配置。');
+}
+
 export function bindPresetEvents() {
     const { extension_settings, saveSettingsDebounced } = getAppContext();
+
+    $(document).off('click', '#blai-builtin-restore').on('click', '#blai-builtin-restore', () => restoreBuiltinPreset(false));
+    $(document).off('click', '#blai-builtin-backup-update').on('click', '#blai-builtin-backup-update', () => restoreBuiltinPreset(true));
 
     $(document).off('change', '#blai-preset-select').on('change', '#blai-preset-select', function() {
         const settings = extension_settings[extensionName];

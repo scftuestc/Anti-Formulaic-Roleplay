@@ -7,7 +7,8 @@ import { getAppContext } from '../host/appContext.js';
 import { presetsRuntimeState, markPresetsUiDirty } from './state.js';
 import { getCurrentCharacterContext, getCurrentChatCompletionPresetName } from '../host/context.js';
 import { getPresetBindingInspection, getPresetBindingResolution, getPresetBindingUsage } from './bindings.js';
-import { isBuiltinPreset } from './builtin.js';
+import { buildBuiltinPresetPrompt, builtinRulesVersion, isBuiltinPreset } from './builtin.js';
+import { builtinDefaultRules } from './builtinRules.js';
 import { hasPresetAiRewriteChanges, hasPresetRuleChanges } from './model.js';
 import { safeHtml } from '../ui/html.js';
 
@@ -103,6 +104,23 @@ export function refreshCharacterBindingUI() {
                     : isChatPresetBound ? `取消对话补全预设绑定：${activePreset}` : `跟随对话预设：${chatCompletionPresetName}`);
 }
 
+function syncBuiltinUpdateUI(settings, hasUnsavedChanges) {
+    const panel = $('#blai-builtin-update');
+    if (!panel.length) return;
+    const active = isBuiltinPreset(settings.activePreset);
+    panel.prop('hidden', !active);
+    if (!active) {
+        panel.prop('open', false);
+        return;
+    }
+    const recommended = !hasUnsavedChanges && presetsRuntimeState.ruleComparison.factoryRules
+        && settings.aiRewrite?.promptTemplate === buildBuiltinPresetPrompt();
+    const label = recommended ? '已使用推荐配置'
+        : settings.builtinRulesVersion === builtinRulesVersion ? '当前配置已调整' : '有推荐配置可用';
+    $('#blai-builtin-summary').text(`${label} · 默认规则 v${builtinRulesVersion}`);
+    $('#blai-builtin-actions').prop('hidden', recommended);
+}
+
 export function syncPresetSaveStateUI({ aiOnly = false } = {}) {
     const { extension_settings } = getAppContext();
     const settings = extension_settings[extensionName];
@@ -111,10 +129,14 @@ export function syncPresetSaveStateUI({ aiOnly = false } = {}) {
     // Only AI input may reuse this result. Switch and discard decisions always compare live data.
     const previous = presetsRuntimeState.ruleComparison;
     if (!aiOnly || !previous || previous.rules !== rules || previous.saved !== saved) {
-        presetsRuntimeState.ruleComparison = { rules, saved, changed: !!activePreset && hasPresetRuleChanges(rules, saved) };
+        presetsRuntimeState.ruleComparison = {
+            rules, saved, changed: !!activePreset && hasPresetRuleChanges(rules, saved),
+            factoryRules: isBuiltinPreset(activePreset) && !hasPresetRuleChanges(rules, { rules: builtinDefaultRules }),
+        };
     }
     const hasUnsavedChanges = !!activePreset
         && (presetsRuntimeState.ruleComparison.changed || hasPresetAiRewriteChanges(aiRewrite, saved));
+    syncBuiltinUpdateUI(settings, hasUnsavedChanges);
     const state = !activePreset ? 'temporary' : hasUnsavedChanges ? 'dirty' : 'saved';
     const actionLabel = !activePreset ? '另存为规则集' : hasUnsavedChanges ? '保存当前规则集（有未保存改动）' : '保存当前规则集';
     $('#blai-preset-save-state')

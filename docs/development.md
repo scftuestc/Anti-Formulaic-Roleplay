@@ -30,6 +30,7 @@
 - 建议 Node 20 或 22，与 CI 一致；不需要 `npm install`，测试命令见 [testing.md](testing.md#运行方式)。
 - 将仓库放入宿主第三方扩展目录，或使用本地目录/junction；修改后由宿主重载，本项目不生成 `dist/`。
 - 内置规则集数据由 `node scripts/generate-builtin-rules.mjs` 从 `rule set/Default rule set.json` 生成到 `src/presets/builtinRules.js`；修改 JSON 后重新生成并跑 `tests/builtin-preset.mjs`。这是手动同步，不是构建步骤。
+- 改动推荐规则时单独递增 `presets/builtin.js` 的 `builtinRulesVersion`，更新界面变更说明与测试中的当前摘要。只将核实过的旧版原厂规则加入 `previousRulesDigests`，摘要按 `stableStringify(rules)` 的 UTF-8 字节计算 SHA-256。规则版本独立于导出格式和提示词协议。无版本或 0 需核验，缺失原提示词记为 `null`，防止继承提示词后误升级。Web Crypto 不可用时保留旧版供手动更新。
 - 不修改真实 Luker/SillyTavern 目录中的其他文件来帮助测试。
 - 模板由宿主 `renderExtensionTemplateAsync` 渲染；模板目录由 `src/host/extensionIdentity.js` 推导。
 

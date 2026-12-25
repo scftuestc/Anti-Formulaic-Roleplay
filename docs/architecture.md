@@ -197,7 +197,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/presets/model.js` | 规则集序列化、提示词归一、规则和提示词快照比较、导入格式兼容 | `buildPresetEntry`、`hasPresetContentChanges`、`normalizePresetAiRewriteSettings`、`applyPresetAiSettings` |
 | `src/presets/events.js` | 管理规则集与绑定，保存按钮和关闭前确认共用保存流程 | `bindPresetEvents`、`saveCurrentPreset` |
 | `src/presets/view.js` | 同步规则集栏的已保存、未保存、临时规则状态和设置页绑定状态。按当前规则集与实际绑定的关系区分绑定、改绑和已绑定。只改提示词可复用规则比较，切换或放弃前复核 | `syncPresetSaveStateUI`、`updateToolbarUI`、`refreshCharacterBindingUI` |
-| `src/presets/builtin.js` | 内置默认预设身份、构造、补建与删除/重命名保护 | `builtinPresetName`、`buildBuiltinPresetEntry`、`ensureBuiltinPreset`、`isBuiltinPreset`、`getPresetMutationBlockReason` |
+| `src/presets/builtin.js` | 默认预设身份、构造、补建、原厂版本核验与升级、删除和重命名保护 | `builtinPresetName`、`builtinRulesVersion`、`buildBuiltinPresetEntry`、`ensureBuiltinPreset`、`upgradeBuiltinPreset`、`installBuiltinPreset`、`isBundledPresetPayload`、`getPresetMutationBlockReason` |
 | `src/presets/builtinPrompt.js` | 默认规则集附加约束，供预设构造和旧版提示词识别共用 | `withBuiltinPresetConstraints` |
 | `src/presets/builtinRules.js` | 由 `rule set/Default rule set.json` 生成的内置规则与提示词协议版本，不手改 | `builtinDefaultRules`、`builtinDefaultAiRewrite` |
 | `src/ui/shell.js` | 面板与页面切换。按 `--doc-height` 或 `100dvh` 及安全区布局，Esc 与关闭共用未保存检查 | `setupUI`、`openPurifierWindow`、`showResponsivePage` |
@@ -208,7 +208,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/ui/html.js`、`motion.js`、`fontScale.js` | HTML 转义、减少动效、双字号 | `safeHtml`、`prefersReducedMotion`、`normalizeUiFontScale` |
 | `src/ui/personaProtection.js` | 同步宿主人设抽屉与插件内的人设保护开关 | `syncPersonaDescriptionProtectionControl` |
 | `src/diagnostics/*` | 本地诊断工作区与 JSON 导出。`records.js` 复用日志和通信记录的行，展开时以纯文本写入详情。清除前分区确认，清空后只刷新本区。宿主注入复制和下载，仅非 Luker 缺复制时回退助手。版本取自本地清单，缺失省略 | `bindDiagnosticsEvents`、`renderDiagnostics`、`renderDiagnosticList`、`copyDiagnosticText`、`downloadDiagnosticReport` |
-| `src/util/primitives.js`、`regex.js` | 纯共享工具 | `isRecord`、`cloneJson`、`createId`、`escapeRegExp` |
+| `src/util/primitives.js`、`regex.js` | 纯共享工具 | `isRecord`、`cloneJson`、`stableStringify`、`createId`、`escapeRegExp` |
 
 ## 硬边界
 
@@ -351,14 +351,14 @@ Program、AI 和回退共用槽位检查。新 Swipe 数组已扩展、槽仍为
 | C-24 | Shujuku 实时写入失败后等待下一次回调重新校验。已有行写入成功时，中断须报告 `partial`。新登记的回调不能因旧任务失败而丢失 | `shujuku/realtime.js` | `tests/shujuku-realtime.mjs` |
 | C-25 | 深度清理使用冻结的 `timeoutMs`。缺连接、请求失败或超时回退，主动停止丢弃响应。每次请求使用独立非空 `generation_id`（C-28） | `deepClean/aiProcessing.js`、`aiRewrite/generation.js` | `tests/streaming.mjs`、`tests/ai-transport.mjs`、`tests/deep-clean-execution.mjs` |
 | C-26 | 内置提示词按位置判定，事实、意愿与实指保护优先，存疑处保留。普通、深度清理及边界纠正请求都要遵守保留例外。升级时递增 `aiRewritePromptProtocolVersion` 并保留旧文本，按规范化全文分别匹配基础版与带附加约束版。未决自定义提示词须一次性确认 | `settings/defaults.js`、`settings/migration.js`、`presets/model.js`、`presets/builtinPrompt.js`、`aiRewrite/planning.js`、`aiRewrite/boundaryRepair.js` | `tests/ai-prompt.mjs`、`tests/builtin-preset.mjs`、`tests/boundary-writeback.mjs` |
-| C-27 | `默认规则集` 禁删禁改名。新安装时激活。升级只在缺失时补建，仍为当前项才恢复规则。字段迁移见 C-19、C-26 | `presets/builtin.js`、`settings/migration.js`、`presets/events.js` | `tests/builtin-preset.mjs` |
+| C-27 | `默认规则集` 禁删禁改名。新装激活，缺失补建。仅原厂提示词、已知旧版完整规则摘要一致且无该预设草稿时自动更新，异步返回后复核。无法确认时保留。手动恢复需确认，另存时分别保留已保存内容与草稿。字段迁移见 C-19、C-26 | `presets/builtin.js`、`settings/migration.js`、`presets/events.js`、`presets/view.js` | `tests/builtin-preset.mjs`、`tests/preset-save-state.mjs` |
 | C-28 | 助手须具备 `generateRaw` 和 `stopGenerationById`。后台请求静默且 ID 独立非空，仅传输层按 ID 取消一次。后台停止不影响主流式，Luker 不探测也不等待助手 | `aiRewrite/generation.js`、`integrations/tavernHelper.js`、`host/lifecycleEvents.js` | `tests/ai-transport.mjs`、`tests/sillytavern-lifecycle.mjs`、`tests/tavern-helper-boundary.mjs` |
 
 ## 共享工具与 canonical 入口
 
 | 需求 | 使用 | 不要重复实现 |
 |---|---|---|
-| record 判断/JSON 克隆/ID | `src/util/primitives.js` 的 `isRecord`、`cloneJson`、`createId` | 手写 `typeof === 'object'` 判断或 `JSON.parse(JSON.stringify())` |
+| record 判断/JSON 克隆与稳定序列化/ID | `src/util/primitives.js` 的 `isRecord`、`cloneJson`、`stableStringify`、`createId` | 手写 `typeof === 'object'` 判断或 `JSON.parse(JSON.stringify())` |
 | 正则转义 | `src/util/regex.js` 的 `escapeRegExp` | 复制转义表 |
 | HTML 转义 | `src/ui/html.js` 的 `safeHtml`，需保留数字 0 时先转成字符串 | 各模块自写 replace 链 |
 | 句子边界 | `src/text/sentences.js` 的 `splitTextRangeIntoSentences` | 另起 `Intl.Segmenter` 或局部切句 |
@@ -380,7 +380,7 @@ Program、AI 和回退共用槽位检查。新 Swipe 数组已扩展、槽仍为
 - `src/diff/compare.js` 的 `escapeHtml` 只是 `safeHtml` 的本地别名；新代码用 `ui/html.js`。
 - `src/presets/model.js` 的 `deepClone` 是 `cloneJson` 的兼容别名。
 - `src/aiRewrite/matching.js` 的 `escapeRegExp` 是兼容再导出。
-- `src/deepClean/apply/io.js` 再导出 `isRecord`/`cloneJson`，供 apply 层使用；新代码优先直接从 `util/primitives.js` 导入。
+- `src/deepClean/apply/io.js` 再导出 `isRecord`/`cloneJson`/`stableStringify`，供 apply 层使用。新代码优先直接从 `util/primitives.js` 导入。
 
 ## 风险热点
 

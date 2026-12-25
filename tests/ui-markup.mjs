@@ -46,6 +46,13 @@ test('desktop and mobile share compact titles and a single save action inside Ru
 
 const aiPage = markup.slice(markup.indexOf('data-page="ai"'), markup.indexOf('data-page="clean"'));
 
+test('local rule updates have a collapsed summary and two explicit actions', () => {
+    const details = markup.match(/<details id="blai-builtin-update"[^>]*hidden>[\s\S]*?<\/details>/u)?.[0];
+    assert.match(details, /<summary id="blai-builtin-summary">/u);
+    assert.match(details, /id="blai-builtin-backup-update">另存当前配置并更新/u);
+    assert.match(details, /id="blai-builtin-restore">恢复推荐配置/u);
+});
+
 test('API presets have one toolbar above the AI columns with a named save action and separate live state', () => {
     const bar = aiPage.match(/<section [^>]*aria-labelledby="blai-ai-api-preset-title">([\s\S]*?)<\/section>/u)?.[1];
     assert.ok(bar && aiPage.indexOf(bar) < aiPage.indexOf('blai-ai-connection-title'));

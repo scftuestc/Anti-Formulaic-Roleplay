@@ -5,7 +5,7 @@ import { defaultAiRewriteSettings } from '../src/settings/defaults.js';
 import { installFakeHost, makeSettings } from './helpers/host.mjs';
 import { installGlobals } from './helpers/globals.mjs';
 import { buildPresetEntry } from '../src/presets/model.js';
-import { builtinPresetName } from '../src/presets/builtin.js';
+import { buildBuiltinPresetEntry, builtinPresetName } from '../src/presets/builtin.js';
 import { bindPresetEvents } from '../src/presets/events.js';
 import { hasActivePresetUnsavedChanges } from '../src/presets/application.js';
 import * as presetView from '../src/presets/view.js';
@@ -234,6 +234,7 @@ function installBindingActions(t, active) {
     document.querySelector = selector => selector === '#settings_preset_openai' ? completion : null;
     const register = (selector, attrs = {}) => nodes.set(selector, { attrs, classes: new Set(), props: {} });
     for (const selector of [presetSelect, mutationButtons, '#blai-home-rule-grid', '#blai-ai-prompt',
+        '#blai-builtin-update', '#blai-builtin-summary', '#blai-builtin-actions',
         '#blai-default-toggle', '#blai-bind-current-character', '#blai-bind-current-chat-preset']) register(selector);
     for (const id of ['active-preset', 'global-preset', 'default-action', 'character-context', 'character-action', 'chat-context', 'chat-action']) {
         register('#blai-tools-' + id);
@@ -370,6 +371,54 @@ test('switching from the built-in ruleset unlocks rename and delete on both cont
     assert.equal(nodes.get(mutationButtons).props.disabled, false);
     assert.equal(nodes.get(mutationButtons).attrs['aria-disabled'], 'false');
 });
+
+test('local recommendations back up saved and draft content without replacing a namesake or changing bindings', async t => {
+    const { settings, nodes, trigger } = installBindingActions(t, builtinPresetName);
+    settings.presets['默认规则集（备份）'] = buildPresetEntry([], { promptTemplate: 'existing' });
+    const saved = structuredClone(settings.presets[builtinPresetName]);
+    settings.rules[0].name = 'draft';
+    settings.aiRewrite.promptTemplate = 'draft prompt';
+    settings.aiRewrite.temperature = 0.85;
+    settings.defaultPreset = 'Other';
+    presetView.syncPresetSaveStateUI();
+    assert.equal(nodes.get('#blai-builtin-update').props.hidden, false);
+    assert.match(nodes.get('#blai-builtin-summary').text, /推荐.*v2/u);
+    const pending = trigger('#blai-builtin-backup-update');
+    trigger('#blai-risk-confirm-ok');
+    await pending;
+    assert.equal(settings.presets['默认规则集（备份）'].aiRewrite.promptTemplate, 'existing');
+    assert.deepEqual(settings.presets['默认规则集（备份） (2)'], saved);
+    assert.equal(settings.presets['默认规则集（草稿）'].aiRewrite.promptTemplate, 'draft prompt');
+    assert.equal(settings.presets['默认规则集（草稿）'].rules[0].name, 'draft');
+    assert.deepEqual(settings.presets[builtinPresetName], buildBuiltinPresetEntry());
+    assert.deepEqual(settings.rules, settings.presets[builtinPresetName].rules);
+    assert.equal(settings.builtinRulesVersion, 2);
+    assert.equal(settings.aiRewrite.temperature, 0.85);
+    assert.equal(settings.defaultPreset, 'Other');
+    assert.equal(settings.characterBindings['chid:0'], 'Active');
+    assert.equal(nodes.get('#blai-builtin-actions').props.hidden, true);
+    assert.equal(nodes.get('#blai-preset-save-state').text, '已保存');
+});
+
+for (const reason of ['cancel', 'switch', 'edited', 'saved', 'confirmed']) {
+    test(`restore recommendations requires a fresh confirmation (${reason})`, async t => {
+        const { settings, nodes, trigger } = installBindingActions(t, builtinPresetName);
+        const pending = trigger('#blai-builtin-restore');
+        if (reason === 'switch') settings.activePreset = 'Other';
+        if (reason === 'edited') settings.aiRewrite.promptTemplate = 'new draft';
+        if (reason === 'saved') settings.presets[builtinPresetName].rules[0].name = 'external change';
+        const before = structuredClone(settings);
+        trigger(reason === 'cancel' ? '#blai-risk-confirm-cancel' : '#blai-risk-confirm-ok');
+        await pending;
+        if (reason === 'confirmed') {
+            assert.deepEqual(settings.presets[builtinPresetName], buildBuiltinPresetEntry());
+            assert.deepEqual(Object.keys(settings.presets), Object.keys(before.presets));
+        } else assert.deepEqual(settings, before);
+        settings.activePreset = 'Active';
+        presetView.syncPresetSaveStateUI();
+        assert.equal(nodes.get('#blai-builtin-update').props.hidden, true);
+    });
+}
 
 test('manual save stores the current snapshot and clears the visible dirty state', (t) => {
     const { settings, nodes } = makeProjectionFixture();

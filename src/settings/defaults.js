@@ -477,6 +477,7 @@ export function normalizeAiGenerationSettings(value = {}) {
 export const defaultSettings = {
     rules: [],
     presets: {},
+    builtinRulesVersion: 0,
     activePreset: "",
     defaultPreset: "",
     characterBindings: {},

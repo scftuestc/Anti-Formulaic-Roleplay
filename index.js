@@ -62,12 +62,13 @@ jQuery(() => {
 
     maybeImportModifiedSettingsIntoSharedNamespace();
     maybeCopyLegacySettings();
-    migrateOldData();
+    const presetMigration = migrateOldData();
     ensureSettingsShape();
 
     const boot = async () => {
         try {
             await bootGuard.run(async () => {
+                await presetMigration;
                 logger.info('[AI八股智能替换] 启动初始化开始...');
                 if (isBaiBaiToolkitInstalled()) logger.info('[AI八股智能替换] 已启用柏宝箱兼容层');
                 if (isLoreFrameInstalled()) logger.info('[AI八股智能替换] 已启用 LoreFrame 兼容层');

@@ -1169,6 +1169,23 @@
     color: var(--status-danger);
 }
 
+#blai-purifier-popup #blai-builtin-update {
+    margin-top: 10px;
+    font-size: .93em;
+    overflow-wrap: anywhere;
+}
+
+#blai-purifier-popup #blai-builtin-summary {
+    cursor: pointer;
+    color: var(--accent-color);
+}
+
+#blai-purifier-popup #blai-builtin-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
 #blai-purifier-popup .blai-home-prompt {
     margin-top: 16px;
     padding-block: 8px;
