@@ -94,6 +94,9 @@ export function doubaoThinking(model) {
 }
 
 export function getThinkingOptions(settings) {
+    if (settings.providerId === 'openrouter' || (settings.providerId === 'custom' && settings.customProfile === 'openrouter')) {
+        return { modes: ['default', 'none', 'minimal', ...levels, 'xhigh', 'max'], help: '通过 reasoning.effort 设置强度。可用档位和能否关闭思考由所选模型决定。' };
+    }
     if (settings.providerId === 'volcengine') return doubaoThinking(settings.model);
     if (settings.providerId === 'xai') return grokThinking(settings.model);
     if (settings.providerId === 'zai') return glmThinking(settings.model);
@@ -110,7 +113,6 @@ export function getThinkingOptions(settings) {
         if (id === 'anthropic') return claudeThinking(model, false);
         if (id === 'deepseek') return { modes: ['default', 'none', 'low', 'high', 'max'], help: '通过 thinking 和 reasoning_effort 控制思考。' };
         if (id === 'qwen') return qwenThinking(model);
-        if (id === 'openrouter') return { modes: ['default', 'none', 'minimal', ...levels, 'xhigh', 'max'], help: '通过 reasoning.effort 设置强度，支持的档位由模型决定。' };
         if (id === 'openai') return openAiThinking(model, true);
         if (id === 'gemini') return geminiThinking(model, true);
         return { modes: ['default', 'none', 'minimal', ...levels, 'xhigh'], help: '通过 reasoning_effort 设置强度。选「接口默认」保留手填参数。' };

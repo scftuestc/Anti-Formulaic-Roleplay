@@ -138,14 +138,27 @@ function applyMiniMaxOptions(api, excluded, { thinkingMode, customTokenField }, 
     return [...unsupported, ...fixedSampling, 'response_format'];
 }
 
+function unusedTokenLimit(extra) {
+    return Number.isSafeInteger(extra.max_completion_tokens) && extra.max_completion_tokens > 0
+        ? 'max_tokens' : 'max_completion_tokens';
+}
+
+function applyOpenRouterOptions(api, excluded, { thinkingMode }, _model, custom) {
+    const extra = api.custom_include_body;
+    applyCustomThinking(extra, excluded, 'openrouter', thinkingMode);
+    if (custom) return [];
+    const unsupported = ['thinking', 'enable_thinking', 'thinking_budget', unusedTokenLimit(extra)];
+    if (extra.reasoning || thinkingMode !== 'default') unsupported.push('reasoning_effort', 'include_reasoning');
+    return unsupported;
+}
+
 function applyDoubaoOptions(api, excluded, { thinkingMode }, model) {
     const extra = api.custom_include_body;
     const unsupported = ['top_k', 'repetition_penalty', 'enable_thinking', 'thinking_budget', 'reasoning'];
     if (/^(?:ep-|doubao-seed-(?:2|evolving|character))/i.test(model)) unsupported.push('presence_penalty', 'frequency_penalty');
     if (/^doubao-seed-(?:2[.-]2-turbo|2[.-]0-pro)(?:-|$)/i.test(model)) unsupported.push('temperature', 'top_p');
     // Ark distinguishes an answer limit from a total limit (answer + thinking).
-    unsupported.push(Number.isSafeInteger(extra.max_completion_tokens) && extra.max_completion_tokens > 0
-        ? 'max_tokens' : 'max_completion_tokens');
+    unsupported.push(unusedTokenLimit(extra));
     const { modes } = doubaoThinking(model);
     if (!modes.includes('enabled')) unsupported.push('thinking', 'reasoning_effort');
     else if (thinkingMode === 'none' || thinkingMode === 'enabled') {
@@ -194,6 +207,7 @@ function applyQwenSiteOptions(api, excluded, modes, model) {
 const policies = {
     deepseek: applyDeepSeekOptions,
     openai: applyOpenAiOptions,
+    openrouter: applyOpenRouterOptions,
     xai: applyGrokOptions,
     volcengine: applyDoubaoOptions,
     gemini: applyGeminiOptions,
@@ -228,7 +242,7 @@ export function applyProviderOptions(api, settings, native) {
         if (api.source === 'custom') excluded.add('response_format');
     }
     if (profile.id === 'gemini' || profile.id === 'vertexai') applyGeminiThinking(api, excluded, modes.thinkingMode, vertexChat);
-    if (custom && ['raw', 'deepseek', 'anthropic', 'openrouter'].includes(profile.id)) {
+    if (custom && ['raw', 'deepseek', 'anthropic'].includes(profile.id)) {
         applyCustomThinking(extra, excluded, profile.id, modes.thinkingMode);
     }
     if (custom && profile.id === 'anthropic' && modes.customTokenField === 'auto' && excluded.has('max_tokens')) {
@@ -237,7 +251,7 @@ export function applyProviderOptions(api, settings, native) {
     if (modes.customTokenField !== 'auto') applyCustomLimit(api, excluded, modes.customTokenField);
     const unsupported = custom && profile.id === 'deepseek'
         ? filterDeepSeekSampling(api, extra.thinking?.type !== 'disabled', model)
-        : policies[profile.id]?.(api, excluded, modes, model) ?? [];
+        : policies[profile.id]?.(api, excluded, modes, model, custom) ?? [];
     if (vertexChat) api.model = 'google/' + api.model;
     if (excluded.has('max_tokens')) api.max_tokens = 'unset';
     for (const field of unsupported) {

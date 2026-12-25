@@ -210,6 +210,26 @@ test('GLM discovery uses the selected compatible status URL and stops before dis
     assert.equal(JSON.parse(body.custom_include_headers).Authorization, 'Bearer fixture');
 });
 
+test('compatible discovery pins provider addresses with explicit authorization instead of host provider keys', async t => {
+    const { host } = installFakeHost();
+    installRewriteHost(t, { luker: true }, host);
+    const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ data: [] }));
+    for (const [providerId, apiurl] of [
+        ['volcengine', 'https://ark.cn-beijing.volces.com/api/v3'],
+        ['openrouter', 'https://openrouter.ai/api/v1'],
+    ]) {
+        const connection = { providerId, key: ' fixture ', apiurl };
+        const before = fetch.mock.callCount();
+        await assert.rejects(requestAiModelListViaProxy({ ...connection, apiurl: 'https://other.invalid' }, host));
+        assert.equal(fetch.mock.callCount(), before);
+        await requestAiModelListViaProxy(connection, host);
+        const [path, options] = fetch.mock.calls.at(-1).arguments;
+        assert.equal(path, '/api/backends/chat-completions/status');
+        assert.deepEqual(JSON.parse(options.body), { chat_completion_source: 'custom', custom_url: apiurl,
+            custom_include_headers: JSON.stringify({ Authorization: 'Bearer fixture' }) });
+    }
+});
+
 test('official model discovery uses only the Luker status endpoint and each native provider source', async t => {
     const { host } = installFakeHost();
     const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ data: [{ id: 'fixture-model' }] }));
@@ -275,6 +295,7 @@ for (const [name, environment, transport] of rewriteHosts) {
         ['moonshot', 'moonshot', 'kimi-k2.6', 'https://api.moonshot.ai/v1', 'none', { thinking: { type: 'disabled' } }],
         ['zai', 'zai', 'glm-5.4', 'https://open.bigmodel.cn/api/paas/v4', 'low', { reasoning_effort: 'low' }],
         ['xai', 'xai', 'grok-4.6', 'https://api.x.ai/v1', 'xhigh', { reasoning_effort: 'xhigh' }],
+        ['openrouter', 'custom', 'openai/gpt-5.4:nitro', 'https://openrouter.ai/api/v1', 'medium', { reasoning: { effort: 'medium' } }],
         ['volcengine', 'custom', 'doubao-seed-2-0-pro-260215', 'https://ark.cn-beijing.volces.com/api/v3', 'none',
             { thinking: { type: 'disabled' } }],
         ['minimax', 'custom', 'MiniMax-M4', 'https://api.minimax.io/v1', 'medium', { reasoning_effort: 'medium', max_completion_tokens: 2048 }],

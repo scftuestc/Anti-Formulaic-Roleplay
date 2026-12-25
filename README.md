@@ -61,7 +61,9 @@ Luker 无需酒馆助手；SillyTavern 通常需要先启用酒馆助手（Taver
 2. **连接模型**　在「API 连接」选择供应商和接入站点，填入对应凭据，点「刷新模型列表」并选择文本对话模型；列表不可用时也可手填模型 ID。
 3. **查看效果**　在「净化前文透视」里点「AI 改写」。满意后再开启自动触发。
 
-支持阿里云百炼（Qwen）、DeepSeek、[火山方舟（豆包 Doubao）](https://docs.volcengine.com/docs/ark/chat-api?lang=zh)、MiniMax、QwenCloud、Kimi、智谱 / Z.AI（GLM）、Anthropic、Google AI Studio、Google Vertex AI、OpenAI、[xAI（Grok）](https://docs.grok.com/developers/model-capabilities/text/reasoning) 和自定义服务。请按密钥的签发平台选择模板，并使用开放平台的按量付费 API 凭据；订阅或编程会员凭据、登录令牌不等同于普通 API Key，部分不适用于自动改写。使用中转或自建服务时，选「自定义」并填写服务地址。
+支持阿里云百炼（Qwen）、DeepSeek、[火山方舟（豆包 Doubao）](https://docs.volcengine.com/docs/ark/chat-api?lang=zh)、MiniMax、QwenCloud、Kimi、智谱 / Z.AI（GLM）、Anthropic、Google AI Studio、Google Vertex AI、OpenAI、[xAI（Grok）](https://docs.grok.com/developers/model-capabilities/text/reasoning)。请按密钥的签发平台选择模板，并使用开放平台的按量付费 API 凭据。订阅或编程会员凭据、登录令牌不等同于普通 API Key，部分不适用于自动改写。
+
+「第三方」支持 [OpenRouter](https://openrouter.ai/docs/quickstart)。请保留完整模型 ID 和 `:free` 等后缀。其他中转或自建服务可选「自定义」并填写服务地址。
 
 豆包可填模型 ID 或 `ep-` 开头的方舟接入点 ID。请使用标准 API 密钥，标准接口会按量计费，不消耗 [Coding Plan](https://docs.volcengine.com/docs/ark/coding-plan-personal-ai-other-tools?lang=zh) 额度。
 

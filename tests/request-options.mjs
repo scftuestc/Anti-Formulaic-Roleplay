@@ -11,6 +11,7 @@ import { initAppContext } from '../src/host/appContext.js';
 import { defaultSettings, extensionName } from '../src/settings/defaults.js';
 import { ensureSettingsShape } from '../src/settings/migration.js';
 import { snapshotAiRequestSettings } from '../src/diagnostics/fields.js';
+import { aiProviders } from '../src/aiRewrite/providers.js';
 
 const connection = { enabled: true, baseUrl: 'https://fixture.invalid/v1', apiKey: 'fixture-key', model: 'fixture-model' };
 
@@ -696,11 +697,32 @@ test('Doubao resolves thinking conflicts, ignores fixed sampling and sends only 
     assert.equal(config('doubao-1-5-pro-32k-250115', 'low').custom_include_body.thinking, undefined);
 });
 
+test('OpenRouter keeps provider/model variants and applies only its own reasoning protocol', () => {
+    const ai = { providerId: 'openrouter', model: 'anthropic/claude-sonnet-4.5:free', apiKey: 'fixture', maxTokens: 2048,
+        additionalParameters: '{"reasoning":{"max_tokens":512,"enabled":true,"exclude":true},"reasoning_effort":"low","enable_thinking":true,"thinking_budget":128,"include_reasoning":true}' };
+    const config = patch => buildAiRewriteGenerateRawConfig('P', { ...ai, ...patch }).custom_api;
+    const api = config({ thinkingMode: 'xhigh' });
+    assert.equal(api.apiurl, 'https://openrouter.ai/api/v1');
+    assert.equal(api.model, ai.model);
+    assert.equal(api.max_tokens, 2048);
+    assert.deepEqual(api.custom_include_body, { response_format: { type: 'json_object' }, reasoning: { effort: 'xhigh', exclude: true } });
+    assert.equal(snapshotAiRequestSettings(api).thinkingMode, 'xhigh');
+    assert.equal(config({ thinkingMode: 'none' }).custom_include_body.reasoning.effort, 'none');
+    assert.equal(config({ thinkingMode: 'default' }).custom_include_body.reasoning.max_tokens, 512);
+    assert.equal(config({ thinkingMode: 'low', excludedParameters: 'reasoning' }).custom_include_body.reasoning, undefined);
+    assert.equal(config({ additionalParameters: '{"max_completion_tokens":2048}' }).max_tokens, undefined);
+    assert.equal(normalizeAiApiPresetEntry({ ...ai, baseUrl: 'https://openrouter.ai.invalid/api/v1' }).apiKey, '');
+    const models = ['openrouter/auto', 'openrouter/free', 'qwen/qwen3-32b:free', 'google/gemini-3-flash-preview', ai.model];
+    assert.deepEqual(normalizeAiModelOptions([...models, 'openai/text-embedding-3-small', 'openai/gpt-image-1',
+        'google/gemini-2.5-flash-image', 'bad id', 'https://other.invalid'], 'openrouter'), models);
+});
+
 test('official API connections reject recognizable subscription credentials without retargeting existing custom connections', t => {
     installRewriteHost(t, { luker: true });
-    for (const providerId of ['deepseek', 'openai', 'gemini', 'vertexai', 'anthropic', 'moonshot', 'minimax', 'bailian', 'qwencloud', 'zai', 'xai', 'volcengine']) {
+    for (const providerId of Object.keys(aiProviders).filter(id => id !== 'custom')) {
         const model = { gemini: 'gemini-flash', vertexai: 'gemini-flash', minimax: 'MiniMax-M4', moonshot: 'kimi-k3',
-            bailian: 'qwen-plus', qwencloud: 'qwen-plus', zai: 'glm-5.4', xai: 'grok-4.6', volcengine: 'doubao-seed-2-0-pro-260215' }[providerId] || 'model';
+            bailian: 'qwen-plus', qwencloud: 'qwen-plus', zai: 'glm-5.4', xai: 'grok-4.6', volcengine: 'doubao-seed-2-0-pro-260215',
+            openrouter: 'openrouter/auto' }[providerId] || 'model';
         for (const prefix of ['sk-sp-', 'sk-kimi-', 'sk-ant-oat01-', 'sk-cp-']) {
             if (prefix === 'sk-cp-' && providerId === 'minimax') continue;
             const apiKey = prefix + 'fixture';

@@ -426,10 +426,11 @@ test('DeepSeek options reset on provider changes, follow API presets and leave r
 test('provider picker keeps custom separate and groups each official provider by origin and name', t => {
     const { ui } = bindSavedSettings(t);
     const select = ui.field('#blai-ai-provider');
-    assert.deepEqual(select.children.map(node => node.label ?? node.text), ['自定义', '国内', '国外']);
+    assert.deepEqual(select.children.map(node => node.label ?? node.text), ['自定义', '国内', '国外', '第三方']);
     assert.deepEqual(select.children.slice(1).map(group => group.children.map(option => option.text)), [
         ['阿里云百炼（Qwen）', 'DeepSeek', '火山方舟（豆包 Doubao）', 'MiniMax', 'QwenCloud', '月之暗面（Kimi）', '智谱 / Z.AI（GLM）'],
         ['Anthropic', 'Google AI Studio', 'Google Vertex AI', 'OpenAI', 'xAI（Grok）'],
+        ['OpenRouter'],
     ]);
     assert.deepEqual(select.options.map(option => option.value).sort(), Object.keys(aiProviders).sort());
     for (const option of select.options) assert.equal(option.text, aiProviders[option.value].label);
@@ -671,6 +672,29 @@ test('both Google templates distinguish off, minimal and model-specific effort m
         assert.deepEqual(modes(), ['default', 'low', 'high']);
         ui.input('#blai-ai-model-manual', '', 'change');
     }
+});
+
+test('OpenRouter refreshes full model slugs on SillyTavern and preserves the selected variant in a preset', async t => {
+    const { host, settings } = installFakeHost();
+    const apiurl = 'https://openrouter.ai/api/v1';
+    const model = 'deepseek/deepseek-v4-flash:free';
+    const getModelList = t.mock.fn(async () => ['openai/text-embedding-3-small', model, 'openrouter/auto']);
+    installRewriteHost(t, { hasHelper: true }, host, { getModelList });
+    t.after(installGlobals({ prompt: () => 'router' }));
+    const ui = bindModelSettings(t);
+    await ui.input('#blai-ai-provider', 'openrouter', 'change');
+    assert.equal(ui.field('#blai-ai-base-url').readOnly, true);
+    ui.input('#blai-ai-api-key', 'fixture');
+    await ui.refresh();
+    assert.deepEqual(getModelList.mock.calls[0].arguments[0], { apiurl, key: 'fixture' });
+    assert.deepEqual(settings.aiRewrite.modelOptions, [model, 'openrouter/auto']);
+    assert.equal(settings.aiRewrite.model, '');
+    ui.input('#blai-ai-model', model, 'change');
+    ui.input('#blai-ai-thinking-mode', 'max', 'change');
+    await ui.click('#blai-ai-api-preset-new');
+    assert.equal(settings.aiRewrite.apiPresets.router.model, model);
+    assert.equal(settings.aiRewrite.apiPresets.router.thinkingMode, 'max');
+    assert.equal(settings.aiRewrite.apiPresets.router.providerId, 'openrouter');
 });
 
 test('Doubao accepts a manual endpoint ID and adjusts reasoning choices for known Seed models', async t => {

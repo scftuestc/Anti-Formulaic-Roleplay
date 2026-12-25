@@ -94,7 +94,16 @@ const internationalProviders = {
     },
 };
 
-export const aiProviderGroups = { 国内: domesticProviders, 国外: internationalProviders };
+// Luker's built-in gateway routes can use host credentials. Keep both discovery and generation on custom.
+const thirdPartyProviders = {
+    openrouter: {
+        id: 'openrouter', label: 'OpenRouter', apiName: 'OpenRouter API', baseUrl: 'https://openrouter.ai/api/v1',
+        protocol: 'OpenAI 兼容对话补全', jsonOutput: true, canGenerate: true,
+        credentialHint: '使用 OpenRouter API Key，保留完整模型 ID 和 :free 等后缀。',
+    },
+};
+
+export const aiProviderGroups = { 国内: domesticProviders, 国外: internationalProviders, 第三方: thirdPartyProviders };
 
 export const aiProviders = {
     custom: {
@@ -102,6 +111,7 @@ export const aiProviders = {
     },
     ...domesticProviders,
     ...internationalProviders,
+    ...thirdPartyProviders,
 };
 
 export function getAiProvider(providerId) {
@@ -123,6 +133,10 @@ export function normalizeAiModelId(providerId, model) {
 export function getAiProviderIssue(providerId, model) {
     const provider = getAiProvider(providerId);
     const id = normalizeAiModelId(providerId, model);
+    if (Object.hasOwn(thirdPartyProviders, provider.id) && id && (!/^[\w@~.-]+(?:\/[\w@~.-]+)+(?::[\w.-]+)*$/u.test(id)
+        || /(?:^|[/-])(?:embeddings?|rerank(?:er)?|tts|asr|image|video|flux|whisper|speech|realtime)(?:[.:-]|$)/iu.test(id))) {
+        return provider.label + ' 需要完整的文本对话模型 ID，请从该平台的模型列表选择。';
+    }
     if (providerId === 'volcengine' && id && !/^ep-[\w-]+$/iu.test(id)
         && (!/^doubao-[\w.-]+$/iu.test(id)
             || /-(?:embedding|reranker|seedream|seedance|seededit|seed3d|image|video|asr|tts|realtime|audio|speech)(?:-|$)/iu.test(id))) {
