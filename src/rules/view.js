@@ -82,6 +82,43 @@ export function applyRuleEnabledStateToDom(indexes, enabled) {
     syncRuleSummaryUI();
 }
 
+function renderRulePreviews(subRules, index, expanded = false) {
+    const visible = expanded ? subRules : subRules.slice(0, 1);
+    return visible.map((sub, subIndex) => {
+        const mode = sub.mode || 'text';
+        const source = getRuleSourcePreviewText(sub);
+        const ai = getRewriteMode(sub) === 'ai';
+        const replacements = sub.replacements || [];
+        const target = ai ? 'AI 运行时生成' : replacements.length === 1
+            ? formatReplacementCandidatePreview(replacements[0]) : formatReplacementPreview(replacements, mode);
+        const label = sub.enabled === false ? '已停用' : getRulePreviewTagText(mode);
+        return `
+            <button type="button" class="blai-home-rule-item${sub.enabled === false ? ' blai-is-disabled' : ''}"
+                data-index="${index}" data-sub-index="${subIndex}" title="${source} → ${target}">
+                <span class="blai-home-rule-badge">${label}</span>
+                <span class="blai-home-source-text">${source}</span>
+                <i class="fas fa-arrow-right blai-home-rule-arrow" aria-hidden="true"></i>
+                <span class="blai-home-target-text">${ai ? '<i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i> ' : ''}${target}</span>
+            </button>`;
+    }).join('');
+}
+
+export function toggleRulePreview(button) {
+    const $button = $(button);
+    const index = $button.data('index');
+    const subRules = getAppContext().extension_settings[extensionName].rules[index]?.subRules;
+    if (!subRules?.length) return;
+    const expanded = $button.attr('aria-expanded') !== 'true';
+    $button.attr('aria-expanded', String(expanded)).attr('title', expanded ? '收起预览' : '展开全部映射');
+    $('#blai-rule-preview-' + index).html(renderRulePreviews(subRules, index, expanded));
+}
+
+export function syncBatchSelectionUI(count) {
+    $('#blai-batch-count').text(`已选 ${count} 组`);
+    $('#blai-btn-batch-transfer').prop('disabled', count === 0);
+    $('#blai-btn-batch-delete').prop('disabled', count === 0);
+}
+
 export function renderTags() {
     const rules = syncRuleSummaryUI();
     const container = $('#blai-home-rule-grid');
@@ -91,46 +128,18 @@ export function renderTags() {
     const html = rules.map((r, i) => {
         const name = safeHtml(r.name) || `未命名合集 ${i + 1}`;
         const subRules = r.subRules || [];
-        const maxPreview = 3;
-
-        const subRulesHtml = subRules.slice(0, maxPreview).map((sub) => {
-            const mode = sub.mode || 'text';
-            const tagText = getRulePreviewTagText(mode);
-            const tPreview = getRuleSourcePreviewText(sub);
-            const rPreview = getRewriteMode(sub) === 'ai'
-                ? 'AI 运行时生成'
-                : formatReplacementPreview(sub.replacements || [], mode);
-            const subEnabled = sub.enabled !== false;
-            const rewriteBadge = getRewriteMode(sub) === 'ai'
-                ? '<span class="blai-home-rule-badge blai-mode-ai">AI 改写</span>'
-                : '';
-            return `
-                <div class="blai-home-rule-item ${subEnabled ? '' : 'blai-is-disabled'}">
-                    <div class="blai-home-rule-source">
-                        <div class="blai-home-rule-labels">
-                            <span class="blai-home-rule-badge blai-mode-${mode}">${tagText}</span>
-                            ${rewriteBadge}
-                        </div>
-                        <span class="blai-home-source-text">${tPreview}</span>
-                    </div>
-                    <i class="fas fa-arrow-right blai-home-rule-arrow" aria-hidden="true"></i>
-                    <div class="blai-home-rule-target">
-                        <span class="blai-home-preview-label">改写预览</span>
-                        <span class="blai-home-target-text">${rPreview}</span>
-                    </div>
-                </div>`;
-        }).join('');
-
-        const moreHtml = subRules.length > maxPreview
-            ? `<div class="blai-home-more-text">... 以及其他 ${subRules.length - maxPreview} 组映射</div>`
-            : '';
-        const bodyHtml = subRules.length > 0
-            ? `<div class="blai-home-card-body">${subRulesHtml}${moreHtml}</div>`
+        const countHtml = subRules.length > 1
+            ? `<button class="blai-home-card-count" type="button" data-index="${i}" aria-controls="blai-rule-preview-${i}" aria-expanded="false" title="展开全部映射">
+                    ${subRules.length} 条 <i class="fas fa-chevron-down" aria-hidden="true"></i>
+                </button>`
+            : `<span class="blai-home-card-count">${subRules.length} 条</span>`;
+        const bodyHtml = subRules.length
+            ? `<div class="blai-home-card-body" id="blai-rule-preview-${i}">${renderRulePreviews(subRules, i)}</div>`
             : '<div class="blai-home-card-empty">此合集暂无规则</div>';
 
         const isEnabled = r.enabled !== false;
         const riskIndicatorHtml = isRuleActivationWarningEnabled(r)
-            ? `<i class="fas fa-circle-exclamation blai-rule-risk-indicator blai-home-card-risk"
+            ? `<i class="fas fa-triangle-exclamation blai-rule-risk-indicator blai-home-card-risk"
                   data-index="${i}"
                   title="查看启用风险提示"
                   aria-label="查看高风险规则组提示"
@@ -140,7 +149,7 @@ export function renderTags() {
         const checkedAttr = isEnabled ? 'checked' : '';
 
         return `
-            <article class="blai-home-card ${!isEnabled ? 'blai-is-disabled' : ''}" data-index="${i}">
+            <article class="blai-home-card blai-home-section ${!isEnabled ? 'blai-is-disabled' : ''}" data-index="${i}">
                 <header class="blai-home-card-header">
                     <div class="blai-home-card-heading">
                         <label class="blai-batch-checkbox-label blai-home-selection-control" title="选择此规则合集">
@@ -150,14 +159,14 @@ export function renderTags() {
                         </label>
                         <label class="blai-home-enabled-control" title="启用或停用此规则组">
                             <input type="checkbox" class="blai-rule-toggle" data-index="${i}" ${checkedAttr}>
-                            <span class="blai-home-enabled-indicator" aria-hidden="true"></span>
+                            <span class="blai-switch-track" aria-hidden="true"><span></span></span>
                             <span class="blai-home-card-title">${name}</span>
-                            <span class="blai-home-card-count">${subRules.length} 条</span>
                         </label>
                     </div>
                     <div class="blai-home-card-actions">
                         ${riskIndicatorHtml}
-                        <button class="blai-rule-edit blai-home-card-menu" type="button" data-index="${i}" title="打开合集" aria-label="打开合集"><i class="fas fa-ellipsis-vertical" aria-hidden="true"></i></button>
+                        ${countHtml}
+                        <button class="blai-rule-edit blai-home-card-menu" type="button" data-index="${i}" title="编辑规则组" aria-label="编辑规则组 ${name}"><i class="fas fa-ellipsis-vertical" aria-hidden="true"></i></button>
                     </div>
                 </header>
                 ${bodyHtml}
@@ -165,5 +174,6 @@ export function renderTags() {
     }).join('');
 
     container.html(html || '<div class="blai-home-empty-state"><i class="fas fa-folder-open" aria-hidden="true"></i><strong>当前没有规则合集</strong><span>点击“添加”创建第一个合集</span></div>');
+    syncBatchSelectionUI(0);
     markRulesUiDirty(false);
 }

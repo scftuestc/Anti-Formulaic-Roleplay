@@ -10,7 +10,7 @@ import { confirmAction, showRiskInfoModal, showToast } from '../ui/notifications
 import { closeModal } from '../ui/modal.js';
 import { bindRuleBatchEvents } from './batch.js';
 import { bindRuleSearchEvents, clearRuleSearchEditFlow, openRuleSearchModal, renderRuleSearchModal } from './search.js';
-import { focusLatestRuleCard, renderTags } from './view.js';
+import { focusLatestRuleCard, renderTags, toggleRulePreview } from './view.js';
 import {
     applySubruleEnabledStateToDom,
     closeEditModal,
@@ -220,6 +220,17 @@ export function bindRuleEvents() {
         const warning = getRuleActivationWarning(rule);
         if (!isRuleActivationWarningEnabled(rule) || !warning) return;
         showRiskInfoModal(warning);
+    });
+    $(document).off('click', 'button.blai-home-card-count').on('click', 'button.blai-home-card-count', function() {
+        toggleRulePreview(this);
+    });
+    $(document).off('click', '.blai-home-rule-item').on('click', '.blai-home-rule-item', function() {
+        if ($('#blai-purifier-popup').hasClass('blai-is-batch-mode')) {
+            this.closest('.blai-home-card').querySelector('.batch-item-checkbox').click();
+            return;
+        }
+        openEditModal($(this).data('index'));
+        openSingleRuleModal($(this).data('sub-index'));
     });
     $(document).off('click', '.blai-rule-edit').on('click', '.blai-rule-edit', function() { openEditModal($(this).data('index')); });
 

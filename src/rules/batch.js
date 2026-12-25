@@ -7,7 +7,7 @@ import { buildPresetEntry, getCurrentPresetAiRewriteSettings, getPresetAiRewrite
 import { confirmAction, showRiskConfirmModal, showToast } from '../ui/notifications.js';
 import { safeHtml } from '../ui/html.js';
 import { closeModal, openModal } from '../ui/modal.js';
-import { applyRuleEnabledStateToDom, renderTags } from './view.js';
+import { applyRuleEnabledStateToDom, renderTags, syncBatchSelectionUI } from './view.js';
 
 function batchCheckboxes() {
     return document.querySelectorAll('#blai-home-rule-grid .batch-item-checkbox');
@@ -99,6 +99,9 @@ function runRuleTransfer(isMove) {
 export function bindRuleBatchEvents() {
     const { extension_settings, saveSettingsDebounced } = getAppContext();
 
+    const syncSelection = () => syncBatchSelectionUI(selectedRuleIndexes(extension_settings[extensionName].rules || []).length);
+    $(document).off('change', '.batch-item-checkbox').on('change', '.batch-item-checkbox', syncSelection);
+
     $(document).off('click', '#blai-rule-sort-toggle').on('click', '#blai-rule-sort-toggle', function(e) {
         e.preventDefault();
         const rules = extension_settings[extensionName].rules || [];
@@ -108,6 +111,7 @@ export function bindRuleBatchEvents() {
         saveSettingsDebounced();
         renderGroupChanges();
         for (const box of batchCheckboxes()) box.checked = checked.has(rules[box.dataset.index]);
+        syncSelection();
     });
 
     $(document).off('click', '#blai-batch-toggle').on('click', '#blai-batch-toggle', function() {
@@ -117,17 +121,22 @@ export function bindRuleBatchEvents() {
         $(this)
             .toggleClass('blai-active', isBatchMode)
             .attr('aria-expanded', String(isBatchMode));
+        $('#blai-batch-toggle span').text(isBatchMode ? '完成编辑' : '编辑分组');
         if (!isBatchMode) {
             for (const box of batchCheckboxes()) box.checked = false;
+            syncBatchSelectionUI(0);
         }
     });
 
     $(document).off('click', '#blai-btn-select-all').on('click', '#blai-btn-select-all', () => {
-        for (const box of batchCheckboxes()) box.checked = true;
+        const boxes = batchCheckboxes();
+        for (const box of boxes) box.checked = true;
+        syncBatchSelectionUI(boxes.length);
     });
 
     $(document).off('click', '#blai-btn-select-invert').on('click', '#blai-btn-select-invert', () => {
         for (const box of batchCheckboxes()) box.checked = !box.checked;
+        syncSelection();
     });
 
     $(document).off('click', '#blai-btn-batch-transfer').on('click', '#blai-btn-batch-transfer', () => {

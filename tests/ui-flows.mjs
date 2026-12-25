@@ -290,6 +290,54 @@ test('rule cards bind the live toolbar without retired single-group actions', t 
     }
 });
 
+test('group counts load escaped previews on demand and never toggle the group or save', t => {
+    const fixture = installFixture();
+    t.after(fixture.restore);
+    const { rules } = getAppContext().extension_settings[extensionName];
+    const [rule] = rules;
+    rule.subRules.push({ mode: 'regex', targets: ['<later>'], replacements: ['<value>'], enabled: false },
+        { targets: ['last'], rewriteMode: 'ai' });
+    rules.push({ name: 'Empty', subRules: [] });
+    bindRuleEvents();
+    renderTags();
+    const initial = $('#blai-home-rule-grid').html();
+    assert.equal(initial.match(/class="blai-home-rule-item/gu)?.length, 1);
+    assert.match(initial, /class="blai-rule-toggle"[^>]*>\s*<span class="blai-switch-track"/u);
+    assert.match(initial, /<button[^>]*class="blai-home-card-count"[^>]*aria-controls="blai-rule-preview-0"[^>]*aria-expanded="false"/u);
+    assert.doesNotMatch(initial, /later|<value>|aria-controls="blai-rule-preview-1"/u);
+    const count = 'button.blai-home-card-count';
+    $(count).data('index', 0).attr('aria-expanded', 'false');
+    fixture.click(count);
+    const body = $('#blai-rule-preview-0');
+    assert.equal($(count).attr('aria-expanded'), 'true');
+    assert.match(body.html(), /已停用[\s\S]*&lt;later&gt;[\s\S]*&lt;value&gt;[\s\S]*AI 运行时生成/u);
+    assert.doesNotMatch(body.html(), /<later>|<value>/u);
+    fixture.click(count);
+    assert.equal($(count).attr('aria-expanded'), 'false');
+    assert.doesNotMatch(body.html(), /later|last/u);
+    assert.equal($('#blai-home-rule-grid').html(), initial);
+    assert.equal(rule.enabled, undefined);
+    assert.equal(fixture.saves.length, 0);
+});
+
+test('a mapping preview edits the selected subrule through the existing group draft', t => {
+    const fixture = installFixture();
+    t.after(fixture.restore);
+    const [rule] = getAppContext().extension_settings[extensionName].rules;
+    rule.subRules.push({ targets: ['second'], replacements: ['example'], mode: 'simple' });
+    bindRuleEvents();
+    $('.blai-home-rule-item').data('index', 0).data('sub-index', 1);
+    fixture.click('.blai-home-rule-item');
+    assert.equal($('#blai-modal-sub-target').val(), 'second');
+    $('#blai-modal-sub-target').val('draft');
+    fixture.click('#blai-modal-sub-save');
+    assert.equal(isModalOpen('#blai-rule-edit-modal'), true);
+    assert.equal(fixture.saves.length, 0);
+    fixture.click('#blai-edit-cancel-x');
+    assert.deepEqual(rule.subRules[1].targets, ['second']);
+    assert.equal(fixture.saves.length, 0);
+});
+
 function installBatchFixture(t) {
     const fixture = installFixture();
     t.after(fixture.restore);
@@ -305,6 +353,44 @@ function installBatchFixture(t) {
     };
     return { ...fixture, settings, boxes, select };
 }
+
+test('clicking a mapping in batch mode selects its group without opening an editor', t => {
+    const { click, change, boxes, saves } = installBatchFixture(t);
+    $('#blai-purifier-popup')[0].classes.add('blai-is-batch-mode');
+    const row = $('.blai-home-rule-item')[0];
+    row.closest = selector => selector === '.blai-home-card' && {
+        querySelector: child => child === '.batch-item-checkbox' && boxes[1],
+    };
+    boxes[1].click = () => {
+        boxes[1].checked = !boxes[1].checked;
+        change('.batch-item-checkbox');
+    };
+    click('.blai-home-rule-item');
+    assert.equal($('#blai-batch-count').text(), '已选 1 组');
+    assert.equal(isModalOpen('#blai-rule-edit-modal'), false);
+    assert.equal(isModalOpen('#blai-subrule-edit-modal'), false);
+    click('#blai-batch-toggle');
+    assert.equal($('#blai-batch-count').text(), '已选 0 组');
+    assert.equal(boxes[1].checked, false);
+    assert.equal(saves.length, 0);
+});
+
+test('batch count and actions follow manual selection, inversion and reversal', t => {
+    const { click, boxes, change } = installBatchFixture(t);
+    click('#blai-btn-select-all');
+    assert.equal($('#blai-batch-count').text(), '已选 3 组');
+    boxes[0].checked = false;
+    change('.batch-item-checkbox');
+    assert.equal($('#blai-batch-count').text(), '已选 2 组');
+    click('#blai-rule-sort-toggle');
+    assert.equal($('#blai-batch-count').text(), '已选 2 组');
+    assert.equal($('#blai-btn-batch-delete').prop('disabled'), false);
+    click('#blai-btn-select-all');
+    click('#blai-btn-select-invert');
+    assert.equal($('#blai-batch-count').text(), '已选 0 组');
+    assert.equal($('#blai-btn-batch-delete').prop('disabled'), true);
+    assert.equal($('#blai-btn-batch-transfer').prop('disabled'), true);
+});
 
 test('reversing groups keeps the selection for batch copy and move without replacing target settings', t => {
     const { select, click, settings, boxes, saves } = installBatchFixture(t);
