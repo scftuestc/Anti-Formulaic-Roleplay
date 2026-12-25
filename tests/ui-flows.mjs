@@ -825,7 +825,7 @@ test('Deep Clean Escape clears initial selection but never stops a frozen run', 
     const fixture = installFixture();
     try {
         deepCleanRuntimeState.deepCleanPhase = 'initial-selection';
-        deepCleanRuntimeState.deepCleanSelection = { quickSelection: 'current-chat' };
+        deepCleanRuntimeState.deepCleanSelection = { chatKeys: ['chat'] };
         openDeepCleanInitialSelection({ onRequestClose: () => { cancelDeepCleanInitialSelection(); closeDeepCleanWorkspace(); } });
         assert.equal(document.activeElement.id, 'blai-deep-clean-workspace');
         for (const shiftKey of [false, true]) {

@@ -39,8 +39,6 @@ function makeSelection() {
             ],
             personas: [], worldBooks: [],
         },
-        quickSelection: '',
-        specifiedCharacterKeys: [],
         characterKeys: [], chatKeys: [], personaKeys: [], worldBookKeys: [],
         presetName: '', processingMode: 'program', programApplyPolicy: 'direct', messageAiScope: 'body',
     };
@@ -199,7 +197,10 @@ test('AI batch choices and previews follow the API and keep manual choices acros
 test('深度清理 uses the same name for the workspace, tour, ruleset and scan action', t => {
     const { content } = installViewFixture(t).render(makeSelection());
     assert.equal($('#blai-deep-clean-title').text(), '深度清理');
-    assert.match($('#blai-deep-clean-header-actions').html(), /aria-label="深度清理导览"/u);
+    assert.match($('#blai-deep-clean-header-actions').html(), /aria-label="取消并关闭"/u);
+    assert.match(content.html, /blai-deep-clean-panel/u);
+    assert.match(content.html, /id="blai-deep-clean-scan"[^>]*disabled/u);
+    assert.doesNotMatch(content.html, /快速选择|指定角色|酒馆全部|deep-clean-quick|deep-clean-specified|消息 AI 范围/u);
     assert.match(content.html, /aria-label="深度清理规则集"/u);
     assert.match(content.html, /开始深度清理/u);
 });
@@ -229,40 +230,35 @@ test('resource selection updates only the active list and preserves search', t =
     assert.equal(dom.content.htmlWrites, contentWrites);
 });
 
-test('specified character changes keep the active chat list and all counts in sync with the frozen scope', t => {
+test('manual chat selection preserves the filter without expanding the scope', t => {
     const fixture = installViewFixture(t);
-    const selection = { ...makeSelection(), quickSelection: 'specified-characters', presetName: 'p' };
+    const selection = { ...makeSelection(), presetName: 'p' };
     getAppContext().extension_settings[extensionName].presets = { p: { rules: [] } };
-    selection.inventory.personas.push({ personaKey: 'p1', characterKeys: ['char&b'] });
-    selection.inventory.worldBooks.push({ worldBookKey: 'w1', characterKeys: ['char&b'] });
-    const { content, list, summary, search, total } = fixture.render(selection, 'chat');
+    const { content, list, search, total } = fixture.render(selection, 'chat');
+    const scan = fixture.register('#blai-deep-clean-scan', 'button');
     const writes = content.htmlWrites;
     search.value = 'Beta';
-    const specified = fixture.register('.blai-deep-clean-specified-list');
-    const filter = fixture.register('#specified-search', 'input');
-    filter.setAttribute('data-deep-clean-search', 'specified-characters');
-    filter.value = 'Beta';
-    const choice = fixture.register('#specified-choice', 'input');
-    choice.setAttribute('data-deep-clean-value', 'char%26b');
+    const choice = fixture.register('#choice', 'input');
+    choice.setAttribute('data-deep-clean-resource', 'chat');
+    choice.setAttribute('data-deep-clean-value', 'char%26b%2Fchat%26b');
     bindDeepCleanEvents();
-    fixture.handlers.get('input:[data-deep-clean-search]').call(filter);
-    assert.match(specified.html, /Beta/u);
-    assert.doesNotMatch(specified.html, /Alpha/u);
-    assert.equal(list.htmlWrites, 0);
-    const change = fixture.handlers.get('change:[data-deep-clean-specified]');
+    assert.equal(fixture.handlers.has('click:[data-deep-clean-quick]'), false);
+    assert.equal(fixture.handlers.has('change:[data-deep-clean-specified]'), false);
+    const change = fixture.handlers.get('change:[data-deep-clean-resource]');
     choice.checked = true;
     change.call(choice);
     const input = freezeDeepCleanInput(selection);
     assert.deepEqual(input.chatKeys, ['char&b/chat&b']);
+    assert.deepEqual(input.characterKeys, []);
     assert.match(list.html, /data-deep-clean-value="char%26b%2Fchat%26b" checked/u);
     assert.doesNotMatch(list.html, /Alpha/u);
-    assert.match(summary.html, /已选择 <strong>1<\/strong>/u);
-    assert.match(total.html, /共选择 <strong>4<\/strong>/u);
-    for (const kind of ['character', 'chat', 'persona', 'world-book']) {
-        assert.equal($(`#blai-deep-clean-${kind}-tab span`).text(), '1');
-    }
+    assert.match(total.html, /共选择 <strong>1<\/strong>/u);
+    assert.equal($('#blai-deep-clean-chat-tab span').text(), '1');
+    assert.equal($('#blai-deep-clean-character-tab span').text(), '0');
+    assert.equal(scan.properties.disabled, false);
     choice.checked = false;
     change.call(choice);
+    assert.equal(scan.properties.disabled, true);
     assert.doesNotMatch(list.html, / checked/u);
     assert.match(total.html, /共选择 <strong>0<\/strong>/u);
     assert.equal(content.htmlWrites, writes);
@@ -280,13 +276,23 @@ test('refreshing the resource count preserves both search selection actions', t 
     const fixture = installViewFixture(t);
     const selection = makeSelection();
     const { content, panel, summary } = fixture.render(selection, 'chat');
-    const actions = fixture.register('.blai-deep-clean-resource-summary > span', 'span');
+    const actions = fixture.register('.blai-deep-clean-search-selection-actions', 'span');
     actions.parent = panel;
     assert.match(content.html, /data-deep-clean-search-selection-action="select"/u);
     assert.match(content.html, /data-deep-clean-search-selection-action="deselect"/u);
     selection.chatKeys = ['char-a/chat-a'];
     updateDeepCleanSelectionProjection(selection, { kind: 'chat' });
     assert.equal(actions.htmlWrites, 0);
+    assert.equal(actions.properties.hidden, true);
+    $('#blai-deep-clean-chat-search').val('Beta');
+    updateDeepCleanSelectionProjection(selection, { kind: 'chat', searchName: 'chats' });
+    assert.equal(actions.properties.hidden, false);
+    assert.match(summary.html, /匹配 1 项/u);
+    $('#blai-deep-clean-chat-search').val('nothing');
+    updateDeepCleanSelectionProjection(selection, { kind: 'chat', searchName: 'chats' });
+    assert.equal(actions.properties.hidden, true);
+    $('#blai-deep-clean-chat-search').val('');
+    updateDeepCleanSelectionProjection(selection, { kind: 'chat', searchName: 'chats' });
     assert.match(content.html, /<span data-deep-clean-resource-count>/u);
     assert.match(summary.html, /已选择 <strong>1<\/strong>/u);
 });

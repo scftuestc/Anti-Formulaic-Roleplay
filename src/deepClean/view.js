@@ -27,11 +27,11 @@ function deepCleanMatchesSearch(item, query) {
             .includes(normalizedQuery);
 }
 
-function renderDeepCleanChoice({ value, checked, title, detail, kind, source }) {
+function renderDeepCleanChoice({ value, checked, title, detail, kind }) {
     const encodedValue = encodeURIComponent(value);
     return `
         <label class="blai-deep-clean-choice">
-            <input type="checkbox" data-deep-clean-${source}="${kind}" data-deep-clean-value="${encodedValue}" ${checked ? 'checked' : ''}>
+            <input type="checkbox" data-deep-clean-resource="${kind}" data-deep-clean-value="${encodedValue}" ${checked ? 'checked' : ''}>
             <span class="blai-deep-clean-choice-copy">
                 <span class="blai-deep-clean-choice-title">${deepCleanSafeHtml(title)}</span>
                 ${detail ? `<span class="blai-deep-clean-choice-meta">${deepCleanSafeHtml(detail)}</span>` : ''}
@@ -40,9 +40,9 @@ function renderDeepCleanChoice({ value, checked, title, detail, kind, source }) 
     `;
 }
 
-function renderDeepCleanResourceList({ items, selectionKeys, keyName, detailFor, kind, source }) {
+function renderDeepCleanResourceList({ items, selectionKeys, keyName, detailFor, kind }) {
     const selectedKeys = new Set(selectionKeys);
-    const orderedItems = source === 'specified' ? items : [
+    const orderedItems = [
         ...items.filter((item) => selectedKeys.has(item[keyName])),
         ...items.filter((item) => !selectedKeys.has(item[keyName])),
     ];
@@ -53,20 +53,8 @@ function renderDeepCleanResourceList({ items, selectionKeys, keyName, detailFor,
             title: item.displayLabel,
             detail: detailFor(item),
             kind,
-            source,
         })).join('')
         : '<p class="blai-deep-clean-empty">没有匹配的资源。</p>';
-}
-
-function renderDeepCleanSpecifiedCharacters(selection, query = deepCleanSearchValue('specified-characters')) {
-    return renderDeepCleanResourceList({
-        items: selection.inventory.characters.filter((character) => deepCleanMatchesSearch(character, query)),
-        selectionKeys: selection.specifiedCharacterKeys,
-        keyName: 'characterKey',
-        detailFor: (character) => (character.hasEmbeddedWorldBook ? '包含角色内嵌世界书' : character.characterKey),
-        kind: 'character',
-        source: 'specified',
-    });
 }
 
 const deepCleanResourceTabs = ['character', 'chat', 'persona', 'world-book'];
@@ -77,7 +65,7 @@ function deepCleanActiveResourceTab() {
 }
 
 function deepCleanResourcePanelOptions(selection, kind) {
-    const characterNames = new Map(selection.inventory.characters.map((character) => [character.characterKey, character.displayLabel]));
+    const characterNames = new Map(kind === 'chat' ? selection.inventory.characters.map((character) => [character.characterKey, character.displayLabel]) : []);
     return {
         character: {
             title: '角色', items: selection.inventory.characters, selectionKeys: selection.characterKeys,
@@ -87,7 +75,7 @@ function deepCleanResourcePanelOptions(selection, kind) {
         chat: {
             title: '聊天分支', items: selection.inventory.chats, selectionKeys: selection.chatKeys,
             keyName: 'key', searchName: 'chats', hasCurrentSearchSelectionActions: true,
-            detailFor: (chat) => `${characterNames.get(chat.characterKey) || chat.characterKey} · ${chat.chatId}`,
+            detailFor: (chat) => characterNames.get(chat.characterKey) || chat.characterKey,
         },
         persona: {
             title: 'User 设定', items: selection.inventory.personas, selectionKeys: selection.personaKeys,
@@ -101,6 +89,10 @@ function deepCleanResourcePanelOptions(selection, kind) {
             detailFor: (worldBook) => worldBook.worldBookKey,
         },
     }[kind];
+}
+
+function resourceCount(selected, total, visible) {
+    return visible === total ? `已选择 <strong>${selected}</strong> 项 · 共 ${total} 项` : `匹配 ${visible} 项`;
 }
 
 function renderDeepCleanResourcePanel(options) {
@@ -120,9 +112,9 @@ function renderDeepCleanResourcePanel(options) {
                     <input id="blai-deep-clean-${kind}-search" class="blai-deep-clean-input" type="search" data-deep-clean-search="${searchName}" value="${deepCleanSafeHtml(query)}" placeholder="搜索${title}" aria-label="搜索${title}">
                 </div>
                 <div class="blai-deep-clean-resource-summary">
-                    <span data-deep-clean-resource-count>已选择 <strong>${selectionKeys.length}</strong> 项 · 共 ${items.length} 项</span>
+                    <span data-deep-clean-resource-count>${resourceCount(selectionKeys.length, items.length, visibleItems.length)}</span>
                     ${hasCurrentSearchSelectionActions ? `
-                    <span class="blai-deep-clean-search-selection-actions" aria-label="${title}当前搜索结果选择">
+                    <span class="blai-deep-clean-search-selection-actions" ${query.trim() && visibleItems.length ? '' : 'hidden'} aria-label="${title}当前搜索结果选择">
                         <button type="button" data-deep-clean-search-selection="${kind}" data-deep-clean-search-selection-action="select">选择当前结果</button>
                         <button type="button" data-deep-clean-search-selection="${kind}" data-deep-clean-search-selection-action="deselect">取消当前结果</button>
                     </span>
@@ -130,7 +122,7 @@ function renderDeepCleanResourcePanel(options) {
                 </div>
             </div>
             <div class="blai-deep-clean-resource-list" aria-label="${title}最终选择">
-                ${renderDeepCleanResourceList({ items: visibleItems, selectionKeys, keyName, detailFor, kind, source: 'resource' })}
+                ${renderDeepCleanResourceList({ items: visibleItems, selectionKeys, keyName, detailFor, kind })}
             </div>
         </section>
     `;
@@ -138,28 +130,22 @@ function renderDeepCleanResourcePanel(options) {
 
 export function updateDeepCleanSelectionProjection(selection, { kind = deepCleanActiveResourceTab(), searchName = null } = {}) {
     if (!selection) return;
-    if (searchName === 'specified-characters') {
-        $('.blai-deep-clean-specified-list').html(renderDeepCleanSpecifiedCharacters(selection));
-        return;
-    }
     const panel = $(`#blai-deep-clean-${kind}-panel`);
     if (!panel.length) return;
     const options = deepCleanResourcePanelOptions(selection, kind);
     const focusedValue = document.activeElement?.getAttribute('data-deep-clean-value');
     const focusedSource = document.activeElement?.getAttribute('data-deep-clean-resource');
     const query = deepCleanSearchValue(options.searchName);
-    panel.find('.blai-deep-clean-resource-list').html(renderDeepCleanResourceList({
-        ...options,
-        items: options.items.filter((item) => deepCleanMatchesSearch(item, query)),
-        kind,
-        source: 'resource',
-    }));
+    const items = options.items.filter(item => deepCleanMatchesSearch(item, query));
+    panel.find('.blai-deep-clean-resource-list').html(renderDeepCleanResourceList({ ...options, items, kind }));
+    panel.find('.blai-deep-clean-search-selection-actions').prop('hidden', !query.trim() || !items.length);
     if (focusedSource === kind && focusedValue !== null) {
         panel.find(`[data-deep-clean-value="${focusedValue}"]`).trigger('focus');
     }
+    panel.find('[data-deep-clean-resource-count]').html(resourceCount(options.selectionKeys.length, options.items.length, items.length));
     if (searchName) return;
-    panel.find('[data-deep-clean-resource-count]').html(`已选择 <strong>${options.selectionKeys.length}</strong> 项 · 共 ${options.items.length} 项`);
     const totalSelected = deepCleanResourceTabs.reduce((total, tab) => total + selection[`${tab === 'world-book' ? 'worldBook' : tab}Keys`].length, 0);
+    $('#blai-deep-clean-scan').prop('disabled', !totalSelected);
     $('#blai-deep-clean-final-title').next('p').html(`共选择 <strong>${totalSelected}</strong> 项`);
     for (const tab of deepCleanResourceTabs) {
         const count = selection[`${tab === 'world-book' ? 'worldBook' : tab}Keys`].length;
@@ -182,111 +168,92 @@ function renderAiBatchOption(selection, aiSettings) {
         </label>`;
 }
 
+function renderMode(selection, name, label, choices) {
+    return `<fieldset class="blai-deep-clean-option">
+        <legend>${label}</legend>
+        <div class="blai-deep-clean-option-choices">
+            ${choices.map(([value, text]) => `<label>
+                <input type="radio" name="blai-deep-clean-${name}" data-deep-clean-option="${name}" value="${value}" ${selection[name] === value ? 'checked' : ''}>
+                <span>${text}</span>
+            </label>`).join('')}
+        </div>
+    </fieldset>`;
+}
+
+function renderRunSettings(selection, settings, open) {
+    const program = selection.processingMode === 'program';
+    const direct = selection.programApplyPolicy === 'direct';
+    const scope = selection.messageAiScope === 'body' ? '仅正文' : '整条消息';
+    const mode = program ? `仅程序 · ${direct ? '直接应用' : '批改后应用'}` : `程序 + AI · ${scope}`;
+    return `<aside class="blai-deep-clean-panel blai-deep-clean-side">
+        <details id="blai-deep-clean-controls" class="blai-deep-clean-section" ${open ? 'open' : ''}>
+            <summary>
+                <span class="blai-deep-clean-panel-head">
+                    <span id="blai-deep-clean-options-title"><i class="fas fa-sliders" aria-hidden="true"></i>运行设置</span>
+                    <i class="fas fa-chevron-down" aria-hidden="true"></i>
+                </span>
+                <small><span id="blai-deep-clean-preset-summary">${deepCleanSafeHtml(selection.presetName)}</span> · ${mode}</small>
+            </summary>
+            <div class="blai-deep-clean-options">
+                <label class="blai-deep-clean-option"><span>深度清理规则集</span>
+                    <select class="blai-deep-clean-select" data-deep-clean-option="presetName" aria-label="深度清理规则集">
+                        ${Object.keys(settings.presets || {}).map(name => `<option value="${deepCleanSafeHtml(name)}" ${name === selection.presetName ? 'selected' : ''}>${deepCleanSafeHtml(name)}</option>`).join('')}
+                    </select>
+                </label>
+                ${renderMode(selection, 'processingMode', '处理模式', [['program', '仅程序'], ['program-ai', '程序 + AI']])}
+                ${program ? `
+                    ${renderMode(selection, 'programApplyPolicy', '应用方式', [['direct', '直接应用'], ['review', '批改后应用']])}
+                    <p class="blai-deep-clean-policy">${direct ? '确认扫描结果后按批保存，跳过审核。请先备份。' : '每批处理后进入审核，可调整结果。'}</p>
+                ` : `
+                    ${renderAiBatchOption(selection, settings.aiRewrite)}
+                    <fieldset class="blai-deep-clean-option"><legend>消息 AI 范围</legend>
+                        <div class="blai-deep-clean-option-choices" role="group" aria-label="消息 AI 范围">
+                            <button type="button" data-deep-clean-option-choice="messageAiScope" data-deep-clean-option-value="body" aria-pressed="${selection.messageAiScope === 'body'}">仅正文</button>
+                            <button type="button" data-deep-clean-option-choice="messageAiScope" data-deep-clean-option-value="whole-message" aria-pressed="${selection.messageAiScope === 'whole-message'}">整条消息</button>
+                        </div>
+                    </fieldset>`}
+                <p class="blai-deep-clean-note"><i class="fas fa-circle-info" aria-hidden="true"></i>仅本次运行生效，不更改全局设置。</p>
+            </div>
+        </details>
+    </aside>`;
+}
+
 export function renderDeepCleanInitialSelection(selection, settings = {}) {
     if (!selection) return;
-    const presets = settings.presets || {};
-    const { inventory } = selection;
-    const specifiedSearch = deepCleanSearchValue('specified-characters');
-    const presetNames = Object.keys(presets);
-    const currentChatUnavailable = inventory.current.groupChat || !inventory.current.chatKey;
-    const currentCharacterUnavailable = inventory.current.groupChat || !inventory.current.characterKey;
-    const isSpecified = selection.quickSelection === 'specified-characters';
     const workspace = $('#blai-deep-clean-workspace');
     const activeTab = deepCleanActiveResourceTab();
-    const controlsOpen = $('#blai-deep-clean-controls').prop('open') !== false;
-    const totalSelected = selection.characterKeys.length + selection.chatKeys.length + selection.personaKeys.length + selection.worldBookKeys.length;
-    const programModeSelected = selection.processingMode === 'program';
-    const programApplyPolicy = selection.programApplyPolicy === 'direct' ? 'direct' : 'review';
+    const controlsOpen = $('#blai-deep-clean-controls').prop('open') ?? (workspace[0].clientWidth > 705);
     const tabs = [
         ['character', '角色', selection.characterKeys.length],
         ['chat', '聊天分支', selection.chatKeys.length],
         ['persona', 'User 设定', selection.personaKeys.length],
         ['world-book', '世界书', selection.worldBookKeys.length],
     ];
-
+    const totalSelected = tabs.reduce((total, [, , count]) => total + count, 0);
     workspace.attr('data-deep-clean-active-resource', activeTab);
-    setDeepCleanWorkspaceHeader('', '深度清理', '初始选择', '', true);
+    const close = '<button id="blai-deep-clean-cancel" type="button" class="blai-global-icon-button" aria-label="取消并关闭"><i class="fas fa-xmark" aria-hidden="true"></i></button>';
+    setDeepCleanWorkspaceHeader('', '深度清理', '', close, true);
     $('#blai-deep-clean-content').removeAttr('data-deep-clean-progress-key').html(`
-        <div class="blai-deep-clean-selection">
-            <aside class="blai-deep-clean-side">
-                <details id="blai-deep-clean-controls" class="blai-deep-clean-controls" ${controlsOpen ? 'open' : ''}>
-                    <summary><span><i class="fas fa-sliders" aria-hidden="true"></i>快速选择与运行设置</span><i class="fas fa-chevron-right" aria-hidden="true"></i></summary>
-                    <div class="blai-deep-clean-side-inner">
-                <section class="blai-deep-clean-section" aria-labelledby="blai-deep-clean-quick-title">
-                    <h3 id="blai-deep-clean-quick-title">快速选择</h3>
-                    <p>${inventory.current.groupChat ? '当前是群聊，深度清理不纳入群聊。' : '快速选择只更新最终资源勾选。右侧列表始终是权威范围。'}</p>
-                    <div class="blai-deep-clean-quick-list">
-                        <button class="blai-deep-clean-quick ${selection.quickSelection === 'current-chat' ? 'is-active' : ''}" type="button" data-deep-clean-quick="current-chat" ${currentChatUnavailable ? 'disabled' : ''}><span>当前聊天</span><i class="fas fa-arrow-right" aria-hidden="true"></i></button>
-                        <button class="blai-deep-clean-quick ${selection.quickSelection === 'current-character' ? 'is-active' : ''}" type="button" data-deep-clean-quick="current-character" ${currentCharacterUnavailable ? 'disabled' : ''}><span>当前角色</span><i class="fas fa-arrow-right" aria-hidden="true"></i></button>
-                        <details class="blai-deep-clean-specified-picker" ${isSpecified ? 'open' : ''}>
-                            <summary class="blai-deep-clean-quick ${isSpecified ? 'is-active' : ''}" data-deep-clean-quick="specified-characters"><span>指定角色</span><i class="fas fa-arrow-right" aria-hidden="true"></i></summary>
-                            <div class="blai-deep-clean-specified">
-                                <div class="blai-deep-clean-search-field">
-                                    <i class="fas fa-magnifying-glass" aria-hidden="true"></i>
-                                    <input class="blai-deep-clean-input" type="search" data-deep-clean-search="specified-characters" value="${deepCleanSafeHtml(specifiedSearch)}" placeholder="搜索角色" aria-label="搜索指定角色">
-                                </div>
-                                <div class="blai-deep-clean-specified-list" aria-label="指定角色">
-                                    ${renderDeepCleanSpecifiedCharacters(selection, specifiedSearch)}
-                                </div>
-                            </div>
-                        </details>
-                        <button class="blai-deep-clean-quick ${selection.quickSelection === 'all-tavern' ? 'is-active' : ''}" type="button" data-deep-clean-quick="all-tavern"><span>酒馆全部</span><i class="fas fa-arrow-right" aria-hidden="true"></i></button>
-                    </div>
-                    <button class="blai-deep-clean-clear" type="button" data-deep-clean-quick="">清空最终选择</button>
-                </section>
-                <section class="blai-deep-clean-section" aria-labelledby="blai-deep-clean-options-title">
-                    <h3 id="blai-deep-clean-options-title">运行设置</h3>
-                    <p>这些选项只属于当前运行，不会改变全局插件设置。</p>
-                    <div class="blai-deep-clean-options">
-                        <label class="blai-deep-clean-option"><span>深度清理规则集</span><select class="blai-deep-clean-select" data-deep-clean-option="presetName" aria-label="深度清理规则集">${presetNames.map((name) => `<option value="${deepCleanSafeHtml(name)}" ${name === selection.presetName ? 'selected' : ''}>${deepCleanSafeHtml(name)}</option>`).join('')}</select></label>
-                        <fieldset class="blai-deep-clean-option">
-                            <legend>处理模式</legend>
-                            <div class="blai-deep-clean-mode-options" aria-label="深度清理处理模式">
-                                <label class="blai-deep-clean-mode-option">
-                                    <input type="radio" name="blai-deep-clean-processing-mode" data-deep-clean-option="processingMode" value="program" ${programModeSelected ? 'checked' : ''}>
-                                    <span class="blai-deep-clean-mode-copy"><strong>仅程序</strong></span>
-                                </label>
-                                ${programModeSelected ? `
-                                    <div class="blai-deep-clean-program-policy" aria-label="仅程序应用方式">
-                                        <label class="blai-deep-clean-mode-option">
-                                            <input type="radio" name="blai-deep-clean-program-apply-policy" data-deep-clean-option="programApplyPolicy" value="direct" ${programApplyPolicy === 'direct' ? 'checked' : ''}>
-                                            <span class="blai-deep-clean-mode-copy"><strong>直接应用</strong><small>按批处理并直接保存，不进入批改</small></span>
-                                        </label>
-                                        <label class="blai-deep-clean-mode-option">
-                                            <input type="radio" name="blai-deep-clean-program-apply-policy" data-deep-clean-option="programApplyPolicy" value="review" ${programApplyPolicy === 'review' ? 'checked' : ''}>
-                                            <span class="blai-deep-clean-mode-copy"><strong>批改后应用</strong><small>每批处理后进入批改，可调整结果</small></span>
-                                        </label>
-                                    </div>
-                                ` : ''}
-                                <label class="blai-deep-clean-mode-option">
-                                    <input type="radio" name="blai-deep-clean-processing-mode" data-deep-clean-option="processingMode" value="program-ai" ${selection.processingMode === 'program-ai' ? 'checked' : ''}>
-                                    <span class="blai-deep-clean-mode-copy"><strong>程序 + AI</strong></span>
-                                </label>
-                            </div>
-                        </fieldset>
-                        ${programModeSelected ? '' : renderAiBatchOption(selection, settings.aiRewrite)}
-                        <fieldset class="blai-deep-clean-option"><legend>消息 AI 范围</legend><div class="blai-deep-clean-option-choices" role="group" aria-label="消息 AI 范围"><button type="button" data-deep-clean-option-choice="messageAiScope" data-deep-clean-option-value="body" aria-pressed="${selection.messageAiScope === 'body'}">仅正文</button><button type="button" data-deep-clean-option-choice="messageAiScope" data-deep-clean-option-value="whole-message" aria-pressed="${selection.messageAiScope === 'whole-message'}">整条消息</button></div></fieldset>
-                    </div>
-                </section>
-                    </div>
-                </details>
-            </aside>
-            <main class="blai-deep-clean-main">
-                <header class="blai-deep-clean-resource-header">
-                    <div><h3 id="blai-deep-clean-final-title">选择资源</h3><p>共选择 <strong>${totalSelected}</strong> 项</p></div>
+        <div class="blai-deep-clean-page blai-deep-clean-selection">
+            <div class="blai-deep-clean-selection-body">
+                ${renderRunSettings(selection, settings, controlsOpen)}
+                <main class="blai-deep-clean-panel blai-deep-clean-main">
+                    <header class="blai-deep-clean-panel-head">
+                        <h2 id="blai-deep-clean-final-title"><i class="fas fa-folder-open" aria-hidden="true"></i>选择资源</h2>
+                        <p aria-live="polite">共选择 <strong>${totalSelected}</strong> 项</p>
+                    </header>
                     <div class="blai-deep-clean-resource-tabs" role="tablist" aria-label="资源类型">
                         ${tabs.map(([kind, label, count]) => `<button id="blai-deep-clean-${kind}-tab" type="button" role="tab" data-deep-clean-resource-tab="${kind}" aria-controls="blai-deep-clean-${kind}-panel" aria-selected="${activeTab === kind}">${label}<span>${count}</span></button>`).join('')}
                     </div>
-                </header>
-                <div class="blai-deep-clean-resource-workspace">
-                        ${renderDeepCleanResourcePanel({ ...deepCleanResourcePanelOptions(selection, activeTab), kind: activeTab })}
-                    <p class="blai-deep-clean-shujuku-note">Shujuku 跟随所选聊天分支，不单独建立处理范围或单元格选择；冻结时只读回放 Shujuku V1 / V2 数据并读取有效业务单元格。</p>
-                </div>
-                <footer class="blai-deep-clean-selection-actions">
-                    <button id="blai-deep-clean-close" class="blai-deep-clean-secondary-action" type="button">取消并关闭</button>
-                    <button id="blai-deep-clean-scan" class="blai-deep-clean-primary-action" type="button">开始深度清理<i class="fas fa-arrow-right" aria-hidden="true"></i></button>
-                </footer>
-            </main>
+                    ${renderDeepCleanResourcePanel({ ...deepCleanResourcePanelOptions(selection, activeTab), kind: activeTab })}
+                    ${activeTab === 'chat' ? `<p class="blai-deep-clean-note"><i class="fas fa-database" aria-hidden="true"></i>${selection.inventory.current.groupChat ? '不纳入群聊。' : ''}Shujuku 随所选聊天分支一起处理，无需单独选择。</p>` : ''}
+                </main>
+            </div>
+            <footer class="blai-deep-clean-selection-actions">
+                <p><i class="fas fa-shield-halved" aria-hidden="true"></i>先扫描所选资源，确认前不会写入数据。</p>
+                <button id="blai-deep-clean-close" class="blai-deep-clean-secondary-action" type="button">取消并关闭</button>
+                <button id="blai-deep-clean-scan" class="blai-deep-clean-primary-action" type="button" ${totalSelected ? '' : 'disabled'}>开始深度清理<i class="fas fa-arrow-right" aria-hidden="true"></i></button>
+            </footer>
         </div>
     `);
     offerDeepCleanTourFirstUse();

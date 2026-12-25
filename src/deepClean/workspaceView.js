@@ -15,10 +15,8 @@ export function setDeepCleanWorkspaceHeader(eyebrow, title, description, actionH
     $('#blai-deep-clean-workspace .blai-deep-clean-eyebrow').text(eyebrow).prop('hidden', !eyebrow);
     $('#blai-deep-clean-title').text(title).prop('hidden', !title);
     $('#blai-deep-clean-description').text(description).prop('hidden', !description);
-    const tourHelp = showTourHelp
-        ? '<button id="blai-deep-clean-tour-help" type="button" class="blai-deep-clean-header-stop" title="深度清理导览" aria-label="深度清理导览"><i class="fas fa-question" aria-hidden="true"></i></button>'
-        : '';
-    $('#blai-deep-clean-header-actions').html(`${tourHelp}${actionHtml}`);
+    $('#blai-deep-clean-tour-help').prop('hidden', !showTourHelp);
+    $('#blai-deep-clean-header-actions').html(actionHtml);
 }
 
 export function openDeepCleanInitialSelection(options = {}) {

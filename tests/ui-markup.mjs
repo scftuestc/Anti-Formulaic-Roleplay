@@ -136,6 +136,14 @@ test('every modal card declares an accessible labelled dialog', () => {
     }
 });
 
+test('deep clean uses the shared workspace header and theme switch', () => {
+    const workspace = markup.split('id="blai-deep-clean-workspace"')[1].split('id="blai-deep-clean-content"')[0];
+    assert.match(workspace, /blai-global-header/u);
+    assert.match(workspace, /blai-theme-button/u);
+    assert.match(workspace, /id="blai-deep-clean-tour-help"/u);
+    assert.match(css, /\.blai-deep-clean-panel/u);
+});
+
 test('diagnostics reuses the app header, theme and responsive section surfaces', () => {
     const workspace = markup.split('id="blai-diagnostics-workspace"')[1].split('id="blai-diagnostics-workspace-content"')[0];
     assert.match(workspace, /blai-global-header/u);

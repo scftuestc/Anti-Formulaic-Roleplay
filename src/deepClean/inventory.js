@@ -1,5 +1,5 @@
 /** Reads the selectable Deep Clean resource inventory; selection and session ownership remain elsewhere. */
-import { getDeepCleanHostOwnershipSnapshot, getSillyTavernContextSnapshot } from '../host/context.js';
+import { getSillyTavernContextSnapshot } from '../host/context.js';
 import { isLukerHost } from '../integrations/luker.js';
 import { requestHeaders } from './apply/io.js';
 
@@ -8,10 +8,6 @@ const chatDirectoryBatchSize = 3;
 
 function characterKeyOf(character) {
     return typeof character?.avatar === 'string' ? character.avatar : '';
-}
-
-function characterFileKey(characterKey) {
-    return characterKey.replace(/\.[^/.]+$/, '');
 }
 
 function currentCharacterOf(context) {
@@ -72,40 +68,9 @@ function indexResources(keys, keyName, labels) {
         resources.set(key, {
             [keyName]: key,
             displayLabel: String(labels?.[key] || key),
-            characterKeys: new Set(),
-            chatKeys: new Set(),
         });
     }
-    return resources;
-}
-
-function resourceList(resources) {
-    return Array.from(resources.values(), (resource) => ({
-        ...resource,
-        characterKeys: [...resource.characterKeys],
-        chatKeys: [...resource.chatKeys],
-    }));
-}
-
-function addRelation(resource, characterKey, key) {
-    if (!resource) return;
-    resource.characterKeys.add(characterKey);
-    if (key) resource.chatKeys.add(key);
-}
-
-function indexPersonaConnections(personas, descriptions) {
-    const byCharacter = new Map();
-    for (const [key, persona] of personas) {
-        const connections = descriptions[key]?.connections;
-        if (!Array.isArray(connections)) continue;
-        for (const connection of connections) {
-            if (connection?.type !== 'character') continue;
-            const id = connection.id;
-            if (!byCharacter.has(id)) byCharacter.set(id, new Set());
-            byCharacter.get(id).add(persona);
-        }
-    }
-    return byCharacter;
+    return [...resources.values()];
 }
 
 function hasEmbeddedCharacterWorldBook(character) {
@@ -121,16 +86,12 @@ export async function loadDeepCleanResourceInventory(options = {}) {
     const fetchImpl = options.fetchImpl ?? globalThis.fetch?.bind(globalThis);
     if (typeof fetchImpl !== 'function') throw new Error('Deep Clean index fetch is unavailable');
 
-    const hostOwnership = getDeepCleanHostOwnershipSnapshot();
-    const worldInfoState = Object.hasOwn(options, 'worldInfoState')
-        ? options.worldInfoState
-        : hostOwnership.worldInfoState;
-    const sources = new Map();
+    const sources = new Set();
     const characters = [];
     for (const character of Array.isArray(context.characters) ? context.characters : []) {
         const characterKey = characterKeyOf(character);
         if (!characterKey || sources.has(characterKey)) continue;
-        sources.set(characterKey, character);
+        sources.add(characterKey);
         characters.push({
             characterKey,
             displayLabel: String(character.name || characterKey),
@@ -142,39 +103,15 @@ export async function loadDeepCleanResourceInventory(options = {}) {
         throw new Error('Deep Clean World Book index is unavailable');
     }
     const worldBooks = indexResources(context.getWorldInfoNames(), 'worldBookKey');
-    const extraBooks = new Map();
-    for (const lore of worldInfoState?.charLore ?? []) {
-        if (lore && !extraBooks.has(lore.name)) extraBooks.set(lore.name, lore.extraBooks);
-    }
-    const powerUser = context.powerUserSettings ?? {};
     options.signal?.throwIfAborted();
     const personaKeys = options.skipPersonas ? [] : await loadPersonaKeys(context, fetchImpl, options.signal);
     options.signal?.throwIfAborted();
-    const personas = indexResources(personaKeys, 'personaKey', powerUser.personas);
-    const connections = indexPersonaConnections(personas, powerUser.persona_descriptions ?? {});
+    const personas = indexResources(personaKeys, 'personaKey', context.powerUserSettings?.personas);
 
     const chats = new Map();
-    function addChat(characterKey, chatId, metadata, live = false) {
+    function addChat(characterKey, chatId) {
         const key = chatKey(characterKey, chatId);
-        if (!live && chats.has(key)) return;
-        chats.set(key, { key, characterKey, chatId, displayLabel: chatId });
-        addRelation(personas.get(metadata?.persona), characterKey, key);
-        addRelation(worldBooks.get(metadata?.world_info), characterKey, key);
-    }
-
-    function indexCharacter(characterKey, chatMetadataList) {
-        const source = sources.get(characterKey);
-        addRelation(worldBooks.get(source.data?.extensions?.world), characterKey);
-        const additionalBooks = extraBooks.get(characterFileKey(characterKey));
-        if (Array.isArray(additionalBooks)) {
-            for (const book of additionalBooks) addRelation(worldBooks.get(book), characterKey);
-        }
-        for (const persona of connections.get(characterKey) ?? []) addRelation(persona, characterKey);
-
-        for (const metadata of chatMetadataList) {
-            const chatId = chatIdOf(metadata);
-            if (chatId) addChat(characterKey, chatId, metadata.chat_metadata);
-        }
+        if (!chats.has(key)) chats.set(key, { key, characterKey, chatId, displayLabel: chatId });
     }
 
     const controller = new AbortController();
@@ -186,7 +123,12 @@ export async function loadDeepCleanResourceInventory(options = {}) {
             const directories = await Promise.all(batch.map(({ characterKey }) =>
                 loadCharacterChats(context, fetchImpl, characterKey, controller.signal)));
             controller.signal.throwIfAborted();
-            batch.forEach(({ characterKey }, index) => indexCharacter(characterKey, directories[index]));
+            batch.forEach(({ characterKey }, index) => {
+                for (const metadata of directories[index]) {
+                    const chatId = chatIdOf(metadata);
+                    if (chatId) addChat(characterKey, chatId);
+                }
+            });
         }
     } catch (error) {
         controller.abort();
@@ -201,20 +143,13 @@ export async function loadDeepCleanResourceInventory(options = {}) {
     const currentChatKey = currentCharacterKey && currentChatId
         ? chatKey(currentCharacterKey, currentChatId)
         : '';
-    if (currentChatKey) {
-        // Live metadata can add relations even when the saved chat already exists.
-        addChat(currentCharacterKey, currentChatId, context.chatMetadata, true);
-        const currentPersonaIdentity = Object.hasOwn(options, 'currentPersonaIdentity')
-            ? String(options.currentPersonaIdentity || '')
-            : String(hostOwnership.currentPersonaIdentity || '');
-        addRelation(personas.get(currentPersonaIdentity), currentCharacterKey, currentChatKey);
-    }
+    if (currentChatKey) addChat(currentCharacterKey, currentChatId);
 
     return {
         current: { groupChat, characterKey: currentCharacterKey, chatKey: currentChatKey },
         characters,
         chats: [...chats.values()],
-        personas: resourceList(personas),
-        worldBooks: resourceList(worldBooks),
+        personas,
+        worldBooks,
     };
 }

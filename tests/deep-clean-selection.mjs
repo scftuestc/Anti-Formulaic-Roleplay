@@ -5,9 +5,9 @@ import { installGlobals } from './helpers/globals.mjs';
 import { installFakeHost, makeSettings } from './helpers/host.mjs';
 import { deepCleanRuntimeState } from '../src/deepClean/state.js';
 import {
-    cancelDeepCleanInitialSelection, chooseDeepCleanQuickSelection, getDeepCleanInitialSelection,
+    cancelDeepCleanInitialSelection, getDeepCleanInitialSelection,
     requestDeepCleanStop, runDeepCleanScan, setDeepCleanFinalSelection, setDeepCleanLocalOption,
-    setDeepCleanSpecifiedCharacters, startDeepCleanRun,
+    startDeepCleanRun,
 } from '../src/deepClean/lifecycle.js';
 
 function selectionHost(t, settings = makeSettings({ presets: { fixture: { rules: [] } } }), context = {}) {
@@ -32,8 +32,10 @@ function selectionHost(t, settings = makeSettings({ presets: { fixture: { rules:
 test('Deep Clean freezes the validated selection before reading the first resource', async (t) => {
     const paths = selectionHost(t);
     const selection = await startDeepCleanRun();
-    chooseDeepCleanQuickSelection('specified-characters');
-    setDeepCleanSpecifiedCharacters(['fixture.png', 'missing', 'fixture.png']);
+    assert.deepEqual(selection.characterKeys, []);
+    assert.equal('quickSelection' in selection, false);
+    assert.equal('specifiedCharacterKeys' in selection, false);
+    setDeepCleanFinalSelection('character', ['fixture.png', 'missing', 'fixture.png']);
     assert.deepEqual(selection.characterKeys, ['fixture.png']);
     setDeepCleanLocalOption('programApplyPolicy', 'review');
     const pending = runDeepCleanScan();
@@ -68,7 +70,7 @@ test('a new DeepSeek connection selects stable batching without exposing credent
     assert.equal(settings.aiRewrite.preferStableBatch, true);
 });
 
-test('protected personas cannot be selected through all, linked or manual selection', async t => {
+test('protected personas cannot be selected from the resource list', async t => {
     const settings = makeSettings({ protectPersonaDescription: true, presets: { fixture: { rules: [] } } });
     const paths = selectionHost(t, settings, {
         characterId: 0,
@@ -83,8 +85,7 @@ test('protected personas cannot be selected through all, linked or manual select
     const selection = await startDeepCleanRun();
     assert.equal(selection.protectPersonaDescription, true);
     assert.deepEqual(selection.inventory.personas, []);
-    assert.deepEqual(chooseDeepCleanQuickSelection('all-tavern').personaKeys, []);
-    assert.deepEqual(chooseDeepCleanQuickSelection('current-character').personaKeys, []);
+    setDeepCleanFinalSelection('character', ['fixture.png']);
     assert.deepEqual(selection.characterKeys, ['fixture.png']);
     assert.deepEqual(setDeepCleanFinalSelection('persona', ['p1']).personaKeys, []);
     assert.deepEqual(paths, ['/api/characters/chats']);
@@ -104,9 +105,10 @@ for (const [protect, skip] of [[true, true], [false, true], [true, false], [fals
             ],
         };
         globalThis.fetch = async path => ({ ok: true, json: async () => replies[path] });
-        await startDeepCleanRun();
-        const selection = chooseDeepCleanQuickSelection('all-tavern');
-        setDeepCleanFinalSelection('character', []);
+        const selection = await startDeepCleanRun();
+        setDeepCleanFinalSelection('chat', [selection.inventory.chats[0].key]);
+        assert.deepEqual(selection.personaKeys, []);
+        setDeepCleanFinalSelection('persona', ['p1']);
         assert.deepEqual(selection.personaKeys, ['p1']);
         settings.protectPersonaDescription = protect;
         settings.skipUserMessages = skip;

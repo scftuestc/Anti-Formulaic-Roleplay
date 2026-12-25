@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { loadDeepCleanResourceInventory } from '../src/deepClean/inventory.js';
 import {
-    cancelDeepCleanInitialSelection, chooseDeepCleanQuickSelection, freezeDeepCleanInput,
-    setDeepCleanFinalSelection, setDeepCleanSpecifiedCharacters,
+    cancelDeepCleanInitialSelection, freezeDeepCleanInput,
+    setDeepCleanFinalSelection,
 } from '../src/deepClean/selection.js';
 import { deepCleanRuntimeState } from '../src/deepClean/state.js';
 import { installFakeHost } from './helpers/host.mjs';
@@ -11,7 +11,7 @@ import { installFakeHost } from './helpers/host.mjs';
 function beginSelection(t, inventory) {
     installFakeHost({ settings: { presets: { p: {} } } });
     deepCleanRuntimeState.deepCleanPhase = 'initial-selection';
-    deepCleanRuntimeState.deepCleanSelection = { inventory, presetName: 'p', specifiedCharacterKeys: [] };
+    deepCleanRuntimeState.deepCleanSelection = { inventory, presetName: 'p', characterKeys: [], chatKeys: [], personaKeys: [], worldBookKeys: [] };
     t.after(cancelDeepCleanInitialSelection);
 }
 
@@ -21,7 +21,7 @@ test('bulk selection and freeze read the chat directory linearly and keep the fi
     const chats = keys.map(chatId => ({ get key() { reads++; return chatId; }, characterKey: 'a', chatId }));
     chats.push({ key: '0', characterKey: 'other', chatId: 'duplicate' });
     beginSelection(t, { characters: [], chats, personas: [], worldBooks: [] });
-    const selection = chooseDeepCleanQuickSelection('all-tavern');
+    const selection = setDeepCleanFinalSelection('chat', keys);
     assert.deepEqual(selection.chatKeys, keys);
     reads = 0;
     const reversed = keys.reverse();
@@ -37,36 +37,17 @@ test('bulk selection and freeze read the chat directory linearly and keep the fi
     assert.throws(() => freezeDeepCleanInput(selection), /Chat no longer exists: 0/);
 });
 
-test('specified characters expand once in request order and current chat adds its own links last', t => {
-    let reads = 0;
-    const names = Array.from({ length: 80 }, (_, i) => String(i));
-    const chats = names.map(name => ({ get characterKey() { reads++; return name; }, key: name + 'a' }));
-    chats.push({ characterKey: '1', key: '1b' });
-    const links = [
-        { characterKeys: ['0'], chatKeys: ['1b'] },
-        { characterKeys: ['1', '0'], chatKeys: [] },
-        { characterKeys: ['1'], chatKeys: ['1b'] },
-    ];
+test('selecting characters leaves independent resource lists untouched', t => {
     beginSelection(t, {
-        characters: names.map(characterKey => ({ characterKey })), chats,
-        personas: links.map((link, i) => ({ ...link, personaKey: 'p' + i })),
-        worldBooks: links.map((link, i) => ({ ...link, worldBookKey: 'w' + i })),
-        current: { characterKey: '1', chatKey: '1b' },
+        characters: [{ characterKey: 'a' }, { characterKey: 'b' }],
+        chats: [{ key: 'a1', characterKey: 'a' }], personas: [], worldBooks: [],
     });
-    const selection = chooseDeepCleanQuickSelection('specified-characters');
-    setDeepCleanSpecifiedCharacters(['1', 'bad', 1, ...names, '0']);
-    assert.deepEqual(selection.characterKeys, ['1', '0', ...names.slice(2)]);
-    assert.deepEqual(selection.chatKeys, ['1a', '1b', '0a', ...names.slice(2).map(name => name + 'a')]);
-    assert.deepEqual(selection.personaKeys, ['p1', 'p2', 'p0']);
-    assert.deepEqual(selection.worldBookKeys, ['w1', 'w2', 'w0']);
-    assert.ok(reads <= chats.length * 2, `expansion read ${reads} owners`);
-    chooseDeepCleanQuickSelection('current-character');
-    assert.deepEqual(selection.chatKeys, ['1a', '1b']);
-    assert.deepEqual(selection.personaKeys, ['p1', 'p2']);
-    chooseDeepCleanQuickSelection('current-chat');
-    assert.deepEqual(selection.chatKeys, ['1b']);
-    assert.deepEqual(selection.personaKeys, ['p1', 'p2', 'p0']);
-    assert.deepEqual(selection.worldBookKeys, ['w1', 'w2', 'w0']);
+    const selection = setDeepCleanFinalSelection('character', ['b', 'a', 'a', 'bad']);
+    assert.deepEqual(selection.characterKeys, ['b', 'a']);
+    assert.deepEqual(selection.chatKeys, []);
+    setDeepCleanFinalSelection('chat', ['a1']);
+    setDeepCleanFinalSelection('character', []);
+    assert.deepEqual(selection.chatKeys, ['a1']);
 });
 
 function inventoryOptions(context, personas, chats) {
@@ -85,7 +66,7 @@ function inventoryOptions(context, personas, chats) {
     };
 }
 
-test('inventory preserves first occurrences, host order and live chat relations across repeated keys', async () => {
+test('inventory preserves first occurrences, host order and live chat identity across repeated keys', async () => {
     const calls = [];
     const options = inventoryOptions({
         characters: [
@@ -112,12 +93,7 @@ test('inventory preserves first occurrences, host order and live chat relations 
             { file_name: key === 'a.png' ? 'third.jsonl' : 'other.JSONL', chat_metadata: { persona: 'missing', world_info: 'missing' } }, {},
         ];
     });
-    const result = await loadDeepCleanResourceInventory({
-        ...options, currentPersonaIdentity: 'current',
-        worldInfoState: { charLore: [
-            { name: 'b', extraBooks: ['primary', 'extra', 'extra'] }, { name: 'b', extraBooks: ['live-book'] },
-        ] },
-    });
+    const result = await loadDeepCleanResourceInventory(options);
     const b = 'b.png\0same';
     const a = 'a.png\0same';
     assert.deepEqual(calls, ['b.png', 'a.png']);
@@ -128,16 +104,14 @@ test('inventory preserves first occurrences, host order and live chat relations 
     ]);
     assert.deepEqual(result.chats.map(chat => chat.key), [b, 'b.png\0other', a, 'a.png\0third']);
     assert.deepEqual(result.personas, [
-        { personaKey: 'linked', displayLabel: 'Linked', characterKeys: calls, chatKeys: [b, a] },
-        { personaKey: 'live', displayLabel: 'live', characterKeys: ['b.png'], chatKeys: [b] },
-        { personaKey: 'current', displayLabel: 'current', characterKeys: ['b.png'], chatKeys: [b] },
+        { personaKey: 'linked', displayLabel: 'Linked' },
+        { personaKey: 'live', displayLabel: 'live' },
+        { personaKey: 'current', displayLabel: 'current' },
     ]);
-    assert.deepEqual(result.worldBooks.map(book => [book.worldBookKey, book.characterKeys, book.chatKeys]), [
-        ['extra', ['b.png'], []], ['primary', calls, [b, a]], ['live-book', ['b.png'], [b]],
-    ]);
+    assert.deepEqual(result.worldBooks.map(book => book.worldBookKey), ['extra', 'primary', 'live-book']);
 });
 
-test('inventory reads each persona connection once even with many characters and chats', async () => {
+test('inventory skips unused persona connections even with many characters and chats', async () => {
     let reads = 0;
     const characters = Array.from({ length: 40 }, (_, index) => ({ avatar: index + '.png' }));
     const connection = { type: 'character', get id() { reads++; return '39.png'; } };
@@ -145,10 +119,10 @@ test('inventory reads each persona connection once even with many characters and
         characters, characterId: 0, chatId: 'unsaved',
         powerUserSettings: { persona_descriptions: { p: { connections: [connection] } } },
     }, ['p'], () => Array.from({ length: 50 }, (_, index) => ({ file_id: String(index) }))));
-    assert.deepEqual(result.personas[0].characterKeys, ['39.png']);
+    assert.equal(result.personas[0].personaKey, 'p');
     assert.equal(result.chats.length, 2001);
     assert.equal(result.chats.at(-1).key, '0.png\0unsaved');
-    assert.equal(reads, 1);
+    assert.equal(reads, 0);
 });
 
 function pendingCatalog() {
@@ -174,7 +148,7 @@ test('chat directories load in bounded groups and merge in host order even after
     const result = await inventory;
     const keys = characters.map(item => item.avatar);
     assert.deepEqual(result.chats.map(item => item.key), keys.flatMap(key => [key + '\0one', key + '\0two']));
-    assert.deepEqual(result.personas[0].characterKeys, keys);
+    assert.equal(result.personas[0].personaKey, 'p');
 });
 
 test('a failed chat directory aborts its peers, keeps the original error and never starts the next group', async () => {

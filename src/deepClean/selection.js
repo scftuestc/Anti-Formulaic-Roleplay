@@ -15,54 +15,6 @@ function validKeys(keys, items, property) {
     return [...new Set(keys)].filter(key => typeof key === 'string' && available.has(key));
 }
 
-// Group in inventory order, then expand in the user's character order.
-function linkedKeys(items, property, characterKeys, chatKey) {
-    const byCharacter = new Map(characterKeys.map(key => [key, []]));
-    const chatLinks = [];
-    for (const item of items) {
-        const key = item[property];
-        if (!key) continue;
-        for (const owner of item.characterKeys ?? [item.characterKey]) {
-            byCharacter.get(owner)?.push(key);
-        }
-        if (chatKey && item.chatKeys.includes(chatKey)) chatLinks.push(key);
-    }
-    const keys = new Set();
-    for (const group of byCharacter.values()) {
-        for (const key of group) keys.add(key);
-    }
-    for (const key of chatLinks) keys.add(key);
-    return [...keys];
-}
-
-function selectedResourceKeys(inventory, quickSelection, specifiedCharacterKeys) {
-    const { characters, chats, personas, worldBooks, current } = inventory;
-    if (quickSelection === 'all-tavern') {
-        const allKeys = (items, property) => [...new Set(items.map(item => item[property]).filter(Boolean))];
-        return {
-            characterKeys: allKeys(characters, 'characterKey'),
-            chatKeys: allKeys(chats, 'key'),
-            personaKeys: allKeys(personas, 'personaKey'),
-            worldBookKeys: allKeys(worldBooks, 'worldBookKey'),
-        };
-    }
-
-    const chat = quickSelection === 'current-chat' && chats.find(item => item.key === current.chatKey);
-    let characterKeys = [];
-    if (chat || quickSelection === 'current-character') {
-        characterKeys = validKeys([chat ? chat.characterKey : current.characterKey], characters, 'characterKey');
-    } else if (quickSelection === 'specified-characters') {
-        characterKeys = specifiedCharacterKeys;
-    }
-    if (!chat && !characterKeys.length) return { characterKeys: [], chatKeys: [], personaKeys: [], worldBookKeys: [] };
-    return {
-        characterKeys: [...characterKeys],
-        chatKeys: chat ? [chat.key] : linkedKeys(chats, 'key', characterKeys),
-        personaKeys: linkedKeys(personas, 'personaKey', characterKeys, chat?.key),
-        worldBookKeys: linkedKeys(worldBooks, 'worldBookKey', characterKeys, chat?.key),
-    };
-}
-
 export async function startDeepCleanRun() {
     deepCleanRuntimeState.deepCleanInitialController?.abort();
     const controller = new AbortController();
@@ -86,14 +38,12 @@ export async function startDeepCleanRun() {
     deepCleanRuntimeState.deepCleanSelection = {
         inventory,
         protectPersonaDescription,
-        quickSelection: '',
-        specifiedCharacterKeys: [],
         presetName,
         processingMode: 'program',
         aiBatchMode: resolveDeepCleanAiBatchMode({ aiConnection: settings.aiRewrite }),
         programApplyPolicy: 'direct',
         messageAiScope: 'body',
-        ...selectedResourceKeys(inventory, '', []),
+        characterKeys: [], chatKeys: [], personaKeys: [], worldBookKeys: [],
     };
     logger.info('[深度清理] initial-selection');
     return deepCleanRuntimeState.deepCleanSelection;
@@ -112,32 +62,6 @@ export function cancelDeepCleanInitialSelection() {
     deepCleanRuntimeState.deepCleanSelection = null;
     deepCleanRuntimeState.deepCleanPhase = null;
     return true;
-}
-
-export function chooseDeepCleanQuickSelection(quickSelection) {
-    const selection = getDeepCleanInitialSelection();
-    if (!selection) return null;
-    selection.quickSelection = quickSelection;
-    Object.assign(selection, selectedResourceKeys(
-        selection.inventory,
-        selection.quickSelection,
-        selection.specifiedCharacterKeys,
-    ));
-    return selection;
-}
-
-export function setDeepCleanSpecifiedCharacters(characterKeys) {
-    const selection = getDeepCleanInitialSelection();
-    if (!selection) return null;
-    selection.specifiedCharacterKeys = validKeys(characterKeys, selection.inventory.characters, 'characterKey');
-    if (selection.quickSelection === 'specified-characters') {
-        Object.assign(selection, selectedResourceKeys(
-            selection.inventory,
-            selection.quickSelection,
-            selection.specifiedCharacterKeys,
-        ));
-    }
-    return selection;
 }
 
 export function setDeepCleanFinalSelection(kind, keys) {

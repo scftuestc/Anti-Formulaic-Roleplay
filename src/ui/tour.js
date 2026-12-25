@@ -52,10 +52,6 @@ function deepCleanLaunchTourTarget() {
     return document.querySelector('#blai-deep-clean-btn')?.closest('.blai-clean-danger-content');
 }
 
-function deepCleanQuickSelectionTourTarget() {
-    return document.querySelector('#blai-deep-clean-quick-title')?.closest('.blai-deep-clean-section');
-}
-
 function deepCleanFinalSelectionTourTarget() {
     return document.querySelector('#blai-deep-clean-final-title')?.closest('.blai-deep-clean-main');
 }
@@ -129,8 +125,7 @@ const mainSteps = [
 
 const deepCleanSteps = [
     { title: '深度清理的两种处理路径', body: '深度清理可以只运行程序规则，也可以在程序处理后继续执行 AI 改写和人工审查。', centered: true, extra: '<div class="blai-tour-paths"><div><strong>程序处理</strong><span>基础净化规则集 → 仅程序 → 直接应用 → 扫描确认 → 处理并保存</span><small>执行确定性的程序规则，例如格式整理、标签处理和固定替换。扫描确认后，处理结果会按批直接写入对应资源。</small></div><div><strong>程序 + AI</strong><span>创作类规则集 → 程序 + AI → 扫描 → 处理 → 审查 → 选择 / 手工修改 → 正式应用</span><small>程序处理后继续进行 AI 改写，并进入审查界面。审查中可以选择不同结果或直接修改最终文本。</small></div></div>' },
-    { title: '快速选择处理对象', body: '当前聊天、当前角色、指定角色和酒馆全部只是帮你快速建立处理范围。\n\n选择后，相关的角色、聊天分支、User 设定和世界书会反映到右侧资源列表。\n\n快速选择不是最终处理范围。', target: deepCleanQuickSelectionTourTarget },
-    { title: '右侧才是最终处理范围', body: '右侧资源列表中的最终勾选才是深度清理真正会处理的内容。\n\n快速选择之后，你仍然可以手动增加或取消角色、聊天分支、User 设定和世界书。\n\n开始扫描时会冻结这里的最终选择。', target: deepCleanFinalSelectionTourTarget },
+    { title: '选择资源', body: '在角色、聊天分支、User 设定和世界书中分别勾选。勾选角色不会自动选中聊天分支、人设或外部世界书。\n\n角色内嵌世界书随角色处理，Shujuku 随聊天分支处理。开始扫描前请核对各类数量。', target: deepCleanFinalSelectionTourTarget },
     { title: '深度清理规则集', body: '深度清理使用所选规则集已保存的规则和提示词。生成参数来自 AI 页面，切换规则集不会改变本次批量档位。\n\n选择「程序 + AI」后，可在请求批量下方核对本次参数。', target: deepCleanPresetTourTarget },
     { title: '处理模式与应用方式', body: '「仅程序」只执行程序规则。\n\n在仅程序模式下：\n\n「直接应用」会在扫描确认后处理并按批保存结果；\n\n「批改后应用」会先生成审查结果，再由审查界面确认最终内容。\n\n「程序 + AI」会在程序处理后继续执行 AI 改写，并进入审查流程。\n\n「消息 AI 范围」只影响 AI 对聊天消息读取和处理的范围。', target: deepCleanOptionsTourTarget },
     { title: '扫描', body: '点击「开始深度清理」后，AI八股智能替换 会冻结当前资源选择并扫描受影响内容。\n\n扫描阶段不会写入角色、聊天、User 设定、世界书或 Shujuku。\n\n扫描结果会显示命中数量和受影响范围。\n\n「仅程序 + 直接应用」在扫描结果确认后进入处理，并从处理阶段开始按批保存。\n\n需要审查的模式会在处理后进入审查界面。', target: '#blai-deep-clean-scan' },

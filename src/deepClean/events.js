@@ -6,7 +6,6 @@ import { logger } from '../log.js';
 import { showToast } from '../ui/notifications.js';
 import { formatDeepCleanError } from './workspaceView.js';
 import {
-    chooseDeepCleanQuickSelection,
     cancelDeepCleanInitialSelection,
     getDeepCleanInitialSelection,
     getDeepCleanLookaheadProgress,
@@ -14,7 +13,6 @@ import {
     requestDeepCleanStop,
     setDeepCleanFinalSelection,
     setDeepCleanLocalOption,
-    setDeepCleanSpecifiedCharacters,
     runDeepCleanProgramProcessing,
     runDeepCleanScan,
     runDeepCleanApply,
@@ -106,7 +104,8 @@ $(document).off('click', '#blai-deep-clean-btn').on('click', '#blai-deep-clean-b
     }
 });
 
-$(document).off('click', '#blai-deep-clean-close').on('click', '#blai-deep-clean-close', () => {
+const closeSelector = '#blai-deep-clean-close, #blai-deep-clean-cancel';
+$(document).off('click', closeSelector).on('click', closeSelector, () => {
     cancelDeepCleanInitialSelection();
     closeDeepCleanWorkspace();
 });
@@ -237,43 +236,11 @@ $(document).off('click', '#blai-deep-clean-apply').on('click', '#blai-deep-clean
     }
 });
 
-$(document).off('click', '[data-deep-clean-quick]').on('click', '[data-deep-clean-quick]', function() {
-    const quickSelection = String($(this).attr('data-deep-clean-quick') || '');
-    const selection = getDeepCleanInitialSelection();
-    if (quickSelection === 'specified-characters' && selection?.quickSelection === quickSelection) return;
-    const nextSelection = chooseDeepCleanQuickSelection(quickSelection);
-    const preferredTab = quickSelection === 'current-chat'
-        ? 'chat'
-        : (quickSelection === 'current-character' || quickSelection === 'specified-characters' || quickSelection === 'all-tavern'
-            ? 'character'
-            : null);
-    if (preferredTab) {
-        const searchByTab = {
-            character: 'characters',
-            chat: 'chats',
-        };
-        $('#blai-deep-clean-workspace').attr('data-deep-clean-active-resource', preferredTab);
-        $(`[data-deep-clean-search="${searchByTab[preferredTab] || ''}"]`).val('');
-    }
-    renderDeepCleanSelection(nextSelection);
-});
-
 $(document).off('click', '[data-deep-clean-resource-tab]').on('click', '[data-deep-clean-resource-tab]', function() {
     const activeTab = String($(this).attr('data-deep-clean-resource-tab') || 'character');
     $('#blai-deep-clean-workspace').attr('data-deep-clean-active-resource', activeTab);
     renderDeepCleanSelection();
-});
-
-$(document).off('change', '[data-deep-clean-specified]').on('change', '[data-deep-clean-specified]', function() {
-    const selection = getDeepCleanInitialSelection();
-    if (!selection) return;
-    const characterKey = decodeURIComponent(String($(this).attr('data-deep-clean-value') || ''));
-    const next = this.checked
-        ? (selection.specifiedCharacterKeys.includes(characterKey)
-            ? selection.specifiedCharacterKeys
-            : [...selection.specifiedCharacterKeys, characterKey])
-        : selection.specifiedCharacterKeys.filter((item) => item !== characterKey);
-    updateDeepCleanSelectionProjection(setDeepCleanSpecifiedCharacters(next));
+    $('[data-deep-clean-resource-tab][aria-selected="true"]').trigger('focus');
 });
 
 $(document).off('change', '[data-deep-clean-resource]').on('change', '[data-deep-clean-resource]', function() {
@@ -307,8 +274,10 @@ $(document).off('change', '[data-deep-clean-option]').on('change', '[data-deep-c
     const option = String($(this).attr('data-deep-clean-option') || '');
     const selection = setDeepCleanLocalOption(option, $(this).val());
     if (!selection) return;
+    if (option === 'presetName') $('#blai-deep-clean-preset-summary').text(selection.presetName);
     if (option === 'processingMode' || option === 'programApplyPolicy') {
         renderDeepCleanSelection(selection);
+        $(`[data-deep-clean-option="${option}"]:checked`).trigger('focus');
     }
 });
 
@@ -317,16 +286,14 @@ $(document).off('click', '[data-deep-clean-option-choice]').on('click', '[data-d
         String($(this).attr('data-deep-clean-option-choice') || ''),
         String($(this).attr('data-deep-clean-option-value') || ''),
     );
-    if (selection) renderDeepCleanSelection(selection);
+    if (!selection) return;
+    renderDeepCleanSelection(selection);
+    $('[data-deep-clean-option-choice][aria-pressed="true"]').trigger('focus');
 });
 
 $(document).off('input', '[data-deep-clean-search]').on('input', '[data-deep-clean-search]', function() {
     const searchName = String($(this).attr('data-deep-clean-search') || '');
     const selection = getDeepCleanInitialSelection();
-    if (searchName === 'specified-characters') {
-        updateDeepCleanSelectionProjection(selection, { searchName });
-        return;
-    }
     const kind = String($(this).closest('[data-deep-clean-resource-panel]').attr('data-deep-clean-resource-panel') || '');
     updateDeepCleanSelectionProjection(selection, { kind, searchName });
 });

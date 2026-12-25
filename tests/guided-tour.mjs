@@ -101,8 +101,8 @@ function installFixture({ firstUse = false, back } = {}) {
     const presetTarget = new FakeElement('select', 'deep-clean-preset');
     presetTarget.closest = () => controls;
     elements.set(presetTarget.id, presetTarget);
-    const quickTarget = new FakeElement('h3', 'blai-deep-clean-quick-title');
-    elements.set(quickTarget.id, quickTarget);
+    const listTarget = new FakeElement('h3', 'blai-deep-clean-final-title');
+    elements.set(listTarget.id, listTarget);
     const navigation = new FakeElement('nav');
     const launcher = new FakeElement('button', 'blai-deep-clean-tour-help');
     elements.set(launcher.id, launcher);
@@ -117,8 +117,7 @@ function installFixture({ firstUse = false, back } = {}) {
                 const target = elements.get('deep-clean-preset');
                 return target?.isConnected ? target : null;
             }
-            if (selector === '#blai-deep-clean-quick-title') return quickTarget.isConnected ? quickTarget : null;
-            if (selector === '#blai-deep-clean-final-title') return { closest: () => new FakeElement() };
+            if (selector === '#blai-deep-clean-final-title') return listTarget.isConnected ? listTarget : null;
             if (selector === '#blai-deep-clean-options-title') return { closest: () => new FakeElement() };
             if (selector === '#blai-deep-clean-scan') return new FakeElement();
             return null;
@@ -192,7 +191,7 @@ function installFixture({ firstUse = false, back } = {}) {
                 if (event.stopped) break;
             }
         },
-        removeMissingTarget() { quickTarget.remove(); },
+        removeMissingTarget() { listTarget.remove(); },
         advanceTour() {
             const layer = elements.get('blai-tour-layer');
             layer.listeners.get('click')({ target: layer.card.nextButton });
@@ -216,6 +215,7 @@ test('guided tour copy explains the built-in ruleset, save scope and Difference 
     assert.match(source, /条数.*展开.*映射.*保存合集/u);
     assert.match(source, /净化前文透视/u);
     assert.match(source, /深度清理规则集/u);
+    assert.doesNotMatch(source, /快速选择|酒馆全部|deep-clean-quick/u);
     assert.doesNotMatch(source, /规则集覆盖|全部跟随 API/u);
     assert.doesNotMatch(source, /展开「规则集提示词」/u);
     assert.match(source, /改写设置.*启用改写.*API 连接.*刷新/u);

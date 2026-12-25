@@ -37,8 +37,6 @@ export {
     startDeepCleanRun,
     getDeepCleanInitialSelection,
     cancelDeepCleanInitialSelection,
-    chooseDeepCleanQuickSelection,
-    setDeepCleanSpecifiedCharacters,
     setDeepCleanFinalSelection,
     setDeepCleanLocalOption,
 } from './selection.js';
