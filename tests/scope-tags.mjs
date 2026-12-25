@@ -250,6 +250,30 @@ test('Deep Clean body projection keeps outer protection across XML segments and 
     assert.equal(requestItems[0].sourceSegments[target.segmentIndex].start + target.relativeStart, originalText.indexOf('X'));
 });
 
+test('Deep Clean binds only projected matches after program edits, deletions and XML cropping', async () => {
+    const input = {
+        processingMode: 'program-ai', messageAiScope: 'body',
+        preset: { rules: [{ subRules: [
+            { targets: ['前'], replacements: ['前缀'] },
+            { targets: ['旧'], replacements: ['新词'] },
+            { targets: ['删'], replacements: [] },
+            { targets: ['旧', '删'], rewriteMode: 'ai', aiPromptTemplate: '审阅目标' },
+        ] }], aiRewrite: { promptTemplate: '{{annotatedSource}}' } },
+    };
+    const contentItems = ['外部<content>前旧删。</content>', '外部<content>旧。</content>']
+        .map(originalText => ({ kind: 'assistant-swipe', aiEligible: true, programEligible: true, originalText }));
+    const scan = await scanDeepCleanContentItems(input, contentItems);
+    const programProposedResults = processDeepCleanProgramCandidates(input, contentItems, scan);
+    const run = { input, contentItems, programProposedResults };
+    const [request] = planDeepCleanAiRequests(run).requests;
+    const { prompt } = renderDeepCleanAiRequest(run, request);
+    assert.deepEqual(JSON.parse(prompt.match(/<rewrite_matches>(.*?)<\/rewrite_matches>/u)?.[1] ?? 'null'), {
+        'item-0-hit-1': { r1: [[2, 4, '新词']] },
+        'item-1-hit-1': { r1: [[0, 2, '新词']] },
+    });
+    assert.doesNotMatch(prompt, /外部|旧/u);
+});
+
 test('cleanse-inside preserves nested delimiters and projects changed lengths onto the original ranges', () => {
     const source = 'a<keep>aa<note>aa</note>aa</keep>a';
     const { dataProcessors } = compileProcessors([{ subRules: [{ targets: ['aa', 'note'], replacements: ['b'] }] }]);

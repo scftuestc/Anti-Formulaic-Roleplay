@@ -110,7 +110,7 @@ node --test tests/persistence.mjs
 | [event-bindings.mjs](../tests/event-bindings.mjs) | 废弃绑定移除，保留提示词保存、Enter 导入、Difference 退出与主窗口重置 |
 | [ui-motion.mjs](../tests/ui-motion.mjs) | `prefers-reduced-motion` |
 | [boot-guard.mjs](../tests/boot-guard.mjs) | 启动失败重试、并发与重复启动拦截、迁移独立导入、启动时不清理旧脚本 |
-| [ai-prompt.mjs](../tests/ai-prompt.mjs) | 事实保护与局部改写优先级、普通与多条目输出约束、占位符字面量、示例 ID 和多条目绑定、协议 9 和 10 基础版与附加约束版分别迁移、自定义保留 |
+| [ai-prompt.mjs](../tests/ai-prompt.mjs) | 事实保护与局部改写优先级、命中位置去重与重叠、重试目标隔离、长片段与转义、普通与多条目输出约束、占位符字面量、示例 ID 和多条目绑定、协议 9 和 10 基础版与附加约束版分别迁移、自定义保留 |
 | [removed-features.mjs](../tests/removed-features.mjs) | 单一诊断入口、无版本检查/反馈、已删除模块保持不存在 |
 | [display-notification-identity.mjs](../tests/display-notification-identity.mjs) | 延迟显示通知复核聊天、消息、Swipe、正文及生成身份，异步失败后只释放一次 |
 | [composer-button.mjs](../tests/composer-button.mjs) | 双宿主原生按钮、表单延迟挂载与外层容器重建、重复节点与卸载、最近助手消息选择、助手延迟就绪后的手动改写、挂载失败保护、旧脚本清理后刷新与切换开关 |

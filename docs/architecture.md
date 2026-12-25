@@ -107,7 +107,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/aiRewrite/targets.js` | 自动与手动改写候选、冻结消息与分支身份、确认及查询活动目标 | `buildAiRewriteTaskCheck`、`validateAiRewriteMessageTarget`、`hasInvalidAiRewriteTarget` |
 | `src/aiRewrite/task.js` | 采集配置和编辑标记，核对能力、身份、正文与手动尾部 | `snapshotAiRewriteTaskSettings`、`getAiConfigIssue`、`getTaskFreshnessIssue`、`resolveManualProgramTail` |
 | `src/aiRewrite/matching.js` | AI 规则编译、XML 范围、变量/注释/代码保护、命中与句子目标 | `collectAiMatches`、`buildRewriteItems`、`resolveRewriteTrackedRanges` |
-| `src/aiRewrite/planning.js` | 上下文窗口与 `locked_context`。规则表只收集非空改写要求，不附带本地候选和回退值。仅展开模板占位符，规则和原文按字面插入，示例用首个真实 ID 并列全量 ID | `collectPromptProtectedRanges`、`groupRewriteItemsByPrompt`、`renderPrompt`、`renderMultiItemPromptPure` |
+| `src/aiRewrite/planning.js` | 上下文窗口与 `locked_context`。规则表只收集非空改写要求，不附带本地候选和回退值。按目标和规则生成 `rewrite_matches`，仅展开模板占位符，示例用首个真实 ID 并列全量 ID | `collectPromptProtectedRanges`、`groupRewriteItemsByPrompt`、`renderPrompt`、`renderMultiItemPromptPure` |
 | `src/aiRewrite/commentProtection.js` | 匹配、提示词和写回共用的注释区间及遮蔽逻辑 | `collectXmlCommentRanges`、`maskXmlCommentRanges` |
 | `src/aiRewrite/status.js` | 进度关闭只隐藏，终止仅针对当前任务。Luker 卡片更新保留最小化状态与位置 | `showAiRewriteProgress`、`notifyAiRewriteStatus`、`clearAiRewriteStatusToast` |
 | `src/aiRewrite/execution.js` | 普通消息分组、超时、取消、边界纠正。重试保留已成功组，跳过协议错误 | `executeAiRewriteRequests`、`cancelActiveAiRewriteRequest` |
@@ -263,6 +263,8 @@ index.js（唯一直接导入宿主模块的组合根）
 - Luker 自动续写中间轮的 `suppressEmit` 限制该轮末帧只做预览。续写沿用同一消息和 Swipe，换用新的生成会话与流式处理器。末轮以宿主拼接的完整正文为准，随后收到的 `MESSAGE_RECEIVED` 不重复净化（P-01）。
 
 ### 3. 自动 AI 改写
+
+普通请求、边界纠正与深度清理按本次目标重建命中表，独立于保存的提示词模板。每条位置相对目标正文，使用从零开始、左闭右开的 UTF-16 区间。相同规则同一位置去重，重叠和重复出现分别保留。超过 80 个 UTF-16 单元只列区间。深度清理按程序替换后的文字和位置绑定，已删除的命中不提供指令，回退仍使用完整正文上的投影坐标。命中表计入请求预算，不改变响应或写回边界。
 
 `GENERATION_STARTED` 时 `handleAiRewriteGenerationStarted` 清理旧任务。流式生成可在 XML 范围闭合时通过 `maybeNotifyAiRewriteReadyFromStreamingText` 提前调度。没有提前请求时（含非流式），`markAiRewriteFinalCleanseReady` 在终稿事件上检查任务并尝试调度。
 

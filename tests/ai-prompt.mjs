@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import { renderMultiItemPromptPure, renderPromptPure } from '../src/aiRewrite/planning.js';
+import { buildRewriteItems, collectAiMatches } from '../src/aiRewrite/matching.js';
 import { installFakeHost } from './helpers/host.mjs';
 import { buildBuiltinPresetPrompt, builtinPresetName } from '../src/presets/builtin.js';
 import { withBuiltinPresetConstraints } from '../src/presets/builtinPrompt.js';
@@ -101,6 +102,44 @@ test('the default prompt renders rules, annotated source and the response guard'
     const later = renderPromptPure('原文', [{ ...item, id: 'hit-21' }], settings, aiSettings);
     assert.ok(later.includes('{"hit-21":"改写结果"}'));
     assert.ok(!later.includes('"hit-1"'));
+});
+
+test('prompt bindings retain distinct positions, overlaps and rule ids without repeating equal hits', () => {
+    const text = '<content>🌱重复又重复。重复。</content>';
+    const settings = { ...defaultSettings, rules: [{ subRules: [
+        { rewriteMode: 'ai', targets: ['重复', '重复'], aiPromptTemplate: '审阅词语' },
+        { rewriteMode: 'ai', targets: ['重复又'], aiPromptTemplate: '审阅短语' },
+        { rewriteMode: 'ai', targets: ['又'], aiPromptTemplate: ' ' },
+    ] }] };
+    const matches = collectAiMatches(text, settings, settings.aiRewrite);
+    const items = buildRewriteItems(text, matches, settings, settings.aiRewrite);
+    const prompt = renderPromptPure(text, items, settings, settings.aiRewrite);
+    assert.ok(prompt.includes('rules="r1,r2">🌱重复又重复。</rewrite_target>'));
+    assert.match(prompt, /UTF-16/u);
+    assert.deepEqual(JSON.parse(prompt.match(/<rewrite_matches>(.*?)<\/rewrite_matches>/u)?.[1] ?? 'null'), {
+        'hit-1': { r1: [[2, 4, '重复'], [5, 7, '重复']], r2: [[2, 5, '重复又']] },
+        'hit-2': { r1: [[0, 2, '重复']] },
+    });
+    const retry = renderPromptPure(text, [items[1]], settings, settings.aiRewrite, '自定义模板');
+    assert.ok(retry.includes('<rewrite_matches>{"hit-2":{"r1":[[0,2,"重复"]]}}</rewrite_matches>'));
+    assert.doesNotMatch(retry, /hit-1|审阅短语/u);
+});
+
+test('binding text is validated against the target and cannot inject a closing tag', () => {
+    const text = '</rewrite_matches>';
+    const matches = [text, 'private', ''].map(matchedText => ({ matchedText, relativeStart: 0, aiPromptTemplate: '审阅' }));
+    const prompt = renderPromptPure(text, [{ id: 't', start: 0, end: text.length, matches }], defaultSettings, defaultAiRewriteSettings);
+    assert.doesNotMatch(prompt, /private/u);
+    assert.deepEqual(JSON.parse(prompt.match(/<rewrite_matches>(.*?)<\/rewrite_matches>/u)?.[1] ?? 'null'),
+        { t: { r1: [[0, text.length, text]] } });
+});
+
+test('long matches keep exact positions without copying a long sentence into the index', () => {
+    const text = '句'.repeat(1000);
+    const matches = [{ aiPromptTemplate: '审阅', matchedText: text, relativeStart: 0 }];
+    const prompt = renderPromptPure(text, [{ id: 't', start: 0, end: text.length, matches }], defaultSettings, defaultAiRewriteSettings);
+    assert.ok(prompt.includes('<rewrite_matches>{"t":{"r1":[[0,1000]]}}</rewrite_matches>'));
+    assert.equal(prompt.split(text).length, 2);
 });
 
 test('local replacement choices and resolved fallbacks are absent from both AI prompt paths', () => {

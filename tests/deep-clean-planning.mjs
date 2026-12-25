@@ -62,10 +62,13 @@ test('the complete prompt limit includes repeated template fields, shared rules,
     const template = '{{annotatedSource}} {{rewriteRulesJson}} {{annotatedSource}}';
     const run = planningRun(['A', 'B', 'C'], template);
     for (const result of run.programProposedResults) {
-        result.rewriteItems[0].matches.push({ aiPromptTemplate: 'line\n"quoted" 🌱' });
+        result.rewriteItems[0].matches.push({
+            aiPromptTemplate: 'line\n"quoted" 🌱', matchedText: result.programCandidate, relativeStart: 0,
+        });
     }
     const pair = planDeepCleanAiRequests(run, [2, 0]).requests[0];
     const prompt = renderDeepCleanAiRequest(run, pair).prompt;
+    assert.ok(prompt.includes('<rewrite_matches>'));
     run.input.preset.aiRewrite.promptTemplate += 'x'.repeat(50_000 - prompt.length);
     const exact = planDeepCleanAiRequests(run, [2, 0, 1]);
     assert.deepEqual(exact.requests.map(request => request.itemIndexes), [[2, 0], [1]]);

@@ -598,6 +598,9 @@ export function materializeProjectedRewriteItems(programText, items, projectedRa
             }
             projectedMatches.push({
                 ...occurrence,
+                // Prompt coordinates follow the projected sentence even when XML bodies are later cropped.
+                relativeStart: occurrenceRange.start - sentenceRange.start,
+                matchedText: source.slice(occurrenceRange.start, occurrenceRange.end),
                 projectedStart: occurrenceRange.start,
                 projectedEnd: occurrenceRange.end,
             });
