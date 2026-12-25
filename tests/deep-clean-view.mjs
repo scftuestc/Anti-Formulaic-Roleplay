@@ -686,17 +686,17 @@ test('diagnostics distinguish write failures from AI failures without reclassify
         previousFailure: { summary: { failedItemCount: 3, failedAiRequestCount: 1 } },
     });
     assert.match(panel.innerHTML, /写入失败或需复核<\/dt><dd>16/);
-    assert.match(panel.innerHTML, /id="blai-diagnostics-export-log"[^>]*>导出日志/);
-    assert.match(panel.innerHTML, /id="blai-diagnostics-clear-log" type="button">清除日志/);
-    assert.match(panel.innerHTML, /id="blai-ai-monitor-export" type="button">导出上下文/);
+    assert.match(panel.innerHTML, /id="blai-diagnostics-export-log"[^>]*>.*导出日志/);
+    assert.match(panel.innerHTML, /id="blai-diagnostics-clear-log"[^>]*>.*清除日志/);
+    assert.match(panel.innerHTML, /id="blai-ai-monitor-export"[^>]*>.*导出上下文/);
     assert.match(panel.innerHTML, /id="blai-ai-monitor-source"[^>]*aria-label="AI 上下文来源"/);
-    assert.match(panel.innerHTML, /value="rewrite"[^>]*>普通改写/);
-    assert.match(panel.innerHTML, /value="deep-clean"[^>]*>深度清理<\/option>/u);
+    assert.match(panel.innerHTML, /type="radio"[^>]*value="rewrite"[^>]*>\s*<span>普通改写/);
+    assert.match(panel.innerHTML, /type="radio"[^>]*value="deep-clean"[^>]*>\s*<span>深度清理/u);
     assert.match(panel.innerHTML, /id="blai-diagnostics-deep-clean-title"[^>]*>.*深度清理诊断/u);
     assert.match(panel.innerHTML, /data-diagnostics-slot="latestFailure"[\s\S]*展开安全 JSON/u);
     assert.doesNotMatch(panel.innerHTML, /id="blai-diagnostics-export-failures"[^>]*disabled/u);
     assert.match(panel.innerHTML, /导出文件.*聊天正文.*分享/);
-    assert.match(panel.innerHTML, /id="blai-ai-monitor-clear" type="button">清除上下文/);
+    assert.match(panel.innerHTML, /id="blai-ai-monitor-clear"[^>]*>.*清除上下文/);
     assert.match(panel.innerHTML, /id="blai-diagnostics-export-failures"[^>]*>.*导出失败记录/);
     assert.match(panel.innerHTML, /AI 计划请求<\/dt><dd>3/);
     assert.match(panel.innerHTML, /设置的 Max Tokens<\/dt><dd>0/);

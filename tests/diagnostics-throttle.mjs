@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { clearAiRewriteDebugLog, getAiRewriteDebugDisplayText, getAiRewriteRuntimeLog, recordAiRewriteDebug } from '../src/aiRewrite/debug.js';
 import { installGlobals } from './helpers/globals.mjs';
 import { extensionName } from '../src/settings/defaults.js';
+import { diagnosticList } from './helpers/diagnostics.mjs';
 import { installFakeHost } from './helpers/host.mjs';
 
 const storageKey = `${extensionName}_ai_rewrite_debug_events`;
@@ -117,13 +118,40 @@ test('same-millisecond events keep order and multiplicity across both logs and r
 
 test('live diagnostics retain critical failures and agree with the log after ordinary events roll over', async t => {
     const { store } = installStorage(t);
-    const panel = { closest: () => ({ getAttribute: () => 'false' }) };
-    t.after(installGlobals({ document: { getElementById: () => panel } }));
+    const panel = diagnosticList();
+    t.after(installGlobals({ document: { getElementById: id => id === 'blai-ai-debug-log' ? panel : null } }));
     recordAiRewriteDebug('parse-failed', { reason: 'invalid-rewrite-value' }, 'warn');
     for (let index = 0; index < 61; index++) recordAiRewriteDebug('test-throttle', { index });
     await Promise.resolve();
-    assert.match(panel.textContent, /invalid-rewrite-value/);
-    assert.equal(panel.textContent, getAiRewriteDebugDisplayText());
+    assert.equal(panel.children.length, 61);
+    const failure = panel.children.at(-1);
+    assert.match(failure.innerHTML, /警告.*响应校验失败/su);
+    const detail = failure.toggle(true);
+    assert.match(detail, /invalid-rewrite-value/);
+    assert.ok(getAiRewriteDebugDisplayText().includes(detail));
+    recordAiRewriteDebug('<unsafe>', { messageId: '<input>' });
+    await Promise.resolve();
+    assert.equal(panel.children.at(-1), failure);
+    assert.equal(failure.open, true);
+    assert.doesNotMatch(panel.children[0].innerHTML, /<unsafe>|<input>/u);
+    assert.match(panel.children[0].innerHTML, /&lt;unsafe&gt;/u);
     assert.equal(JSON.parse(store.get(criticalKey))[0].level, 'warn');
     assert.equal(getAiRewriteRuntimeLog().length, 61);
+});
+
+test('diagnostic headings move to the latest event without changing the stored order', async t => {
+    installStorage(t);
+    const panel = diagnosticList();
+    t.after(installGlobals({ document: { getElementById: id => id === 'blai-ai-debug-log' ? panel : null } }));
+    const task = { generationId: 'generation-1' };
+    recordAiRewriteDebug('generation-created', task);
+    await Promise.resolve();
+    const first = panel.children[0];
+    assert.match(first.dataset.group, /generation-1/);
+    recordAiRewriteDebug('fetch-start', task);
+    await Promise.resolve();
+    assert.match(panel.children[0].dataset.group, /generation-1/);
+    assert.equal(panel.children[1], first);
+    assert.equal(first.dataset.group, '');
+    assert.deepEqual(getAiRewriteRuntimeLog().map(event => event.stage), ['generation-created', 'fetch-start']);
 });

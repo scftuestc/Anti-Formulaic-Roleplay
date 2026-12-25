@@ -1,5 +1,5 @@
 // Owns the single local diagnostics workspace rendering.
-import { getAiRewriteDebugDisplayText } from './runtimeLog.js';
+import { renderRuntimeLog } from './runtimeLog.js';
 import { getAiCommunicationRecords, getAiCommunicationSource, renderAiCommunicationMonitor } from '../aiRewrite/communicationMonitor.js';
 import { formatDeepCleanFailures } from '../deepClean/diagnostics.js';
 import { getReasoningLimitHint } from './fields.js';
@@ -12,14 +12,18 @@ function runtimeLogPanel() {
     return `
         <section class="blai-diagnostics-panel blai-diagnostics-log" aria-labelledby="blai-diagnostics-log-title">
             <header class="blai-diagnostics-heading">
-                <div><h2 id="blai-diagnostics-log-title">运行日志</h2><p>按任务查看近期事件。复制和导出仅包含脱敏后的记录，不含 AI 上下文。</p></div>
+                <h2 id="blai-diagnostics-log-title"><i class="fas fa-list" aria-hidden="true"></i>运行日志<small><span id="blai-diagnostics-log-count">0</span> 条</small></h2>
                 <div class="blai-diagnostics-actions">
-                    <button id="blai-diagnostics-copy-log" type="button">复制日志</button>
-                    <button id="blai-diagnostics-export-log" type="button">导出日志</button>
-                    <button id="blai-diagnostics-clear-log" type="button">清除日志</button>
+                    <button id="blai-diagnostics-copy-log" type="button"><i class="fas fa-copy" aria-hidden="true"></i>复制日志</button>
+                    <button id="blai-diagnostics-export-log" type="button"><i class="fas fa-download" aria-hidden="true"></i>导出日志</button>
+                    <button id="blai-diagnostics-clear-log" type="button" class="blai-diagnostics-clear"><i class="fas fa-trash-can" aria-hidden="true"></i>清除日志</button>
                 </div>
             </header>
-            <pre id="blai-ai-debug-log" class="blai-diagnostics-log-output" tabindex="0" aria-live="polite"></pre>
+            <div class="blai-diagnostics-legend">
+                <span><i class="fas fa-shield-halved" aria-hidden="true"></i> 复制和导出仅含脱敏日志，不含 AI 上下文</span>
+                <span id="blai-diagnostics-log-date"></span>
+            </div>
+            <div id="blai-ai-debug-log" class="blai-diagnostics-list" aria-live="polite"></div>
         </section>
     `;
 }
@@ -28,21 +32,29 @@ function aiContextPanel() {
     const deepClean = getAiCommunicationSource() === 'deep-clean'
         || (!getAiCommunicationRecords().length && getAiCommunicationRecords('deep-clean').length > 0);
     return `
-        <section class="blai-diagnostics-panel" aria-labelledby="blai-diagnostics-ai-title">
+        <section class="blai-diagnostics-panel blai-diagnostics-context" aria-labelledby="blai-diagnostics-ai-title">
             <header class="blai-diagnostics-heading">
-                <div><h2 id="blai-diagnostics-ai-title">AI 上下文</h2><p>每个来源保留最近 10 条记录。仅导出或清除当前来源。导出文件可能包含提示词、聊天正文和 AI 回复，分享前请检查隐私。</p></div>
-                <div class="blai-diagnostics-actions">
-                    <label>
-                        <select id="blai-ai-monitor-source" class="blai-select-box" aria-label="AI 上下文来源">
-                            <option value="rewrite">普通改写</option>
-                            <option value="deep-clean"${deepClean ? ' selected' : ''}>深度清理</option>
-                        </select>
-                    </label>
-                    <button id="blai-ai-monitor-export" type="button">导出上下文</button>
-                    <button id="blai-ai-monitor-clear" type="button">清除上下文</button>
-                </div>
+                <h2 id="blai-diagnostics-ai-title"><i class="fas fa-comments" aria-hidden="true"></i>AI 上下文</h2>
+                <span>每个来源保留最近 10 条</span>
             </header>
-            <pre id="blai-ai-monitor-output" class="blai-diagnostics-log-output" tabindex="0" aria-label="AI 上下文"></pre>
+            <div id="blai-ai-monitor-source" role="radiogroup" aria-label="AI 上下文来源">
+                <label>
+                    <input type="radio" name="blai-ai-source" value="rewrite"${deepClean ? '' : ' checked'}>
+                    <span>普通改写 <b id="blai-ai-monitor-rewrite-count">0</b></span>
+                </label>
+                <label>
+                    <input type="radio" id="blai-ai-monitor-deep" name="blai-ai-source" value="deep-clean"${deepClean ? ' checked' : ''}>
+                    <span>深度清理 <b id="blai-ai-monitor-deep-count">0</b></span>
+                </label>
+            </div>
+            <div id="blai-ai-monitor-output" class="blai-diagnostics-list" aria-label="AI 上下文"></div>
+            <footer>
+                <p><i class="fas fa-lock" aria-hidden="true"></i>仅操作当前来源。导出文件可能包含提示词、聊天正文和 AI 回复，分享前请检查。</p>
+                <div class="blai-diagnostics-actions">
+                    <button id="blai-ai-monitor-export" type="button"><i class="fas fa-download" aria-hidden="true"></i>导出上下文</button>
+                    <button id="blai-ai-monitor-clear" type="button" class="blai-diagnostics-clear"><i class="fas fa-trash-can" aria-hidden="true"></i>清除上下文</button>
+                </div>
+            </footer>
         </section>
     `;
 }
@@ -129,7 +141,7 @@ function deepCleanPanel(slots = {}) {
                 <h2 id="blai-diagnostics-deep-clean-title"><i class="fas fa-wave-square" aria-hidden="true"></i>深度清理诊断</h2>
                 <span><i class="fas fa-hard-drive" aria-hidden="true"></i> 仅保存在本机</span>
             </header>
-            <div class="blai-diagnostics-list">${records || '<p class="blai-diagnostics-empty">暂无深度清理记录</p>'}</div>
+            <div class="blai-diagnostics-list">${records || '暂无深度清理记录'}</div>
             <footer>
                 <p><i class="fas fa-shield-halved" aria-hidden="true"></i>只导出最近两次失败，不含成功记录、模型名和资源名称。</p>
                 <div class="blai-diagnostics-actions">
@@ -157,7 +169,7 @@ export function renderDiagnostics(slots = {}) {
             ${deepCleanPanel(slots)}
         </div>
     `;
-    content.querySelector('#blai-ai-debug-log').textContent = getAiRewriteDebugDisplayText();
+    renderRuntimeLog(content.querySelector('#blai-ai-debug-log'));
     renderAiCommunicationMonitor();
 }
 
@@ -167,6 +179,10 @@ export function openDiagnosticsWorkspace() {
         closeOnBackdrop: false,
         focusSelector: '#blai-diagnostics-close',
         onRequestClose: () => closeDiagnosticsWorkspace(),
+        onDispose: () => {
+            // Drop the expanded request text, but keep the last source selected on reopen.
+            document.getElementById('blai-ai-monitor-output')?.remove();
+        },
     });
 }
 

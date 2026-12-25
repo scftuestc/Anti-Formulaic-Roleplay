@@ -1,3 +1,4 @@
+import { renderDiagnosticList, setDiagnosticCount } from '../diagnostics/records.js';
 import { formatLocalLogTime } from './logTime.js';
 import { safeAiRequestError } from './debug.js';
 import { isHostApiErrorResponse } from './response.js';
@@ -5,8 +6,8 @@ import { formatAiFailureReason, getReasoningLimitHint, projectAiRequestDiagnosti
 
 const maxAiCommunicationRecords = 10;
 const redactedCredentialValue = '[REDACTED]';
-const rewriteLog = { records: [], revision: 0 };
-const deepCleanLog = { records: [], revision: 0 };
+const rewriteLog = { records: [], revision: 0, pending: 0 };
+const deepCleanLog = { records: [], revision: 0, pending: 0 };
 const recordSeparator = '━━━━━━━━━━━━━━━━━━━━━━━━';
 const visibleRequestFields = new Set([
     'type', 'chat_completion_source', 'source', 'custom_api', 'messages', 'ordered_prompts', 'role', 'content',
@@ -19,7 +20,7 @@ function communicationLog(source) {
 }
 
 export function getAiCommunicationSource(documentRef = globalThis.document) {
-    return documentRef?.getElementById?.('blai-ai-monitor-source')?.value === 'deep-clean' ? 'deep-clean' : 'rewrite';
+    return documentRef?.getElementById?.('blai-ai-monitor-deep')?.checked ? 'deep-clean' : 'rewrite';
 }
 
 export function snapshotAiCommunicationRequest(requestConfig) {
@@ -32,16 +33,21 @@ export function snapshotAiCommunicationRequest(requestConfig) {
 }
 
 function refreshVisibleLog(source) {
-    if (isAiCommunicationMonitorMounted() && source === getAiCommunicationSource()) renderAiCommunicationMonitor();
+    if (!isAiCommunicationMonitorMounted()) return;
+    if (source === getAiCommunicationSource()) renderAiCommunicationMonitor();
+    else syncSourceCount(document, source);
 }
 
 export function beginAiCommunication(requestJson, endpoint, source = 'rewrite') {
     const log = communicationLog(source);
     const revision = log.revision;
     const startedAt = Date.now();
+    log.pending++;
+    if (log.pending === 1 && !log.records.length) refreshVisibleLog(source);
     return ({ response, error, diagnostics }) => {
         // Clearing the monitor must not cancel the underlying request or restore its old prompt.
         if (revision !== log.revision) return;
+        log.pending--;
         const record = { startedAt, endedAt: Date.now(), requestJson, endpoint, source, diagnostics };
         if (error) recordAiCommunicationFailure({ ...record, error });
         else recordAiCommunicationSuccess({ ...record, response });
@@ -104,35 +110,41 @@ export function getAiCommunicationExportRecords(source) {
     }));
 }
 
+function communicationStatus(record) {
+    return record.status === 'succeeded' ? '成功' : record.status === 'partial' ? '部分成功' : '失败';
+}
+
+function communicationDetail(record) {
+    const endpoint = record.endpoint || 'AI 请求';
+    const lines = [
+        `[请求开始：${formatLocalLogTime(record.timestamp)}]`,
+        `状态: ${communicationStatus(record)}`,
+        `耗时: ${record.durationMs} ms`,
+        ...(record.diagnostics ? [JSON.stringify(record.diagnostics, null, 2)] : ['令牌用量: 不可用']),
+        '',
+        `请求 — Veridis → ${endpoint}`,
+        record.requestJson,
+        '',
+    ];
+    if (record.status === 'succeeded') {
+        lines.push(`返回 — ${endpoint} → Veridis`, record.response);
+    } else {
+        lines.push(
+            `错误 — ${endpoint} → Veridis`,
+            `名称: ${record.error.name ?? '不可用'}`,
+            `消息: ${record.error.message ?? '不可用'}`,
+        );
+        if (record.error.status !== undefined) lines.push(`状态码: ${record.error.status}`);
+    }
+    return lines.join('\n');
+}
+
 export function formatAiCommunicationRecords(records = rewriteLog.records) {
     if (records.length === 0) return '暂无通信记录。';
-    return records.map((record) => {
-        const endpoint = record.endpoint || 'AI 请求';
-        const lines = [
-            recordSeparator,
-            '【AI 请求记录 · 开始】',
-            `[请求开始：${formatLocalLogTime(record.timestamp)}]`,
-            `状态: ${record.status === 'succeeded' ? '成功' : record.status === 'partial' ? '部分成功' : '失败'}`,
-            `耗时: ${record.durationMs} ms`,
-            ...(record.diagnostics ? [JSON.stringify(record.diagnostics, null, 2)] : ['令牌用量: 不可用']),
-            '',
-            `请求 — Veridis → ${endpoint}`,
-            record.requestJson,
-            '',
-        ];
-        if (record.status === 'succeeded') {
-            lines.push(`返回 — ${endpoint} → Veridis`, record.response);
-        } else {
-            lines.push(
-                `错误 — ${endpoint} → Veridis`,
-                `名称: ${record.error.name ?? '不可用'}`,
-                `消息: ${record.error.message ?? '不可用'}`,
-            );
-            if (record.error.status !== undefined) lines.push(`状态码: ${record.error.status}`);
-        }
-        lines.push('', '【本次请求记录 · 结束】', recordSeparator);
-        return lines.join('\n');
-    }).join('\n\n');
+    return records.map(record => [
+        recordSeparator, '【AI 请求记录 · 开始】', communicationDetail(record),
+        '', '【本次请求记录 · 结束】', recordSeparator,
+    ].join('\n')).join('\n\n');
 }
 
 export function getAiCommunicationDisplayGroups() {
@@ -150,14 +162,40 @@ export function getAiCommunicationDisplayGroups() {
     }));
 }
 
+function syncSourceCount(documentRef, source) {
+    const countId = source === 'deep-clean' ? 'blai-ai-monitor-deep-count' : 'blai-ai-monitor-rewrite-count';
+    const { records, pending } = communicationLog(source);
+    const selected = source === getAiCommunicationSource(documentRef);
+    setDiagnosticCount(documentRef, countId, records.length, selected ? ['blai-ai-monitor-export'] : []);
+    if (selected) {
+        const clear = documentRef.getElementById('blai-ai-monitor-clear');
+        if (clear) clear.disabled = !records.length && !pending;
+    }
+}
+
 export function renderAiCommunicationMonitor(documentRef = globalThis.document) {
     const output = documentRef?.getElementById?.('blai-ai-monitor-output');
-    if (output) output.textContent = formatAiCommunicationRecords(communicationLog(getAiCommunicationSource(documentRef)).records);
+    if (!output) return;
+    const source = getAiCommunicationSource(documentRef);
+    syncSourceCount(documentRef, 'rewrite');
+    syncSourceCount(documentRef, 'deep-clean');
+    const { records, pending } = communicationLog(source);
+    renderDiagnosticList(output, records, record => {
+        const success = record.status === 'succeeded';
+        return {
+            time: record.timestamp,
+            tone: success ? 'success' : 'warn',
+            status: communicationStatus(record),
+            brief: success ? '查看请求与回复' : record.error.message,
+            detail: () => communicationDetail(record),
+        };
+    }, pending ? '正在等待 AI 回复…' : '暂无通信记录。');
 }
 
 export function clearAiCommunicationRecords(source = 'rewrite') {
     const log = communicationLog(source);
     log.revision++;
+    log.pending = 0;
     log.records.length = 0;
     refreshVisibleLog(source);
 }

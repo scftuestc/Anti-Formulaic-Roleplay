@@ -7,4 +7,5 @@ export {
     clearAiRewriteDebugLog,
     getAiRewriteDebugLogText,
     getAiRewriteDebugDisplayText,
+    renderRuntimeLog,
 } from '../aiRewrite/debug.js';

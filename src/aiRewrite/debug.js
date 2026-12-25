@@ -3,6 +3,7 @@
  */
 import { extensionName } from '../settings/defaults.js';
 import { logger } from '../log.js';
+import { renderDiagnosticList, setDiagnosticCount } from '../diagnostics/records.js';
 import { formatLocalLogTime } from './logTime.js';
 import { formatAiFailureReason, safeDiagnosticModel, safeDiagnosticTime } from '../diagnostics/fields.js';
 
@@ -40,6 +41,7 @@ const criticalDebugStages = new Set([
 const debugDisplayLabels = {
     generationId: '生成 ID',
     messageId: '消息 ID',
+    branchKey: '分支',
     requestState: '请求状态',
     source: '来源',
     chatId: '会话 ID',
@@ -91,6 +93,8 @@ const debugDisplayLabels = {
     integrityChanged: 'Integrity 已变化',
 };
 const debugStageDisplayLabels = {
+    'target-edited': '目标消息已编辑',
+    'run-start': '开始改写',
     'program-commit': '程序净化完成',
     'apply-success': '改写写入完成',
     'request-group': '准备请求',
@@ -469,7 +473,7 @@ function formatDebugDisplayEvent(event) {
 }
 
 // Derive groups from existing lifecycle IDs; never change the stored events.
-export function groupDebugDisplayEvents(events) {
+function groupDebugEvents(events) {
     const groups = [];
     const latest = new Map();
     let previous = null;
@@ -544,10 +548,17 @@ export function groupDebugDisplayEvents(events) {
         const last = group.events.at(-1);
         return {
             title: `${group.id ? `改写记录 · ${group.id}` : (group.label || '历史记录缺少归属信息')} · ${formatLocalLogTime(first.time)}`,
-            text: group.events.map(formatDebugDisplayEvent).join('\n\n'),
+            named: Boolean(group.id || group.label),
+            events: group.events,
             order: positions.get(last),
         };
     }).sort((a, b) => b.order - a.order);
+}
+
+export function groupDebugDisplayEvents(events) {
+    return groupDebugEvents(events).map(({ title, events, order }) => ({
+        title, text: events.map(formatDebugDisplayEvent).join('\n\n'), order,
+    }));
 }
 
 function formatDebugDisplayEvents(events) {
@@ -556,12 +567,52 @@ function formatDebugDisplayEvents(events) {
         .join('\n\n');
 }
 
+function eventBrief(stage, details) {
+    if (stage === 'incremental-save' && details.outcome === 'success') {
+        return details.hasPending ? '保存成功 · 仍有待存目标' : '保存成功';
+    }
+    const fields = ['messageId', 'source', 'branchKey', 'reason', 'status', 'outcome', 'result', 'attempt', 'index']
+        .filter(key => Object.hasOwn(details, key)).slice(0, 2);
+    return fields.map(key => `${debugDisplayLabels[key]} ${formatDebugDisplayValue(details[key], key)}`).join(' · ') || '查看详情';
+}
+
+export function renderRuntimeLog(output, events = getMergedAiRewriteDebugEvents()) {
+    const groups = groupDebugEvents(events);
+    const ordered = groups.flatMap(group => group.events.reverse());
+    renderDiagnosticList(output, ordered, event => ({
+        time: event.time,
+        tone: event.level || 'info',
+        status: debugLevels[event.level] || '信息',
+        title: formatStageLabel(event.stage, event.details || {}) || event.stage || '未知事件',
+        brief: eventBrief(event.stage, event.details || {}),
+        detail: () => formatDebugDisplayEvent(event),
+    }), '暂无运行日志');
+    let offset = 0;
+    for (const group of groups) {
+        for (const [index] of group.events.entries()) {
+            const row = output.children[offset++];
+            const heading = index === 0 && (groups.length > 1 || group.named) ? group.title : '';
+            if (row.dataset.group !== heading) row.dataset.group = heading;
+        }
+    }
+    setDiagnosticCount(document, 'blai-diagnostics-log-count', events.length,
+        ['blai-diagnostics-copy-log', 'blai-diagnostics-export-log', 'blai-diagnostics-clear-log']);
+    const date = document.getElementById('blai-diagnostics-log-date');
+    if (date) {
+        const stamp = formatLocalLogTime(events.at(-1)?.time);
+        const first = formatLocalLogTime(events[0]?.time).slice(0, 10);
+        const last = stamp.slice(0, 10);
+        const days = first && first !== last ? first + ' 至 ' + last : last;
+        date.textContent = stamp ? days + ' · ' + stamp.slice(24) : '';
+    }
+}
+
 function refreshMountedDebugDisplay(events) {
     try {
         const element = document?.getElementById?.('blai-ai-debug-log');
         const workspace = element?.closest?.('#blai-diagnostics-workspace');
         if (workspace?.getAttribute?.('aria-hidden') === 'false') {
-            element.textContent = formatDebugDisplayEvents(events);
+            renderRuntimeLog(element, events);
         }
     } catch {
         // Ignore absent or unavailable DOM; runtime/storage logging still works.

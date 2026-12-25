@@ -22,7 +22,7 @@ export function bindDiagnosticsEvents() {
         renderDiagnostics(getDeepCleanDiagnosticSlots());
     });
     $(document).off('click', '#blai-diagnostics-help').on('click', '#blai-diagnostics-help', () => {
-        showRiskInfoModal('排查问题时可先复制脱敏日志。AI 上下文仅导出或清除当前来源，分享前请检查隐私。点深度清理记录可查看详情和安全 JSON。');
+        showRiskInfoModal('点记录可查看详情。排查问题时可先复制脱敏日志。AI 上下文仅导出或清除当前来源，分享前请检查隐私。点深度清理记录可查看详情和安全 JSON。');
     });
     $(document).off('click', '#blai-diagnostics-close').on('click', '#blai-diagnostics-close', () => {
         closeDiagnosticsWorkspace();
@@ -57,17 +57,20 @@ export function bindDiagnosticsEvents() {
         }
     });
 
-    $(document).off('click', '#blai-diagnostics-clear-log').on('click', '#blai-diagnostics-clear-log', () => {
+    $(document).off('click', '#blai-diagnostics-clear-log').on('click', '#blai-diagnostics-clear-log', async () => {
+        if (!await confirmAction('清除全部运行日志？AI 上下文和深度清理诊断会保留。')) return;
         const cleared = clearAiRewriteDebugLog();
         showToast(cleared ? '运行日志已清空' : '已清空当前页的运行日志。未能清除本地全部记录，请检查存储权限。');
     });
 
-    $(document).off('change', '#blai-ai-monitor-source').on('change', '#blai-ai-monitor-source', () => {
+    $(document).off('change', '#blai-ai-monitor-source input').on('change', '#blai-ai-monitor-source input', () => {
         renderAiCommunicationMonitor();
     });
 
-    $(document).off('click', '#blai-ai-monitor-clear').on('click', '#blai-ai-monitor-clear', () => {
+    $(document).off('click', '#blai-ai-monitor-clear').on('click', '#blai-ai-monitor-clear', async () => {
         const source = getAiCommunicationSource();
+        const name = source === 'deep-clean' ? '深度清理' : '普通改写';
+        if (!await confirmAction(`清除「${name}」的 AI 上下文？其他来源不受影响。正在进行的请求会继续，但回复不会重新出现在这里。`)) return;
         clearAiCommunicationRecords(source);
         showToast(source === 'deep-clean' ? '深度清理上下文已清空' : 'AI 上下文已清空');
     });
@@ -81,7 +84,7 @@ export function bindDiagnosticsEvents() {
     });
 
     $(document).off('click', '#blai-diagnostics-clear-deep-clean').on('click', '#blai-diagnostics-clear-deep-clean', async () => {
-        if (!await confirmAction('仅清除本地深度清理诊断记录？')) return;
+        if (!await confirmAction('清除本机的深度清理成功和失败记录？运行日志和 AI 上下文会保留。')) return;
         if (!clearDeepCleanDiagnostics()) {
             showToast('未能清除深度清理诊断', '请检查本地存储权限。');
             return;

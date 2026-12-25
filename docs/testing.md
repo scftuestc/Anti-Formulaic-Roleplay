@@ -63,9 +63,9 @@ node --test tests/persistence.mjs
 | [luker-host.mjs](../tests/luker-host.mjs) | 规则集提示词收放、AI 表单与手填模型焦点、API 预设独立保存状态、高级请求参数状态与出错展开、供应商分组排序、GLM 跨组切换和预设恢复、DeepSeek 输出方式、OpenAI、Gemini、Claude、Kimi、MiniMax、GLM、千问、Grok、豆包和第三方平台的思考控件与站点切换、API 预设与提示词隔离、零值和流式校验、切换确认失效、模型列表路由与迟到响应、integrity |
 | [tavern-helper-boundary.mjs](../tests/tavern-helper-boundary.mjs) | Luker 不读取助手，普通宿主在本窗口或父窗口发现助手，等待就绪、超时与取消，原生按钮与脚本接口隔离 |
 | [diagnostics-clipboard.mjs](../tests/diagnostics-clipboard.mjs) | 核对复制、下载与本地版本查询的宿主来源，模拟原生复制、旧宿主回退与不可用错误 |
-| [diagnostics-export.mjs](../tests/diagnostics-export.mjs) | 日志、深度清理与 AI 上下文分别清除和导出，最近两次失败、请求白名单与原文边界、旧请求不回填、下载失败 |
+| [diagnostics-export.mjs](../tests/diagnostics-export.mjs) | 分区清除确认与取消、AI 来源切换和计数、在途清除、日志和上下文详情按需显示、三类导出隔离，最近两次失败、请求白名单与原文边界、旧请求不回填、下载失败 |
 | [log-time.mjs](../tests/log-time.mjs) | 跨时区本地时间显示、UTC 保留、连续手动改写日志分组 |
-| [diagnostics-throttle.mjs](../tests/diagnostics-throttle.mjs) | 日志合并写入、数量上限、重载顺序、同毫秒事件、清空与删除失败时防止旧记录回流 |
+| [diagnostics-throttle.mjs](../tests/diagnostics-throttle.mjs) | 日志合并写入、数量上限、重载顺序、同毫秒事件、实时更新保留展开行与文本转义、清空与删除失败时防止旧记录回流 |
 
 ### 聊天保存与分支
 
@@ -149,6 +149,7 @@ node --test tests/persistence.mjs
 - 深度清理请求规划和执行共用 [deep-clean-planning.mjs](../tests/helpers/deep-clean-planning.mjs)，分别按原文和内置预设的目标数量构造批次。
 - [deep-clean.mjs](../tests/helpers/deep-clean.mjs) 提供聊天、世界书与写入候选。`fakeFetch` 按 `avatar_url` 和 `file_name` 区分聊天，目录请求带 `metadata: true`。
 - [legacy-composer.mjs](../tests/helpers/legacy-composer.mjs) 提供独立的历史脚本样本、模拟脚本库和提示记录，供输入框与维护测试共用。
+- [diagnostics.mjs](../tests/helpers/diagnostics.mjs) 模拟诊断列表插入、移除和详情收放，供日志及 AI 上下文回归使用。
 - 用 [globals.mjs](../tests/helpers/globals.mjs) 的 `t.after(installGlobals(values))` 安装临时全局变量，或用 `await withGlobals(values, run)` 限定到单个操作。`undefined` 表示临时删除，恢复时使用原属性描述符，不触发 getter。
 - [async.mjs](../tests/helpers/async.mjs) 的 `deferred()` 控制完成时机，`waitFor` 等待外部状态，默认 500 毫秒超时并附最近改写阶段。
 - 验证定时触发和取消时优先使用 `t.mock.timers`，生产逻辑读取 `Date.now()` 时同步模拟 `Date`。推进时钟后按需等待 Promise 回调完成，避免在冻结的计时器上调用 `waitFor`。
@@ -217,7 +218,7 @@ node --test tests/persistence.mjs
 | SillyTavern 旧脚本维护 | 取消时不调用清理。开关不改脚本库。保持快捷键开启并确认清理，刷新、反复开关后脚本不应复原，内置按钮可用。分别验证已停用的脚本和按钮、文件夹内重复项可清理，同 ID 用户修改和其他脚本保留。再次清理应无写入。检查接口缺失、仍有残留和重读失败时的提示 |
 | 导览 | 主界面与深度清理动态目标、手机端可见性、正常/首次/错误层 Esc 只关闭导览并恢复入口焦点，不启动处理 |
 | 诊断中心布局 | 宽屏上方为运行日志，下方为 AI 上下文和深度清理诊断，窄屏及大字号下按阅读顺序排为单列。检查切换主题、返回设置、空记录、只有成功记录时不能导出失败记录、展开详情与安全 JSON。清除本地诊断不重置其他区域 |
-| 诊断 | 核对旧错误、级别 4 日志和复制导出一致性。清日志后全局及面板仅见新事件，另两类记录不变。禁用存储时清除失败须提示。模拟请求失败、冲突、部分写入，核对原因与计数，深度清理的安全 JSON 仅导出最近两次失败，无正文、会话名、模型或密钥。检查空记录、窄屏换行和不自动上传 |
-| AI 上下文 | 两类请求的成功与失败分别显示、清除和下载。用测试文本核对分享提示、时间、顺序、提示词、回复和安全错误，排除凭据、配置及原始异常。请求中清空后旧响应不回填，新请求可记录。检查空导出、桌面及移动端下载 |
+| 诊断 | 核对旧错误、级别 4 日志和复制导出一致性。点记录展开详情，新事件不打断查看。取消清除后记录不变，确认清日志后全局及面板仅见新事件，另两类记录不变。禁用存储时清除失败须提示。模拟请求失败、冲突、部分写入，核对原因与计数，深度清理的安全 JSON 仅导出最近两次失败，无正文、会话名、模型或密钥。检查空记录、窄屏换行和不自动上传 |
+| AI 上下文 | 切换普通改写和深度清理，核对两边条数和成功、部分成功及失败状态。展开才显示请求、回复或错误，收起和关闭后移除正文。清除前确认来源，导出只含当前来源。用测试文本核对分享提示、时间、顺序、提示词、回复和安全错误，排除凭据、配置及原始异常。请求中清空后旧响应不回填，新请求可记录。检查空导出、桌面及移动端下载 |
 
 未在目标宿主执行的项目必须写“未实测”，不能以单元测试代替宿主验收。
