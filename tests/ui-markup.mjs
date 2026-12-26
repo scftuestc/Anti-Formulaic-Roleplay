@@ -3,24 +3,23 @@ import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { showResponsivePage } from '../src/ui/shell.js';
 import { installGlobals } from './helpers/globals.mjs';
+import { assertControl, attribute, contents, markup, page, readStyle, tagById } from './helpers/markup.mjs';
 
-const markup = readFileSync(new URL('../templates/purifier.html', import.meta.url), 'utf8');
-const css = readFileSync(new URL('../styles/foundation.css', import.meta.url), 'utf8');
-const shellCss = readFileSync(new URL('../styles/shell.css', import.meta.url), 'utf8');
-const homeCss = readFileSync(new URL('../styles/home.css', import.meta.url), 'utf8');
-const aiCss = readFileSync(new URL('../styles/ai.css', import.meta.url), 'utf8');
-const toolsCss = readFileSync(new URL('../styles/tools.css', import.meta.url), 'utf8');
+const css = readStyle('foundation');
+const shellCss = readStyle('shell');
+const homeCss = readStyle('home');
+const toolsCss = readStyle('tools');
 
 test('the replacement field is labelled and linked to its mode-specific hint', () => {
-    assert.match(markup, /<label[^>]*id="blai-modal-sub-rep-label"[^>]*for="blai-modal-sub-rep"/u);
-    assert.match(markup, /<textarea[^>]*id="blai-modal-sub-rep"[^>]*aria-describedby="blai-modal-sub-rep-hint"/u);
-    assert.match(markup, /id="blai-modal-sub-rep-hint"[^>]*aria-live="polite"/u);
+    assertControl('blai-modal-sub-rep-label', 'label', { for: 'blai-modal-sub-rep' });
+    assertControl('blai-modal-sub-rep', 'textarea', { 'aria-describedby': 'blai-modal-sub-rep-hint' });
+    assertControl('blai-modal-sub-rep-hint', 'div', { 'aria-live': 'polite' });
     assert.doesNotMatch(markup, /留空则只使用规则集提示词/u);
 });
 
 test('desktop and mobile share compact titles and a single save action inside Rules', t => {
     const pages = [['overview', '规则'], ['ai', 'AI'], ['clean', '净化'], ['tools', '设置']];
-    const buttons = [...markup.matchAll(/data-page-target="(\w+)"><svg[^>]*>.*?<\/svg><span>([^<]+)<\/span>/gu)];
+    const buttons = [...markup.matchAll(/<button\b[^>]*data-page-target="(\w+)"[^>]*>\s*<svg[^>]*>.*?<\/svg>\s*<span>([^<]+)<\/span>/gsu)];
     assert.deepEqual(buttons.map(([, key, text]) => [key, text]), [...pages, ...pages]);
     assert.match(markup, /id="blai-responsive-title"[^>]*>规则<\/strong>/u);
     const fields = {};
@@ -36,15 +35,13 @@ test('desktop and mobile share compact titles and a single save action inside Ru
         showResponsivePage(key);
         assert.equal(fields['[data-title], #blai-responsive-title'], text);
     }
-    const overview = markup.slice(markup.indexOf('data-page="overview"'), markup.indexOf('data-page="ai"'));
-    assert.equal(markup.match(/id="blai-preset-save"/gu)?.length, 1);
+    const overview = page('overview');
+    tagById('blai-preset-save', overview);
     assert.match(overview, /blai-preset-bar[\s\S]*id="blai-preset-save-state"[\s\S]*id="blai-preset-save"[^>]*>.*保存规则集<\/button>/u);
     assert.doesNotMatch(markup, /blai-responsive-description/u);
     const tour = readFileSync(new URL('../src/ui/tour.js', import.meta.url), 'utf8');
     assert.doesNotMatch(tour, /首页|工具页/u);
 });
-
-const aiPage = markup.slice(markup.indexOf('data-page="ai"'), markup.indexOf('data-page="clean"'));
 
 test('the rules toolbar labels enabled counts separately from AI readiness and local inspection', () => {
     assert.match(markup, /id="blai-ai-rule-count">0<\/b> 个 AI 项已开启/u);
@@ -57,16 +54,6 @@ test('local rule updates have a collapsed summary and two explicit actions', () 
     assert.match(details, /<summary id="blai-builtin-summary">/u);
     assert.match(details, /id="blai-builtin-backup-update">另存当前配置并更新/u);
     assert.match(details, /id="blai-builtin-restore">恢复推荐配置/u);
-});
-
-test('API presets have one toolbar above the AI columns with a named save action and separate live state', () => {
-    const bar = aiPage.match(/<section [^>]*aria-labelledby="blai-ai-api-preset-title">([\s\S]*?)<\/section>/u)?.[1];
-    assert.ok(bar && aiPage.indexOf(bar) < aiPage.indexOf('blai-ai-connection-title'));
-    assert.deepEqual([...bar.matchAll(/<button [^>]*id="blai-ai-api-preset-(\w+)"/gu)].map(match => match[1]),
-        ['new', 'edit', 'delete', 'save']);
-    assert.match(bar, /id="blai-ai-api-preset-state"[^>]*role="status"/u);
-    assert.match(bar, /id="blai-ai-api-preset-save"[^>]*>[\s\S]*保存预设<\/button>/u);
-    assert.doesNotMatch(bar, /<label[^>]*>(?:(?!<\/label>)[\s\S])*<button/u);
 });
 
 const modals = [
@@ -90,73 +77,21 @@ function readCardTag(card) {
     return match[0];
 }
 
-test('ruleset instructions start open with a compact editor and an independent fullscreen action', () => {
-    assert.match(markup, /id="blai-ai-prompt-toggle"[^>]*aria-controls="blai-ai-prompt"[^>]*aria-expanded="true"/u);
-    assert.match(markup, /id="blai-ai-prompt"[^>]*rows="3"[^>]*aria-labelledby="blai-ai-prompt-title"/u);
-    assert.match(markup, /id="blai-ai-prompt-expand"[^>]*>.*全屏编辑/u);
-});
-
-test('advanced request overrides start collapsed', () => {
-    const advanced = aiPage.match(/<details id="blai-ai-request-options" class="blai-ai-request-options">([\s\S]*?)<\/details>/u)[1];
-    assert.match(advanced, /<summary[^>]*>[\s\S]*高级请求参数[\s\S]*blai-ai-request-options-state/u);
-    for (const id of ['blai-ai-additional-parameters', 'blai-ai-excluded-parameters', 'blai-ai-request-options-error']) {
-        assert.ok(advanced.includes('id="' + id + '"'), id);
-    }
-    assert.doesNotMatch(advanced, /type="number"/u);
-});
-
-test('AI controls stay in the page on phones and share the settings cards and switches', () => {
-    assert.deepEqual([...aiPage.matchAll(/<h2 id="blai-ai-([\w-]+)-title"/gu)].map(match => match[1]),
-        ['api-preset', 'connection', 'rewrite', 'generation', 'request']);
-    for (const id of ['enabled', 'auto-trigger-enabled', 'streaming-enabled']) {
-        const input = aiPage.slice(aiPage.indexOf('id="blai-ai-' + id + '"'));
-        assert.match(input, /^[^>]*>\s*<span class="blai-switch-track"/u);
-    }
-    assert.match(css, /:is\(\.blai-tools-section, \.blai-clean-section, \.blai-ai-section, \.blai-home-section\)/u);
-    assert.match(aiPage, /<header[^>]*>\s*<h2 id="blai-ai-connection-title">API 连接<\/h2>[\s\S]*?id="blai-ai-connection-status"[^>]*role="status"/u);
-    assert.match(aiPage, /id="blai-ai-generation-open"[^>]*aria-controls="blai-ai-generation-modal"[^>]*>[\s\S]*?参数说明/u);
-    assert.match(markup, /<dl id="blai-ai-generation-modal-body"[^>]*tabindex="0"/u);
-    const events = readFileSync(new URL('../src/aiRewrite/settingsEvents.js', import.meta.url), 'utf8');
-    assert.doesNotMatch(events, /syncAiResponsiveLayout|aiMobileLayoutMedia|\.appendTo\('#blai-ai-generation-modal-body'\)/u);
-    assert.doesNotMatch(aiCss, /\.blai-ai-secondary-column\s*\{[^}]*display:\s*none/u);
-});
-
-test('AI fields avoid the legacy mobile select width cap and keep a dropdown indicator', () => {
-    assert.doesNotMatch(aiPage, /class="[^"]*\bblai-(?:select-box|input|textarea)\b/u);
-    assert.match(aiCss, /\.blai-ai-settings select\s*\{[^}]*appearance:\s*auto/u);
-});
-
-test('all generation and request fields explain their effect on hover and focus', () => {
-    const section = aiPage.slice(aiPage.indexOf('id="blai-ai-generation-section"'));
-    const hints = new Map();
-    for (const [, attributes, content] of section.matchAll(/<label\b([^>]*)>([\s\S]*?)<\/label>/gu)) {
-        const field = content.match(/<input type="number" id="blai-ai-([^"]+)"/u)?.[1];
-        if (!field) continue;
-        const hint = attributes.match(/title="([^"]+)"/u)?.[1];
-        assert.ok(hint?.trim(), field);
-        hints.set(field, hint);
-    }
-    assert.equal(hints.size, 11);
-    assert.match(hints.get('max-tokens'), /0.*默认/u);
-    assert.match(hints.get('max-retries'), /0.*深度清理.*不自动恢复/u);
-    assert.match(hints.get('max-items'), /目标.*按 AI 设置/u);
-    assert.match(hints.get('max-context'), /普通改写.*字符/u);
-    assert.match(aiCss, /\.blai-ai-control\[title\]:focus-within::after\s*\{[^}]*content:\s*attr\(title\)/u);
-});
-
 test('Difference keeps the approved detail viewer structure and direct display controls', () => {
     const modal = markup.slice(markup.indexOf('id="blai-diff-modal"'), markup.indexOf('id="blai-diff-related-modal"'));
     assert.match(modal, /class="blai-diff-title-text">改动明细<\/span>/u);
     assert.match(modal, /class="blai-diff-readonly-tag">只读对比<\/span>/u);
     assert.match(modal, /aria-label="改动明细来源筛选"/u);
-    for (const source of ['program', 'ai', 'manual']) {
-        assert.match(modal, new RegExp(`data-blai-diff-filter-source="${source}"[^>]*aria-pressed="false"`, 'u'));
-    }
+    const filters = modal.match(/<button\b[^>]*data-blai-diff-filter-source=[^>]*>/gu);
+    assert.deepEqual(filters.map(tag => attribute(tag, 'data-blai-diff-filter-source')), ['program', 'ai', 'manual']);
+    for (const filter of filters) assert.equal(attribute(filter, 'aria-pressed'), 'false');
     for (const mode of ['sentence', 'snippet', 'full']) {
-        assert.match(modal, new RegExp(`data-blai-diff-mode="${mode}"[^>]*aria-pressed="${mode === 'snippet'}"`, 'u'));
+        assertControl('blai-diff-mode-' + mode, 'button', {
+            'data-blai-diff-mode': mode, 'aria-pressed': String(mode === 'snippet'),
+        }, modal);
     }
-    assert.match(modal, /id="blai-diff-nav-summary"/u);
-    assert.match(modal, /id="blai-diff-only-matches"[^>]*checked/u);
+    tagById('blai-diff-nav-summary', modal);
+    assertControl('blai-diff-only-matches', 'input', { checked: '' }, modal);
     assert.doesNotMatch(modal, /净化前文透视|blai-diff-filter-panel|blai-diff-filter-toggle|blai-diff-mode-text/u);
     assert.doesNotMatch(markup, /前文透视/u);
 });
@@ -184,10 +119,10 @@ test('diagnostics reuses the app header, theme and responsive section surfaces',
     const workspace = markup.split('id="blai-diagnostics-workspace"')[1].split('id="blai-diagnostics-workspace-content"')[0];
     assert.match(workspace, /blai-global-header/u);
     assert.match(workspace, /blai-theme-button/u);
-    assert.match(workspace, /id="blai-diagnostics-help"[^>]*aria-label="诊断说明"/u);
+    assertControl('blai-diagnostics-help', 'button', { 'aria-label': '诊断说明' }, workspace);
     assert.match(workspace, /id="blai-diagnostics-workspace-title"[^>]*>诊断中心</u);
     assert.match(css, /\.blai-diagnostics-panel\s*\{[^}]*var\(--blai-panel-line\)/u);
-    const diagnostics = readFileSync(new URL('../styles/diagnostics.css', import.meta.url), 'utf8');
+    const diagnostics = readStyle('diagnostics');
     assert.match(diagnostics, /\.blai-diagnostics-log\s*\{[^}]*grid-column:\s*1 \/ -1/u);
     assert.match(diagnostics, /@container blai-diagnostics [^{]*\{\s*[^{}]*\.blai-diagnostics-page\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\)/u);
     assert.doesNotMatch(diagnostics, /#[a-f0-9]{3,8}\b/iu);
@@ -195,30 +130,27 @@ test('diagnostics reuses the app header, theme and responsive section surfaces',
 
 test('full workspaces are labelled modal dialogs with a programmatic focus target', () => {
     for (const id of ['blai-purifier-popup', 'blai-deep-clean-workspace', 'blai-diagnostics-workspace']) {
-        const tag = markup.match(new RegExp(`<(?:div|section) id="${id}"[^>]*>`));
-        assert.ok(tag, `missing ${id}`);
-        assert.match(tag[0], /role="dialog"/u);
-        assert.match(tag[0], /aria-modal="true"/u);
-        assert.match(tag[0], /tabindex="-1"/u);
-        assert.match(tag[0], /aria-labelledby="[^"]+"/u);
+        const tag = tagById(id);
+        assert.match(tag, /^<(?:div|section)\b/u);
+        assert.equal(attribute(tag, 'role'), 'dialog');
+        assert.equal(attribute(tag, 'aria-modal'), 'true');
+        assert.equal(attribute(tag, 'tabindex'), '-1');
+        tagById(attribute(tag, 'aria-labelledby'));
     }
 });
 
 test('icon-only modal controls expose an accessible name', () => {
-    const editClose = markup.match(/<button id="blai-edit-cancel-x"[^>]*>/u);
-    assert.ok(editClose, 'missing edit close button');
-    assert.match(editClose[0], /aria-label="[^"]+"/u);
-    assert.match(editClose[0], /blai-modal-close-icon/u);
-    assert.doesNotMatch(editClose[0], /style=/u);
+    const editClose = assertControl('blai-edit-cancel-x', 'button', { style: undefined });
+    assert.ok(attribute(editClose, 'aria-label')?.trim());
+    assert.match(attribute(editClose, 'class'), /blai-modal-close-icon/u);
 
     for (const id of [
         'blai-import-choice-close', 'blai-diff-related-close', 'blai-diff-revert-toggle',
         'blai-diff-ai-rewrite', 'blai-diff-search-toggle', 'blai-rule-search-back',
         'blai-rule-search-clear', 'blai-modal-sub-cancel',
     ]) {
-        const tag = markup.match(new RegExp(`<button[^>]*id="${id}"[^>]*>`));
-        assert.ok(tag, `missing ${id}`);
-        assert.match(tag[0], /aria-label="[^"]+"/u, `${id} is missing aria-label`);
+        const tag = assertControl(id, 'button', {});
+        assert.ok(attribute(tag, 'aria-label')?.trim(), id);
     }
 });
 
@@ -235,18 +167,24 @@ test('an open modal locks body scrolling', () => {
 });
 
 test('purification separates scope, tags, protection and deep clean in reading order', () => {
-    const panel = markup.slice(markup.indexOf('data-page="clean"'), markup.indexOf('data-page="tools"'));
-    assert.deepEqual([...panel.matchAll(/<h2 id="blai-clean-([\w-]+)-title"/gu)].map(match => match[1]),
+    const panel = page('clean');
+    assert.deepEqual([...panel.matchAll(/<h2[^>]*id="blai-clean-([\w-]+)-title"/gu)].map(match => match[1]),
         ['scope', 'list', 'protection', 'danger']);
-    assert.match(panel, /自动保存[\s\S]*role="radiogroup"[^>]*aria-describedby="blai-scope-tags-hint"/u);
+    assert.match(panel, /自动保存.*role="radiogroup"/su);
+    const group = panel.match(/<div\b[^>]*role="radiogroup"[^>]*>/u)[0];
+    assert.equal(attribute(group, 'aria-describedby'), 'blai-scope-tags-hint');
     assert.equal(panel.match(/role="radio"/gu).length, 2);
-    assert.match(panel, /id="blai-scope-tags-hint"[^>]*aria-live="polite"/u);
-    assert.match(panel, /id="blai-scope-tag-total-count"[^>]*aria-live="polite"/u);
-    assert.match(panel, /id="blai-clean-danger-title">深度清理[\s\S]*危险操作[\s\S]*class="blai-clean-danger-content"[\s\S]*扫描时不会写入[\s\S]*请先备份[\s\S]*按批保存[\s\S]*不会撤销已保存[\s\S]*id="blai-deep-clean-btn"/u);
+    for (const id of ['blai-scope-tags-hint', 'blai-scope-tag-total-count']) {
+        assert.equal(attribute(tagById(id, panel), 'aria-live'), 'polite');
+    }
+    const danger = panel.slice(panel.indexOf(tagById('blai-clean-danger-title', panel)), panel.indexOf(tagById('blai-deep-clean-btn', panel)));
+    for (const warning of ['深度清理', '危险操作', 'blai-clean-danger-content', '扫描时不会写入', '请先备份', '按批保存', '不会撤销已保存']) {
+        assert.ok(danger.includes(warning), warning);
+    }
 });
 
 test('purification uses settings theme switches and lets XML wrap in narrow columns', () => {
-    const cleanCss = readFileSync(new URL('../styles/clean.css', import.meta.url), 'utf8');
+    const cleanCss = readStyle('clean');
     for (const id of ['blai-skip-user-toggle', 'blai-ai-protect-comments', 'blai-composer-button-toggle']) {
         assert.match(markup.slice(markup.indexOf('id="' + id + '"')), /^[^>]*>\s*<span class="blai-switch-track"/u);
     }
@@ -257,8 +195,8 @@ test('purification uses settings theme switches and lets XML wrap in narrow colu
 });
 
 test('settings use one responsive grid in reading order with diagnostics spanning the last row', () => {
-    const panel = markup.slice(markup.indexOf('data-page="tools"'), markup.indexOf('class="bottom-nav"'));
-    assert.deepEqual([...panel.matchAll(/<h2 id="blai-tools-([\w-]+)-title"/gu)].map(match => match[1]),
+    const panel = page('tools');
+    assert.deepEqual([...panel.matchAll(/<h2[^>]*id="blai-tools-([\w-]+)-title"/gu)].map(match => match[1]),
         ['binding', 'integration', 'compatibility', 'legacy', 'diagnostics']);
     assert.doesNotMatch(panel, /blai-tools-(?:primary-column|secondary-column|columns)/u);
     assert.match(toolsCss, /\.blai-tools-page\s*\{[^}]*grid-template-columns:\s*repeat\(auto-fit,\s*minmax\(min\(100%,\s*\d+em\),\s*1fr\)\)/u);
@@ -279,10 +217,12 @@ test('binding actions and disclosure buttons remain separate, with the active ru
     assert.match(markup, /同一规则集不能同时绑定角色和对话补全预设/u);
     for (const target of ['character', 'chat']) {
         const id = 'blai-tools-' + target;
-        const button = markup.match(new RegExp('<button [^>]*id="blai-bind-current-' + target + '[^"]*">([\\s\\S]*?)</button>'))?.[1];
+        const action = target === 'chat' ? 'chat-preset' : target;
+        const button = contents(assertControl('blai-bind-current-' + action, 'button', {}));
         assert.ok(button?.includes(id + '-context') && button.includes(id + '-action'));
         assert.ok(markup.includes('aria-controls="' + id + '-detail"'));
-        assert.ok(markup.includes('id="' + id + '-detail" class="blai-tools-binding-detail" hidden'));
+        const detail = assertControl(id + '-detail', 'div', { hidden: '' });
+        assert.match(attribute(detail, 'class'), /blai-tools-binding-detail/u);
     }
     assert.match(toolsCss, /\.blai-tools-binding-copy\s*\{[^}]*overflow-wrap:\s*anywhere/u);
     assert.match(toolsCss, /#blai-default-toggle\s*\{[^}]*flex-wrap:\s*wrap/u);
@@ -330,10 +270,6 @@ test('retired confirmation and batch checkbox styles do not shadow current contr
     assert.doesNotMatch(homeCss, /\.blai-square-2px|\.edit-field\b/u);
     assert.match(css, /\.blai-checkbox-label input:checked \+ \.blai-custom-checkbox::after/u);
     assert.match(homeCss, /\.blai-home-selection-indicator/u);
-});
-
-test('unreferenced AI component styles stay removed', () => {
-    assert.doesNotMatch(aiCss, /blai-ai-rewrite-badge|blai-ai-inline-option|blai-ai-copy-button/u);
 });
 
 test('removed Chinese dictionary UI and styles stay absent', () => {

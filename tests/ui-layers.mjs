@@ -1,16 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readFileSync } from 'node:fs';
+import { markup, readStyle } from './helpers/markup.mjs';
 
-const sources = {
-    foundation: readFileSync(new URL('../styles/foundation.css', import.meta.url), 'utf8'),
-    home: readFileSync(new URL('../styles/home.css', import.meta.url), 'utf8'),
-    diff: readFileSync(new URL('../styles/diff.css', import.meta.url), 'utf8'),
-    ai: readFileSync(new URL('../styles/ai.css', import.meta.url), 'utf8'),
-    clean: readFileSync(new URL('../styles/clean.css', import.meta.url), 'utf8'),
-};
-const markup = readFileSync(new URL('../templates/purifier.html', import.meta.url), 'utf8');
-const tourCss = readFileSync(new URL('../styles/tour.css', import.meta.url), 'utf8');
+const sources = Object.fromEntries(['foundation', 'home', 'diff', 'ai', 'clean'].map(name => [name, readStyle(name)]));
+const tourCss = readStyle('tour');
 
 // Index the innermost rule blocks, including those inside responsive media queries.
 function collectLayers(css) {

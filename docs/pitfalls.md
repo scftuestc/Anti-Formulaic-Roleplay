@@ -144,7 +144,7 @@
 - **排查“输出达到长度限制”**　同一请求若有 `finishReason=length`、`contentType=reasoning_only`、`contentLength=0`，且推理和输出 token 数相等并大于零，则仅生成推理，未返回改写正文。完成页和诊断按最近失败、AI 上下文按单次请求提示关闭思考。仍计 `output_truncated`，不自动拆批。“稳定”限制每批内容和目标数，无法限制推理用量。
   - 单凭 `length` 或导出统计无法定位上限来源。核对「AI → 生成参数」和深度清理请求预览。Max Tokens 为 0 时插件默认不指定上限，切换规则集不改变它。对照[请求诊断](architecture.md#6-深度清理)中的设置值和请求值，检查附加参数与排除字段。
   - DeepSeek 官方接口可选 DeepSeek 模板关闭思考，小范围复测。`custom` 默认保留通用格式，仅在显式选择「按模型名匹配」时按名称匹配参数。核对实际匹配结果、附加参数及中转支持，禁止据此更换供应商或地址。
-- **回归**　除索引外，核对 `tests/deep-clean-view.mjs`、`tests/deep-clean-execution.mjs`、`tests/ai-transport.mjs`。停止无法撤销已发请求，宿主无响应仍需等待，断连后先核对存档再决定是否重新扫描（[D-015](decisions.md#d-015-deep-clean-停止后保留写入回执)）。
+- **回归**　除索引外，核对 `tests/deep-clean-review-view.mjs`、`tests/deep-clean-result-view.mjs`、`tests/deep-clean-execution.mjs`、`tests/ai-transport.mjs`。停止无法撤销已发请求，宿主无响应仍需等待，断连后先核对存档再决定是否重新扫描（[D-015](decisions.md#d-015-deep-clean-停止后保留写入回执)）。
 
 ## P-12 EJS 模板被当作普通正文
 
@@ -213,7 +213,7 @@
 - **当前防护**　启动重试时，`bindHostLifecycleEvents` 对同一事件源只注册一次，否则一次删除可能再次移除刚刚前移的 Swipe 历史。新弹窗使用 `ui/modal.js`，切换供应商清除已填连接、API 预设的同名覆盖、放弃改动后切换、删除以及自动预设绑定等操作共用 `ui/notifications.js` 的 `showRiskConfirmModal` 队列。确定、取消、Esc 或背景点击只回答当前问题。程序关闭或重建界面时通过 `onDispose` 取消所有等待中的确认，避免一次点击批准多项操作。
 - **快捷键**　两宿主的聊天快捷键在 `document` 冒泡阶段处理。主窗口和弹窗只在打开期间捕获冲突键，保留原生输入、选区和插件局部按键。组合输入中的 Enter 和 Esc 不提交或退出。宿主原生对话框优先，导览优先于底层工作区，楼层数滑块自行处理 Esc。
 - **移动端返回**　Luker 安卓和鸿蒙客户端先处理全屏及网页历史。交给网页后，宿主可能直接关闭聊天，不一定派发 Esc。`bindLukerBackHandler` 只在有原回调时接入。最后一层关闭或重置时恢复原回调，若已有其他扩展接管则仅停用本层并透传。不改网页历史。
-- **回归**　`tests/event-bindings.mjs` 重复调用 `bindEvents`，核对单次点击的设置保存和单次删除后的 Swipe 历史，另静态检查键盘和重置路径。`tests/guided-tour.mjs` 模拟导览与弹窗的 Escape 监听。`tests/ui-flows.mjs` 验证确认顺序、关闭清理、焦点与宿主快捷键隔离。真实传播顺序和命名空间冲突仍缺测。
+- **回归**　`tests/event-bindings.mjs` 重复调用 `bindEvents`，核对单次点击的设置保存和单次删除后的 Swipe 历史，并触发提示词保存、规则集导入和楼层数键盘操作，核对主窗口关闭后范围标签草稿已清空。`tests/guided-tour.mjs` 模拟导览与弹窗的 Escape 监听。`tests/ui-flows.mjs` 验证确认顺序、关闭清理、焦点与宿主快捷键隔离。真实传播顺序和命名空间冲突仍缺测。
 - **禁止**　未核实选择器冲突范围就批量改绑，或新增裸 `confirm`/`prompt`。
 - **剩余风险**：已知技术债，暂缓处理。
 

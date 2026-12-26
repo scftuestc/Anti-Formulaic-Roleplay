@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import { readFileSync } from 'node:fs';
+import { assertControl, attribute, markup } from './helpers/markup.mjs';
 import { defaultAiRewriteSettings } from '../src/settings/defaults.js';
 import { installAppContext, installFakeHost, makeSettings } from './helpers/host.mjs';
 import { installGlobals } from './helpers/globals.mjs';
@@ -286,13 +287,11 @@ test('switching presets projects rule counts and save state once', t => {
 });
 
 test('home and tools expose a single native button per ruleset action', () => {
-    const markup = readFileSync(new URL('../templates/purifier.html', import.meta.url), 'utf8');
     assert.doesNotMatch(markup, /data-blai-click-proxy|blai-hidden-real-controls|blai-bind-menu|blai-tools-preset-select/u);
     for (const id of ['preset-new', 'preset-rename', 'preset-import', 'preset-export', 'preset-delete',
         'default-toggle', 'bind-current-character', 'bind-current-chat-preset']) {
-        const buttons = markup.match(new RegExp('<button\\b[^>]*id="blai-' + id + '"[^>]*>', 'gu'));
-        assert.equal(buttons?.length, 1, id);
-        assert.doesNotMatch(buttons[0], /\bhidden\b|tabindex="-1"/u);
+        const button = assertControl('blai-' + id, 'button', { hidden: undefined });
+        assert.doesNotMatch(button, /\bhidden\b|tabindex="-1"/u);
     }
 });
 
@@ -548,23 +547,19 @@ test('temporary rules do not claim that a named ruleset is dirty', () => {
 });
 
 test('ruleset status markup is visible, named and announced without relying on color', () => {
-    const markup = readFileSync(new URL('../templates/purifier.html', import.meta.url), 'utf8');
-    const tag = markup.match(/<span id="blai-preset-save-state"[^>]*>[^<]*<\/span>/u);
-    assert.ok(tag, 'missing ruleset save-state element');
-    assert.match(tag[0], /class="[^"]*blai-home-preset-save-state/u);
-    assert.match(tag[0], /role="status"/u);
-    assert.match(tag[0], /aria-live="polite"/u);
-    assert.doesNotMatch(tag[0], /hidden/u);
+    const tag = assertControl('blai-preset-save-state', 'span', {
+        role: 'status', 'aria-live': 'polite', hidden: undefined,
+    });
+    assert.match(attribute(tag, 'class'), /\bblai-home-preset-save-state\b/u);
+    assert.doesNotMatch(tag, /hidden/u);
 });
 
 test('extension preset UI uses ruleset terminology instead of archive wording', () => {
     const sourcePaths = [
-        '../templates/purifier.html',
         '../src/events.js',
         '../src/deepClean/view.js',
         '../src/presets/application.js',
         '../src/presets/builtin.js',
-        '../src/presets/events.js',
         '../src/presets/view.js',
         '../src/rules/events.js',
         '../src/rules/view.js',
@@ -574,15 +569,14 @@ test('extension preset UI uses ruleset terminology instead of archive wording', 
         '../src/ui/shell.js',
         '../src/ui/tour.js',
     ];
+    assert.doesNotMatch(markup, /存档|净化预设|AI 生成限制/u);
     for (const path of sourcePaths) {
         const source = readFileSync(new URL(path, import.meta.url), 'utf8');
         assert.doesNotMatch(source, /存档|净化预设|AI 生成限制/u, path);
     }
     const importEvents = readFileSync(new URL('../src/presets/events.js', import.meta.url), 'utf8');
-    assert.doesNotMatch(importEvents, /导入预设|当前预设|新预设|预设名称/u);
+    assert.doesNotMatch(importEvents, /存档|净化预设|AI 生成限制|导入预设|当前预设|新预设|预设名称/u);
 
-    const markup = readFileSync(new URL('../templates/purifier.html', import.meta.url), 'utf8');
-    const apiPresetNew = markup.match(/<button[^>]*id="blai-ai-api-preset-new"[^>]*>/u);
-    assert.ok(apiPresetNew, 'missing API preset save-as button');
-    assert.match(apiPresetNew[0], /将当前 API 配置另存为新 API 预设/u);
+    const apiPresetNew = assertControl('blai-ai-api-preset-new', 'button', {});
+    assert.match(apiPresetNew, /将当前 API 配置另存为新 API 预设/u);
 });
