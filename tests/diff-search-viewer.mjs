@@ -278,6 +278,21 @@ test('Difference search marks, filters and navigates without changing source tex
         assert.equal(viewer.content.querySelectorAll('.blai-diff-search-empty').length, 0);
         assert.equal(viewer.elements.get('blai-diff-search-count').textContent, '0 / 0');
     }
+    viewer.handlers.get('#blai-diff-search-input').call({ value: 'missing' });
+    const previousHint = viewer.content.querySelector('.blai-diff-search-empty');
+    // The fake DOM does not create a Text node when textContent is assigned.
+    previousHint.appendChild(new TextNode(previousHint.textContent));
+    viewer.handlers.get('#blai-diff-search-input').call({ value: 'miss' });
+    assert.equal(viewer.elements.get('blai-diff-search-count').textContent, '0 / 0');
+    assert.equal(viewer.content.querySelectorAll('.blai-diff-search-empty').length, 1);
+    viewer.handlers.get('#blai-diff-search-input').call({ value: '' });
+    assert.equal(viewer.content.querySelectorAll('.blai-diff-search-empty').length, 0);
+    assert.equal(changed.hidden, false);
+    assert.equal(other.hidden, false);
+    const notice = block('unmatched text', 'blai-diff-empty');
+    viewer.content.appendChild(notice);
+    viewer.handlers.get('#blai-diff-search-input').call({ value: 'unmatched' });
+    assert.equal(viewer.elements.get('blai-diff-search-count').textContent, '0 / 0');
     viewer.handlers.get('#blai-diff-search-input').call({ value: 'old' });
     viewer.elements.get('blai-diff-only-matches').checked = false;
     viewer.handlers.get('#blai-diff-only-matches').call({ checked: false });
