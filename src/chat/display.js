@@ -96,9 +96,9 @@ function releaseAtomicMessageDisplayAfterRender(index, atomicSwap, pendingEvents
     if (!atomicSwap) return;
     Promise.allSettled(pendingEvents).then(() => {
         scheduleDisplayCallback(() => {
+            atomicSwap.release();
             const messageNode = getMessageDomNode(index);
             if (messageNode) ensureMessageDiffButton(index, messageNode);
-            atomicSwap.release();
         });
     });
 }

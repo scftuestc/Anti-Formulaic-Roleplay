@@ -397,12 +397,32 @@
     word-break: break-word !important;
 }
 
+.blai-diff-bottom-row {
+    display: contents;
+}
+
+.blai-diff-bottom-row--standalone {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    width: 100%;
+    min-height: 26px;
+    padding-inline-end: 4px;
+    box-sizing: border-box;
+    pointer-events: none;
+}
+
+.blai-diff-bottom-row--standalone .blai-diff-btn-bottom {
+    position: static !important;
+    width: 26px;
+    height: 26px;
+    pointer-events: auto;
+}
+
 .blai-diff-btn-bottom {
     position: absolute !important;
-    bottom: 6px !important;
-    right: 48px !important;
-    /* Move only our icon; keep the host swipe layout and theme transforms intact. */
-    translate: -36px 0;
+    bottom: var(--blai-diff-bottom-offset, 6px) !important;
+    right: var(--blai-diff-swipe-offset, 48px) !important;
     z-index: 10 !important;
     display: inline-flex !important;
     align-items: center !important;

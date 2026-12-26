@@ -1,7 +1,8 @@
 import { extensionName } from '../settings/defaults.js';
 import { getAppContext } from '../host/appContext.js';
 import { getMessageDomNode, resolveMessageIndexFromDomNode, isTrackableMessageDomNode } from '../dom/message.js';
-import { isAssistantMessage, getLatestTrackableDiffIndices } from './tracking.js';
+import { isAssistantMessage, getLatestTrackableDiffIndices, shouldShowDiffEntry } from './tracking.js';
+import { placeBottomDiffButton } from './bottomEntryPlacement.js';
 
 // Owns only live Diff-button DOM projection; visibility comes from tracking and settings.
 export function ensureMessageDiffButton(index, messageNode, trackedSet) {
@@ -20,10 +21,9 @@ export function ensureMessageDiffButton(index, messageNode, trackedSet) {
         return;
     }
 
-    const isEnabled = extension_settings[extensionName]?.enableVisualDiff !== false;
     const isTopInExtra = extension_settings[extensionName]?.diffButtonInExtraMenu === true;
     const showBottomButton = extension_settings[extensionName]?.showBottomDiffButton !== false;
-    const shouldShow = isEnabled && (trackedSet ? trackedSet.has(index) : getLatestTrackableDiffIndices().includes(index));
+    const shouldShow = shouldShowDiffEntry(index, trackedSet);
 
     const buttonArea = messageNode.querySelector('.mes_buttons');
     if (buttonArea) {
@@ -61,21 +61,18 @@ export function ensureMessageDiffButton(index, messageNode, trackedSet) {
     const swipeBlock = messageNode.querySelector('.swipeRightBlock');
     if (swipeBlock) {
         const parent = swipeBlock.parentNode;
-        const existingBottom = parent?.querySelector('.blai-diff-btn-bottom');
-
-        if (!shouldShow || !showBottomButton) {
-            if (existingBottom) existingBottom.remove();
-        } else if (!existingBottom && parent) {
-            const btnBottom = document.createElement('button');
-            btnBottom.type = 'button';
-            btnBottom.className = 'blai-diff-btn blai-diff-btn-bottom fa-solid fa-clock-rotate-left interactable';
-            btnBottom.title = '净化前文透视 (尾部触发)';
-            btnBottom.setAttribute('aria-label', '净化前文透视');
-            btnBottom.setAttribute('data-index', String(index));
-            parent.insertBefore(btnBottom, swipeBlock);
-        } else if (existingBottom) {
-            existingBottom.setAttribute('data-index', String(index));
-        }
+        const existingBottom = messageNode.querySelector('.blai-diff-btn-bottom');
+        const row = messageNode.querySelector('.blai-diff-bottom-row');
+        placeBottomDiffButton({
+            messageNode,
+            contentBlock: parent,
+            swipeBlock,
+            index,
+            shouldShow,
+            showBottomButton,
+            existingBottom,
+            row,
+        });
     }
 }
 

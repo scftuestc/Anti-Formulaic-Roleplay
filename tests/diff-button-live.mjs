@@ -20,7 +20,8 @@ function makeElement(className = '', attributes = {}) {
         dataset: {},
         children: [],
         parentElement: null,
-        style: {},
+        isConnected: true,
+        style: { setProperty() {}, removeProperty() {} },
         setAttribute(name, value) { this.attributes[name] = String(value); if (name === 'class') this.className = String(value); },
         getAttribute(name) { return Object.hasOwn(this.attributes, name) ? this.attributes[name] : null; },
         removeAttribute(name) { delete this.attributes[name]; },
@@ -37,6 +38,7 @@ function makeElement(className = '', attributes = {}) {
             const position = this.parentElement.children.indexOf(this);
             if (position >= 0) this.parentElement.children.splice(position, 1);
             this.parentElement = null;
+            this.isConnected = false;
         },
         matches(selector) {
             return selector.split(', ').some(part => part.startsWith('.')
@@ -49,6 +51,9 @@ function makeElement(className = '', attributes = {}) {
             return this.children.flatMap(child => [child, ...child.querySelectorAll(selector)]).filter(child => child.matches(selector));
         },
         get classList() { return { contains: name => this.matches('.' + name) }; },
+        getBoundingClientRect() {
+            return this.rect || { left: 0, top: 0, right: 100, bottom: 20, width: 100, height: 20 };
+        },
         addEventListener() {},
     };
     Object.defineProperty(node, 'parentNode', { get() { return this.parentElement; } });
@@ -61,6 +66,11 @@ function makeChatFixture() {
     const editButton = makeElement('mes_edit');
     const swipeBlock = makeElement('swipeRightBlock');
     const swipeParent = makeElement('swipe_controls');
+    const arrow = swipeBlock.appendChild(makeElement('swipe_right'));
+    const counter = swipeBlock.appendChild(makeElement('swipes-counter'));
+    Object.assign(swipeBlock, { rect: { left: 200, top: 300, right: 250, bottom: 320, width: 50, height: 20 } });
+    Object.assign(arrow, { rect: { left: 230, top: 300, right: 250, bottom: 320, width: 20, height: 20 } });
+    Object.assign(counter, { rect: { left: 200, top: 300, right: 225, bottom: 320, width: 25, height: 20 } });
     buttonArea.appendChild(editButton);
     messageNode.appendChild(buttonArea);
     messageNode.appendChild(swipeParent);
@@ -85,7 +95,7 @@ function makeChatFixture() {
     };
     const sheld = documentStub.body.appendChild(Object.assign(makeElement(), { id: 'sheld' }));
     sheld.appendChild(Object.assign(chatEl, { id: 'chat' }));
-    return { messageNode, buttonArea, swipeParent, chatEl, sheld, document: documentStub };
+    return { messageNode, buttonArea, swipeBlock, swipeParent, chatEl, sheld, document: documentStub };
 }
 
 function installLiveChat(t, message = makeAssistantMessage('answer'), eventTypes = []) {
@@ -93,6 +103,10 @@ function installLiveChat(t, message = makeAssistantMessage('answer'), eventTypes
     const { host, settings } = installFakeHost({ chat: [message] });
     const events = installHostEvents(t, eventTypes);
     t.after(installGlobals({ document: fixture.document, requestAnimationFrame: undefined }));
+    t.after(installGlobals({
+        getComputedStyle: node => node.rect ? { display: 'block', visibility: 'visible', opacity: '1' }
+            : { display: 'none', visibility: 'hidden', opacity: '0' },
+    }));
     t.after(() => { streamingRuntimeState.isStreamingGeneration = false; });
     return { fixture, host, events, settings };
 }
@@ -249,6 +263,49 @@ test('message identity falls back to alternate IDs and chat order without mistak
     assert.deepEqual(injected, [[12, 8, 9, 4, 0]]);
 });
 
+test('observer repositions after class-only Swipe changes while deferring streaming content', t => {
+    const { fixture, injected, notify } = observeButtons(t);
+    streamingRuntimeState.isStreamingGeneration = true;
+    notify([{
+        target: fixture.swipeBlock, type: 'attributes', addedNodes: [], removedNodes: [],
+    }]);
+    notify([{
+        target: fixture.swipeBlock, type: 'attributes', addedNodes: [], removedNodes: [],
+    }]);
+    notify([{ target: fixture.messageNode, addedNodes: [makeElement('mes_buttons')] }]);
+    assert.deepEqual(injected, [[0], [0]]);
+    streamingRuntimeState.isStreamingGeneration = false;
+    notify([{
+        target: fixture.swipeBlock, type: 'attributes', addedNodes: [], removedNodes: [],
+    }]);
+    assert.deepEqual(injected, [[0], [0], [0]]);
+});
+
+test('bottom entry follows visible Swipe anchors and falls back to a standalone row', t => {
+    const { fixture } = installLiveChat(t);
+    ensureMessageDiffButton(0, fixture.messageNode);
+    const nativeButton = fixture.messageNode.querySelector('.blai-diff-btn-bottom');
+    assert.equal(nativeButton.parentElement, fixture.messageNode);
+    assert.equal(nativeButton.tagName, 'BUTTON');
+    assert.equal(fixture.swipeParent.querySelector('.blai-diff-bottom-row'), null);
+
+    fixture.swipeBlock.querySelector('.swipe_right').rect = null;
+    fixture.swipeBlock.querySelector('.swipes-counter').rect = null;
+    ensureMessageDiffButton(0, fixture.messageNode);
+    const row = fixture.swipeParent.querySelector('.blai-diff-bottom-row');
+    assert.ok(row);
+    assert.equal(row.querySelector('.blai-diff-btn-bottom'), nativeButton);
+    assert.equal(nativeButton.parentElement, row);
+
+    ensureMessageDiffButton(0, fixture.messageNode);
+    assert.equal(fixture.swipeParent.querySelectorAll('.blai-diff-btn-bottom').length, 1);
+    fixture.swipeBlock.querySelector('.swipe_right').rect = { left: 230, top: 300, right: 250, bottom: 320, width: 20, height: 20 };
+    fixture.swipeBlock.querySelector('.swipes-counter').rect = { left: 200, top: 300, right: 225, bottom: 320, width: 25, height: 20 };
+    ensureMessageDiffButton(0, fixture.messageNode);
+    assert.equal(nativeButton.parentElement, fixture.messageNode);
+    assert.equal(fixture.swipeParent.querySelector('.blai-diff-bottom-row'), null);
+});
+
 test('observer projects the button after a toolbar-only replacement', t => {
     const { fixture, injected, notify } = observeButtons(t);
     const toolbarReplacement = makeElement('mes_edit');
@@ -287,7 +344,7 @@ test('one projection shares a tracking window across nested messages and rebuilt
         { target: fixture.messageNode, addedNodes: [makeElement('swipeRightBlock')] },
     ]);
     assert.ok(fixture.buttonArea.querySelector('.blai-diff-btn-top'));
-    assert.ok(fixture.swipeParent.querySelector('.blai-diff-btn-bottom'));
+    assert.ok(fixture.messageNode.querySelector('.blai-diff-btn-bottom'));
     assert.equal(reads, 1);
 });
 
@@ -369,11 +426,65 @@ test('CHARACTER_MESSAGE_RENDERED projects the button without rewriting text', t 
     assert.equal(message.mes, 'answer');
 });
 
+test('generation completion and stop restore deferred Difference entry projection', async t => {
+    const { fixture, events } = installLiveChat(t, makeAssistantMessage('complete'), ['GENERATION_STARTED', 'GENERATION_ENDED', 'GENERATION_STOPPED']);
+    const frames = [];
+    globalThis.requestAnimationFrame = fn => { frames.push(fn); return frames.length; };
+    t.after(() => { delete globalThis.requestAnimationFrame; });
+    streamingRuntimeState.isStreamingGeneration = true;
+    bindHostLifecycleEvents();
+    assert.equal(fixture.buttonArea.querySelector('.blai-diff-btn-top'), null);
+    events.emit('GENERATION_ENDED', 1);
+    assert.equal(frames.length, 0);
+    events.emit('GENERATION_STARTED', 'normal', {}, false);
+    events.emit('GENERATION_ENDED', 1);
+    while (frames.length) frames.shift()();
+    assert.ok(fixture.buttonArea.querySelector('.blai-diff-btn-top'));
+
+    fixture.buttonArea.querySelector('.blai-diff-btn-top').remove();
+    streamingRuntimeState.isStreamingGeneration = true;
+    events.emit('GENERATION_STOPPED', 'veridis-ai-rewrite-background');
+    assert.equal(fixture.buttonArea.querySelector('.blai-diff-btn-top'), null);
+    events.emit('GENERATION_STOPPED', 'host-generation');
+    while (frames.length) frames.shift()();
+    assert.ok(fixture.buttonArea.querySelector('.blai-diff-btn-top'));
+});
+
+test('latest empty or placeholder replies hide only their own Difference entries', t => {
+    const first = makeAssistantMessage('completed');
+    const second = makeAssistantMessage('...');
+    const { fixture, host } = installLiveChat(t, first);
+    const secondNode = makeElement('mes', { mesid: '1' });
+    const secondButtons = secondNode.appendChild(makeElement('mes_buttons'));
+    const secondSwipe = secondNode.appendChild(makeElement('swipeRightBlock'));
+    fixture.chatEl.appendChild(secondNode);
+    fixture.chatEl.querySelector = selector => {
+        const match = selector.match(/^\.mes\[(?:data-)?(?:mesid|messageid|data-message-id)="(\d+)"\]$/);
+        return match ? (match[1] === '0' ? fixture.messageNode : secondNode) : null;
+    };
+    host.chat.push(second);
+
+    ensureMessageDiffButton(0, fixture.messageNode);
+    ensureMessageDiffButton(1, secondNode);
+
+    assert.ok(fixture.buttonArea.querySelector('.blai-diff-btn-top'));
+    assert.equal(secondButtons.querySelector('.blai-diff-btn-top'), null);
+    assert.ok(fixture.messageNode.querySelector('.blai-diff-btn-bottom'));
+    assert.equal(secondNode.querySelector('.blai-diff-btn-bottom'), null);
+
+    second.mes = '';
+    ensureMessageDiffButton(1, secondNode);
+    assert.equal(secondButtons.querySelector('.blai-diff-btn-top'), null);
+    second.mes = 'complete';
+    ensureMessageDiffButton(1, secondNode);
+    assert.ok(secondButtons.querySelector('.blai-diff-btn-top'));
+});
+
 test('Difference buttons are native keyboard-operable controls with accessible names', t => {
     const { fixture } = installLiveChat(t);
     ensureMessageDiffButton(0, fixture.messageNode);
     const top = fixture.buttonArea.querySelector('.blai-diff-btn-top');
-    const bottom = fixture.swipeParent.querySelector('.blai-diff-btn-bottom');
+    const bottom = fixture.messageNode.querySelector('.blai-diff-btn-bottom');
     for (const button of [top, bottom]) {
         assert.equal(button.tagName, 'BUTTON');
         assert.equal(button.getAttribute('aria-label'), '净化前文透视');

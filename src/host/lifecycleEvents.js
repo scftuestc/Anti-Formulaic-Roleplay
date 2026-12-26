@@ -19,6 +19,8 @@ import { discardAutomaticAiRewriteTask, getActiveAiRewriteBranchKeyForMessage, h
 import { classifyHostGenerationStart, generationLifecycle } from './generationLifecycle.js';
 import { handleStreamingToken, injectDiffButtonsStreamingSafe, resetStreamingProcessorInstallFailureState } from './streaming.js';
 import { initDomObserver } from '../dom/observer.js';
+import { scheduleDiffReinjectionAfterGeneration } from '../diff/bottomEntryPlacement.js';
+import { injectDiffButtons } from '../diff/view.js';
 import { clearPendingShujukuRewrite, markLatestMessageShujukuRewritePending } from '../shujuku/realtime.js';
 import { logger } from '../log.js';
 
@@ -219,6 +221,7 @@ export function bindHostLifecycleEvents() {
         });
         streamingRuntimeState.isStreamingGeneration = true;
         resetStreamingProcessorInstallFailureState();
+        scheduleTrackedDiffReinjection();
         handleAiRewriteGenerationStarted(session);
     });
     if (event_types.STREAM_TOKEN_RECEIVED) {
@@ -230,12 +233,16 @@ export function bindHostLifecycleEvents() {
         if (typeof eventSource.makeFirst === 'function') eventSource.makeFirst(event_types.STREAM_TOKEN_RECEIVED, onStreamTokenReceived);
         else eventSource.on(event_types.STREAM_TOKEN_RECEIVED, onStreamTokenReceived);
     }
+    const scheduleTrackedDiffReinjection = () => {
+        if (generationLifecycle.getActive()?.generationId) scheduleDiffReinjectionAfterGeneration(injectDiffButtons);
+    };
     if (event_types.GENERATION_ENDED) eventSource.on(event_types.GENERATION_ENDED, (postOperationChatLength) => {
         streamingRuntimeState.isStreamingGeneration = false;
         recordAiRewriteRuntimeDebug('generation-ended-observed', {
             postOperationChatLength: Number.isInteger(postOperationChatLength) ? postOperationChatLength : null,
             generationId: generationLifecycle.getActive()?.generationId || '',
         });
+        scheduleTrackedDiffReinjection();
     });
     if (event_types.GENERATION_STOPPED) eventSource.on(event_types.GENERATION_STOPPED, (stoppedGenerationId) => {
         const isPluginBackgroundRequest = /^veridis-(?:ai-rewrite|deep-clean)-/u.test(String(stoppedGenerationId || ''));
@@ -250,6 +257,7 @@ export function bindHostLifecycleEvents() {
         recordAiRewriteRuntimeDebug('generation-stopped-observed', {
             generationId: generationLifecycle.getActive()?.generationId || '',
         });
+        scheduleTrackedDiffReinjection();
     });
     const onMessageReceived = (messageId, hostGenerationType) => {
         const { chat } = getAppContext();

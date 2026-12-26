@@ -4,8 +4,9 @@ import { applyScopedReplacementsWithTrackedRanges, buildProcessors } from '../ru
 import { isAllowedChatInputElement } from './protection.js';
 import { syncPersonaDescriptionProtectionControl } from '../ui/personaProtection.js';
 import { resolveMessageIndexFromDomNode } from './message.js';
+import { isPlacementClassMutation, shouldDeferDiffNodeProjection } from '../diff/bottomEntryPlacement.js';
 
-const subtreeChanges = { childList: true, subtree: true };
+const subtreeChanges = { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] };
 
 function containsMatch(nodes, selector) {
     for (const node of nodes) {
@@ -20,9 +21,12 @@ function collectDiffButtonIndices(mutations) {
         const index = resolveMessageIndexFromDomNode(node);
         if (index >= 0) indices.add(index);
     };
-    for (const { target, addedNodes, removedNodes = [] } of mutations) {
+    const placementOnly = shouldDeferDiffNodeProjection();
+    for (const { target, addedNodes = [], removedNodes = [], type } of mutations) {
         const owner = target.closest?.('.mes');
         if (owner) {
+            if (isPlacementClassMutation({ target, type })) addMessage(owner);
+            if (placementOnly) continue;
             if (target.closest('.mes_text, .mes_reasoning')) continue;
             // The host may replace a toolbar, its contents or the swipe block independently.
             const rebuilt = target.closest('.mes_buttons')
@@ -31,6 +35,7 @@ function collectDiffButtonIndices(mutations) {
             if (rebuilt || containsMatch(removedNodes, '.blai-diff-btn')) addMessage(owner);
             continue;
         }
+        if (placementOnly) continue;
         for (const node of addedNodes) {
             if (node.nodeType !== 1) continue;
             if (node.matches?.('.mes')) addMessage(node);
@@ -84,7 +89,6 @@ function observeChatInput() {
 
 export function initDomObserver({ injectDiffButtons }) {
     function project(mutations) {
-        if (streamingRuntimeState.isStreamingGeneration) return;
         const indices = collectDiffButtonIndices(mutations);
         if (indices.size) injectDiffButtons([...indices]);
     }

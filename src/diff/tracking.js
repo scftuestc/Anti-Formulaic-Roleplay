@@ -28,3 +28,21 @@ export function getLatestTrackableDiffIndices(limit = getDiffTrackedMessageLimit
     const { chat } = getAppContext();
     return getLatestAssistantMessageIndices(chat, limit);
 }
+
+export function isLatestPendingOrFailedDiffIndex(index) {
+    if (!Number.isInteger(index)) return false;
+    const { chat } = getAppContext();
+    const latest = getLatestAssistantMessageIndices(chat, 1);
+    if (latest.length === 0 || latest[0] !== index) return false;
+    const message = Array.isArray(chat) ? chat[index] : null;
+    const text = typeof message?.mes === 'string' ? message.mes.trim() : '';
+    return text === '' || text === '...';
+}
+
+export function shouldShowDiffEntry(index, trackedSet = null) {
+    const { extension_settings } = getAppContext();
+    if (extension_settings?.[extensionName]?.enableVisualDiff === false) return false;
+    const tracked = trackedSet || getLatestTrackableDiffIndices();
+    const inWindow = typeof tracked.has === 'function' ? tracked.has(index) : tracked.includes(index);
+    return inWindow && !isLatestPendingOrFailedDiffIndex(index);
+}

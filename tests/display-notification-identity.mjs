@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { initAppContext } from '../src/host/appContext.js';
 import { generationLifecycle } from '../src/host/generationLifecycle.js';
 import { refreshMessageDisplay } from '../src/chat/display.js';
-import { installDocumentStub } from './helpers/host.mjs';
+import { installDocumentStub, installFakeHost } from './helpers/host.mjs';
 
 // LoreFrame's presence check is cached per module instance; enable it once so
 // MESSAGE_UPDATED cases are exercised without depending on real DOM globals.
@@ -88,6 +88,54 @@ for (const scheduler of ['raf', 'timeout']) {
         }
     }
 }
+
+test('atomic display releases the snapshot before projecting the Difference button', async () => {
+    const msg = { is_user: false, mes: 'answer', swipe_id: 0, swipes: ['answer'] };
+    const messageNode = {
+        nodeType: 1,
+        mesid: '0',
+        attributes: { mesid: '0' },
+        matches: selector => selector === '.mes',
+        closest: selector => selector === '.mes' ? messageNode : null,
+        getAttribute: name => messageNode.attributes[name],
+        querySelectorAll: () => [],
+        querySelector: () => null,
+        children: [],
+        style: {},
+    };
+    const buttonArea = {
+        children: [], parentElement: messageNode,
+        querySelector: () => null,
+        appendChild(button) { button.parentElement = this; this.children.push(button); },
+    };
+    messageNode.querySelector = selector => selector === '.mes_buttons' ? buttonArea : null;
+    const chatEl = { querySelector: () => messageNode, querySelectorAll: () => [messageNode] };
+    document.getElementById = id => id === 'chat' ? chatEl : null;
+    document.querySelectorAll = () => [];
+    document.createElement = () => ({
+        attributes: {}, style: {}, children: [],
+        setAttribute(name, value) { this.attributes[name] = String(value); },
+        getAttribute(name) { return this.attributes[name]; },
+    });
+    const { host } = installFakeHost({ chat: [msg] });
+    host.updateMessageBlock = () => {};
+    const order = [];
+    const frames = [];
+    globalThis.requestAnimationFrame = fn => frames.push(fn);
+    try {
+        refreshMessageDisplay(0, {
+            atomicSwap: { release() { order.push('release'); messageNode.attributes.mesid = '0'; } },
+        });
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(frames.length, 1);
+        messageNode.attributes.mesid = 'hidden';
+        frames.shift()();
+        assert.deepEqual(order, ['release']);
+        assert.equal(buttonArea.children.length, 1);
+    } finally {
+        delete globalThis.requestAnimationFrame;
+    }
+});
 
 test('a rejected user render notification releases the display once after the listener settles', async (t) => {
     installDocumentStub();
