@@ -34,8 +34,9 @@ node --test tests/persistence.mjs
 | [diff-document.mjs](../tests/diff-document.mjs) | 全文阶段展示、未变化阶段省略 |
 | [diff-display-blocks.mjs](../tests/diff-display-blocks.mjs) | 逐句/段落显示切块、引号与换行、三档渲染与输入不变性 |
 | [diff-search-viewer.mjs](../tests/diff-search-viewer.mjs) | 正文搜索、仅匹配、命中与改写项定位、空查询和退出清理、源文本与坐标不变 |
+| [diff-source-filter.mjs](../tests/diff-source-filter.mjs) | 手改阶段派生、来源集合归一、空筛选、不可变输入和手改来源标注 |
 | [diff-render-cache.mjs](../tests/diff-render-cache.mjs) | 渲染缓存的消息/分支/模式隔离、完整输入签名、容量与阶段变更失效 |
-| [diff-modal-cache-integration.mjs](../tests/diff-modal-cache-integration.mjs) | 真实 Difference 查看器复用缓存、Worker 返回后输入变化时丢弃旧结果、逐句/片段/全文循环及 Worker 模式隔离 |
+| [diff-modal-cache-integration.mjs](../tests/diff-modal-cache-integration.mjs) | 真实 Difference 查看器复用缓存、Worker 返回后输入变化时丢弃旧结果、逐句/片段/全文循环、手改派生与来源筛选的缓存隔离、计数去重、空态和会话清理 |
 | [diff-related-rules.mjs](../tests/diff-related-rules.mjs) | 相关规则评分、简易规则管道字面量 |
 | [unchanged-targets.mjs](../tests/unchanged-targets.mjs) | `aiUnchanged` 区间、琥珀标记、重载/撤回/裁剪 |
 | [util-primitives.mjs](../tests/util-primitives.mjs) | 共享 record/JSON/ID/正则/HTML 工具 |
@@ -182,7 +183,7 @@ node --test tests/persistence.mjs
 | 用户编辑 | 自动任务 stale；手动改写保留编辑尾部 |
 | Swipe | 切换、删除、Difference 元数据重编号。新建非流式分支，延长渲染监听时间，分别核对普通净化、AI 成功与回退的保存快照和重载后的分支正文 |
 | 聊天保存 | 保存或延迟 Swipe 期间切换到同名聊天、重开原聊天、关闭页面、失败重试、integrity 未变化或缺失 |
-| Difference | 逐句/片段/全文、相关规则及 `aiUnchanged`。撤回后缩小窗口仍受保护，重新净化使用当前正文。重建工具栏、聊天区、人设抽屉及 Theater 后控件不重不漏。核对最新空回复/占位不显示入口而前轮入口保留，Swipe 显隐时入口不遮挡计数器，生成结束/停止后重投。重复打开同一分支不重复比较；编辑、AI 写回、切换分支和删除 Swipe 后旧缓存失效。正文搜索逐条定位、仅匹配开关、空查询和关闭清理，核对不触发保存且 `del/ins` 坐标与正文不变 |
+| Difference | 逐句/片段/全文、相关规则及 `aiUnchanged`。撤回后缩小窗口仍受保护，重新净化使用当前正文。重建工具栏、聊天区、人设抽屉及 Theater 后控件不重不漏。核对最新空回复/占位不显示入口而前轮入口保留，Swipe 显隐时入口不遮挡计数器，生成结束/停止后重投。重复打开同一分支不重复比较；编辑、AI 写回、切换分支和删除 Swipe 后旧缓存失效。正文搜索逐条定位、仅匹配开关、空查询和关闭清理，核对不触发保存且 `del/ins` 坐标与正文不变。程序/AI/手改筛选核对来源计数去重、空态、面板开合不重复比较、清空恢复及新消息不继承筛选 |
 | 深度清理 | 初始零选中不能扫描。四类独立勾选，切换分类、过滤和批选后核对计数。窄屏展开运行设置，核对导览和取消。核对部分失败与 V1 迁移提示。首批成功后让下批直接写入全失败，核对跨批回执与错误页关闭 |
 | 深度清理进度与审核布局 | 在 860px 宽度分别以 100% 和 160% 字号打开，核对运行设置和批次摘要在双栏默认展开、单栏默认收起。检查长来源名和按钮。限流时核对等待时间和组数。展开同一分支的消息，核对顺序和 Swipe。切换对照、原版、净化后、最终，核对本批和下一批分开显示 |
 | 深度清理审查与聊天 | 连续编辑立即切换或应用，保留末次输入，应用中禁止编辑。对象 Swipe 和 `swipes: null` 保留格式与扩展字段。保存中编辑或切分支，核对正文、显示缓存与复核提示 |
