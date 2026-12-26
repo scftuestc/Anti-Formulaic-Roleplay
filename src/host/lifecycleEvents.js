@@ -35,9 +35,12 @@ export function initRealtimeInterceptor() {
     });
 }
 
+// A second Swipe deletion listener would shift the same branch history twice.
+const boundEventSources = new WeakSet();
 
 export function bindHostLifecycleEvents() {
     const { eventSource, event_types } = getAppContext();
+    if (boundEventSources.has(eventSource)) return;
     let messageReceivedHasMvuPriority = false;
     let currentCharacter = getCurrentCharacterContext();
     const updateMessageReceivedOrder = () => {
@@ -381,4 +384,5 @@ export function bindHostLifecycleEvents() {
         void flushIncrementalChatSave();
     }, { once: true });
 
+    boundEventSources.add(eventSource);
 }

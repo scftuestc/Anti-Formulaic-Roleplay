@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { bindDiffEvents } from '../src/diff/events.js';
+import { renderDiffDocument } from '../src/diff/compare.js';
 import { diffRuntimeState, resetDiffRuntimeState } from '../src/diff/state.js';
 import { getAppContext, initAppContext } from '../src/host/appContext.js';
 import { installFakeHost, makeRewriteSettings } from './helpers/host.mjs';
 import { writeMessageDiffProgram } from '../src/diff/messageMeta.js';
 import { getMessageDiffBranchKey } from '../src/chat/messageBranch.js';
 import { installGlobals } from './helpers/globals.mjs';
+import { waitFor } from './helpers/async.mjs';
 import { resetModalState } from '../src/ui/modal.js';
 
 class TextNode {
@@ -56,6 +58,7 @@ class Element {
     }
     get firstChild() { return this.children[0]; }
     normalize() {
+        for (const child of this.children) child.normalize?.();
         for (let index = 0; index < this.children.length - 1;) {
             if (this.children[index] instanceof TextNode && this.children[index + 1] instanceof TextNode) {
                 this.children[index].nodeValue += this.children[index + 1].nodeValue;
@@ -89,14 +92,6 @@ class Element {
         for (let node = this; node; node = node.parentElement) if (node.matches?.(selector)) return node;
         return null;
     }
-    compareDocumentPosition(other) {
-        const all = [];
-        const visit = node => { all.push(node); node.children?.forEach(visit); };
-        let root = this;
-        while (root.parentNode) root = root.parentNode;
-        visit(root);
-        return all.indexOf(this) < all.indexOf(other) ? Node.DOCUMENT_POSITION_FOLLOWING : 0;
-    }
 }
 
 function installViewer(t) {
@@ -121,7 +116,12 @@ function installViewer(t) {
         const element = getElement(id);
         const api = {
             length: 1,
-            html(value) { if (value === undefined) return element.html; element.html = value; return api; },
+            html(value) {
+                if (value === undefined) return element.html;
+                element.html = value;
+                while (element.firstChild) element.removeChild(element.firstChild);
+                return api;
+            },
             text(value) { if (value === undefined) return element.text; element.text = value; element.textContent = value; return api; },
             val(value) { if (value === undefined) return element.value ?? ''; element.value = value; return api; },
             attr(key, value) { element[key] = value; return api; },
@@ -156,9 +156,13 @@ function installViewer(t) {
             return { nextNode() { return index < nodes.length ? (this.currentNode = nodes[index++], true) : false; } };
         },
         createRange() {
+            function checkedOffset(node, offset) {
+                if (offset < 0 || offset > node.nodeValue.length) throw new DOMException('Invalid text offset', 'IndexSizeError');
+                return offset;
+            }
             return {
-                setStart(node, offset) { this.node = node; this.start = offset; },
-                setEnd(node, offset) { this.end = offset; },
+                setStart(node, offset) { this.node = node; this.start = checkedOffset(node, offset); },
+                setEnd(node, offset) { this.end = checkedOffset(node, offset); },
                 surroundContents(mark) {
                     const parent = this.node.parentNode;
                     const index = parent.children.indexOf(this.node);
@@ -184,7 +188,6 @@ function installViewer(t) {
         $,
         Element,
         NodeFilter: { SHOW_TEXT: 4, FILTER_ACCEPT: 1, FILTER_REJECT: 2 },
-        Node: { DOCUMENT_POSITION_FOLLOWING: 4 },
         Worker: class {
             postMessage() { throw new Error('search must not start a Worker'); }
             terminate() {}
@@ -292,6 +295,62 @@ test('Difference search cycles hits in document order and exits with a live quer
     assert.equal(deletion.getAttribute('data-blai-old-end'), '7');
     assert.equal(insertion.getAttribute('data-blai-new-start'), '0');
     assert.equal(insertion.getAttribute('data-blai-new-end'), '3');
+    assertReadOnly();
+});
+
+test('Difference search highlights original UTF-16 spans even when lowercasing expands a character', t => {
+    const { content, handlers, assertReadOnly } = installViewer(t);
+    const source = 'İİİ İx😀İX.İx';
+    const { change } = changeEntry(content, 0, 'INS', source);
+    handlers.get('#blai-diff-search-toggle')();
+    for (const [value, expected] of [
+        ['x', ['x', 'X', 'x']],
+        ['İ', Array(6).fill('İ')],
+        ['i', Array(6).fill('İ')],
+        ['i\u0307X', ['İx', 'İX', 'İx']],
+        ['\u0307i', ['İİ']],
+        ['😀İx.', ['😀İX.']],
+        ['.', ['.']],
+    ]) {
+        handlers.get('#blai-diff-search-input').call({ value });
+        assert.deepEqual(change.querySelectorAll('mark.blai-diff-search-hit').map(readText), expected);
+        assert.equal(readText(change), source);
+    }
+    handlers.get('#blai-diff-search-back')();
+    assert.equal(readText(change), source);
+    assert.equal(change.getAttribute('data-blai-new-end'), String(source.length));
+    assertReadOnly();
+});
+
+test('Difference clears live search on source and display changes while retaining the selected source', async t => {
+    const { content, elements, handlers, assertReadOnly } = installViewer(t);
+    const jobs = [];
+    globalThis.Worker = class {
+        postMessage({ pairs, mode, visibleSections }) {
+            jobs.push({ mode, visibleSections });
+            this.onmessage({ data: { result: renderDiffDocument(pairs, mode, visibleSections) } });
+        }
+        terminate() {}
+    };
+    for (const [attribute, value, mode] of [['filter-source', 'program', 'snippet'], ['mode', 'full', 'full']]) {
+        const { entry } = changeEntry(content, 0, 'DEL', 'old');
+        const other = changeEntry(content, 1, 'INS', 'new').entry;
+        handlers.get('#blai-diff-search-toggle')();
+        handlers.get('#blai-diff-search-input').call({ value: 'old' });
+        assert.equal(other.hidden, true);
+        assert.equal(entry.querySelectorAll('mark.blai-diff-search-hit').length, 1);
+        const button = new Element('button');
+        button.setAttribute('data-blai-diff-' + attribute, value);
+        handlers.get('[data-blai-diff-' + attribute + ']').call(button);
+        await waitFor(() => content.html?.includes('blai-diff-change'));
+        assert.equal(other.hidden, false);
+        assert.equal(entry.querySelectorAll('mark.blai-diff-search-hit').length, 0);
+        assert.equal(elements.get('blai-diff-search-input').value, '');
+        assert.equal(elements.get('blai-diff-search-row').hidden, true);
+        assert.equal(elements.get('blai-diff-search-count').textContent, '0 / 0');
+        assert.deepEqual(jobs.at(-1), { mode, visibleSections: ['program'] });
+    }
+    assert.equal(jobs.length, 2);
     assertReadOnly();
 });
 

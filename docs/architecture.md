@@ -1,6 +1,6 @@
 # 当前架构与领域契约
 
-> 类型：手册 | 状态：current | 最后核对：2026-12-26 | 适用：本文所在分支
+> 类型：手册 | 状态：current | 最后核对：2026-12-27 | 适用：本文所在分支
 
 按[修改导航](#修改导航)查 owner、陷阱、契约和测试。以源码与可执行测试为准。
 
@@ -77,7 +77,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/integrations/baiBai.js`、`loreFrame.js`、`mvu.js` | 检测柏宝箱、LoreFrame 和 MVU 的集成信号 | `isBaiBaiToolkitInstalled`、`isLoreFrameInstalled`、`getMvuIntegrationSignal` |
 | `src/host/context.js` | 读取宿主上下文、聊天/角色/补全预设身份 | `getSillyTavernContextSnapshot`、`getCurrentChatIdentity`、`getCurrentCharacterContext` |
 | `src/host/generationLifecycle.js` | 一次生成的注册表：生成 ID、消息绑定、请求 claim、终稿去重、取消、内部写回确认 | `GenerationLifecycleRegistry`、`startGeneration`、`bindMessage`、`claimRequest`、`markFinalSource` |
-| `src/host/lifecycleEvents.js` | 生成、消息、Swipe、渲染、切聊与卸载路由。渲染后仅投影 Diff 按钮 | `initRealtimeInterceptor`、`bindHostLifecycleEvents` |
+| `src/host/lifecycleEvents.js` | 生成、消息、Swipe、渲染、切聊与卸载路由。同一事件源只绑定一次，渲染后仅投影 Diff 按钮 | `initRealtimeInterceptor`、`bindHostLifecycleEvents` |
 | `src/host/streaming.js` | 包装宿主 `streamingProcessor`，合并同帧视觉预览并转交终稿 | `handleStreamingToken`、`injectDiffButtonsStreamingSafe`、内部 processor 补丁 |
 | `src/host/bootGuard.js` | 可重试的 `idle → booting → ready` 启动状态机 | `createBootGuard` |
 | `src/settings/defaults.js` | 设置命名空间、默认值、AI 采样与请求限制归一、内置提示词迁移识别与协议版本 | `extensionName`、`defaultSettings`、`defaultAiRewriteSettings`、`normalizeAiGenerationSettings` |
@@ -257,7 +257,7 @@ index.js（唯一直接导入宿主模块的组合根）
 
 `bootGuard.run` → `setupUI` → `applyThemeMode` → 按需确认提示词迁移 → 绑定事件与字号 → 同步输入框按钮 → 安装实时拦截 → 更新工具栏 → 应用绑定 → 全局维护。
 
-按钮同步失败只记录警告，启动继续。守卫内未捕获的异常会让守卫回到 `idle`，允许下次触发时重试。前置设置迁移不在重试范围内。
+按钮同步失败只记录警告，启动继续。守卫内未捕获的异常会让守卫回到 `idle`，允许下次触发时重试。重试时复用同一事件源已安装的宿主监听，避免一次删除重排两次 Swipe 历史。前置设置迁移不在重试范围内。
 
 ### 2. Program 终稿净化
 
@@ -288,7 +288,7 @@ index.js（唯一直接导入宿主模块的组合根）
 
 净化与 AI 写回按分支记录 `originalMes → aiMes|null → programMes`。查看器「改动明细」选定阶段对，交给 Worker 调用 `compare.js` 渲染；手改仅由现有 `programMes → 当前 msg.mes` 派生，不写入手改会话或新的 Diff 字段。深度清理审核复用同一路径获取差异操作。每次请求各用一个 Worker，完成、失败或取消后终止。相同消息、分支、显示模式、来源集合和完整输入可复用 `renderCache.js` 的有界内存 HTML；Worker 返回后再次构建输入，复核来源集合、当前显示模式和消息分支，签名不同即丢弃。阶段写入、裁剪、清空、迁移或 Swipe 重编号使对应消息缓存失效，缓存不进入聊天记录或设置。
 
-显示范围在逐句、片段、全文中直选，重复选择当前范围不重新比较，模式作为缓存键的一部分。`sentenceBlocks.js` 只处理显示块的引号与换行，不改 AI 目标句边界。`compare.js` 在每个只读正文块附上来源、序号和定位入口；展示元数据不属于消息阶段，也不改变 Deep Clean 的差异操作。正文搜索与改写项定位仅操作当前 DOM：搜索排除来源标题、空态和上一次查询的提示，在正文文本节点内创建临时 `<mark>`，仅匹配开关只切换块显隐，关闭、重开或重新渲染时清理查询、隐藏状态和高亮。普通定位只使用可见块，搜索定位跟随实际命中。跨 `del/ins` 的字符串不保证命中；搜索不触发 Worker、保存或正文写入。
+显示范围在逐句、片段、全文中直选，重复选择当前范围不重新比较，模式作为缓存键的一部分。`sentenceBlocks.js` 只处理显示块的引号与换行，不改 AI 目标句边界。`compare.js` 在每个只读正文块附上来源、序号和定位入口；展示元数据不属于消息阶段，也不改变 Deep Clean 的差异操作。正文搜索与改写项定位仅操作当前 DOM：搜索排除来源标题、空态和上一次查询的提示，按 Unicode 默认小写匹配，将命中位置映回原文的 UTF-16 偏移后，在正文文本节点内创建临时 `<mark>`，仅匹配开关只切换块显隐，关闭、重开或重新渲染时清理查询、隐藏状态和高亮。普通定位只使用可见块，搜索定位跟随实际命中。跨 `del/ins` 的字符串不保证命中；搜索不触发 Worker、保存或正文写入。
 
 常驻来源 chips 在比较输入生成时选择程序、AI、手改，Worker 与缓存使用同一来源集合。按阶段和连续改动的原始起点分组，显示切块前分配组号。来源计数和导航共用可见分组，同一替换的 `del/ins` 只算一次，仍保留各自坐标；隐藏块不参与导航或当前计数。取消全部来源显示空态且不启动 Worker，「全部来源」恢复全量，打开新消息清空筛选。手改不参与相关规则的 AI/Program 候选，也不改变撤回条件。
 
@@ -341,7 +341,7 @@ Program、AI 和回退共用槽位检查。新 Swipe 数组已扩展、槽仍为
 | C-04 | 终稿唯一归属以实际提交为准。部分保留不重复写回，失败或取消交还 Program，用户已编辑则放弃旧任务 | `aiRewrite/finalization.js`、`host/lifecycleEvents.js` | `tests/finalization.mjs`、`tests/finalization-requests.mjs`、`tests/finalization-progress.mjs` |
 | C-05 | 写回前必须校验消息、分支、当前正文和前一阶段；任一不符即 stale | `aiRewrite/apply.js`、`aiRewrite/task.js` | `tests/finalization.mjs`、`tests/boundary-writeback.mjs` |
 | C-06 | 用户编辑后自动任务必须 stale；不能只靠宿主尾部追加判断 | `host/lifecycleEvents.js`、`aiRewrite/task.js` | `tests/finalization.mjs`、`tests/finalization-requests.mjs` |
-| C-07 | 撤回后跳过普通净化和 AI 改写。用户主动重新净化以当前正文为源，成功写入新阶段后解除当前分支及旧版消息级保护 | `diff/messageMeta.js`、`diff/events.js`、`chat/cleanse.js`、`aiRewrite/targets.js` | `tests/unchanged-targets.mjs`、`tests/manual-rebase.mjs`（部分覆盖，见[缺测区](testing.md#已知缺测区)） |
+| C-07 | 撤回后跳过普通净化和 AI 改写。用户主动重新净化以当前正文为源，成功写入新阶段后解除当前分支及旧版消息级保护 | `diff/messageMeta.js`、`diff/events.js`、`chat/cleanse.js`、`aiRewrite/targets.js` | `tests/unchanged-targets.mjs`、`tests/diff-modal-cache-integration.mjs`、`tests/finalization.mjs`、`tests/manual-rebase.mjs` |
 | C-08 | 保存队列按聊天身份合并与守卫：不同聊天不得互相覆盖或静默丢弃；延迟 Swipe 保存纳入 flush；失败最多重试一次；卸载 flush | `chat/persistence.js` | `tests/persistence.mjs`、`tests/host-order.mjs` |
 | C-09 | Luker 新 Swipe 槽未物化时只能写 `mes`，保存要等宿主填充 | `chat/messageBranch.js`、`chat/persistence.js` | `tests/host-order.mjs` |
 | C-10 | 增量净化或 AI 写回合并裁剪结果，每次操作最多入队一次。独立调整保留窗口时，裁剪有变化可自行入队 | `chat/cleanse.js`、`aiRewrite/apply.js`、`diff/retention.js` | `tests/incremental-save-count.mjs`（统计宿主保存） |
@@ -353,7 +353,7 @@ Program、AI 和回退共用槽位检查。新 Swipe 数组已扩展、槽仍为
 | C-16 | V1 迁移只写一次。按迁移快照与回执版本重读整分支并复核实时聊天。指纹不符或 400/409 停止，其他保存失败最多重试一次。已迁移但修改未确认须提示核对 | `deepClean/apply/chat.js`、`shujuku/deepClean/v1.js` | `tests/deep-clean-v1-retry.mjs` |
 | C-17 | AI 计划组结果、实际调用与最终写入分开统计。按程序候选判定 AI 是否改动，不依赖审核和保存结果。超限、鉴权跳过和恢复见 P-11。直接应用遇整批写入全失败时中止。停止或异常时按跨批回执汇总，无回执项不得推算为保留原文 | `deepClean/aiProcessing.js`、`deepClean/summary.js`、`deepClean/lifecycle.js` | `tests/deep-clean-execution.mjs`、`tests/deep-clean-summary.mjs`、`tests/deep-clean-view.mjs` |
 | C-18 | 取消或替换初始选择时中止目录读取和预检。冻结前核对选择，各阶段与每次保存前复核运行归属，含 V1 迁移与重试。旧任务不得继续写入或更新工作区 | `deepClean/selection.js`、`deepClean/state.js`、`deepClean/lifecycle.js`、`deepClean/apply/*` | `tests/deep-clean-summary.mjs`、`tests/deep-clean-selection.mjs`、`tests/deep-clean-write-safety.mjs`、`tests/deep-clean-write-lifecycle.mjs`、`tests/deep-clean-v1-retry.mjs` |
-| C-19 | 规则集保存规则和提示词，旧生成参数迁移时移除，不转入 API 预设。连接、模型、采样和请求限制归 API 预设。具名改动显示未保存，新建前确认保存，临时规则另存。自动绑定按角色、补全预设、全局默认回退，分别解绑。确认保护见 P-20 | `settings/migration.js`、`presets/application.js`、`presets/model.js`、`presets/view.js`、`presets/events.js` | `tests/presets.mjs`、`tests/preset-save-state.mjs`，导出见[缺测区](testing.md#已知缺测区) |
+| C-19 | 规则集保存规则和提示词，旧生成参数迁移时移除，不转入 API 预设。连接、模型、采样和请求限制归 API 预设。规则集导入和导出均递归排除 API 预设字段。具名改动显示未保存，新建前确认保存，临时规则另存。自动绑定按角色、补全预设、全局默认回退，分别解绑。确认保护见 P-20 | `settings/migration.js`、`presets/application.js`、`presets/model.js`、`presets/view.js`、`presets/events.js` | `tests/presets.mjs`、`tests/preset-save-state.mjs` |
 | C-20 | 已移除的 TauriTavern、匿名反馈、版本检查、manifest helper 不得重新出现 | 产品边界 | `tests/removed-features.mjs`、`tests/luker-host.mjs` |
 | C-21 | Swipe extra 同步只允许镜像或删除 `display_text`，不得覆盖其他扩展的分支字段 | `chat/messageBranch.js` | `tests/message-branch.mjs` |
 | C-22 | 用户或角色的渲染通知与 `MESSAGE_UPDATED` 共用延迟调度，渲染通知优先。发送前复核聊天、消息、Swipe、正文和生成身份。过期跳过发送，监听器失败也要释放显示 | `chat/display.js` | `tests/display-notification-identity.mjs` |

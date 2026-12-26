@@ -4,8 +4,9 @@ import { bindDiffEvents } from '../src/diff/events.js';
 import { diffRuntimeState, resetDiffRuntimeState } from '../src/diff/state.js';
 import { getAppContext, initAppContext } from '../src/host/appContext.js';
 import { extensionName } from '../src/settings/defaults.js';
-import { makeRewriteSettings } from './helpers/host.mjs';
-import { writeMessageDiffProgram } from '../src/diff/messageMeta.js';
+import { installFakeHost, makeRewriteSettings } from './helpers/host.mjs';
+import { getMessageDiffMeta, isMessageDiffReverted, writeMessageDiffProgram } from '../src/diff/messageMeta.js';
+import { flushIncrementalChatSave, resetIncrementalChatSaveState } from '../src/chat/persistence.js';
 import { getMessageDiffBranchKey } from '../src/chat/messageBranch.js';
 import { renderDiffDocument } from '../src/diff/compare.js';
 import { deferred, waitFor } from './helpers/async.mjs';
@@ -156,6 +157,36 @@ function installMessage(oldText = 'old', newText = 'new') {
     initAppContext({ chat: [msg], extension_settings: { [extensionName]: settings }, saveSettingsDebounced() {} });
     return msg;
 }
+
+test('Difference reverts only the selected Swipe and does not overwrite a manual edit on another Swipe', async t => {
+    const { handlers } = installDiffViewer(t, installWorker(t).Worker);
+    const msg = { is_user: false, mes: 'second', swipe_id: 1, swipes: ['first', { mes: 'second', keep: true }], extra: {} };
+    writeMessageDiffProgram(msg, 'swipe:0', 'original first', 'first');
+    writeMessageDiffProgram(msg, 'swipe:1', 'original second', 'second');
+    const first = getMessageDiffMeta(msg, 'swipe:0');
+    const saves = [];
+    installFakeHost({ chat: [msg], context: { saveChat: async () => saves.push(structuredClone(msg)) } });
+    t.after(resetIncrementalChatSaveState);
+    bindDiffEvents();
+    diffRuntimeState.currentMessage = msg;
+    const revert = handlers.get('#blai-diff-revert-toggle');
+    revert();
+    await flushIncrementalChatSave();
+    assert.equal(msg.mes, 'original second');
+    assert.deepEqual(msg.swipes, ['first', { mes: 'original second', keep: true }]);
+    assert.equal(isMessageDiffReverted(msg), true);
+    assert.deepEqual(getMessageDiffMeta(msg, 'swipe:0'), first);
+    assert.deepEqual(saves, [msg]);
+
+    msg.swipe_id = 0;
+    msg.mes = msg.swipes[0] = 'edited first';
+    assert.equal(isMessageDiffReverted(msg), false);
+    const edited = structuredClone(msg);
+    revert();
+    assert.equal(await flushIncrementalChatSave(), false);
+    assert.deepEqual(msg, edited);
+    assert.equal(saves.length, 1);
+});
 
 test('Difference modal reuses a cached render without another Worker', async t => {
     const worker = installWorker(t);

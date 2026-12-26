@@ -218,6 +218,36 @@ function installPresetActions(t, name) {
 const presetSelect = '#blai-preset-select';
 const mutationButtons = '#blai-preset-delete, #blai-preset-rename';
 
+test('ruleset download keeps prompts and rules but excludes live, saved and nested API settings', async t => {
+    const { settings } = makeProjectionFixture();
+    const click = installPresetActions(t);
+    const connection = {
+        providerId: 'vertexai', vertexAuth: 'oauth', vertexProject: 'fixture-project', vertexRegion: 'fixture-region',
+        baseUrl: 'https://fixture.invalid', apiKey: 'fixture-only', model: 'fixture-model', modelOptions: ['fixture-model'],
+        additionalParameters: '{"private":"fixture"}', xmlScopeTag: 'private-tag', temperature: 0.8,
+    };
+    Object.assign(settings.aiRewrite, connection, { apiPresets: { Private: connection }, activeApiPreset: 'Private' });
+    const rule = { targets: ['old'], replacements: ['new'], rewriteMode: 'ai', aiPromptTemplate: 'Rule prompt' };
+    settings.rules[0].subRules.push({ ...rule, ...connection, apiPresets: { Private: connection }, activeApiPreset: 'Private' });
+    const before = structuredClone(settings);
+    const link = { click: t.mock.fn() };
+    document.createElement = () => link;
+    const create = t.mock.method(URL, 'createObjectURL', () => 'blob:fixture');
+    const revoke = t.mock.method(URL, 'revokeObjectURL', () => {});
+    click('#blai-preset-export');
+    assert.equal(link.click.mock.callCount(), 1);
+    assert.equal(link.href, 'blob:fixture');
+    assert.equal(link.download, 'Active.json');
+    assert.deepEqual(revoke.mock.calls.map(call => call.arguments), [['blob:fixture']]);
+    const payload = JSON.parse(await create.mock.calls[0].arguments[0].text());
+    assert.deepEqual(payload, {
+        type: 'veridis-rewrite-preset', version: 2,
+        rules: [{ name: 'Saved rule', subRules: [rule] }],
+        aiRewrite: { promptTemplate: 'First prompt', promptProtocolVersion: defaultAiRewriteSettings.promptProtocolVersion },
+    });
+    assert.deepEqual(settings, before);
+});
+
 function installBindingActions(t, active) {
     const { settings, nodes } = makeProjectionFixture();
     settings.presets.Other = buildPresetEntry([{ name: 'Other group', subRules: [] }], { ...settings.aiRewrite, promptTemplate: 'Second prompt' });

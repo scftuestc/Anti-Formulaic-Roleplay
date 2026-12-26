@@ -3,11 +3,15 @@ import { test } from 'node:test';
 import { deferred } from './helpers/async.mjs';
 import { installGlobals } from './helpers/globals.mjs';
 import { installFakeHost, makeSettings } from './helpers/host.mjs';
+import { fakeFetch, worldBook } from './helpers/deep-clean.mjs';
+import { getAppContext, initAppContext } from '../src/host/appContext.js';
+import { getTextDiffOperations } from '../src/diff/compare.js';
+import { resolveDeepCleanReviewedText, selectDeepCleanReviewBlock, setDeepCleanReviewBlockText } from '../src/deepClean/review.js';
 import { deepCleanRuntimeState } from '../src/deepClean/state.js';
 import {
     cancelDeepCleanInitialSelection, getDeepCleanInitialSelection,
     requestDeepCleanStop, runDeepCleanScan, setDeepCleanFinalSelection, setDeepCleanLocalOption,
-    startDeepCleanRun,
+    runDeepCleanApply, runDeepCleanProgramProcessing, startDeepCleanRun,
 } from '../src/deepClean/lifecycle.js';
 
 function selectionHost(t, settings = makeSettings({ presets: { fixture: { rules: [] } } }), context = {}) {
@@ -50,6 +54,56 @@ test('Deep Clean freezes the validated selection before reading the first resour
     assert.equal(input.presetName, 'fixture');
     assert.ok(Object.isFrozen(input.preset.rules));
     assert.equal(paths.filter(path => path === '/api/characters/get').length, 1);
+});
+
+test('Luker scans a frozen ruleset, flushes review edits and patches only the accepted world entry once', async t => {
+    const rules = [{ enabled: true, subRules: [{ mode: 'text', targets: ['old'], replacements: ['new'] }] }];
+    selectionHost(t, makeSettings({ presets: { fixture: { rules } } }), {
+        characters: [], getWorldInfoNames: () => ['book'], loadWorldInfo: async () => structuredClone(worldBook),
+    });
+    globalThis.Luker = { getContext() {} };
+    t.after(installGlobals({ Worker: class {
+        postMessage({ pairs }) {
+            const result = pairs.map(pair => getTextDiffOperations(pair.oldText, pair.newText));
+            this.onmessage({ data: { result } });
+        }
+        terminate() {}
+    } }));
+    const { setWorldInfoCache } = getAppContext();
+    t.after(() => initAppContext({ setWorldInfoCache }));
+    const cache = t.mock.fn();
+    initAppContext({ setWorldInfoCache: cache });
+    await startDeepCleanRun();
+    setDeepCleanFinalSelection('world-book', ['book']);
+    setDeepCleanLocalOption('programApplyPolicy', 'review');
+    const verified = structuredClone(worldBook);
+    verified.entries.a.content = 'reviewed a';
+    const fetch = fakeFetch([worldBook, worldBook, { ok: true, applied: 2 }, verified]);
+    globalThis.fetch = fetch;
+    const { scanResult } = await runDeepCleanScan();
+    assert.deepEqual(scanResult.affectedItemIndexes, [0, 1]);
+    rules[0].subRules[0].replacements = ['late change'];
+    const session = await runDeepCleanProgramProcessing();
+    assert.equal(resolveDeepCleanReviewedText(session, 0), 'new a');
+    assert.equal(resolveDeepCleanReviewedText(session, 1), 'new b');
+    selectDeepCleanReviewBlock(session, 1, 0, 'old');
+    const editing = setDeepCleanReviewBlockText(session, 0, 0, 'reviewed');
+    assert.equal(fetch.calls.length, 0);
+    const result = await runDeepCleanApply();
+    await editing;
+    assert.equal(result.complete, true);
+    assert.equal(result.summary.hasFailures, false);
+    assert.equal(result.summary.appliedItemCount, 1);
+    assert.equal(result.summary.retainedOriginalItemCount, 1);
+    assert.equal(await runDeepCleanApply(), null);
+    assert.deepEqual(fetch.calls.map(call => call.path), [
+        '/api/worldinfo/get', '/api/worldinfo/get', '/api/worldinfo/patch', '/api/worldinfo/get',
+    ]);
+    assert.deepEqual(fetch.calls[2].body.operations, [
+        { op: 'test', path: '/entries/a', value: worldBook.entries.a },
+        { op: 'replace', path: '/entries/a/content', value: 'reviewed a' },
+    ]);
+    assert.deepEqual(cache.mock.calls.map(call => call.arguments.slice(0, 2)), [['book', verified]]);
 });
 
 test('a new DeepSeek connection selects stable batching without exposing credentials and freezes manual overrides', async t => {

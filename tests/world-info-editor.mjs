@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createWorldInfoCacheSynchronizer } from '../src/host/worldInfoEditor.js';
 import { installGlobals } from './helpers/globals.mjs';
+import { deferred } from './helpers/async.mjs';
 
 function installEditor(t, { open = true, textareas = [], selected = 'book' } = {}) {
     const nodes = new Map(textareas.map(textarea => [`#world_entry_content_${textarea.key}`, textarea]));
@@ -154,19 +155,19 @@ test('world-book synchronization skips editor redraw when no visible editor need
     assert.equal(redraws, 0);
 });
 
-test('world-book synchronization preserves a textarea edited during redraw', async t => {
+test('world-book synchronization preserves further edits to the replacement textarea during redraw', async t => {
     const textarea = { key: 'a', value: 'old a' };
-    installEditor(t, { textareas: [textarea] });
+    const nodes = installEditor(t, { textareas: [textarea] });
     const previous = { entries: { a: { content: 'old a' } } };
     const verified = { entries: { a: { content: 'new a' } } };
     const cache = new Map([['book', previous]]);
-    let resolveRedraw;
-    const redraw = new Promise(resolve => { resolveRedraw = resolve; });
+    const redraw = deferred();
+    const replacement = { value: 'later user draft' };
     const synchronize = createWorldInfoCacheSynchronizer({
         worldInfoCache: cache,
         showWorldEditor: async () => {
-            textarea.value = 'later user draft';
-            await redraw;
+            nodes.set('#world_entry_content_a', replacement);
+            await redraw.promise;
         },
     });
 
@@ -174,11 +175,14 @@ test('world-book synchronization preserves a textarea edited during redraw', asy
     const synchronizing = synchronize('book', verified, syncInfo(previous, 'a')).finally(() => { settled = true; });
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(settled, false);
-    resolveRedraw();
+    assert.equal(textarea.value, 'new a');
+    replacement.value = 'newest user draft';
+    redraw.resolve();
     await synchronizing;
 
     assert.equal(previous.entries.a.content, 'new a');
-    assert.equal(textarea.value, 'later user draft');
+    assert.equal(replacement.value, 'newest user draft');
+    assert.equal(cache.get('book').entries.a.content, 'new a');
 });
 
 test('world-book synchronization does not redraw for an identical cached object', async t => {

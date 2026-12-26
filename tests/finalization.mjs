@@ -21,7 +21,12 @@ import {
 } from '../src/aiRewrite/runtime.js';
 import { getTaskFreshnessIssue } from '../src/aiRewrite/task.js';
 import { streamingRuntimeState } from '../src/host/streamingState.js';
-import { getMessageDiffMeta, writeMessageDiffProgram } from '../src/diff/messageMeta.js';
+import {
+    getMessageDiffMeta, isMessageDiffReverted, migrateChatDiffMetadata, pruneChatDiffMetadata,
+    setMessageDiffReverted, writeMessageDiffProgram,
+} from '../src/diff/messageMeta.js';
+import { recleanseDiffMessageAtIndex } from '../src/diff/events.js';
+import { cleanseMessageDataAtIndex } from '../src/chat/cleanse.js';
 import { deferred, waitFor } from './helpers/async.mjs';
 import { installProgressToasts, installReply, setupFinalization, startScheduledRewrite } from './helpers/finalization.mjs';
 import { installHostEvents, installTavernHelper, makeAssistantMessage } from './helpers/host.mjs';
@@ -101,6 +106,54 @@ for (const event of ['MESSAGE_SWIPED', 'MESSAGE_DELETED']) {
         assert.deepEqual(h.saves, []);
     });
 }
+
+test('pruned revert protection follows Swipe deletion and only explicit recleanse uses the edited text', async t => {
+    const { msg, chat, events, saves } = setupReceipt(t);
+    msg.swipes = ['delete', '独立原文', 'other'];
+    msg.swipe_id = 1;
+    msg.mes = msg.swipes[1];
+    writeMessageDiffProgram(msg, 'swipe:1', msg.mes, '另行原文');
+    setMessageDiffReverted(msg, true);
+    assert.equal(pruneChatDiffMetadata(chat, []), 0);
+    msg.swipes.shift();
+    msg.swipe_id = 0;
+    events.emit('MESSAGE_SWIPE_DELETED', { messageId: 0, swipeId: 0, newSwipeId: 0 });
+    await flushIncrementalChatSave();
+    assert.deepEqual(saves, [msg]);
+    assert.equal(isMessageDiffReverted(saves[0]), true);
+    assert.equal(getMessageDiffMeta(msg), null);
+    msg.swipe_id = 1;
+    msg.mes = msg.swipes[1];
+    assert.equal(isMessageDiffReverted(msg), false);
+    assert.equal(recleanseDiffMessageAtIndex(0), false);
+    msg.swipe_id = 0;
+    msg.mes = msg.swipes[0] = '独立修改，极其认真。';
+    assert.equal(cleanseMessageDataAtIndex(0), false);
+    assert.equal(buildAiRewriteTaskCheck(0).reason, '目标消息已撤回净化');
+    assert.equal(recleanseDiffMessageAtIndex(0), true);
+    assert.deepEqual(msg.swipes, ['另行修改，极其认真。', 'other']);
+    assert.equal(msg.mes, msg.swipes[0]);
+    assert.equal(isMessageDiffReverted(msg), false);
+    assert.equal(getMessageDiffMeta(msg).originalMes, '独立修改，极其认真。');
+});
+
+test('migrated message-wide protection covers both Swipes until a successful explicit recleanse', t => {
+    const { msg, chat } = setupReceipt(t);
+    msg.__blai_is_reverted = true;
+    msg.swipes = [msg.mes, '独立修改'];
+    assert.equal(migrateChatDiffMetadata(chat), true);
+    assert.equal(isMessageDiffReverted(msg), true);
+    msg.swipe_id = 1;
+    msg.mes = msg.swipes[1];
+    assert.equal(isMessageDiffReverted(msg), true);
+    assert.equal(recleanseDiffMessageAtIndex(0), true);
+    assert.equal(msg.mes, '另行修改');
+    assert.equal(isMessageDiffReverted(msg), false);
+    msg.swipe_id = 0;
+    msg.mes = msg.swipes[0];
+    assert.equal(isMessageDiffReverted(msg), false);
+    assert.equal(getMessageDiffMeta(msg), null);
+});
 
 test('deleting a middle Swipe shifts the surviving Diff history and saves it once', async t => {
     const { msg, events, saves } = setupReceipt(t);

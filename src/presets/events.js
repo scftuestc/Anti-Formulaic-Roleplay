@@ -7,6 +7,7 @@ import { getAppContext } from '../host/appContext.js';
 import { markRulesDataDirty } from '../rules/state.js';
 import { presetsRuntimeState, markPresetsUiDirty } from './state.js';
 import { getCurrentChatCompletionPresetName, getCurrentCharacterContext } from '../host/context.js';
+import { normalizeAiApiPresetEntry } from '../aiRewrite/apiPresets.js';
 import { deepClone } from './model.js';
 import { normalizeRuleActivationSafety } from '../rules/model.js';
 import { applyPresetAiSettings, buildImportedPresetEntry, buildPresetEntry, getCurrentPresetAiRewriteSettings, normalizeImportedRulesPayload, normalizePresetAiRewriteSettings } from './model.js';
@@ -76,19 +77,15 @@ function normalizeImportedRuleList(rules) {
     });
 }
 
+// Legacy rules can carry API settings even inside subrules. Follow the API profile schema.
+const apiFields = new Set(['apiPresets', 'activeApiPreset', ...Object.keys(normalizeAiApiPresetEntry({}))]);
+
 function stripAiConnectionFields(value) {
     if (!value || typeof value !== 'object') return value;
-    if (Array.isArray(value)) {
-        value.forEach(stripAiConnectionFields);
-        return value;
+    for (const key of Object.keys(value)) {
+        if (apiFields.has(key)) delete value[key];
+        else stripAiConnectionFields(value[key]);
     }
-    delete value.providerId;
-    delete value.baseUrl;
-    delete value.apiKey;
-    delete value.model;
-    delete value.modelOptions;
-    delete value.xmlScopeTag;
-    Object.values(value).forEach(stripAiConnectionFields);
     return value;
 }
 

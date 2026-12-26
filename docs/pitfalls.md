@@ -1,6 +1,6 @@
 # 复发陷阱与防护手册
 
-> 类型：手册/经验库 | 状态：current | 最后核对：2026-12-26 | 适用：本文所在分支
+> 类型：手册/经验库 | 状态：current | 最后核对：2026-12-27 | 适用：本文所在分支
 
 从[修改导航](architecture.md#修改导航)或下方索引定位 P-xx，按需查看失误原因、防护、回归和剩余风险。C-xx 指[领域契约](architecture.md#不可破坏的领域契约)。代码和测试是最终事实。
 
@@ -179,7 +179,7 @@
 - **风险**　写入和读取的格式不一致会使旧阶段失效。裁剪或删除 Swipe 时还可能误删撤回保护、错配分支。
 - **迁移**　`migrateChatDiffMetadata` 要求旧 `hasAiTrace`/`finalSource` 记录含原文和 Program 文本。有 AI 轨迹时还需 `finalSource === "program"` 和 AI 文本。不兼容的阶段记录会被删除。旧 `__blai_is_reverted` 独立迁移，保护范围仍跨 Swipe（C-07）。
 - **禁止**　绕过 `diff/messageMeta.js` 改字段。变更时同步核对校验、读写、迁移、裁剪和 Swipe 重编号。派生 HTML 只能放 `renderCache.js` 的弱引用内存缓存，不得另存正文；阶段实际变更、裁剪、清空、迁移和 Swipe 重编号同步失效。
-- **回归**　`tests/unchanged-targets.mjs` 覆盖分支标记、撤回与裁剪，`tests/diff-render-cache.mjs` 和 `tests/diff-modal-cache-integration.mjs` 覆盖缓存签名、容量、迁移逐条失效和 Worker 返回后输入复核。迁移时按消息判断内容是否改变，整段聊天的变更标记只用于汇总。剩余场景见[缺测区](testing.md#已知缺测区)。
+- **回归**　`tests/unchanged-targets.mjs` 覆盖分支标记、撤回与裁剪，`tests/diff-render-cache.mjs` 和 `tests/diff-modal-cache-integration.mjs` 覆盖缓存签名、容量、迁移逐条失效和 Worker 返回后输入复核。迁移时按消息判断内容是否改变，整段聊天的变更标记只用于汇总。`tests/finalization.mjs` 核对裁剪后的分支撤回标记随 Swipe 重编号，旧版消息级保护跨分支生效，主动重新净化以当前正文为源。剩余场景见[缺测区](testing.md#已知缺测区)。
 
 ## P-16 以“恢复上游完整功能”为由复活已删除模块
 
@@ -210,10 +210,10 @@
 ## P-19 顶层事件绑定与原生对话框的遗留问题
 
 - **风险**　多个模块在 `document` 上绑定事件，`.off(event, selector)` 可能解除其他扩展的绑定。规则、预设和 AI 设置仍有原生对话框，在移动端或无头环境下难以控制。
-- **当前防护**　新弹窗使用 `ui/modal.js`，切换供应商清除已填连接、API 预设的同名覆盖、放弃改动后切换、删除以及自动预设绑定等操作共用 `ui/notifications.js` 的 `showRiskConfirmModal` 队列。确定、取消、Esc 或背景点击只回答当前问题。程序关闭或重建界面时通过 `onDispose` 取消所有等待中的确认，避免一次点击批准多项操作。
+- **当前防护**　启动重试时，`bindHostLifecycleEvents` 对同一事件源只注册一次，否则一次删除可能再次移除刚刚前移的 Swipe 历史。新弹窗使用 `ui/modal.js`，切换供应商清除已填连接、API 预设的同名覆盖、放弃改动后切换、删除以及自动预设绑定等操作共用 `ui/notifications.js` 的 `showRiskConfirmModal` 队列。确定、取消、Esc 或背景点击只回答当前问题。程序关闭或重建界面时通过 `onDispose` 取消所有等待中的确认，避免一次点击批准多项操作。
 - **快捷键**　两宿主的聊天快捷键在 `document` 冒泡阶段处理。主窗口和弹窗只在打开期间捕获冲突键，保留原生输入、选区和插件局部按键。组合输入中的 Enter 和 Esc 不提交或退出。宿主原生对话框优先，导览优先于底层工作区，楼层数滑块自行处理 Esc。
 - **移动端返回**　Luker 安卓和鸿蒙客户端先处理全屏及网页历史。交给网页后，宿主可能直接关闭聊天，不一定派发 Esc。`bindLukerBackHandler` 只在有原回调时接入。最后一层关闭或重置时恢复原回调，若已有其他扩展接管则仅停用本层并透传。不改网页历史。
-- **回归**　`tests/event-bindings.mjs` 静态核对绑定、键盘和重置路径。`tests/guided-tour.mjs` 模拟导览与弹窗的 Escape 监听。`tests/ui-flows.mjs` 验证确认顺序、关闭清理、焦点与宿主快捷键隔离。真实传播顺序和命名空间冲突仍缺测。
+- **回归**　`tests/event-bindings.mjs` 重复调用 `bindEvents`，核对单次点击的设置保存和单次删除后的 Swipe 历史，另静态检查键盘和重置路径。`tests/guided-tour.mjs` 模拟导览与弹窗的 Escape 监听。`tests/ui-flows.mjs` 验证确认顺序、关闭清理、焦点与宿主快捷键隔离。真实传播顺序和命名空间冲突仍缺测。
 - **禁止**　未核实选择器冲突范围就批量改绑，或新增裸 `confirm`/`prompt`。
 - **剩余风险**：已知技术债，暂缓处理。
 

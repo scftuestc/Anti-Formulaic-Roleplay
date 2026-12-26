@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { cleanseMessageDataAtIndex } from '../src/chat/cleanse.js';
 import { flushIncrementalChatSave, resetIncrementalChatSaveState } from '../src/chat/persistence.js';
 import { resetAiRewriteRuntimeState } from '../src/aiRewrite/runtime.js';
+import { collectAiMatches } from '../src/aiRewrite/matching.js';
 import { getMessageDiffMeta } from '../src/diff/messageMeta.js';
 import { initAppContext } from '../src/host/appContext.js';
 import { getCurrentChatIdentity } from '../src/host/context.js';
@@ -200,6 +201,32 @@ test('Luker auto-continue replaces the processor and saves only the merged Progr
     events.emit('CHARACTER_MESSAGE_RENDERED', 1, 'continue');
     assert.equal(await flushIncrementalChatSave(), false);
     assert.deepEqual(saves, [msg]);
+});
+
+test('streamed tag boundaries isolate anchored Program captures and reject cross-tag AI matches', async t => {
+    const { chat, settings, processor, rendered, paint } = previewHost(t);
+    settings.scopeTags = [{ startTag: '<keep>' }];
+    settings.aiRewrite.xmlScopeTag = '';
+    settings.rules[0].subRules = [
+        { mode: 'regex', targets: ['^ab.+aab$'], replacements: ['crossed'] },
+        { mode: 'regex', targets: ['^(a+)(?=b)b$'], replacements: ['$1X'] },
+        { mode: 'regex', rewriteMode: 'ai', targets: ['^ab.+aab$', 'ab!'], replacements: ['preview'] },
+    ];
+    markRegexDirty();
+    const source = 'ab<keep>ab!</keep>aab';
+    for (const part of ['a', 'ab<ke', 'ab<keep>ab!</ke', source]) {
+        await processor.onProgressStreaming(0, part);
+        paint();
+        assert.equal(chat[0].mes, part);
+        assert.equal(getMessageDiffMeta(chat[0]), null);
+    }
+    const expected = 'aX<keep>ab!</keep>aaX';
+    assert.equal(rendered.at(-1), expected);
+    assert.ok(collectAiMatches(source, { ...settings, scopeTags: [] }, settings.aiRewrite).length > 0);
+    assert.deepEqual(collectAiMatches(source, settings, settings.aiRewrite), []);
+    assert.equal(cleanseMessageDataAtIndex(0), true);
+    assert.equal(chat[0].mes, expected);
+    assert.equal(getMessageDiffMeta(chat[0]).originalMes, source);
 });
 
 test('stream previews coalesce on the latest full host text without delaying the host or changing chat', async t => {
