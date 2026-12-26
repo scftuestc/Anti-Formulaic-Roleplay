@@ -236,6 +236,21 @@ test('Difference source filter isolates cached renders and resets navigation sta
     assert.deepEqual(saves, []);
 });
 
+test('manual edit notice cannot displace the empty source filter message', async t => {
+    const worker = installWorker(t);
+    const viewer = installDiffViewer(t, worker.Worker);
+    const msg = installMessage();
+    msg.mes = 'manual edit';
+    bindDiffEvents();
+    diffRuntimeState.currentMessage = msg;
+    const toggle = viewer.handlers.get('[data-blai-diff-filter-source]');
+    toggle.call({ getAttribute: () => 'manual' });
+    await waitFor(() => viewer.elements.get('blai-diff-modal-content').html.includes('data-blai-diff-section="manual"'));
+    toggle.call({ getAttribute: () => 'manual' });
+    assert.match(viewer.elements.get('blai-diff-modal-content').html, /当前筛选下没有改写内容/);
+    assert.equal(worker.jobs.length, 1);
+});
+
 test('Difference source filter supports empty results and clears on a new message', async t => {
     const worker = installWorker(t);
     const viewer = installDiffViewer(t, worker.Worker);

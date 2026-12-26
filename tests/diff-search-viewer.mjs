@@ -39,6 +39,7 @@ class Element {
         else this.children.splice(index, 0, child);
         return child;
     }
+    remove() { this.parentNode?.removeChild(this); }
     removeChild(child) {
         const index = this.children.indexOf(child);
         if (index >= 0) this.children.splice(index, 1);
@@ -270,6 +271,14 @@ test('Difference search marks, filters and navigates without changing source tex
     assert.equal(viewer.elements.get('blai-diff-search-count').textContent, '1 / 1');
     assert.equal(readText(changed), 'old AI 改写old');
 
+    for (const blank of ['', '   ']) {
+        viewer.handlers.get('#blai-diff-search-input').call({ value: blank });
+        assert.equal(changed.hidden, false);
+        assert.equal(other.hidden, false);
+        assert.equal(viewer.content.querySelectorAll('.blai-diff-search-empty').length, 0);
+        assert.equal(viewer.elements.get('blai-diff-search-count').textContent, '0 / 0');
+    }
+    viewer.handlers.get('#blai-diff-search-input').call({ value: 'old' });
     viewer.elements.get('blai-diff-only-matches').checked = false;
     viewer.handlers.get('#blai-diff-only-matches').call({ checked: false });
     assert.equal(other.hidden, false);

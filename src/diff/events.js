@@ -22,7 +22,7 @@ import { findRelatedRulesForDiffChange } from './relatedRules.js';
 import { requestManualAiRewriteForMessage } from '../aiRewrite/index.js';
 import { closeModal, openModal } from '../ui/modal.js';
 import { getCachedDiffRender, setCachedDiffRender } from './renderCache.js';
-import { clearSearchMarks, clearSearchState, findSearchHitMarks, syncSearchCount } from './search.js';
+import { clearSearchState, findSearchHitMarks, syncSearchCount } from './search.js';
 import { DIFF_SOURCE_SECTIONS, getVisibleDiffSections, sameVisibleSections, resetDiffSourceFilter } from './sourceFilter.js';
 
 export function recleanseDiffMessageAtIndex(index) {
@@ -181,8 +181,9 @@ export function bindDiffEvents() {
         clearSearchFilter(content);
         if (!content) return;
         content.querySelectorAll('.blai-diff-nav-current').forEach(node => node.classList.remove('blai-diff-nav-current'));
-        if (diffRuntimeState.diffOnlyMatches === false) {
+        if (diffRuntimeState.diffOnlyMatches === false || !query.trim()) {
             syncDiffNavCount();
+            syncDiffSourceStats();
             return;
         }
         const blocks = getSearchBlocks(content);
@@ -205,11 +206,10 @@ export function bindDiffEvents() {
         if (!content) return;
         diffRuntimeState.diffSearchQuery = String(query || '');
         diffRuntimeState.diffSearchIndex = -1;
-        if (!String(query || '').trim()) diffRuntimeState.diffNavIndex = -1;
-        clearSearchMarks(content);
+        diffRuntimeState.diffNavIndex = -1;
         searchHitMarks = findSearchHitMarks(content, query);
         diffRuntimeState.diffSearchIndexes = searchHitMarks.map((_, index) => index);
-        filterSearchBlocks(content, query);
+        filterSearchBlocks(content, diffRuntimeState.diffSearchQuery);
         syncSearchCount();
         $('#blai-diff-modal-content .blai-diff-search-current').removeClass('blai-diff-search-current');
         if (searchHitMarks.length) navigateSearchHits(1);
@@ -509,6 +509,10 @@ export function bindDiffEvents() {
 
     async function renderDiffModalContent(index) {
         cancelComparison();
+        if (diffRuntimeState.diffSearchMode) {
+            clearDiffSearch();
+            syncDiffSearchUi();
+        }
         syncDiffModeToggleState(['sentence', 'snippet', 'full'].includes(extension_settings[extensionName].diffViewMode)
             ? extension_settings[extensionName].diffViewMode : 'snippet');
         const contentEl = $('#blai-diff-modal-content');
@@ -553,11 +557,11 @@ export function bindDiffEvents() {
                 ? '<div class="blai-diff-empty">当前消息与记录的处理结果不同；下方展示记录的净化阶段。</div>' : '';
             const empty = visibleSections ? '<div class="blai-diff-empty">当前筛选下没有改写内容，请更换来源或清空筛选。</div>'
                 : '<div class="blai-diff-empty">当前消息未触发差异。</div>';
-            contentEl.html(notice + rendered.join('') || empty);
+            contentEl.html(rendered.length ? notice + rendered.join('') : empty);
             diffRuntimeState.diffNavIndex = -1;
             syncDiffNavCount();
             searchHitMarks = [];
-            if (diffRuntimeState.diffSearchMode) runDiffSearch(diffRuntimeState.diffSearchQuery);
+            if (rendered.length && diffRuntimeState.diffSearchMode) runDiffSearch(diffRuntimeState.diffSearchQuery);
             syncDiffSearchUi();
         };
         const cached = getCachedDiffRender(msg, { branchKey, mode, visibleSections, pairs });
