@@ -886,15 +886,22 @@ test('batch details group adjacent messages, preserve order and escape labels', 
     assert.match($('#blai-deep-clean-header-actions').html(), /停止处理/u);
 });
 
-test('partial and failed direct batches never show a successful last step', t => {
+test('direct batches distinguish success, partial failure and total failure in the active step and announcement', t => {
     const { content } = installProgressFixture(t);
     const run = progressRun();
     run.input = { processingMode: 'program', programApplyPolicy: 'direct' };
     deepCleanRuntimeState.deepCleanSelection = { run };
-    for (const stage of ['batch-partial', 'batch-failed']) {
+    for (const [stage, expected] of [
+        ['batch-applied', '批次已应用'],
+        ['batch-partial', '批次部分失败'],
+        ['batch-failed', '批次应用失败'],
+    ]) {
         renderDeepCleanBatchProgress({ stage, itemIndexes: [0], completedBatchCount: 1 });
-        assert.match(content.html, /批次(部分失败|应用失败)/u);
-        assert.doesNotMatch(content.html, /批次已应用|进入审核/u);
+        const active = content.html.match(/<li\b[^>]*aria-current="step"[^>]*>([\s\S]*?)<\/li>/u)?.[1];
+        assert.equal(active?.match(/<strong>([^<]+)<\/strong>/u)?.[1], expected, stage);
+        assert.equal($('#blai-deep-clean-live').text().split(' · ')[0], expected, stage);
+        if (stage !== 'batch-applied') assert.doesNotMatch(content.html, /批次已应用/u);
+        assert.doesNotMatch(content.html, /进入审核/u);
     }
 });
 

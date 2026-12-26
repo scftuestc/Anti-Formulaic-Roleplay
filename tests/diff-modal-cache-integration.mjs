@@ -92,15 +92,15 @@ function installDiffViewer(t, WorkerOverride) {
         }
         return api;
     };
+    const modeButtons = ['sentence', 'snippet', 'full'].map(mode => {
+        const button = getElement(`blai-diff-mode-${mode}`);
+        button.setAttribute('data-blai-diff-mode', mode);
+        return button;
+    });
     const documentStub = {
         getElementById: id => getElement(id),
         querySelector: () => null,
-        querySelectorAll: selector => {
-            if (selector === '[data-blai-diff-mode]') {
-                return ['sentence', 'snippet', 'full'].map(mode => getElement(`blai-diff-mode-${mode}`));
-            }
-            return [];
-        },
+        querySelectorAll: selector => selector === '[data-blai-diff-mode]' ? modeButtons : [],
         addEventListener() {},
         body: { classList: { add() {}, remove() {} } },
         documentElement: { setAttribute() {} },
@@ -115,7 +115,13 @@ function installDiffViewer(t, WorkerOverride) {
         initAppContext(previous);
     });
     t.after(restoreGlobals);
-    return { elements, handlers: delegated.handlers };
+    function assertMode(mode) {
+        for (const button of modeButtons) {
+            const value = button.getAttribute('data-blai-diff-mode');
+            assert.equal(button.getAttribute('aria-pressed'), String(value === mode), value);
+        }
+    }
+    return { elements, handlers: delegated.handlers, assertMode };
 }
 
 function installWorker(t, { deferFirst = false } = {}) {
@@ -142,11 +148,11 @@ function installWorker(t, { deferFirst = false } = {}) {
     return { jobs, firstDeferred, Worker: TestWorker };
 }
 
-function installMessage() {
+function installMessage(oldText = 'old', newText = 'new') {
     const settings = makeRewriteSettings([]);
     settings.diffViewMode = 'snippet';
-    const msg = { is_user: false, mes: 'new', swipe_id: 0, swipes: ['new'], extra: {} };
-    writeMessageDiffProgram(msg, getMessageDiffBranchKey(msg), 'old', 'new');
+    const msg = { is_user: false, mes: newText, swipe_id: 0, swipes: [newText], extra: {} };
+    writeMessageDiffProgram(msg, getMessageDiffBranchKey(msg), oldText, newText);
     initAppContext({ chat: [msg], extension_settings: { [extensionName]: settings }, saveSettingsDebounced() {} });
     return msg;
 }
@@ -188,17 +194,24 @@ test('one replacement counts once per source with raw delete and insert offsets 
 test('Difference display mode is selected directly and an active mode does not compare again', async t => {
     const worker = installWorker(t);
     const viewer = installDiffViewer(t, worker.Worker);
-    const msg = installMessage();
+    const msg = installMessage('首句。“旧句。仍在说。”\n末段。', '首句。“新句。仍在说。”\n末段。');
+    const save = t.mock.fn();
+    initAppContext({ saveSettingsDebounced: save });
     bindDiffEvents();
     diffRuntimeState.currentMessage = msg;
     const selectMode = viewer.handlers.get('[data-blai-diff-mode]');
     assert.equal(typeof selectMode, 'function');
     for (const [index, mode] of ['full', 'sentence', 'snippet', 'snippet'].entries()) {
-        selectMode.call({ getAttribute: () => mode });
-        if (index < 3) await waitFor(() => worker.jobs.length === index + 1);
-        else await new Promise(resolve => setImmediate(resolve));
+        selectMode.call(viewer.elements.get(`blai-diff-mode-${mode}`));
+        await new Promise(resolve => setImmediate(resolve));
         assert.equal(worker.jobs.length, Math.min(index + 1, 3));
-        if (index < 3) assert.equal(worker.jobs[index].payload.mode, mode);
+        assert.equal(save.mock.callCount(), worker.jobs.length);
+        assert.equal(worker.jobs.at(-1).payload.mode, mode);
+        viewer.assertMode(mode);
+        const html = viewer.elements.get('blai-diff-modal-content').html;
+        assert.match(html, /旧[\s\S]*新/u);
+        assert.equal(html.includes('仍在说。'), mode !== 'snippet', mode);
+        assert.equal(html.includes('末段。'), mode === 'full', mode);
     }
 });
 
@@ -319,7 +332,7 @@ test('Difference modal discards a Worker result when the selected display mode c
     diffRuntimeState.currentMessage = msg;
     diffRuntimeState.diffModalRefresh(0);
     await waitFor(() => worker.jobs.length === 1);
-    viewer.handlers.get('[data-blai-diff-mode]').call({ getAttribute: () => 'full' });
+    viewer.handlers.get('[data-blai-diff-mode]').call(viewer.elements.get('blai-diff-mode-full'));
     await waitFor(() => worker.jobs.length === 2);
     worker.firstDeferred.resolve();
     await waitFor(() => worker.jobs[1]?.ready);
@@ -329,7 +342,7 @@ test('Difference modal discards a Worker result when the selected display mode c
     assert.doesNotMatch(viewer.elements.get('blai-diff-modal-content').html, /blai-diff-snippet/u);
     assert.equal(worker.jobs[0].worker.terminated, true);
     assert.equal(worker.jobs[1].payload.mode, 'full');
-    assert.equal(viewer.elements.get('blai-diff-mode-snippet').getAttribute('aria-pressed'), 'false');
+    viewer.assertMode('full');
 });
 
 

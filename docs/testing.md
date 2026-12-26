@@ -39,10 +39,10 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 | [diff-compare.mjs](../tests/diff-compare.mjs) | Myers 操作、随机文本重建、片段投影、无共同字符快速路径 |
 | [diff-document.mjs](../tests/diff-document.mjs) | 全文阶段展示、未变化阶段省略 |
 | [diff-display-blocks.mjs](../tests/diff-display-blocks.mjs) | 逐句/段落显示切块、引号、首尾及纯换行增删的原始坐标、三档渲染与输入不变性 |
-| [diff-search-viewer.mjs](../tests/diff-search-viewer.mjs) | 正文搜索、仅匹配、命中与改写项定位、默认仅匹配时清空及纯空格查询、无结果后删短查询不命中提示文字、退出清理、源文本与坐标不变 |
+| [diff-search-viewer.mjs](../tests/diff-search-viewer.mjs) | 正文搜索、仅匹配、同一文本节点和不同节点的多处命中双向循环、跨条目定位、空查询与纯空格查询、删短查询不命中提示文字、带查询退出后恢复全文。搜索与定位保持正文、坐标和 Diff 元数据不变，不触发聊天保存 |
 | [diff-source-filter.mjs](../tests/diff-source-filter.mjs) | 手改阶段派生、来源集合归一、空筛选、不可变输入和手改来源标注 |
 | [diff-render-cache.mjs](../tests/diff-render-cache.mjs) | 渲染缓存的消息/分支/模式隔离、完整输入签名、容量与阶段变更失效、旧阶段迁移逐条清缓存、重复迁移不清缓存 |
-| [diff-modal-cache-integration.mjs](../tests/diff-modal-cache-integration.mjs) | 真实 Difference 查看器复用缓存、Worker 返回后输入/显示模式变化时丢弃旧结果、逐句/片段/全文直选与当前模式幂等、常驻来源筛选的缓存隔离、计数去重、手改与空筛选共存、手改点击隔离及程序规则候选、会话清理 |
+| [diff-modal-cache-integration.mjs](../tests/diff-modal-cache-integration.mjs) | 真实 Difference 查看器复用缓存、Worker 返回后输入/显示模式变化时丢弃旧结果、逐句/片段/全文唯一选中且正文范围匹配、重复选择不比较也不保存设置、常驻来源筛选的缓存隔离、计数去重、手改与空筛选共存、手改点击隔离及程序规则候选、会话清理 |
 | [diff-related-rules.mjs](../tests/diff-related-rules.mjs) | 相关规则评分、简易规则管道字面量 |
 | [unchanged-targets.mjs](../tests/unchanged-targets.mjs) | `aiUnchanged` 区间、琥珀标记、重载/撤回/裁剪 |
 | [util-primitives.mjs](../tests/util-primitives.mjs) | 共享 record/JSON/ID/正则/HTML 工具 |
@@ -68,7 +68,7 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 |---|---|
 | [request-options.mjs](../tests/request-options.mjs) | 旧连接兼容、供应商与密钥绑定、已知套餐密钥错配拦截、Google AI Studio 旧预设与 Vertex AI 地址隔离、Gemini 分型号档位、预算和强度互斥、模型过滤、DeepSeek 快照、OpenAI 型号与档位、关闭思考后的采样和输出上限、自定义参数匹配、GLM 思考与采样范围、GLM-5.2 手填强度的实际档位预览、Qwen 思考强度与预算互斥、JSON 回退与排除字段、采样预览、零值、流式开关与 YAML 注入 |
 | [streaming.mjs](../tests/streaming.mjs) | SSE 单字节分片、UTF-8、CRLF、JSON 回退与中止、Gemini 候选、Anthropic 分块与结束标记、MiniMax 分离推理与空响应分类、推理隔离、CSRF、用量与错误分类、超时和 429 跨批退避及 Retry-After |
-| [ai-transport.mjs](../tests/ai-transport.mjs) | 双宿主传输、模型列表鉴权、多站点鉴权、Kimi 原生与 MiniMax、千问兼容请求、Vertex 项目及 Express 分流、助手预检、静默请求按 ID 取消且不打断主聊天 |
+| [ai-transport.mjs](../tests/ai-transport.mjs) | 四种宿主环境下每次静默改写仅调用选定路径一次，代理路径不读取 TavernHelper。模型列表鉴权、多站点鉴权、Kimi 原生与 MiniMax、千问兼容请求、Vertex 项目及 Express 分流、助手预检、静默请求按 ID 取消且不打断主聊天 |
 | [sillytavern-lifecycle.mjs](../tests/sillytavern-lifecycle.mjs) | 后台停止事件保留主流式状态，其他或无 ID 的停止事件沿用原行为 |
 | [privacy.mjs](../tests/privacy.mjs) | 异常、日志、DOM 与通信快照中的正文和凭据脱敏，全局日志清空及 HTTP 状态保留 |
 | [luker-host.mjs](../tests/luker-host.mjs) | 规则集提示词收放、AI 表单与手填模型焦点、API 预设独立保存状态、高级请求参数状态与出错展开、供应商分组排序、GLM 跨组切换和预设恢复、DeepSeek 输出方式、OpenAI、Gemini、Claude、Kimi、MiniMax、GLM、千问、Grok、豆包和第三方平台的思考控件与站点切换、API 预设与提示词隔离、零值和流式校验、切换确认失效、模型列表路由与迟到响应、integrity |
@@ -96,7 +96,7 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 | [deep-clean-planning.mjs](../tests/deep-clean-planning.mjs) | 审核与直接应用分批、V1 同归属不跨批、三种合批上限、DeepSeek 默认值、示例 ID、提示词与输出预算、自定义上限字段切换与省略、超长回退 |
 | [deep-clean-execution.mjs](../tests/deep-clean-execution.mjs) | 冻结参数、响应分类与通信记录、部分恢复与跨批预算、截断二分、拒答和仅推理不重试、401/403 拦截、429 退避、超时与停止、稀疏审核 |
 | [deep-clean-summary.mjs](../tests/deep-clean-summary.mjs) | 空目录与取消、审核替换、EJS、跨批汇总、AI 改动与写入分计、恢复次数、旧诊断兼容及隐私 |
-| [deep-clean-view.mjs](../tests/deep-clean-view.mjs) | 独立勾选、搜索和冻结、请求预览、分组与长标题转义、限流进度、直接应用失败状态、审查比较与应用锁定、停止与跨批回执、结束页零命中和 AI 明细、部分写入复核、思考耗尽提示 |
+| [deep-clean-view.mjs](../tests/deep-clean-view.mjs) | 独立勾选、搜索和冻结、请求预览、分组与长标题转义、限流进度、直接应用的当前步骤与无障碍播报区分成功、部分失败和全部失败、审查比较与应用锁定、停止与跨批回执、结束页零命中和 AI 明细、部分写入复核、思考耗尽提示 |
 | [deep-clean-write-safety.mjs](../tests/deep-clean-write-safety.mjs) | 世界书、角色卡和人设的写前重读、指纹冲突、条件写入、合并、缓存与回执，四类资源重读期间停止 |
 | [world-info-editor.mjs](../tests/world-info-editor.mjs) | 世界书写后同步、同 uid 切书、渲染身份、已选与未选草稿、重绘后旧值及重绘失败 |
 | [deep-clean-write-chat.mjs](../tests/deep-clean-write-chat.mjs) | 聊天整档重读与写回，跨角色同名聊天隔离、并发编辑与切换、Swipe 形态与无效槽、Luker integrity 和回执 |

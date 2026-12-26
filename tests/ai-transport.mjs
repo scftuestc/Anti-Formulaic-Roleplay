@@ -18,16 +18,38 @@ import { getAiCommunicationRecords } from '../src/aiRewrite/communicationMonitor
 
 const settings = makeRewriteSettings([], { streamingEnabled: true }).aiRewrite;
 
+async function requestOnce(t, environment, transport, ai, response = { choices: [{ message: { content: '{}' } }] }) {
+    const { host } = installFakeHost();
+    const generateRaw = t.mock.fn(async () => '{}');
+    const reads = installRewriteHost(t, environment, host, { generateRaw, stopGenerationById() {} });
+    const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json(response));
+    assert.equal(await requestAiRewrite('JSON', ai), '{}');
+
+    const proxy = transport === 'proxy';
+    assert.equal(fetch.mock.callCount(), proxy ? 1 : 0, 'proxy requests');
+    assert.equal(generateRaw.mock.callCount(), proxy ? 0 : 1, 'helper requests');
+    if (proxy) {
+        assert.equal(reads(), 0, 'proxy must not inspect TavernHelper');
+        const [url, options] = fetch.mock.calls[0].arguments;
+        assert.equal(url, '/api/backends/chat-completions/generate');
+        const body = JSON.parse(options.body);
+        assert.equal(body.type, 'quiet');
+        assert.equal(body.stream, true);
+        assert.deepEqual(body.messages, [{ role: 'user', content: 'JSON' }]);
+        return body;
+    }
+    const [config] = generateRaw.mock.calls[0].arguments;
+    assert.equal(config.should_silence, true);
+    assert.equal(config.should_stream, true);
+    assert.match(config.generation_id, /^veridis-ai-rewrite-/);
+    return config.custom_api;
+}
+
 const vertex = { ...settings, providerId: 'vertexai', model: 'publishers/google/models/gemini-2.5-flash',
     baseUrl: 'https://aiplatform.googleapis.com', vertexProject: 'fixture-project', vertexRegion: 'global' };
 
 test('Vertex OAuth uses a project-scoped endpoint, Google model and explicit credentials on both hosts', async t => {
-    const { host } = installFakeHost();
-    installRewriteHost(t, { luker: true }, host);
-    const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ choices: [{ message: { content: '{}' } }] }));
-    assert.equal(await requestAiRewrite('JSON', { ...vertex, thinkingMode: 'low' }), '{}');
-    const body = JSON.parse(fetch.mock.calls[0].arguments[1].body);
-    assert.equal(body.type, 'quiet');
+    const body = await requestOnce(t, { luker: true }, 'proxy', { ...vertex, thinkingMode: 'low' });
     assert.equal(body.chat_completion_source, 'openai');
     assert.equal(body.base_url, 'https://aiplatform.googleapis.com/v1/projects/fixture-project/locations/global/endpoints/openapi');
     assert.equal(body.proxy_password, vertex.apiKey);
@@ -44,13 +66,10 @@ test('Vertex OAuth uses a project-scoped endpoint, Google model and explicit cre
 });
 
 test('Vertex Express uses the Luker Gemini decoder and a plugin API key without host secret fallback', async t => {
-    const { host } = installFakeHost();
-    installRewriteHost(t, { luker: true }, host);
-    const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({
+    const ai = { ...vertex, vertexAuth: 'express', vertexProject: '', thinkingMode: 'none' };
+    const body = await requestOnce(t, { luker: true }, 'proxy', ai, {
         candidates: [{ content: { parts: [{ thought: true, text: 'private' }, { text: '{}' }] }, finishReason: 'STOP' }],
-    }));
-    assert.equal(await requestAiRewrite('JSON', { ...vertex, vertexAuth: 'express', vertexProject: '', thinkingMode: 'none' }), '{}');
-    const body = JSON.parse(fetch.mock.calls[0].arguments[1].body);
+    });
     assert.equal(body.chat_completion_source, 'vertexai');
     assert.equal(body.reverse_proxy, vertex.baseUrl);
     assert.deepEqual(JSON.parse(body.custom_include_body).generationConfig.thinkingConfig, { thinkingBudget: 0 });
@@ -80,29 +99,19 @@ const deepseek = { ...settings, providerId: 'deepseek', baseUrl: 'https://api.de
     frequencyPenalty: 0.6, presencePenalty: -1, repetitionPenalty: 1.2 };
 
 test('Luker uses a quiet native DeepSeek request with plugin credentials and non-thinking JSON by default', async t => {
-    const { host } = installFakeHost();
-    const reads = installRewriteHost(t, { luker: true }, host);
-    const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({
+    const body = await requestOnce(t, { luker: true }, 'proxy', deepseek, {
         choices: [{ message: { content: '{}', reasoning_content: 'hidden' } }],
-    }));
-    assert.equal(await requestAiRewrite('JSON', deepseek), '{}');
-    const [path, options] = fetch.mock.calls[0].arguments;
-    const body = JSON.parse(options.body);
-    assert.equal(path, '/api/backends/chat-completions/generate');
+    });
     assert.equal(body.chat_completion_source, 'deepseek');
     assert.equal(body.base_url, deepseek.baseUrl);
     assert.equal(body.proxy_password, deepseek.apiKey);
-    assert.equal(body.type, 'quiet');
-    assert.equal(body.stream, true);
     assert.equal(body.reasoning_effort, 'off');
     assert.equal(body.temperature, 0.3);
     assert.equal(body.max_tokens, 2048);
-    assert.deepEqual(body.messages, [{ role: 'user', content: 'JSON' }]);
     assert.deepEqual(JSON.parse(body.custom_include_body), { response_format: { type: 'json_object' } });
     for (const name of ['top_p', 'top_k', 'presence_penalty', 'frequency_penalty', 'custom_url', 'custom_include_headers']) {
         assert.equal(Object.hasOwn(body, name), false);
     }
-    assert.equal(reads(), 0);
 });
 
 test('DeepSeek thinking and prompt JSON controls override conflicting advanced parameters in both host paths', async t => {
@@ -113,8 +122,12 @@ test('DeepSeek thinking and prompt JSON controls override conflicting advanced p
             reasoning_effort: 'high', response_format: {}, temperature: 2, top_k: 2, repetition_penalty: 1.1,
             logprobs: true, seed: 7 }) };
     const generateRaw = t.mock.fn(async () => '{}');
-    installRewriteHost(t, { hasHelper: true }, host, { generateRaw, stopGenerationById() {} });
+    const reads = installRewriteHost(t, { hasHelper: true }, host, { generateRaw, stopGenerationById() {} });
+    const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ choices: [{ message: { content: '{}' } }] }));
     await requestAiRewrite('JSON', ai);
+    assert.equal(fetch.mock.callCount(), 0);
+    assert.equal(generateRaw.mock.callCount(), 1);
+    const helperReads = reads();
     const api = generateRaw.mock.calls[0].arguments[0].custom_api;
     assert.equal(api.source, 'custom');
     assert.equal(api.key, ai.apiKey);
@@ -122,16 +135,17 @@ test('DeepSeek thinking and prompt JSON controls override conflicting advanced p
     assert.deepEqual(api.custom_include_body, { seed: 7, thinking: { type: 'enabled' }, reasoning_effort: 'low' });
     assert.ok(api.custom_exclude_body.includes('max_tokens'));
     assert.ok(!api.custom_exclude_body.includes('thinking'));
-    const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ choices: [{ message: { content: '{}' } }] }));
     globalThis.CultivationRuleRouter = {};
     await requestAiRewrite('JSON', ai);
+    assert.equal(fetch.mock.callCount(), 1);
     const custom = JSON.parse(fetch.mock.calls[0].arguments[1].body);
     assert.equal(custom.chat_completion_source, 'custom');
     assert.equal(custom.proxy_password, undefined);
     assert.deepEqual(JSON.parse(custom.custom_include_body), api.custom_include_body);
     globalThis.Luker = { getContext: () => host };
-    for (const thinkingMode of ['low', 'high', 'max']) {
+    for (const [index, thinkingMode] of ['low', 'high', 'max'].entries()) {
         await requestAiRewrite('JSON', { ...ai, thinkingMode });
+        assert.equal(fetch.mock.callCount(), index + 2);
         const native = JSON.parse(fetch.mock.calls.at(-1).arguments[1].body);
         assert.equal(native.reasoning_effort, thinkingMode);
         assert.equal(native.temperature, undefined);
@@ -139,17 +153,14 @@ test('DeepSeek thinking and prompt JSON controls override conflicting advanced p
         assert.equal(native.top_p, 0.95);
         assert.deepEqual(JSON.parse(native.custom_include_body), { seed: 7 });
     }
+    assert.equal(generateRaw.mock.callCount(), 1);
+    assert.equal(reads(), helperReads);
 });
 
 test('OpenAI uses the Luker native key and a single completion budget without inheriting helper parameters', async t => {
-    const { host } = installFakeHost();
-    const reads = installRewriteHost(t, { luker: true }, host);
-    const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ choices: [{ message: { content: '{}' } }] }));
     const ai = { ...settings, providerId: 'openai', baseUrl: 'https://api.openai.com/v1', model: 'o3-mini',
         thinkingMode: 'low', maxTokens: 512, topK: 12, additionalParameters: '{"top_p":0.9,"repetition_penalty":1.1}' };
-    assert.equal(await requestAiRewrite('JSON', ai), '{}');
-    const body = JSON.parse(fetch.mock.calls[0].arguments[1].body);
-    assert.equal(body.type, 'quiet');
+    const body = await requestOnce(t, { luker: true }, 'proxy', ai);
     assert.equal(body.chat_completion_source, 'openai');
     assert.equal(body.proxy_password, ai.apiKey);
     assert.equal(body.base_url, ai.baseUrl);
@@ -158,17 +169,12 @@ test('OpenAI uses the Luker native key and a single completion budget without in
     for (const key of ['max_tokens', 'top_p', 'top_k', 'temperature', 'custom_url', 'custom_include_headers']) {
         assert.equal(Object.hasOwn(body, key), false);
     }
-    assert.equal(reads(), 0);
 });
 
 test('native Moonshot blocks host-generated thinking fields even when a stale advanced override was dropped', async t => {
-    const { host } = installFakeHost();
-    installRewriteHost(t, { luker: true }, host);
-    const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ choices: [{ message: { content: '{}' } }] }));
     const ai = { ...settings, providerId: 'moonshot', baseUrl: 'https://api.moonshot.cn/v1', model: 'kimi-k2.7-code',
         additionalParameters: '{"thinking":{"type":"disabled"},"reasoning_effort":"none"}' };
-    assert.equal(await requestAiRewrite('JSON', ai), '{}');
-    const body = JSON.parse(fetch.mock.calls[0].arguments[1].body);
+    const body = await requestOnce(t, { luker: true }, 'proxy', ai);
     assert.deepEqual(JSON.parse(body.custom_include_body), { response_format: { type: 'json_object' } });
     const excluded = JSON.parse(body.custom_exclude_body);
     assert.ok(excluded.includes('thinking'));
@@ -308,16 +314,11 @@ for (const [name, environment, transport] of rewriteHosts) {
             { enable_thinking: true, reasoning_effort: 'xhigh', max_completion_tokens: 2048 }],
     ]) {
         test(`${name} uses the selected ${providerId} site for isolated Chat Completions`, async t => {
-            const { host } = installFakeHost();
-            const helper = { generateRaw: t.mock.fn(async () => '{}'), stopGenerationById() {} };
-            installRewriteHost(t, environment, host, helper);
-            const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({
-                choices: [{ message: { content: '{}', reasoning_content: 'private' }, finish_reason: 'stop' }],
-            }));
             const ai = { ...settings, providerId, model, baseUrl, thinkingMode, jsonMode: 'prompt', maxTokens: 2048 };
-            assert.equal(await requestAiRewrite('JSON', ai), '{}');
+            const api = await requestOnce(t, environment, transport, ai, {
+                choices: [{ message: { content: '{}', reasoning_content: 'private' }, finish_reason: 'stop' }],
+            });
             const proxy = transport === 'proxy';
-            const api = proxy ? JSON.parse(fetch.mock.calls[0].arguments[1].body) : helper.generateRaw.mock.calls[0].arguments[0].custom_api;
             const native = environment.luker && source !== 'custom';
             assert.equal(proxy ? api.chat_completion_source : api.source, native ? source : 'custom');
             assert.equal(proxy ? api.base_url ?? api.custom_url : api.apiurl, baseUrl);
@@ -330,17 +331,12 @@ for (const [name, environment, transport] of rewriteHosts) {
     }
 
     test(`${name} keeps custom credentials and the wire model when matching parameter profiles`, async t => {
-        const { host } = installFakeHost();
-        const helper = { generateRaw: t.mock.fn(async () => '{}'), stopGenerationById() {} };
-        installRewriteHost(t, environment, host, helper);
-        const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ choices: [{ message: { content: '{}' } }] }));
         const ai = { ...settings, providerId: 'custom', customProfile: 'auto', model: 'alias/deepseek-v4-pro',
             baseUrl: 'https://fixture.invalid/v1', thinkingMode: 'low', jsonMode: 'prompt', temperature: 0.5,
             customTokenField: 'max_completion_tokens', maxTokens: 2048,
             additionalParameters: '{"model":"different","n":3,"thinking":{"type":"disabled"}}' };
-        assert.equal(await requestAiRewrite('P', ai), '{}');
+        const api = await requestOnce(t, environment, transport, ai);
         const proxy = transport === 'proxy';
-        const api = proxy ? JSON.parse(fetch.mock.calls[0].arguments[1].body) : helper.generateRaw.mock.calls[0].arguments[0].custom_api;
         assert.equal(proxy ? api.chat_completion_source : api.source, 'custom');
         assert.equal(proxy ? api.custom_url : api.apiurl, ai.baseUrl);
         assert.equal(proxy ? JSON.parse(api.custom_include_headers).Authorization : 'Bearer ' + api.key, 'Bearer ' + ai.apiKey);
@@ -360,28 +356,17 @@ for (const [name, environment, transport] of rewriteHosts) {
             { type: 'message', content: [{ type: 'thinking', thinking: 'private' }, { type: 'text', text: '{}' }], stop_reason: 'end_turn' }],
     ]) {
         test(`${name} uses ${providerId} for quiet generation with isolated credentials and text only`, async t => {
-            const { host } = installFakeHost();
-            const helper = { generateRaw: t.mock.fn(async () => '{}'), stopGenerationById() {} };
-            const reads = installRewriteHost(t, environment, host, helper);
-            const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json(environment.luker
-                ? response : { choices: [{ message: { content: '{}' } }] }));
             const ai = { ...settings, providerId, baseUrl, model: providerId === 'gemini' ? 'models/' + model : model,
                 topK: 7, temperature: 0.4, topP: 0.7, frequencyPenalty: 1.5, repetitionPenalty: 1.2,
                 additionalParameters: '{"model":"other","contents":[],"messages":[],"max_completion_tokens":1,"presence_penalty":1,"n":3}' };
-            assert.equal(await requestAiRewrite('JSON', ai), '{}');
+            const request = await requestOnce(t, environment, transport, ai, environment.luker ? response : undefined);
             const record = getAiCommunicationRecords()[0];
             assert.doesNotMatch(JSON.stringify(record), /fixture-key|private/);
             let extra;
             if (transport === 'proxy') {
-                assert.equal(reads(), 0);
-                const [url, options] = fetch.mock.calls[0].arguments;
-                const body = JSON.parse(options.body);
-                assert.equal(url, '/api/backends/chat-completions/generate');
-                assert.equal(body.type, 'quiet');
+                const body = request;
                 assert.equal(body.model, model);
-                assert.equal(body.stream, true);
                 assert.equal(body.chat_completion_source, environment.luker ? source : 'custom');
-                assert.deepEqual(body.messages, [{ role: 'user', content: 'JSON' }]);
                 if (environment.luker) {
                     assert.equal(body.base_url, baseUrl);
                     assert.equal(body.proxy_password, ai.apiKey);
@@ -401,11 +386,7 @@ for (const [name, environment, transport] of rewriteHosts) {
                 assert.equal(body.frequency_penalty, undefined);
                 extra = JSON.parse(body.custom_include_body);
             } else {
-                assert.equal(fetch.mock.callCount(), 0);
-                const [config] = helper.generateRaw.mock.calls[0].arguments;
-                assert.equal(config.should_silence, true);
-                assert.match(config.generation_id, /^veridis-ai-rewrite-/);
-                const api = config.custom_api;
+                const api = request;
                 assert.equal(api.source, 'custom');
                 assert.equal(api.model, model);
                 assert.equal(api.apiurl, compatibleUrl);
@@ -422,22 +403,8 @@ for (const [name, environment, transport] of rewriteHosts) {
     }
 
     test(`${name} sends quiet rewrites via ${transport}`, async t => {
-        const { host } = installFakeHost();
-        const helper = { generateRaw: t.mock.fn(async () => '{}'), stopGenerationById() {} };
-        const reads = installRewriteHost(t, environment, host, helper);
-        const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ choices: [{ message: { content: '{}' } }] }));
-        assert.equal(await requestAiRewrite('P', settings), '{}');
-        if (transport === 'proxy') {
-            assert.equal(fetch.mock.callCount(), 1);
-            assert.equal(JSON.parse(fetch.mock.calls[0].arguments[1].body).type, 'quiet');
-            assert.equal(reads(), 0);
-        } else {
-            assert.equal(fetch.mock.callCount(), 0);
-            assert.equal(helper.generateRaw.mock.callCount(), 1);
-            const [config] = helper.generateRaw.mock.calls[0].arguments;
-            assert.equal(config.should_stream, true);
-            assert.equal(config.should_silence, true);
-        }
+        const api = await requestOnce(t, environment, transport, settings);
+        assert.equal(api.model, settings.model);
     });
 
     test(`${name} stops only the active Deep Clean request and leaves the main stream running`, async t => {
