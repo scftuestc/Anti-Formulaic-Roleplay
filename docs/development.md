@@ -1,6 +1,6 @@
 # 开发、分支与发布手册
 
-> 类型：手册 | 状态：current | 最后核对：2026-12-20 | 适用：本文所在分支
+> 类型：手册 | 状态：current | 最后核对：2026-12-27 | 适用：本文所在分支
 
 本页只维护开发工作流。代码任务先走 [README 的任务路由](README.md#任务路由)，产品硬约束以根目录 AGENTS 和当前代码/测试为准。
 
@@ -29,10 +29,15 @@
 
 - 建议 Node 20 或 22，与 CI 一致；不需要 `npm install`，测试命令见 [testing.md](testing.md#运行方式)。
 - 将仓库放入宿主第三方扩展目录，或使用本地目录/junction；修改后由宿主重载，本项目不生成 `dist/`。
-- 内置规则集数据由 `node scripts/generate-builtin-rules.mjs` 从 `rule set/Default rule set.json` 生成到 `src/presets/builtinRules.js`；修改 JSON 后重新生成并跑 `tests/builtin-preset.mjs`。这是手动同步，不是构建步骤。
-- 改动推荐规则时单独递增 `presets/builtin.js` 的 `builtinRulesVersion`，更新界面变更说明与测试中的当前摘要。只将核实过的旧版原厂规则加入 `previousRulesDigests`，摘要按 `stableStringify(rules)` 的 UTF-8 字节计算 SHA-256。规则版本独立于导出格式和提示词协议。无版本或 0 需核验，缺失原提示词记为 `null`，防止继承提示词后误升级。Web Crypto 不可用时保留旧版供手动更新。
 - 不修改真实 Luker/SillyTavern 目录中的其他文件来帮助测试。
 - 模板由宿主 `renderExtensionTemplateAsync` 渲染；模板目录由 `src/host/extensionIdentity.js` 推导。
+
+### 推荐规则升级
+
+1. 修改 `rule set/Default rule set.json` 后执行 `node scripts/generate-builtin-rules.mjs` 同步 `src/presets/builtinRules.js`。推荐规则的 `builtinRulesVersion` 独立于导出格式和提示词协议。改规则时递增版本并更新界面说明和测试摘要。
+2. 仅把核实过的旧版原厂规则摘要加入 `src/presets/builtin.js` 的 `previousRulesDigests`。摘要取 `stableStringify(rules)` 的 UTF-8 字节计算 SHA-256。运行 [builtin-preset](../tests/builtin-preset.mjs) 与 [preset-save-state](../tests/preset-save-state.mjs)。
+
+默认规则集未记录版本号，或版本号为 0 至当前版本之前的整数时，才核验升级条件。提示词须匹配原厂，默认规则集有未保存改动时跳过。旧版缺原提示词则把版本标为 `null`，防止继承提示词后误升级。规则已是新版时可离线补版本号。替换旧规则须匹配已知摘要，异步返回后复核预设、版本、活动项、提示词、草稿和规则快照。无法核实时保留原配置供手动恢复。
 
 ## 代码组织与风格
 
@@ -47,7 +52,7 @@
 
 - 用户可见名称可以变化；内部设置 `ultimate_purifier*`、DOM id `blai-*`、消息 key `__blai_*` 不随意改名。
 - 默认值集中在 `src/settings/defaults.js`，旧设置迁移和形状修复集中在 `src/settings/migration.js`。
-- 新设置字段要考虑缺省值、旧预设归一、导出脱敏和 fake settings。规则集字段归属与内置提示词升级分别查[领域契约](architecture.md#不可破坏的领域契约) C-19、C-26。
+- 新设置字段要考虑缺省值、旧预设归一、导出脱敏和 fake settings。规则集归属、提示词与推荐规则升级见[领域契约](architecture.md#不可破坏的领域契约) C-19、C-26、C-27。
 - 修改 Diff 持久字段时按[硬边界](architecture.md#硬边界)第 4 条核对读写与迁移，回归范围见[陷阱索引](pitfalls.md#陷阱索引) P-15。
 
 ## 产品边界与隐私
