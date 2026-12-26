@@ -11,17 +11,3 @@ export function waitForAbort(signal) {
         signal.addEventListener('abort', () => reject(signal.reason), { once: true });
     });
 }
-
-export async function waitFor(predicate, timeoutMs = 500) {
-    const startedAt = Date.now();
-    while (!predicate()) {
-        if (Date.now() - startedAt > timeoutMs) {
-            const stages = (globalThis.__veridisAiRewriteLog || [])
-                .slice(-10)
-                .map((event) => `${event.stage}: ${JSON.stringify(event.details)}`)
-                .join('\n');
-            throw new Error(`waitFor timeout\n${stages}`);
-        }
-        await new Promise((resolve) => setTimeout(resolve, 5));
-    }
-}

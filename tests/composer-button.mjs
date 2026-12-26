@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
+import { setImmediate as settle } from 'node:timers/promises';
 import { withGlobals } from './helpers/globals.mjs';
 import { readFileSync } from 'node:fs';
 import {
@@ -15,7 +16,7 @@ import { initAppContext } from '../src/host/appContext.js';
 import { extensionName, defaultSettings } from '../src/settings/defaults.js';
 import { installAppContext, installFakeHost, installHostEvents, makeAssistantMessage, makeRewriteSettings } from './helpers/host.mjs';
 import { installReply } from './helpers/finalization.mjs';
-import { waitFor } from './helpers/async.mjs';
+import { flushIncrementalChatSave } from '../src/chat/persistence.js';
 
 beforeEach(installAppContext);
 
@@ -370,7 +371,9 @@ test('SillyTavern can mount before helper readiness and the same button uses the
     }]);
     const reply = makeAssistantMessage('极其认真。');
     const user = { is_user: true, mes: '极其认真。' };
-    installFakeHost({ settings, chat: [reply, user] });
+    const saves = [];
+    const saveChat = async () => { saves.push(reply.mes); };
+    installFakeHost({ settings, chat: [reply, user], saveChat });
     const errors = [];
     const { document } = makeDocument();
     await withGlobals({
@@ -388,7 +391,9 @@ test('SillyTavern can mount before helper readiness and the same button uses the
         syncComposerButton(true);
         assert.equal(document.getElementById(nativeComposerButtonId), button);
         button.click();
-        await waitFor(() => reply.mes !== '极其认真。');
+        await settle();
+        await flushIncrementalChatSave();
+        assert.deepEqual(saves, ['认真']);
         assert.equal(reply.mes, '认真');
         assert.equal(counter.calls, 1);
         assert.equal(scriptReads, 0);

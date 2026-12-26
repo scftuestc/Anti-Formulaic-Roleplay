@@ -71,13 +71,16 @@ for (const scheduler of ['raf', 'timeout']) {
                         if (boundary === 'generation-cancelled') generationLifecycle.cancelActive();
                     }
 
-                    for (let i = 0; i < 12; i += 1) {
-                        for (const fn of frames.splice(0)) fn();
-                        await Promise.resolve();
-                    }
-
+                    assert.equal(frames.length, 1);
+                    assert.deepEqual(emitted, []);
+                    frames.shift()();
+                    await settle();
                     assert.deepEqual(emitted, boundary === 'none' ? [[event, 0]] : []);
+                    assert.equal(released, 0);
+                    assert.equal(frames.length, 1);
+                    frames.shift()();
                     assert.equal(released, 1);
+                    assert.equal(frames.length, 0);
                     assert.deepEqual(msg.extra.qianqianjie, { keep: true });
                     if (!['chat', 'chat-id', 'message', 'swipe', 'text', 'display', 'host-hook'].includes(boundary)) {
                         assert.equal(JSON.stringify(msg), before);

@@ -5,7 +5,6 @@ import { DiffElement, installDiffViewer, installMessage } from './helpers/diff-v
 import { diffRuntimeState } from '../src/diff/state.js';
 import { getAppContext } from '../src/host/appContext.js';
 import { installGlobals } from './helpers/globals.mjs';
-import { waitFor } from './helpers/async.mjs';
 
 class TextNode {
     constructor(value) { this.nodeValue = value; this.parentNode = null; }
@@ -252,8 +251,9 @@ test('Difference search highlights original UTF-16 spans even when lowercasing e
 });
 
 test('Difference clears live search on source and display changes while retaining the selected source', async t => {
-    const { content, elements, handlers, jobs, assertReadOnly } = installViewer(t);
-    for (const [attribute, value, mode] of [['filter-source', 'program', 'snippet'], ['mode', 'full', 'full']]) {
+    const { content, elements, handlers, waitForComparison, assertReadOnly } = installViewer(t);
+    const changes = [['filter-source', 'program', 'snippet'], ['mode', 'full', 'full']];
+    for (const [index, [attribute, value, mode]] of changes.entries()) {
         const { entry } = changeEntry(content, 0, 'DEL', 'old');
         const other = changeEntry(content, 1, 'INS', 'new').entry;
         handlers.get('#blai-diff-search-toggle')();
@@ -263,14 +263,15 @@ test('Difference clears live search on source and display changes while retainin
         const button = new Element('button');
         button.setAttribute('data-blai-diff-' + attribute, value);
         handlers.get('[data-blai-diff-' + attribute + ']').call(button);
-        await waitFor(() => content.html?.includes('blai-diff-change'));
+        const payload = await waitForComparison(index + 1);
+        assert.match(content.html, /blai-diff-change/u);
         assert.equal(other.hidden, false);
         assert.equal(entry.querySelectorAll('mark.blai-diff-search-hit').length, 0);
         assert.equal(elements.get('blai-diff-search-input').value, '');
         assert.equal(elements.get('blai-diff-search-row').hidden, true);
         assert.equal(elements.get('blai-diff-search-count').textContent, '0 / 0');
-        assert.equal(jobs.at(-1).payload.mode, mode);
-        assert.deepEqual(jobs.at(-1).payload.visibleSections, ['program']);
+        assert.equal(payload.mode, mode);
+        assert.deepEqual(payload.visibleSections, ['program']);
     }
     assertReadOnly(2);
 });

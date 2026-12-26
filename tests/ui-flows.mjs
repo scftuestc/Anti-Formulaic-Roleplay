@@ -129,7 +129,9 @@ test('a delayed focus task cannot pull focus away from the tour or a newer modal
     getElement('blai-modal-sub-target').focus();
     deferred.shift()();
     assert.equal(document.activeElement.id, 'blai-modal-sub-target');
+    assert.equal(document.getElementById('blai-tour-layer'), null);
     const tour = getElement('blai-tour-layer');
+    assert.equal(document.querySelector('#blai-tour-layer'), tour);
     try {
         tour.focus();
         deferred.shift()();

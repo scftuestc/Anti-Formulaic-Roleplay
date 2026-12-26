@@ -26,7 +26,8 @@ export class FakeElement {
     querySelector(selector) {
         for (const part of selector.split(',')) {
             const candidate = part.trim().match(/#([A-Za-z0-9_-]+)/u)?.[1];
-            if (candidate && elements[candidate]?.getClientRects().length) return elements[candidate];
+            const match = candidate && findElement(candidate);
+            if (match?.getClientRects().length) return match;
             if (part.trim() === `[data-deep-clean-resource-tab]`) return null;
             if (candidate === this.id) return this;
         }
@@ -34,12 +35,13 @@ export class FakeElement {
     }
     querySelectorAll() {
         if (this.id === 'blai-diagnostics-workspace') {
-            return [elements['blai-diagnostics-close'], elements['blai-diagnostics-clear-deep-clean']];
+            return [getElement('blai-diagnostics-close'), getElement('blai-diagnostics-clear-deep-clean')];
         }
         if (this.id === 'blai-deep-clean-workspace') {
-            return elements['blai-deep-clean-close'].getClientRects().length ? [elements['blai-deep-clean-close']] : [];
+            const close = getElement('blai-deep-clean-close');
+            return close.getClientRects().length ? [close] : [];
         }
-        const focus = elements[focusIds[this.id]];
+        const focus = findElement(focusIds[this.id]);
         return focus ? [focus] : [];
     }
     clicks = new Set();
@@ -53,19 +55,6 @@ export class FakeElement {
     focus() { document.activeElement = this; }
 }
 
-let elements;
-export function getElement(id) {
-    if (!Object.hasOwn(elements, id)) elements[id] = new FakeElement(id);
-    return elements[id];
-}
-const modalIds = [
-    'blai-purifier-popup',
-    'blai-rule-edit-modal', 'blai-subrule-edit-modal', 'blai-rule-search-modal', 'blai-rule-transfer-modal', 'blai-diff-modal',
-    'blai-deep-clean-workspace', 'blai-diagnostics-workspace', 'blai-risk-confirm-modal',
-    'blai-deep-clean-content', 'blai-deep-clean-header-actions', 'blai-deep-clean-eyebrow',
-    'blai-deep-clean-title', 'blai-deep-clean-description', 'blai-deep-clean-live',
-    'blai-diagnostics-clear-deep-clean',
-];
 const focusIds = {
     'blai-purifier-popup': 'blai-close-btn',
     'blai-rule-edit-modal': 'blai-edit-name',
@@ -77,14 +66,38 @@ const focusIds = {
     'blai-deep-clean-workspace': 'blai-deep-clean-close',
     'blai-risk-confirm-modal': 'blai-risk-confirm-cancel',
 };
-const fixtureIds = [
-    ...modalIds,
-    ...Object.values(focusIds),
+const focusTargets = new Set(Object.values(focusIds));
+const fixtureIds = new Set([
+    ...Object.keys(focusIds), ...focusTargets,
+    'blai-deep-clean-content', 'blai-deep-clean-header-actions', 'blai-deep-clean-eyebrow',
+    'blai-deep-clean-title', 'blai-deep-clean-description', 'blai-deep-clean-live',
+    'blai-diagnostics-clear-deep-clean',
     'blai-edit-subrules-container', 'blai-edit-modal-title',
     'blai-modal-sub-mode', 'blai-modal-sub-rewrite-mode', 'blai-modal-sub-rep',
     'blai-modal-sub-remark', 'blai-modal-sub-ai-prompt', 'blai-modal-sub-regex-actions', 'blai-modal-sub-regex-list',
     'blai-rule-search-body', 'blai-rule-search-clear',
-];
+]);
+
+let elements;
+function findElement(id) {
+    return fixtureIds.has(id) ? getElement(id) : elements[id] ?? null;
+}
+
+export function getElement(id) {
+    if (Object.hasOwn(elements, id)) return elements[id];
+    const element = new FakeElement(id);
+    if (id === 'blai-purifier-popup') element.classes.delete('blai-modal-shell');
+    if (id === 'blai-deep-clean-close') {
+        element.getClientRects = () => elements['blai-deep-clean-content']?.html?.includes('blai-deep-clean-close') ? [{}] : [];
+    } else if (focusTargets.has(id) || id === 'blai-diagnostics-clear-deep-clean') {
+        element.getClientRects = () => [{}];
+    } else if (id.endsWith('-workspace')) {
+        element.tabIndex = -1;
+        element.getClientRects = () => element.attributes['aria-hidden'] === 'false' ? [{}] : [];
+    }
+    elements[id] = element;
+    return element;
+}
 
 function jquery(selector) {
     const root = selector?.[0] instanceof FakeElement
@@ -125,19 +138,7 @@ function jquery(selector) {
 
 export function installFixture(t) {
     elements = Object.create(null);
-    for (const id of fixtureIds) {
-        elements[id] = new FakeElement(id);
-        if (Object.values(focusIds).includes(id) || id === 'blai-diagnostics-clear-deep-clean') elements[id].getClientRects = () => [{}];
-        if (id === 'blai-deep-clean-close') {
-            elements[id].getClientRects = () => elements['blai-deep-clean-content'].html?.includes('blai-deep-clean-close') ? [{}] : [];
-        }
-        if (id.includes('-workspace')) {
-            elements[id].tabIndex = -1;
-            elements[id].getClientRects = () => elements[id].attributes['aria-hidden'] === 'false' ? [{}] : [];
-        }
-    }
     const keydownListeners = new Set();
-    elements['blai-purifier-popup'].classes.delete('blai-modal-shell');
     function keydown(key, fields = {}) {
         const event = {
             key, target: document.activeElement, stopped: false, prevented: false, ...fields,
@@ -168,8 +169,8 @@ export function installFixture(t) {
     const documentStub = {
         activeElement: null,
         body: { classList: { add() {}, remove() {} } },
-        querySelector: selector => elements[selector.replace(/^#/, '')] || null,
-        getElementById: id => elements[id] || null,
+        querySelector: selector => findElement(selector.replace(/^#/, '')),
+        getElementById: findElement,
         addEventListener(type, listener) { if (type === 'keydown') keydownListeners.add(listener); },
         removeEventListener(type, listener) { keydownListeners.delete(listener); },
     };

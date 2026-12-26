@@ -128,7 +128,14 @@ export function installDiffViewer(t, { Element = DiffElement, deferFirst = false
             assert.equal(button.getAttribute('aria-pressed'), String(value === mode), value);
         }
     }
-    return { elements, handlers, content, jobs, firstDeferred, assertMode };
+    async function waitForComparison(expectedCount) {
+        assert.equal(jobs.length, expectedCount, 'unexpected number of comparison requests');
+        const job = jobs.at(-1);
+        await job.ready;
+        assert.equal(job.terminated, true, 'comparison Worker was not released');
+        return job.payload;
+    }
+    return { elements, handlers, content, jobs, firstDeferred, assertMode, waitForComparison };
 }
 
 export function installMessage(oldText = 'old', newText = 'new', saveChat = async () => {}) {

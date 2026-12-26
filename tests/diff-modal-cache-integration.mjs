@@ -5,12 +5,11 @@ import { bindDiffEvents } from '../src/diff/events.js';
 import { diffRuntimeState } from '../src/diff/state.js';
 import { getAppContext, initAppContext } from '../src/host/appContext.js';
 import { extensionName } from '../src/settings/defaults.js';
-import { installFakeHost, makeRewriteSettings } from './helpers/host.mjs';
+import { installFakeHost } from './helpers/host.mjs';
 import { getMessageDiffMeta, isMessageDiffReverted, writeMessageDiffProgram } from '../src/diff/messageMeta.js';
 import { flushIncrementalChatSave, resetIncrementalChatSaveState } from '../src/chat/persistence.js';
 import { getMessageDiffBranchKey } from '../src/chat/messageBranch.js';
 import { installDiffViewer, installMessage } from './helpers/diff-viewer.mjs';
-import { waitFor } from './helpers/async.mjs';
 import { installGlobals } from './helpers/globals.mjs';
 
 test('Difference reverts only the selected Swipe and does not overwrite a manual edit on another Swipe', async t => {
@@ -49,14 +48,14 @@ test('Difference modal reuses a cached render without another Worker', async t =
     bindDiffEvents();
     diffRuntimeState.currentMessage = msg;
     diffRuntimeState.diffModalRefresh(0);
-    await waitFor(() => viewer.elements.get('blai-diff-modal-content').html.includes('blai-diff-change'));
-    assert.equal(viewer.jobs.length, 1);
+    await viewer.waitForComparison(1);
+    assert.match(viewer.content.html, /blai-diff-change/u);
 
     diffRuntimeState.diffModalRefresh(0);
     await settle();
     assert.equal(viewer.jobs.length, 1);
-    assert.match(viewer.elements.get('blai-diff-modal-content').html, /blai-diff-change/);
-    assert.doesNotMatch(viewer.elements.get('blai-diff-modal-content').html, /正在比较文本/);
+    assert.match(viewer.content.html, /blai-diff-change/);
+    assert.doesNotMatch(viewer.content.html, /正在比较文本/);
 });
 
 test('one replacement counts once per source with raw delete and insert offsets intact', async t => {
@@ -67,8 +66,9 @@ test('one replacement counts once per source with raw delete and insert offsets 
     bindDiffEvents();
     diffRuntimeState.currentMessage = msg;
     diffRuntimeState.diffModalRefresh(0);
-    await waitFor(() => viewer.elements.get('blai-diff-modal-content').html.includes('blai-diff-change'));
-    const nodes = viewer.elements.get('blai-diff-modal-content').querySelectorAll('[data-blai-diff-section]');
+    await viewer.waitForComparison(1);
+    assert.match(viewer.content.html, /blai-diff-change/u);
+    const nodes = viewer.content.querySelectorAll('[data-blai-diff-section]');
     assert.deepEqual(nodes.map(node => node.getAttribute('data-blai-old-start')), ['0', '1', '0', '1']);
     assert.equal(viewer.elements.get('blai-diff-stat-program').textContent, '1');
     assert.equal(viewer.elements.get('blai-diff-stat-manual').textContent, '1');
@@ -86,59 +86,85 @@ test('Difference display mode is selected directly and an active mode does not c
     assert.equal(typeof selectMode, 'function');
     for (const [index, mode] of ['full', 'sentence', 'snippet', 'snippet'].entries()) {
         selectMode.call(viewer.elements.get(`blai-diff-mode-${mode}`));
-        await settle();
+        if (index < 3) await viewer.waitForComparison(index + 1);
+        else await settle();
         assert.equal(viewer.jobs.length, Math.min(index + 1, 3));
         assert.equal(save.mock.callCount(), viewer.jobs.length);
         assert.equal(viewer.jobs.at(-1).payload.mode, mode);
         viewer.assertMode(mode);
-        const html = viewer.elements.get('blai-diff-modal-content').html;
+        const html = viewer.content.html;
         assert.match(html, /旧[\s\S]*新/u);
         assert.equal(html.includes('仍在说。'), mode !== 'snippet', mode);
         assert.equal(html.includes('末段。'), mode === 'full', mode);
     }
 });
 
-test('Difference source filter isolates cached renders and resets navigation stats', async t => {
-    const viewer = installDiffViewer(t);
-    const settings = makeRewriteSettings([]);
-    settings.diffViewMode = 'snippet';
-    const saves = [];
-    const msg = { is_user: false, mes: 'edited', swipe_id: 0, swipes: ['edited'], extra: {} };
-    writeMessageDiffProgram(msg, getMessageDiffBranchKey(msg), 'old', 'new');
-    initAppContext({ chat: [msg], extension_settings: { [extensionName]: settings }, saveSettingsDebounced() { saves.push(1); } });
+function openEditedMessage(t, options) {
+    const viewer = installDiffViewer(t, options);
+    const msg = installMessage();
+    msg.mes = msg.swipes[0] = 'edited';
+    const save = t.mock.fn();
+    initAppContext({ saveSettingsDebounced: save });
     bindDiffEvents();
     diffRuntimeState.currentMessage = msg;
     diffRuntimeState.diffModalRefresh(0);
-    await waitFor(() => viewer.jobs.length === 1);
-    assert.equal(viewer.jobs[0].payload.visibleSections, null);
-    assert.equal(viewer.jobs[0].payload.pairs.length, 2);
-    assert.equal(viewer.jobs[0].payload.pairs[1].section, 'manual');
-    assert.equal(viewer.jobs[0].payload.pairs[1].oldText, 'new');
-    assert.equal(viewer.jobs[0].payload.pairs[1].newText, 'edited');
+    return { viewer, save };
+}
+
+test('Difference source filter isolates cached renders and resets navigation stats', async t => {
+    const { viewer, save } = openEditedMessage(t);
+    const initial = await viewer.waitForComparison(1);
+    const unfiltered = viewer.content.html;
+    assert.match(unfiltered, /data-blai-diff-section="program"/u);
+    assert.match(unfiltered, /data-blai-diff-section="manual"/u);
+    assert.equal(initial.visibleSections, null);
+    assert.equal(initial.pairs.length, 2);
+    assert.equal(initial.pairs[1].section, 'manual');
+    assert.equal(initial.pairs[1].oldText, 'new');
+    assert.equal(initial.pairs[1].newText, 'edited');
 
     assert.equal(viewer.handlers.has('#blai-diff-filter-toggle'), false);
     assert.equal(viewer.handlers.has('[data-blai-diff-filter-source]'), true);
     viewer.handlers.get('[data-blai-diff-filter-source]').call({
         getAttribute: () => 'manual',
     });
-    await waitFor(() => viewer.elements.get('blai-diff-modal-content').html.includes('data-blai-diff-section="manual"'));
-    assert.deepEqual(viewer.jobs[1].payload.visibleSections, ['manual']);
-    assert.equal(viewer.jobs[1].payload.pairs[0].section, 'manual');
-    assert.equal(viewer.jobs[1].payload.pairs.length, 1);
-    assert.match(viewer.elements.get('blai-diff-modal-content').html, /data-blai-diff-section="manual"/u);
+    const filtered = await viewer.waitForComparison(2);
+    assert.deepEqual(filtered.visibleSections, ['manual']);
+    assert.equal(filtered.pairs[0].section, 'manual');
+    assert.equal(filtered.pairs.length, 1);
+    assert.match(viewer.content.html, /data-blai-diff-section="manual"/u);
+    assert.doesNotMatch(viewer.content.html, /data-blai-diff-section="program"/u);
     // new → edited has two independent replacements separated by the retained "e".
     assert.equal(viewer.elements.get('blai-diff-stat-manual').textContent, '2');
     assert.equal(viewer.elements.get('blai-diff-stat-program').textContent, '0');
     assert.equal(viewer.elements.get('blai-diff-nav-count').textContent, '0 / 2');
-    assert.equal(viewer.jobs.length, 2);
     viewer.handlers.get('#blai-diff-filter-clear')();
-    await waitFor(() => viewer.jobs.length === 3 && viewer.elements.get('blai-diff-modal-content').html.includes('data-blai-diff-section="manual"'));
-    assert.equal(viewer.jobs[2].payload.visibleSections, null);
-    assert.equal(viewer.jobs[2].payload.pairs.length, 2);
+    assert.equal(viewer.content.html, unfiltered);
+    assert.equal(viewer.jobs.length, 2);
+    assert.equal(save.mock.callCount(), 0);
+});
+
+test('clearing a source filter recomputes an interrupted comparison and caches the completed result', async t => {
+    const { viewer, save } = openEditedMessage(t, { deferFirst: true });
+    assert.equal(viewer.jobs.length, 1);
+    viewer.handlers.get('[data-blai-diff-filter-source]').call({ getAttribute: () => 'manual' });
+    assert.equal(viewer.jobs[0].terminated, true);
+    await viewer.waitForComparison(2);
+    viewer.firstDeferred.resolve();
+    await viewer.jobs[0].ready;
+    assert.match(viewer.content.html, /data-blai-diff-section="manual"/u);
+    assert.doesNotMatch(viewer.content.html, /data-blai-diff-section="program"/u);
+
+    viewer.handlers.get('#blai-diff-filter-clear')();
+    const cleared = await viewer.waitForComparison(3);
+    assert.match(viewer.content.html, /data-blai-diff-section="program"/u);
+    assert.match(viewer.content.html, /data-blai-diff-section="manual"/u);
+    assert.equal(cleared.visibleSections, null);
+    assert.equal(cleared.pairs.length, 2);
     diffRuntimeState.diffModalRefresh(0);
     await settle();
     assert.equal(viewer.jobs.length, 3);
-    assert.deepEqual(saves, []);
+    assert.equal(save.mock.callCount(), 0);
 });
 
 test('clicking a manual change skips candidate lookup while a program change still opens it', t => {
@@ -171,9 +197,10 @@ test('manual edit notice cannot displace the empty source filter message', async
     diffRuntimeState.currentMessage = msg;
     const toggle = viewer.handlers.get('[data-blai-diff-filter-source]');
     toggle.call({ getAttribute: () => 'manual' });
-    await waitFor(() => viewer.elements.get('blai-diff-modal-content').html.includes('data-blai-diff-section="manual"'));
+    await viewer.waitForComparison(1);
+    assert.match(viewer.content.html, /data-blai-diff-section="manual"/u);
     toggle.call({ getAttribute: () => 'manual' });
-    assert.match(viewer.elements.get('blai-diff-modal-content').html, /当前筛选下没有改写内容/);
+    assert.match(viewer.content.html, /当前筛选下没有改写内容/);
     assert.equal(viewer.jobs.length, 1);
 });
 
@@ -183,22 +210,22 @@ test('Difference source filter supports empty results and clears on a new messag
     bindDiffEvents();
     diffRuntimeState.currentMessage = msg;
     diffRuntimeState.diffModalRefresh(0);
-    await waitFor(() => viewer.jobs.length === 1);
+    await viewer.waitForComparison(1);
     viewer.handlers.get('[data-blai-diff-filter-source]').call({ getAttribute: () => 'program' });
-    await waitFor(() => viewer.jobs.length === 2);
+    await viewer.waitForComparison(2);
     viewer.handlers.get('[data-blai-diff-filter-source]').call({ getAttribute: () => 'program' });
-    await waitFor(() => viewer.elements.get('blai-diff-modal-content').html.includes('当前筛选下没有改写内容'));
     assert.equal(viewer.jobs.length, 2);
-    assert.match(viewer.elements.get('blai-diff-modal-content').html, /当前筛选下没有改写内容/u);
+    assert.match(viewer.content.html, /当前筛选下没有改写内容/u);
 
     const next = { is_user: false, mes: 'next', swipe_id: 0, swipes: ['next'], extra: {} };
     writeMessageDiffProgram(next, getMessageDiffBranchKey(next), 'old', 'next');
     getAppContext().chat.push(next);
-    const nextButton = viewer.elements.get('blai-diff-modal-content');
+    const nextButton = viewer.content;
     nextButton.setAttribute('data-index', '1');
     const openNext = viewer.handlers.get('.blai-diff-btn');
     assert.equal(typeof openNext, 'function');
     openNext.call([nextButton]);
+    await viewer.waitForComparison(3);
     assert.equal(diffRuntimeState.currentMessage, next);
     assert.equal(diffRuntimeState.diffFilterEnabled, false);
     assert.deepEqual(diffRuntimeState.diffSelectedSources, []);
@@ -210,20 +237,18 @@ test('Difference modal discards a Worker result when the selected display mode c
     bindDiffEvents();
     diffRuntimeState.currentMessage = msg;
     diffRuntimeState.diffModalRefresh(0);
-    await waitFor(() => viewer.jobs.length === 1);
+    assert.equal(viewer.jobs.length, 1);
     viewer.handlers.get('[data-blai-diff-mode]').call(viewer.elements.get('blai-diff-mode-full'));
-    await waitFor(() => viewer.jobs.length === 2);
-    viewer.firstDeferred.resolve();
-    await waitFor(() => viewer.jobs[1]?.ready);
-    await viewer.jobs[1].ready;
-    await waitFor(() => viewer.elements.get('blai-diff-modal-content').html.includes('data-blai-diff-section'));
-    assert.match(viewer.elements.get('blai-diff-modal-content').html, /blai-diff-full-modified/u);
-    assert.doesNotMatch(viewer.elements.get('blai-diff-modal-content').html, /blai-diff-snippet/u);
     assert.equal(viewer.jobs[0].terminated, true);
-    assert.equal(viewer.jobs[1].payload.mode, 'full');
+    viewer.firstDeferred.resolve();
+    await viewer.jobs[0].ready;
+    const current = await viewer.waitForComparison(2);
+    assert.match(viewer.content.html, /data-blai-diff-section/u);
+    assert.match(viewer.content.html, /blai-diff-full-modified/u);
+    assert.doesNotMatch(viewer.content.html, /blai-diff-snippet/u);
+    assert.equal(current.mode, 'full');
     viewer.assertMode('full');
 });
-
 
 test('Difference modal discards a Worker result when its stage input changed', async t => {
     const viewer = installDiffViewer(t, { deferFirst: true });
@@ -231,14 +256,14 @@ test('Difference modal discards a Worker result when its stage input changed', a
     bindDiffEvents();
     diffRuntimeState.currentMessage = msg;
     diffRuntimeState.diffModalRefresh(0);
-    await waitFor(() => viewer.jobs.length === 1);
+    assert.equal(viewer.jobs.length, 1);
     writeMessageDiffProgram(msg, getMessageDiffBranchKey(msg), 'old', 'later');
     viewer.firstDeferred.resolve();
-    await settle();
-    assert.doesNotMatch(viewer.elements.get('blai-diff-modal-content').html, /data-blai-diff-section/);
+    await viewer.waitForComparison(1);
+    assert.doesNotMatch(viewer.content.html, /data-blai-diff-section/);
 
     diffRuntimeState.diffModalRefresh(0);
-    await waitFor(() => viewer.jobs.length === 2 && viewer.elements.get('blai-diff-modal-content').html.includes('data-blai-diff-section'));
-    assert.equal(viewer.jobs[1].payload.pairs[0].newText, 'later');
-    assert.equal(viewer.jobs.length, 2);
+    const current = await viewer.waitForComparison(2);
+    assert.match(viewer.content.html, /data-blai-diff-section/u);
+    assert.equal(current.pairs[0].newText, 'later');
 });

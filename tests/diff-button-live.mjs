@@ -102,6 +102,7 @@ function makeChatFixture() {
 }
 
 function installLiveChat(t, message = makeAssistantMessage('answer'), eventTypes = []) {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
     const fixture = makeChatFixture();
     const { host, settings } = installFakeHost({ t, chat: [message] });
     const events = installHostEvents(t, eventTypes);
@@ -157,7 +158,6 @@ function observeComposer(t) {
 }
 
 test('composer waits for IME commit and handles a trailing input only once', t => {
-    t.mock.timers.enable({ apis: ['setTimeout'] });
     const { field, emit } = observeComposer(t);
     emit('compositionstart');
     Object.assign(field, { value: '甲', selectionStart: 1, selectionEnd: 1 });
@@ -174,7 +174,6 @@ test('composer waits for IME commit and handles a trailing input only once', t =
 });
 
 test('composer handles IME commit without a final input and ignores stale or protected drafts', t => {
-    t.mock.timers.enable({ apis: ['setTimeout'] });
     const { field, emit, settings } = observeComposer(t);
     function commit() {
         field.value = '';
@@ -292,6 +291,15 @@ test('bottom entry follows visible Swipe anchors and falls back to a standalone 
     assert.equal(nativeButton.tagName, 'BUTTON');
     assert.equal(fixture.swipeParent.querySelector('.blai-diff-bottom-row'), null);
 
+    // Layout becomes available after insertion, before the scheduled second pass.
+    nativeButton.offsetParent = fixture.messageNode;
+    fixture.messageNode.rect = { right: 300, bottom: 360 };
+    const offsets = new Map();
+    nativeButton.style.setProperty = (name, value) => offsets.set(name, value);
+    t.mock.timers.tick(1);
+    assert.equal(offsets.get('--blai-diff-swipe-offset'), '108.0px');
+    assert.equal(offsets.get('--blai-diff-bottom-offset'), '40.0px');
+
     fixture.swipeBlock.querySelector('.swipe_right').rect = null;
     fixture.swipeBlock.querySelector('.swipes-counter').rect = null;
     ensureMessageDiffButton(0, fixture.messageNode);
@@ -352,7 +360,6 @@ test('one projection shares a tracking window across nested messages and rebuilt
 });
 
 test('chat and Theater observers follow replacement roots and stop waiting after shadow attachment or unload', t => {
-    t.mock.timers.enable({ apis: ['setTimeout'] });
     const { fixture, observed, injected } = observeButtons(t);
     assert.equal(setInterval.mock.callCount(), 0);
     assert.equal(observed.get(document.body).options.subtree, undefined);
