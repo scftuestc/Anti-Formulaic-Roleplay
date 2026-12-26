@@ -9,6 +9,9 @@ import { initDomObserver } from '../src/dom/observer.js';
 import { isAllowedChatInputElement } from '../src/dom/protection.js';
 import { installFakeHost, installHostEvents, makeAssistantMessage } from './helpers/host.mjs';
 import { ensureMessageDiffButton, injectDiffButtons } from '../src/diff/view.js';
+import { getLatestAssistantMessageIndices, getLatestTrackableDiffIndices } from '../src/diff/tracking.js';
+import { maintainDiffRetention } from '../src/diff/retention.js';
+import { getMessageDiffMeta, writeMessageDiffProgram } from '../src/diff/messageMeta.js';
 import { streamingRuntimeState } from '../src/host/streamingState.js';
 import { markRegexDirty } from '../src/rules/state.js';
 
@@ -453,7 +456,8 @@ test('generation completion and stop restore deferred Difference entry projectio
 test('latest empty or placeholder replies hide only their own Difference entries', t => {
     const first = makeAssistantMessage('completed');
     const second = makeAssistantMessage('...');
-    const { fixture, host } = installLiveChat(t, first);
+    const { fixture, host, settings } = installLiveChat(t, first);
+    settings.diffTrackedMessageLimit = 1;
     const secondNode = makeElement('mes', { mesid: '1' });
     const secondButtons = secondNode.appendChild(makeElement('mes_buttons'));
     const secondSwipe = secondNode.appendChild(makeElement('swipeRightBlock'));
@@ -473,11 +477,38 @@ test('latest empty or placeholder replies hide only their own Difference entries
     assert.equal(secondNode.querySelector('.blai-diff-btn-bottom'), null);
 
     second.mes = '';
+    ensureMessageDiffButton(0, fixture.messageNode);
     ensureMessageDiffButton(1, secondNode);
+    assert.ok(fixture.buttonArea.querySelector('.blai-diff-btn-top'));
     assert.equal(secondButtons.querySelector('.blai-diff-btn-top'), null);
     second.mes = 'complete';
+    ensureMessageDiffButton(0, fixture.messageNode);
     ensureMessageDiffButton(1, secondNode);
+    assert.equal(fixture.buttonArea.querySelector('.blai-diff-btn-top'), null);
     assert.ok(secondButtons.querySelector('.blai-diff-btn-top'));
+});
+
+test('a pending reply preserves the previous Diff window and its own other Swipe without retargeting AI', () => {
+    const first = makeAssistantMessage('completed');
+    const second = { ...makeAssistantMessage('...'), swipes: ['other', '...'], swipe_id: 1 };
+    const chat = [first, { is_user: true, mes: 'prompt' }, second];
+    const { settings } = installFakeHost({ chat });
+    settings.diffTrackedMessageLimit = 1;
+    writeMessageDiffProgram(first, 'main', 'original', first.mes);
+    writeMessageDiffProgram(second, 'swipe:0', 'alternative', 'other');
+    for (const pending of ['...', '  ']) {
+        second.mes = pending;
+        assert.deepEqual(getLatestAssistantMessageIndices(chat, 1), [2]);
+        assert.equal(maintainDiffRetention({ queueSave: false }), false);
+        assert.equal(getMessageDiffMeta(first, 'main')?.programMes, 'completed');
+        assert.equal(getMessageDiffMeta(second, 'swipe:0')?.programMes, 'other');
+        assert.deepEqual(getLatestTrackableDiffIndices(), [0]);
+    }
+    second.mes = 'complete';
+    assert.deepEqual(getLatestTrackableDiffIndices(), [2]);
+    assert.equal(maintainDiffRetention({ queueSave: false }), true);
+    assert.equal(getMessageDiffMeta(first, 'main'), null);
+    assert.equal(getMessageDiffMeta(second, 'swipe:0')?.programMes, 'other');
 });
 
 test('Difference buttons are native keyboard-operable controls with accessible names', t => {

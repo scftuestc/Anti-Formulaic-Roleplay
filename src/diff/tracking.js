@@ -24,9 +24,25 @@ export function getLatestAssistantMessageIndices(chat, limit = getDiffTrackedMes
     return picked.reverse();
 }
 
-export function getLatestTrackableDiffIndices(limit = getDiffTrackedMessageLimit()) {
+function getDiffWindow(limit, retainPending) {
+    if (limit <= 0) return [];
     const { chat } = getAppContext();
-    return getLatestAssistantMessageIndices(chat, limit);
+    const indices = getLatestAssistantMessageIndices(chat, limit + 1);
+    // A pending Swipe can still own other branches. Keep them without evicting a completed reply.
+    if (isLatestPendingOrFailedDiffIndex(indices.at(-1))) {
+        if (!retainPending) indices.pop();
+    } else if (indices.length > limit) {
+        indices.shift();
+    }
+    return indices;
+}
+
+export function getLatestTrackableDiffIndices(limit = getDiffTrackedMessageLimit()) {
+    return getDiffWindow(limit, false);
+}
+
+export function getRetainedDiffIndices() {
+    return getDiffWindow(getDiffTrackedMessageLimit(), true);
 }
 
 export function isLatestPendingOrFailedDiffIndex(index) {
