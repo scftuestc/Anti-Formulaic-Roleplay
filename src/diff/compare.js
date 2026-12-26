@@ -1,5 +1,6 @@
 /** On-demand Difference document presentation and shared Deep Clean text primitives; no message state. */
 import { splitTextRangeIntoSentences } from '../text/sentences.js';
+import { splitDisplayIntoSentenceUnits } from './sentenceBlocks.js';
 import { collectVariableUpdateRanges } from '../text/variableUpdates.js';
 import { safeHtml } from '../ui/html.js';
 
@@ -310,9 +311,10 @@ export function renderDiffDocument(pairs, mode) {
             cursor = range.end;
         }
         if (cursor < displayText.length) units.push({ start: cursor, end: displayText.length });
+        const displayUnits = mode === 'sentence' ? splitDisplayIntoSentenceUnits(displayText) : units;
         let runIndex = 0;
         let runStart = 0;
-        for (const unit of units) {
+        for (const unit of displayUnits) {
             const parts = [];
             while (runIndex < runs.length && runStart < unit.end) {
                 const run = runs[runIndex];

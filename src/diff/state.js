@@ -7,6 +7,12 @@ export const diffRuntimeState = {
     diffModalRefresh: null,
     diffModalClose: null,
     diffRelatedRuleMode: false,
+    diffNavIndex: -1,
+    diffSearchMode: false,
+    diffSearchQuery: '',
+    diffSearchIndexes: [],
+    diffSearchIndex: -1,
+    diffOnlyMatches: true,
 };
 
 export function getCurrentDiffIndex() {
@@ -28,6 +34,12 @@ export function resetDiffRuntimeState() {
     diffRuntimeState.diffModalClose?.();
     diffRuntimeState.currentMessage = null;
     diffRuntimeState.diffRelatedRuleMode = false;
+    diffRuntimeState.diffNavIndex = -1;
+    diffRuntimeState.diffSearchMode = false;
+    diffRuntimeState.diffSearchQuery = '';
+    diffRuntimeState.diffSearchIndexes = [];
+    diffRuntimeState.diffSearchIndex = -1;
+    diffRuntimeState.diffOnlyMatches = true;
 }
 
 export function getDiffComparisonForMessage(index, section) {
