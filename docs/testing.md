@@ -2,7 +2,7 @@
 
 > 类型：手册 | 状态：current | 最后核对：2026-12-27 | 适用：本文所在分支
 
-按 [architecture 的修改导航](architecture.md#修改导航)定位任务要跑的测试；完整 C-xx 契约到回归测试的映射集中在该文档的契约表，本页不重复。
+按[修改导航](architecture.md#修改导航)选回归，按[测试分类](#测试分类)查覆盖。用例写法与共享工具见[新增测试规范](#新增测试规范)，真实宿主另按[手工验收矩阵](#手工验收矩阵)验证。
 
 ## 运行方式
 
@@ -21,11 +21,7 @@ node --test --test-name-pattern="Difference display mode" tests/diff-modal-cache
 node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.mjs
 ```
 
-- 使用 Node 内置 `node:test` 和 `node:assert/strict`。
-- 不安装依赖、不访问网络、不调用真实模型、不要求宿主源码夹具。
-- CI 在 Ubuntu 上使用 Node 20 和 22，只运行 `npm test`。测试数量会增长，实际总数以运行结果为准，不要把它当作永久常量。
-
-按[测试分类](#测试分类)定位文件，共享 fake host 见[新增测试规范](#新增测试规范)。宿主行为另按[手工验收矩阵](#手工验收矩阵)验证。
+默认用 Node 内置 `node:test` 和 `node:assert/strict`，无需安装依赖、联网、调用模型或读取宿主源码。[CI](../.github/workflows/test.yml) 在 Ubuntu 的 Node 20、22 上运行 `npm test`。单例和随机排序用于定位顺序依赖，确认目标用例确实执行。
 
 ## 测试分类
 
@@ -39,10 +35,10 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 | [diff-compare.mjs](../tests/diff-compare.mjs) | Myers 操作、随机文本重建、片段投影、无共同字符快速路径 |
 | [diff-document.mjs](../tests/diff-document.mjs) | 全文阶段展示、未变化阶段省略 |
 | [diff-display-blocks.mjs](../tests/diff-display-blocks.mjs) | 逐句/段落显示切块、引号、首尾及纯换行增删的原始坐标、三档渲染与输入不变性 |
-| [diff-search-viewer.mjs](../tests/diff-search-viewer.mjs) | Unicode 小写扩长后的原文偏移、同节点与跨节点双向循环、跨条目定位、仅匹配、空白查询与提示文字排除。退出搜索或切换来源、显示模式时清除高亮和隐藏状态，切换模式保留来源。搜索与定位保持正文、坐标和 Diff 元数据不变，不触发聊天保存 |
+| [diff-search-viewer.mjs](../tests/diff-search-viewer.mjs) | 跨节点和条目定位、大小写转换扩长后的 UTF-16 偏移、仅匹配与空查询、排除提示。切换时清理搜索，正文、元数据和保存次数不变 |
 | [diff-source-filter.mjs](../tests/diff-source-filter.mjs) | 手改阶段派生、来源集合归一、空筛选、不可变输入和手改来源标注 |
-| [diff-render-cache.mjs](../tests/diff-render-cache.mjs) | 渲染缓存的消息/分支/模式隔离、完整输入签名、容量与阶段变更失效、旧阶段迁移逐条清缓存、重复迁移不清缓存 |
-| [diff-modal-cache-integration.mjs](../tests/diff-modal-cache-integration.mjs) | 按当前 Swipe 撤回并拒绝覆盖手改、查看器复用缓存、Worker 返回后输入/显示模式变化时丢弃旧结果、逐句/片段/全文唯一选中且正文范围匹配、重复选择不比较也不保存设置、来源筛选清除后复用已完成的比较、重算被中断的比较、计数去重、手改与空筛选共存、手改点击隔离及程序规则候选、会话清理 |
+| [diff-render-cache.mjs](../tests/diff-render-cache.mjs) | 按消息、分支、模式和输入签名隔离缓存。容量、阶段失效、旧记录按需迁移与重复迁移 |
+| [diff-modal-cache-integration.mjs](../tests/diff-modal-cache-integration.mjs) | 按 Swipe 撤回和手改保护，模式切换、来源计数及空筛选。区分命中缓存、中断重算和过期 Worker，手改不查规则，程序改动仍可查 |
 | [diff-related-rules.mjs](../tests/diff-related-rules.mjs) | 相关规则评分、简易规则管道字面量 |
 | [unchanged-targets.mjs](../tests/unchanged-targets.mjs) | `aiUnchanged` 区间、琥珀标记、重载/撤回/裁剪 |
 | [util-primitives.mjs](../tests/util-primitives.mjs) | 共享 record/JSON/ID/正则/HTML 工具 |
@@ -66,13 +62,13 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 
 | 文件 | 覆盖重点 |
 |---|---|
-| [request-options.mjs](../tests/request-options.mjs) | 请求体与采样预览、零值、附加和排除字段、流式开关、YAML 注入、旧连接兼容、预设快照与套餐密钥错配拦截 |
+| [request-options.mjs](../tests/request-options.mjs) | 采样预览、零值、附加与排除、流式开关、注入的 YAML 解析器、连接快照和套餐凭据隔离 |
 | [request-native.mjs](../tests/request-native.mjs) | OpenAI、DeepSeek、Gemini、Vertex 与 Claude 的模型和凭据绑定、采样限制、输出上限、思考强度、预算互斥及预览 |
 | [request-custom.mjs](../tests/request-custom.mjs) | 自定义接口的输出字段、模型匹配、第三方参数映射、GLM 与千问覆盖、JSON 回退及排除字段 |
 | [request-compatible.mjs](../tests/request-compatible.mjs) | GLM、Grok、豆包、OpenRouter、SiliconFlow、百炼、MiniMax 与 Kimi 的站点、模型、密钥隔离和请求参数 |
-| [host-fixtures.mjs](../tests/host-fixtures.mjs) | 交替安装宿主与事件源后的逆序恢复、临时字段清理、异步失败后恢复全局属性且不触发 getter、请求取消时保留原始原因 |
-| [streaming.mjs](../tests/streaming.mjs) | SSE 单字节分片、UTF-8、CRLF、JSON 回退与中止、Gemini 候选、Anthropic 分块与结束标记、MiniMax 分离推理与空响应分类、推理隔离、CSRF、用量与错误分类、超时和 429 跨批退避及 Retry-After |
-| [ai-transport.mjs](../tests/ai-transport.mjs) | 四种宿主环境下每次静默改写仅调用选定路径一次，代理路径不读取 TavernHelper。模型列表鉴权、多站点鉴权、Kimi 原生与 MiniMax、千问兼容请求、Vertex 项目及 Express 分流、助手预检、静默请求按 ID 取消且不打断主聊天 |
+| [host-fixtures.mjs](../tests/host-fixtures.mjs) | 宿主与事件源逆序恢复、清理临时字段、失败后还原 getter、取消原因 |
+| [streaming.mjs](../tests/streaming.mjs) | SSE 分片与编码、JSON 回退、中止与结束信号、推理隔离、用量和安全错误、CSRF、超时与 429 跨批等待 |
+| [ai-transport.mjs](../tests/ai-transport.mjs) | 四种环境的单次路由与助手读取、模型发现及多站点鉴权、Vertex 分流、助手预检、按 ID 取消与主聊天隔离 |
 | [sillytavern-lifecycle.mjs](../tests/sillytavern-lifecycle.mjs) | 后台停止事件保留主流式状态，其他或无 ID 的停止事件沿用原行为 |
 | [privacy.mjs](../tests/privacy.mjs) | 异常、日志、DOM 与通信快照中的正文和凭据脱敏，全局日志清空及 HTTP 状态保留 |
 | [luker-host.mjs](../tests/luker-host.mjs) | Luker 识别、静默传输分流、通信快照脱敏、当前聊天 integrity 更新和已移除适配检查 |
@@ -81,7 +77,7 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 | [ai-model-list.mjs](../tests/ai-model-list.mjs) | 四种宿主环境的模型列表路由、手填焦点和空列表、Vertex 认证、跨预设和连接的迟到响应、鉴权和错误处理 |
 | [tavern-helper-boundary.mjs](../tests/tavern-helper-boundary.mjs) | Luker 不读取助手，普通宿主在本窗口或父窗口发现助手，等待就绪、超时与取消，原生按钮与脚本接口隔离 |
 | [diagnostics-clipboard.mjs](../tests/diagnostics-clipboard.mjs) | 核对复制、下载与本地版本查询的宿主来源，模拟原生复制、旧宿主回退与不可用错误 |
-| [diagnostics-export.mjs](../tests/diagnostics-export.mjs) | 分区清除确认与取消、AI 来源切换和计数、在途清除、日志和上下文详情按需显示、三类导出隔离，最近两次失败、请求白名单与原文边界、旧请求不回填、下载失败 |
+| [diagnostics-export.mjs](../tests/diagnostics-export.mjs) | 分区清除、来源与计数、详情按需显示、在途响应隔离。三类导出的白名单、最近两次失败、原文边界和下载失败 |
 | [log-time.mjs](../tests/log-time.mjs) | 跨时区本地时间显示、UTC 保留、连续手动改写日志分组 |
 | [diagnostics-throttle.mjs](../tests/diagnostics-throttle.mjs) | 日志合并写入、数量上限、重载顺序、同毫秒事件、实时更新保留展开行与文本转义、清空与删除失败时防止旧记录回流 |
 
@@ -99,15 +95,15 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 | 文件 | 覆盖重点 |
 |---|---|
 | [deep-clean-inventory.mjs](../tests/deep-clean-inventory.mjs) | 角色与聊天去重、实时补录、人设读取、缺键拒绝冻结、目录并发和乱序、失败或取消时中止同批请求 |
-| [deep-clean-selection.mjs](../tests/deep-clean-selection.mjs) | 目录迟到、人设与用户消息保护、原索引、冻结前模板及助手预检、取消回退与旧扫描隔离。模拟 Luker 从选择世界书、冻结、扫描到审核和应用，核对编辑、保留原文、条件写入、写后重读与汇总 |
+| [deep-clean-selection.mjs](../tests/deep-clean-selection.mjs) | 选择与保护、冻结前预检、过期任务隔离。模拟 Luker 世界书从扫描、审核编辑和保留原文到条件写入、重读与汇总 |
 | [deep-clean-planning.mjs](../tests/deep-clean-planning.mjs) | 审核与直接应用分批、V1 同归属不跨批、三种合批上限、DeepSeek 默认值、示例 ID、提示词与输出预算、自定义上限字段切换与省略、超长回退 |
 | [deep-clean-execution.mjs](../tests/deep-clean-execution.mjs) | 冻结参数、响应分类与通信记录、部分恢复与跨批预算、截断二分、拒答和仅推理不重试、401/403 拦截、429 退避、超时与停止、稀疏审核 |
 | [deep-clean-summary.mjs](../tests/deep-clean-summary.mjs) | 空目录与取消、审核替换、EJS、跨批汇总、AI 改动与写入分计、恢复次数、旧诊断兼容及隐私 |
-| [deep-clean-view.mjs](../tests/deep-clean-view.mjs) | 资源选择页的勾选、搜索、保护和冻结，以及请求批次选择与预览 |
+| [deep-clean-view.mjs](../tests/deep-clean-view.mjs) | 单栏大字号默认收起、资源选择与搜索、人设保护、批次预览和冻结 |
 | [deep-clean-review-view.mjs](../tests/deep-clean-review-view.mjs) | 审查编辑、比较任务取消、切换与应用前刷新、锁定、停止时的待写入状态和已有回执 |
 | [deep-clean-progress-view.mjs](../tests/deep-clean-progress-view.mjs) | 扫描检查点、分组和长标题转义、直接应用的成功与失败播报、进度节点复用、预取和跨批次隔离 |
 | [deep-clean-result-view.mjs](../tests/deep-clean-result-view.mjs) | 完成和停止后的写入回执、零命中与部分失败、AI 回退与思考耗尽提示、诊断和失败导出 |
-| [deep-clean-write-safety.mjs](../tests/deep-clean-write-safety.mjs) | 世界书、角色卡和人设的写前重读、指纹冲突、条件写入、合并、缓存与回执，四类资源重读期间停止 |
+| [deep-clean-write-safety.mjs](../tests/deep-clean-write-safety.mjs) | 世界书、人设和角色卡的重读、指纹与条件写入，四类资源写前停止。世界书缓存、等待编辑器同步与部分写入 |
 | [world-info-editor.mjs](../tests/world-info-editor.mjs) | 世界书写后同步、同 uid 切书、渲染身份、已选与未选草稿、重绘替换控件后再次编辑、重绘后旧值及重绘失败 |
 | [deep-clean-write-chat.mjs](../tests/deep-clean-write-chat.mjs) | 聊天整档重读与写回，跨角色同名聊天隔离、并发编辑与切换、Swipe 形态与无效槽、Luker integrity 和回执 |
 | [deep-clean-write-lifecycle.mjs](../tests/deep-clean-write-lifecycle.mjs) | 审核和直接应用的停止、运行隔离、部分写入与跨批回执、预处理异常、存储受限 |
@@ -133,18 +129,18 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 | [rules-search.mjs](../tests/rules-search.mjs) | 最近回复的 Swipe 与 XML 范围检查、跨组命中与只读约束、查询和编辑保存后返回搜索 |
 | [ui-flows.mjs](../tests/ui-flows.mjs) | 弹窗确认队列与关闭清理、焦点恢复、折叠标题的 Tab 顺序、快捷键隔离、工作区 Escape 和 Luker 返回 |
 | [guided-tour.mjs](../tests/guided-tour.mjs) | 主界面与深度清理导览文案、Esc 与 Luker 返回协调、首次已读状态和焦点恢复 |
-| [event-bindings.mjs](../tests/event-bindings.mjs) | 重复绑定后点击和删除 Swipe 只处理一次，触发提示词快捷保存、Enter 导入、Difference 楼层数提交与回退、范围模式切换和关闭重置，静态检查已移除的入口 |
+| [event-bindings.mjs](../tests/event-bindings.mjs) | 重复绑定后单次点击和 Swipe 重排，提示词保存、导入与保留楼层快捷键，范围切换和关闭清理，旧入口移除 |
 | [ui-motion.mjs](../tests/ui-motion.mjs) | `prefers-reduced-motion` |
 | [boot-guard.mjs](../tests/boot-guard.mjs) | 启动失败重试、并发与重复启动拦截、迁移独立导入、启动时不清理旧脚本 |
-| [ai-prompt.mjs](../tests/ai-prompt.mjs) | 事实保护与局部改写优先级、命中位置去重与重叠、重试目标隔离、长片段与转义、普通与多条目输出约束、占位符字面量、示例 ID 和多条目绑定、协议 9 和 10 基础版与附加约束版分别迁移、自定义保留 |
+| [ai-prompt.mjs](../tests/ai-prompt.mjs) | 内置协议 11、事实保护、命中位置与重叠、长片段和转义、普通与多条目绑定、候选隔离、旧版 8–10 迁移及自定义保留 |
 | [removed-features.mjs](../tests/removed-features.mjs) | 单一诊断入口、无版本检查/反馈、已删除模块保持不存在 |
 | [display-notification-identity.mjs](../tests/display-notification-identity.mjs) | 延迟显示通知复核聊天、消息、Swipe、正文及生成身份，分两次回调验证通知和快照释放，释放后再挂载 Diff 按钮，异步失败后只释放一次 |
 | [composer-button.mjs](../tests/composer-button.mjs) | 双宿主原生按钮、表单延迟挂载与外层容器重建、重复节点与卸载、最近助手消息选择、助手延迟就绪后的手动改写与单次保存、挂载失败保护、旧脚本清理后刷新与切换开关 |
 | [legacy-maintenance.mjs](../tests/legacy-maintenance.mjs) | 确认与取消、历史模板与停用副本、嵌套文件夹、同 ID 修改保护、并发编辑、写后重读、部分失败与无法核实、设置页绑定 |
-| [diff-button-live.mjs](../tests/diff-button-live.mjs) | 聊天输入框与组合输入保护、光标选区、DOM 重建和按钮投影、单条窗口下占位回复不挤掉上一条入口和记录、保留其他 Swipe、AI 定位不回退、Swipe 显隐与布局就绪后的二次定位、生成结束/停止重投、键盘访问、渲染不改正文、编辑后清缓存 |
+| [diff-button-live.mjs](../tests/diff-button-live.mjs) | 输入法、光标与 DOM 重建，空占位和多 Swipe 入口、布局后定位、生成收尾、键盘访问、只读渲染与编辑失效 |
 | [presets.mjs](../tests/presets.mjs) | 规则集与 API 参数隔离、旧参数移除与提示词继承、Gemini 温度迁移、自动绑定时具名保存与临时草稿保护、确认失效 |
-| [preset-save-state.mjs](../tests/preset-save-state.mjs) | 规则集下载保留提示词并排除当前、已保存及嵌套的 API 预设字段，导出不改原设置。规则集保存状态与 AI 计数、提示词比较、临时规则另存、新建确认、当前规则集与绑定状态、角色与补全预设解绑回退、切换期间防误操作、推荐配置恢复与草稿分开备份 |
-| [builtin-preset.mjs](../tests/builtin-preset.mjs) | 内置数据同步与摘要、随包文件导入、原厂升级与自定义配置保留、启用规则改写和删除例句的匹配覆盖、易混表达的专项规则及回退、同句台词与标点、XML 正则与否定保护、京味及古风等可选规则的幂等性、新装与补建、删除和重命名保护。匹配覆盖不衡量模型改写准确率 |
+| [preset-save-state.mjs](../tests/preset-save-state.mjs) | 导出保留规则与提示词，排除嵌套 API 字段且不改原设置。保存提示、计数与草稿、独立解绑和回退、恢复推荐时分开备份 |
+| [builtin-preset.mjs](../tests/builtin-preset.mjs) | 内置数据与摘要、随包导入、原厂升级和自定义保护、新装补建与禁删改名。例句匹配、语境与 XML 保护、可选规则幂等。匹配不代表模型改写准确率 |
 | [settings-cleanup.mjs](../tests/settings-cleanup.mjs) | 已移除的中文变体设置字段和 OpenCC 词典本地缓存的清理 |
 | [docs-integrity.mjs](../tests/docs-integrity.mjs) | 文档结构、导航和测试清单，检查范围见[文档校验](README.md#校验) |
 
@@ -167,30 +163,26 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 
 ## 新增测试规范
 
-- 优先复用 [host.mjs](../tests/helpers/host.mjs)。
-  - `installFakeHost({ t, chat, settings })` 注入聊天与设置。与 `installHostEvents` 等工具共用同一个 `t` 时，用例结束后按安装的逆序恢复。临时嵌套宿主可省略 `t`，在 `finally` 中调用返回的 `restore()`。角色绑定放入 `context`，`context.saveChat` 是首选，顶层 `saveChat` 是备用。`makeRewriteSettings` 创建独立的模拟连接，默认禁用重试。
-  - 只替换部分宿主字段时使用 `installAppContext(t, overrides)`。在用例内多次调用 `initAppContext` 时，先调用 `installAppContext(t)` 或在文件中注册 `beforeEach(installAppContext)`。恢复时删除新增字段，原对象内部的修改需自行清理。
-  - `t.after(installDocumentStub())` 注入最小 DOM，测试后恢复原值。用 `installHostEvents` 和 `bindHostLifecycleEvents` 触发真实监听器，`installChatChangeEvents` 补齐切聊时的预设与 Diff 刷新。
-  - `installTavernHelper` 的停止方法为空实现，验证取消需自行计数。`trackTavernHelperReads` 可断言零读取。
-  - `rewriteHosts` 与 `installRewriteHost` 模拟四种传输环境，模型列表另见[硬边界](architecture.md#硬边界)第 6 条。
-- 深度清理请求规划和执行共用 [deep-clean-planning.mjs](../tests/helpers/deep-clean-planning.mjs)，分别按原文和内置预设的目标数量构造批次。
-- [deep-clean.mjs](../tests/helpers/deep-clean.mjs) 提供聊天、世界书与写入候选。`installChatHost` 安装指定聊天上下文，`installLiveChat` 默认模拟 Luker 当前聊天。`fakeFetch` 按 `avatar_url` 和 `file_name` 区分聊天，目录请求带 `metadata: true`。
-- [diff-viewer.mjs](../tests/helpers/diff-viewer.mjs) 共用 Difference 控件、消息、模式断言和 Worker 任务记录。`waitForComparison(expectedCount)` 核对请求数、等待模拟 Worker 返回并检查释放情况。用 `deferFirst` 控制首次比较与筛选或模式切换的先后顺序。搜索测试单独提供文本树与严格检查偏移的 Range。
-- [ai-settings.mjs](../tests/helpers/ai-settings.mjs) 绑定实际 AI 设置事件，`bindLukerSettings` 提供 Luker 表单，`bindSavedSettings` 提供两套 API 预设。[request-options.mjs](../tests/helpers/request-options.mjs) 复用模拟连接和请求构造入口。
-- [deep-clean-view.mjs](../tests/helpers/deep-clean-view.mjs) 共用深度清理页面节点和运行状态清理。[ui-flows.mjs](../tests/helpers/ui-flows.mjs) 为规则和弹窗用例按需创建独立控件，同一用例内重复查询复用同一节点，未注册且未创建的节点返回 `null`，传入 `t` 时自动恢复环境。
-- 优先触发实际监听器并核对状态、保存次数和取消路径。静态控件用 [markup.mjs](../tests/helpers/markup.mjs) 按唯一 ID、标签和属性核对。只有阅读顺序或布局确有要求时才比较位置。
-- [legacy-composer.mjs](../tests/helpers/legacy-composer.mjs) 提供独立的历史脚本样本、模拟脚本库和提示记录，供输入框与维护测试共用。
-- [diagnostics.mjs](../tests/helpers/diagnostics.mjs) 模拟诊断列表插入、移除和详情收放，供日志及 AI 上下文回归使用。
-- 用 [globals.mjs](../tests/helpers/globals.mjs) 的 `t.after(installGlobals(values))` 安装临时全局变量，或用 `await withGlobals(values, run)` 限定到单个操作。`undefined` 表示临时删除，恢复时使用原属性描述符，不触发 getter。
-- [async.mjs](../tests/helpers/async.mjs) 的 `deferred()` 返回 `promise`、`resolve` 和 `reject`，可控制成功与失败时机。`waitForAbort(signal)` 模拟等待取消的请求，保留原始取消原因。模拟响应由测试控制时，用 `t.after` 兜底释放。只需等待本轮 Promise 回调执行完时，用 `node:timers/promises` 的 `setImmediate`，再核对调用记录或等待保存队列清空。
-- 验证定时触发和取消时优先使用 `t.mock.timers`，生产逻辑读取 `Date.now()` 时同步模拟 `Date`。分步触发回调并检查中间状态，避免用固定轮数的 Promise 循环猜测任务是否结束。
-- 用例需要宿主设置或 DOM 时自行初始化，在恢复 DOM 前执行完待处理的显示回调。切换宿主时一次安装目标环境，同一用例模拟多次请求时复用一个 mock，避免重复覆盖同一全局属性后恢复到中间状态。
-- [finalization.mjs](../tests/helpers/finalization.mjs) 的 `setupFinalization(t, options)` 建立生成会话并登记 DOM 清理。`startScheduledRewrite` 用模拟时钟触发零延迟任务。
-- Shujuku 回放测试通过 [shujuku.mjs](../tests/helpers/shujuku.mjs) 构造合成存档，各用例保留待验证的日志和版本变化。
-- 测试名描述可观察行为，同时断言结果与副作用。边界启发式须覆盖安全裁剪、证据不足时保留原文、幂等和源文本及偏移不变。
-- 改保存/分支时同时测试流式、非流式、string swipe、object swipe 和 pending slot。
-- 不引入 Playwright、YAML、真实模型或网络 fixture；这些属于单独评估的集成测试，不应污染零依赖默认测试。
-- 不在测试里写真实 API Key、聊天记录或用户目录。
+测试名写可观察行为，同时断言结果与副作用。优先触发真实监听器。边界裁剪覆盖证据不足、幂等和原文偏移，保存与分支覆盖流式、非流式、字符串和对象 Swipe、待创建的槽位。仅用合成数据，默认套件不引入浏览器自动化、YAML 依赖或真实凭据。
+
+**隔离与等待**
+
+- 通过 [host.mjs](../tests/helpers/host.mjs) 的 `installFakeHost({ t, chat, settings })` 注入宿主。角色绑定放在 `context`，保存优先用 `context.saveChat`，再取顶层 `saveChat`。仅覆盖部分字段用 `installAppContext(t, overrides)`，多次初始化可先注册 `beforeEach(installAppContext)`。
+- 同一 `t` 登记的宿主与事件源按逆序恢复。临时宿主未传 `t` 时在 `finally` 调用 `restore()`。恢复只覆盖顶层，嵌套对象自行清理。临时全局用 [globals.mjs](../tests/helpers/globals.mjs) 的 `withGlobals` 或 `t.after(installGlobals(values))`，`undefined` 表示删除，按原描述符恢复。
+- 用 [async.mjs](../tests/helpers/async.mjs) 的 `deferred()` 控制响应，`t.after` 兜底释放。`waitForAbort(signal)` 保留取消原因。定时操作用 `t.mock.timers` 分步推进，读取当前时间时同时模拟 `Date`。等待具体任务或保存队列，避免轮询。仅等本轮微任务可用 `setImmediate`，恢复 DOM 前先完成显示回调。
+
+| 场景 | 复用入口 |
+|---|---|
+| 宿主事件与改写 | `t.after(installDocumentStub())` 安装最小 DOM。`installHostEvents` 配合 `bindHostLifecycleEvents`，切聊用 `installChatChangeEvents`。`makeRewriteSettings` 默认不重试 |
+| 传输 | `rewriteHosts` 与 `installRewriteHost` 模拟四种环境，列表另按[硬边界](architecture.md#硬边界)第 6 条选路。`trackTavernHelperReads` 统计读取，`installTavernHelper` 的停止方法为空，验证取消须单独计数 |
+| 终稿 | [finalization.mjs](../tests/helpers/finalization.mjs) 的 `setupFinalization` 建会话并登记清理，`startScheduledRewrite` 触发零延迟任务 |
+| AI 设置 | [ai-settings.mjs](../tests/helpers/ai-settings.mjs) 绑定模型、Luker 表单或已存预设。[request-options.mjs](../tests/helpers/request-options.mjs) 构造连接与请求 |
+| Difference | [diff-viewer.mjs](../tests/helpers/diff-viewer.mjs) 的 `deferFirst` 延迟首次比较。`waitForComparison(n)` 核对总数，等最后一个 Worker 完成并确认释放。搜索另模拟文本树和 Range |
+| 深度清理 | [deep-clean.mjs](../tests/helpers/deep-clean.mjs) 提供聊天、世界书和候选。`installLiveChat` 默认 Luker，`fakeFetch` 按角色、聊天和目录标记区分请求 |
+| 规划与页面 | [deep-clean-planning.mjs](../tests/helpers/deep-clean-planning.mjs) 按原文或内置规则目标数构造批次。[deep-clean-view.mjs](../tests/helpers/deep-clean-view.mjs) 复用节点与清理 |
+| Shujuku | [shujuku.mjs](../tests/helpers/shujuku.mjs) 构造合成存档，用例指定日志与版本变化 |
+| 规则与弹窗 | [ui-flows.mjs](../tests/helpers/ui-flows.mjs) 按需创建并复用节点，查询未注册且未创建的节点返回 `null`，传 `t` 自动清理。[markup.mjs](../tests/helpers/markup.mjs) 核对唯一 ID、标签和属性，仅在顺序有要求时比较位置 |
+| 脚本与诊断 | [legacy-composer.mjs](../tests/helpers/legacy-composer.mjs) 模拟旧脚本库与提示。[diagnostics.mjs](../tests/helpers/diagnostics.mjs) 模拟记录增删与详情收放 |
 
 ## 手工验收矩阵
 
