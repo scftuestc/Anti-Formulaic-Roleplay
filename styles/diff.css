@@ -273,6 +273,7 @@
     overflow-wrap: break-word;
     word-break: normal;
 }
+.blai-diff-entry .blai-diff-change[aria-label]::before { content: attr(aria-label); }
 .blai-diff-entry del {
     padding: 1px 2px;
     border-radius: 3px;

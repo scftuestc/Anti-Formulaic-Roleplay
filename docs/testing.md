@@ -32,7 +32,7 @@ node --test tests/persistence.mjs
 | [text-sentences.mjs](../tests/text-sentences.mjs) | 句末标点、闭合引号/括号、换行和省略号 |
 | [diff-compare.mjs](../tests/diff-compare.mjs) | Myers 操作、随机文本重建、片段投影、无共同字符快速路径 |
 | [diff-document.mjs](../tests/diff-document.mjs) | 全文阶段展示、未变化阶段省略 |
-| [diff-display-blocks.mjs](../tests/diff-display-blocks.mjs) | 逐句/段落显示切块、引号与换行、三档渲染与输入不变性 |
+| [diff-display-blocks.mjs](../tests/diff-display-blocks.mjs) | 逐句/段落显示切块、引号、首尾及纯换行增删的原始坐标、三档渲染与输入不变性 |
 | [diff-search-viewer.mjs](../tests/diff-search-viewer.mjs) | 正文搜索、仅匹配、命中与改写项定位、默认仅匹配时清空及纯空格查询、退出清理、源文本与坐标不变 |
 | [diff-source-filter.mjs](../tests/diff-source-filter.mjs) | 手改阶段派生、来源集合归一、空筛选、不可变输入和手改来源标注 |
 | [diff-render-cache.mjs](../tests/diff-render-cache.mjs) | 渲染缓存的消息/分支/模式隔离、完整输入签名、容量与阶段变更失效 |

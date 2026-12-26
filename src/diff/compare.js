@@ -144,6 +144,9 @@ function renderDiffOperation(operation, section) {
         ['oldStart', 'oldEnd', 'newStart', 'newEnd'].forEach((key) => {
             if (Number.isFinite(Number(operation[key]))) attrs.push(`data-blai-${key.replace(/[A-Z]/g, m => `-${m.toLowerCase()}`)}="${Number(operation[key])}"`);
         });
+        if (/^[\r\n]+$/u.test(operation.text)) {
+            attrs.push(operation.type === 'delete' ? 'aria-label="删除换行"' : 'aria-label="插入换行"');
+        }
         const tag = operation.type === 'delete' ? 'del' : 'ins';
         return `<${tag} ${attrs.join(' ')}>${escapeHtml(operation.text)}</${tag}>`;
     }
@@ -324,16 +327,17 @@ export function renderDiffDocument(pairs, mode, visibleSections = null) {
         const displayText = runs.map(run => run.text).join('');
         const units = [];
         let cursor = 0;
-        for (const range of splitTextRangeIntoSentences(displayText, { start: 0, end: displayText.length })) {
+        const ranges = mode === 'sentence' ? splitDisplayIntoSentenceUnits(displayText)
+            : splitTextRangeIntoSentences(displayText, { start: 0, end: displayText.length });
+        for (const range of ranges) {
             if (cursor < range.start) units.push({ start: cursor, end: range.start });
             units.push(range);
             cursor = range.end;
         }
         if (cursor < displayText.length) units.push({ start: cursor, end: displayText.length });
-        const displayUnits = mode === 'sentence' ? splitDisplayIntoSentenceUnits(displayText) : units;
         let runIndex = 0;
         let runStart = 0;
-        for (const unit of displayUnits) {
+        for (const unit of units) {
             const parts = [];
             while (runIndex < runs.length && runStart < unit.end) {
                 const run = runs[runIndex];

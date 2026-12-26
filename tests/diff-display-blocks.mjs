@@ -31,6 +31,24 @@ test('sentence mode shows changed sentences without dropping the rest of quoted 
     assert.deepEqual(pairs, before);
 });
 
+test('sentence mode preserves isolated line-break edits with exact offsets', () => {
+    for (const [oldText, newText, tag, side, text, start] of [
+        ['甲。\n乙。', '甲。乙。', 'del', 'old', '\n', 2],
+        ['甲。', '\r\n甲。', 'ins', 'new', '\r\n', 0],
+        ['甲。', '甲。\n', 'ins', 'new', '\n', 2],
+        ['\n', '', 'del', 'old', '\n', 0],
+    ]) {
+        const blocks = renderDiffDocument([{ section: 'program', oldText, newText }], 'sentence');
+        assert.equal(blocks.length, 1);
+        const [html] = blocks;
+        assert.ok(html.includes('<' + tag + ' '));
+        assert.ok(html.includes('data-blai-' + side + '-start="' + start + '"'));
+        assert.ok(html.includes('data-blai-' + side + '-end="' + (start + text.length) + '"'));
+        assert.ok(html.includes('>' + text + '</' + tag + '>'));
+        assert.match(html, /aria-label="(删除|插入)换行"/u);
+    }
+});
+
 test('full and existing snippet rendering remain available beside sentence mode', () => {
     const pairs = [{ section: 'program', oldText: '无关一。旧句。\n无关二。', newText: '无关一。新句。\n无关二。' }];
     const sentence = renderDiffDocument(pairs, 'sentence').join('');
