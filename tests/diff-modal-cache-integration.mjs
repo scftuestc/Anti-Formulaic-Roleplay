@@ -60,16 +60,14 @@ function installDiffViewer(t, WorkerOverride) {
                 if (value === undefined) return element.html;
                 element.html = value;
                 element.querySelectorAll = selector => {
-                    if (selector === 'del.blai-diff-change, ins.blai-diff-change, mark.blai-diff-ai-unchanged') {
-                        return [...String(value).matchAll(/<(del|ins|mark)\b[^>]*class="([^"]*(?:blai-diff-change|blai-diff-ai-unchanged)[^"]*)"/gu)]
+                    if (selector === 'del.blai-diff-change, ins.blai-diff-change, mark.blai-diff-ai-unchanged'
+                        || selector === '[data-blai-diff-section]') {
+                        return [...String(value).matchAll(/<(del|ins|mark)\b[^>]*class="[^"]*(?:blai-diff-change|blai-diff-ai-unchanged)[^"]*"[^>]*>/gu)]
+                            .filter(match => selector !== '[data-blai-diff-section]' || match[0].includes('data-blai-diff-section='))
                             .map(match => ({
                                 tagName: match[1].toUpperCase(),
                                 getAttribute: name => match[0].match(new RegExp(`${name}="([^"]*)"`))?.[1] ?? null,
                             }));
-                    }
-                    if (selector === '[data-blai-diff-section]') {
-                        return [...String(value).matchAll(/data-blai-diff-section="(program|ai|manual)"/gu)]
-                            .map(match => ({ getAttribute: () => match[1] }));
                     }
                     return [];
                 };
@@ -168,6 +166,23 @@ test('Difference modal reuses a cached render without another Worker', async t =
     assert.doesNotMatch(viewer.elements.get('blai-diff-modal-content').html, /正在比较文本/);
 });
 
+test('one replacement counts once per source with raw delete and insert offsets intact', async t => {
+    const worker = installWorker(t);
+    const viewer = installDiffViewer(t, worker.Worker);
+    const msg = installMessage();
+    writeMessageDiffProgram(msg, getMessageDiffBranchKey(msg), '甲', '乙');
+    msg.mes = '丙';
+    bindDiffEvents();
+    diffRuntimeState.currentMessage = msg;
+    diffRuntimeState.diffModalRefresh(0);
+    await waitFor(() => viewer.elements.get('blai-diff-modal-content').html.includes('blai-diff-change'));
+    const nodes = viewer.elements.get('blai-diff-modal-content').querySelectorAll('[data-blai-diff-section]');
+    assert.deepEqual(nodes.map(node => node.getAttribute('data-blai-old-start')), ['0', '1', '0', '1']);
+    assert.equal(viewer.elements.get('blai-diff-stat-program').textContent, '1');
+    assert.equal(viewer.elements.get('blai-diff-stat-manual').textContent, '1');
+    assert.equal(viewer.elements.get('blai-diff-nav-count').textContent, '0 / 2');
+});
+
 test('Difference display mode is selected directly and an active mode does not compare again', async t => {
     const worker = installWorker(t);
     const viewer = installDiffViewer(t, worker.Worker);
@@ -219,13 +234,11 @@ test('Difference source filter isolates cached renders and resets navigation sta
     assert.equal(worker.jobs[1].payload.pairs[0].section, 'manual');
     assert.equal(worker.jobs[1].payload.pairs.length, 1);
     assert.match(viewer.elements.get('blai-diff-modal-content').html, /data-blai-diff-section="manual"/u);
-    assert.match(viewer.elements.get('blai-diff-stat-manual').textContent, /1/);
+    // new → edited has two independent replacements separated by the retained "e".
+    assert.equal(viewer.elements.get('blai-diff-stat-manual').textContent, '2');
     assert.equal(viewer.elements.get('blai-diff-stat-program').textContent, '0');
-
-    assert.match(viewer.elements.get('blai-diff-stat-program').textContent, /^0$/u);
-
+    assert.equal(viewer.elements.get('blai-diff-nav-count').textContent, '0 / 2');
     assert.equal(worker.jobs.length, 2);
-    assert.match(viewer.elements.get('blai-diff-stat-manual').textContent, /1/);
     viewer.handlers.get('#blai-diff-filter-clear')();
     await waitFor(() => worker.jobs.length === 3 && viewer.elements.get('blai-diff-modal-content').html.includes('data-blai-diff-section="manual"'));
     assert.equal(worker.jobs[2].payload.visibleSections, null);

@@ -140,6 +140,7 @@ function renderDiffOperation(operation, section) {
             `data-blai-diff-type="${operation.type === 'delete' ? 'delete' : 'insert'}"`,
         ];
         if (['ai', 'program', 'manual'].includes(section)) attrs.push(`data-blai-diff-section="${section}"`);
+        if (operation.group != null) attrs.push(`data-blai-diff-group="${operation.group}"`);
         ['oldStart', 'oldEnd', 'newStart', 'newEnd'].forEach((key) => {
             if (Number.isFinite(Number(operation[key]))) attrs.push(`data-blai-${key.replace(/[A-Z]/g, m => `-${m.toLowerCase()}`)}="${Number(operation[key])}"`);
         });
@@ -299,6 +300,15 @@ export function renderDiffDocument(pairs, mode, visibleSections = null) {
             && !pair.aiUnchanged?.length
             && pairs.some(other => other.oldText !== other.newText || other.aiUnchanged?.length)) continue;
         const operations = annotateUnchangedTargets(pair, getDifferencePairOperations(pair));
+        // Assign before projection and slicing. A contiguous delete/insert pair is one edit.
+        let group = null;
+        for (const operation of operations) {
+            if (operation.type === 'equal') group = null;
+            else {
+                group ??= `${operation.oldStart}:${operation.newStart}`;
+                operation.group = group;
+            }
+        }
         const runs = (mode === 'full'
             ? operations
             : getSnippetPairOperations(pair, operations))

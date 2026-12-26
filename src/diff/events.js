@@ -69,47 +69,41 @@ export function bindDiffEvents() {
         });
     };
 
-    const syncDiffSourceStats = () => {
-        const counts = { program: 0, ai: 0, manual: 0 };
-        const content = document.getElementById('blai-diff-modal-content');
-        const seen = new Set();
-        const blocks = getSearchBlocks(content);
-        const hasHiddenBlocks = blocks.some(block => block.hidden);
-        content?.querySelectorAll('[data-blai-diff-section]').forEach(node => {
-            const block = node.closest?.('.blai-diff-entry');
-            if (hasHiddenBlocks && !block) return;
-            if (block?.hidden) return;
-            const section = node.getAttribute('data-blai-diff-section');
-            if (!Object.hasOwn(counts, section)) return;
-            const key = [
-                section,
-                node.getAttribute('data-blai-old-start'),
-                node.getAttribute('data-blai-old-end'),
-                node.getAttribute('data-blai-new-start'),
-                node.getAttribute('data-blai-new-end'),
-            ].join('|');
-            if (seen.has(key)) return;
-            seen.add(key);
-            counts[section]++;
-        });
-        for (const section of DIFF_SOURCE_SECTIONS) {
-            $(`#blai-diff-stat-${section}`).text(String(counts[section]));
-        }
-    };
-
     const getDiffEntryTarget = (item) => item?.closest?.('.blai-diff-entry') || item;
+    const getChangeKey = item => {
+        const group = item.getAttribute('data-blai-diff-group');
+        return group == null ? item : item.getAttribute('data-blai-diff-section') + ':' + group;
+    };
 
     const getVisibleNavigableItems = () => {
         const content = document.getElementById('blai-diff-modal-content');
-        const items = Array.from(content?.querySelectorAll('del.blai-diff-change, ins.blai-diff-change, mark.blai-diff-ai-unchanged') || []);
-        return getSearchBlocks(content).some(block => block.hidden)
-            ? items.filter(item => !item.closest?.('.blai-diff-entry')?.hidden) : items;
+        const items = content?.querySelectorAll('del.blai-diff-change, ins.blai-diff-change, mark.blai-diff-ai-unchanged') || [];
+        const seen = new Set();
+        return Array.from(items).filter(item => {
+            if (item.closest?.('.blai-diff-entry')?.hidden) return false;
+            const key = getChangeKey(item);
+            if (seen.has(key)) return false;
+            seen.add(key);
+            return true;
+        });
+    };
+
+    const syncDiffSourceStats = () => {
+        const counts = { program: 0, ai: 0, manual: 0 };
+        for (const item of getVisibleNavigableItems()) {
+            const section = item.getAttribute('data-blai-diff-section');
+            if (Object.hasOwn(counts, section)) counts[section]++;
+        }
+        for (const section of DIFF_SOURCE_SECTIONS) {
+            $('#blai-diff-stat-' + section).text(String(counts[section]));
+        }
     };
 
     const highlightDiffItem = (item) => {
         const content = document.getElementById('blai-diff-modal-content');
         const items = getVisibleNavigableItems();
-        const index = items.indexOf(item);
+        const key = getChangeKey(item);
+        const index = items.findIndex(candidate => getChangeKey(candidate) === key);
         if (index < 0) return;
         diffRuntimeState.diffNavIndex = index;
         content.querySelectorAll('.blai-diff-nav-current').forEach(node => node.classList.remove('blai-diff-nav-current'));
