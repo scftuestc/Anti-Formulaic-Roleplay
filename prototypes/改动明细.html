@@ -1,0 +1,363 @@
+<!doctype html>
+<html lang="zh-CN" data-zcode-design>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>改动明细 · 界面设计稿</title>
+<style>
+:root {
+    --bg-base: #1C1D1A; --bg-surface: #252622; --accent-color: #D4B872;
+    --text-main: #E0E3DD; --text-secondary: #9B9E98; --border-color: #383A35;
+    --status-warning: #E0B36A; --source-program: #A3BFA7; --source-ai: #B8ABDD; --source-manual: #98B4D1;
+    --overlay: #11120F; --font-ui: "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+    --font-numeric: "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
+    --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 20px; --space-6: 24px;
+    --radius-control: 6px; --radius-block: 10px; --radius-modal: 12px;
+    --line: color-mix(in srgb, var(--text-main) 12%, transparent);
+    --control-bg: color-mix(in srgb, var(--text-main) 4%, var(--bg-surface));
+    --selected-bg: color-mix(in srgb, var(--accent-color) 10%, var(--bg-surface));
+    --block-bg: color-mix(in srgb, var(--text-main) 2%, var(--bg-surface));
+    --program-bg: color-mix(in srgb, var(--source-program) 15%, transparent);
+    --ai-bg: color-mix(in srgb, var(--source-ai) 15%, transparent);
+    --manual-bg: color-mix(in srgb, var(--source-manual) 15%, transparent);
+    --unchanged-bg: color-mix(in srgb, var(--status-warning) 18%, transparent);
+    --font-scale: 1;
+}
+[data-theme="light"] {
+    --light-bg-base: #F5F7F4; --light-bg-surface: #FFFFFF; --light-accent-color: #5C7662;
+    --light-text-main: #3A403C; --light-text-secondary: #657068; --light-border-color: #E2E8E4;
+    --light-status-warning: #8A6A2F; --light-source-program: #416C4E; --light-source-ai: #62548E; --light-source-manual: #466785;
+    --light-overlay: #555B55;
+    --bg-base: var(--light-bg-base); --bg-surface: var(--light-bg-surface); --accent-color: var(--light-accent-color);
+    --text-main: var(--light-text-main); --text-secondary: var(--light-text-secondary); --border-color: var(--light-border-color);
+    --status-warning: var(--light-status-warning); --source-program: var(--light-source-program); --source-ai: var(--light-source-ai); --source-manual: var(--light-source-manual);
+    --overlay: var(--light-overlay);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; }
+body { background: var(--bg-base); font-family: var(--font-ui); font-size: calc(14px * var(--font-scale)); color: var(--text-main); }
+button, input { font: inherit; }
+button { min-height: 32px; border: 1px solid transparent; border-radius: var(--radius-control); background: transparent; color: var(--text-secondary); padding: 6px 10px; cursor: pointer; letter-spacing: .02em; }
+button:hover { color: var(--text-main); background: var(--control-bg); }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; }
+button:disabled { opacity: .45; cursor: not-allowed; }
+[hidden] { display: none !important; }
+svg { width: 17px; height: 17px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.symbols { position: absolute; width: 0; height: 0; overflow: hidden; }
+.prototype-stage { min-height: 100dvh; display: grid; grid-auto-rows: min-content; place-items: center; align-content: center; row-gap: var(--space-3); padding: var(--space-6); background: color-mix(in srgb, var(--overlay) 78%, transparent); }
+.diff-dialog { width: min(900px, 100%); height: min(740px, calc(100dvh - 144px)); display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--border-color); border-radius: var(--radius-modal); background: var(--bg-surface); box-shadow: 0 20px 64px color-mix(in srgb, var(--overlay) 65%, transparent); }
+.dialog-header { display: flex; align-items: center; gap: var(--space-3); padding: 14px var(--space-5); border-bottom: 1px solid var(--line); }
+.title-group { display: flex; align-items: center; gap: 10px; margin-right: auto; min-width: 0; }
+.title-icon { color: var(--text-secondary); }
+h1 { font-size: calc(18px * var(--font-scale)); font-weight: 650; line-height: 1.4; margin: 0; white-space: nowrap; }
+.readonly-tag { padding: 2px 6px; border: 1px solid var(--line); border-radius: var(--radius-control); color: var(--text-secondary); font-size: 12px; white-space: nowrap; }
+.header-actions { display: flex; align-items: center; gap: var(--space-1); }
+.text-button { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); color: var(--text-main); white-space: nowrap; }
+.revert-button { color: var(--text-secondary); }
+.icon-button { display: inline-grid; place-items: center; width: 32px; min-width: 32px; padding: 6px; }
+.menu-wrap { position: relative; }
+.action-menu { position: absolute; z-index: 4; top: calc(100% + 8px); right: 0; width: 220px; padding: var(--space-1); border: 1px solid var(--border-color); border-radius: var(--radius-block); background: var(--bg-surface); box-shadow: 0 12px 30px color-mix(in srgb, var(--overlay) 50%, transparent); }
+.action-menu button { display: flex; align-items: center; gap: var(--space-2); width: 100%; text-align: left; color: var(--text-main); }
+.source-bar { padding: 12px var(--space-5); border-bottom: 1px solid var(--line); }
+.source-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-2); }
+.source-heading h2 { margin: 0; color: var(--text-secondary); font-size: 12px; font-weight: 550; letter-spacing: .02em; }
+.source-help { font-size: 12px; color: var(--text-secondary); }
+.source-list { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+.source-chip { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 32px; padding: 5px 10px; border-color: var(--line); color: var(--text-main); background: var(--control-bg); }
+.source-chip[aria-pressed="true"] { border-color: color-mix(in srgb, var(--source-color) 65%, var(--border-color)); background: color-mix(in srgb, var(--source-color) 9%, var(--bg-surface)); }
+.source-chip::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--source-color, var(--text-secondary)); }
+.source-chip[data-source="program"] { --source-color: var(--source-program); }
+.source-chip[data-source="ai"] { --source-color: var(--source-ai); }
+.source-chip[data-source="manual"] { --source-color: var(--source-manual); }
+.source-chip .count { color: var(--text-secondary); font-family: var(--font-numeric); font-size: 12px; }
+.source-clear { display: inline-flex; align-items: center; justify-content: center; gap: 6px; margin-left: auto; font-size: 12px; }
+.source-note { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2) var(--space-4); margin-top: 10px; font-size: 12px; color: var(--text-secondary); }
+.original-key, .unchanged-key { display: inline-flex; align-items: center; gap: 6px; }
+.original-key::before { content: ""; width: 14px; border-top: 1px solid var(--text-secondary); }
+.unchanged-key::before { content: ""; width: 14px; border-bottom: 2px dotted var(--status-warning); }
+.read-toolbar { display: flex; align-items: center; gap: var(--space-2); padding: 10px var(--space-5); border-bottom: 1px solid var(--line); }
+.mode-control { display: inline-flex; padding: 3px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--control-bg); }
+.mode-control button { min-height: 28px; padding: 4px 10px; color: var(--text-secondary); font-size: 12px; }
+.mode-control button[aria-pressed="true"] { color: var(--text-main); background: var(--bg-surface); box-shadow: 0 1px 4px color-mix(in srgb, var(--overlay) 25%, transparent); }
+.view-summary { margin-left: var(--space-1); color: var(--text-secondary); font-size: 12px; }
+.locate-tools { display: flex; align-items: center; gap: var(--space-1); margin-left: auto; }
+.locate-count { min-width: 54px; text-align: center; color: var(--text-secondary); font-family: var(--font-numeric); font-size: 12px; font-variant-numeric: tabular-nums; }
+.tool-divider { width: 1px; height: 18px; margin: 0 var(--space-1); background: var(--line); }
+.search-row { display: flex; align-items: center; gap: var(--space-2); padding: 10px var(--space-5); border-bottom: 1px solid var(--line); }
+.search-field { flex: 1; display: flex; align-items: center; gap: var(--space-2); min-width: 0; padding: 0 10px; border: 1px solid var(--border-color); border-radius: var(--radius-control); background: var(--bg-base); color: var(--text-secondary); }
+.search-field input { width: 100%; min-height: 34px; border: 0; outline: 0; background: transparent; color: var(--text-main); font-size: 14px; }
+.search-field input::placeholder { color: var(--text-secondary); opacity: 1; }
+.search-field:focus-within { outline: 2px solid var(--accent-color); outline-offset: 2px; }
+.match-option { display: flex; align-items: center; gap: 6px; min-height: 32px; color: var(--text-secondary); font-size: 12px; white-space: nowrap; cursor: pointer; }
+.match-option input { width: 16px; height: 16px; accent-color: var(--accent-color); }
+.document-content { flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-1) var(--space-5) var(--space-5); scrollbar-width: thin; scrollbar-color: var(--border-color) transparent; }
+.document-content h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.diff-entry { padding: var(--space-4) 0; border-bottom: 1px solid var(--line); }
+.diff-entry:last-child { border-bottom: 0; }
+.entry-meta { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); }
+.source-label { font-size: 12px; color: var(--source-color); letter-spacing: .02em; }
+.entry-number { color: var(--text-secondary); font-family: var(--font-numeric); font-size: 12px; }
+.locate-entry { margin-left: auto; display: inline-flex; align-items: center; gap: var(--space-1); min-height: 28px; padding: 3px 6px; font-size: 12px; }
+.locate-entry svg { width: 14px; height: 14px; }
+.diff-entry[data-source="program"] { --source-color: var(--source-program); --source-bg: var(--program-bg); }
+.diff-entry[data-source="ai"] { --source-color: var(--source-ai); --source-bg: var(--ai-bg); }
+.diff-entry[data-source="manual"] { --source-color: var(--source-manual); --source-bg: var(--manual-bg); }
+.diff-copy { margin: 0; max-width: 100%; font-size: calc(14px * var(--font-scale)); line-height: 1.9; overflow-wrap: break-word; word-break: normal; }
+del { padding: 1px 2px; border-radius: 3px; color: var(--text-secondary); background: transparent; text-decoration: line-through; text-decoration-color: var(--source-color); text-decoration-thickness: 1px; }
+ins { padding: 2px 3px; border-radius: 3px; color: var(--text-main); background: var(--source-bg); box-shadow: inset 0 -1px var(--source-color); text-decoration: none; font-weight: 500; }
+mark { padding: 1px 2px; border-radius: 2px; color: var(--text-main); background: var(--unchanged-bg); border-bottom: 1px dotted var(--status-warning); }
+.diff-entry.is-current { border-radius: var(--radius-control); box-shadow: 0 0 0 1px color-mix(in srgb, var(--source-color) 48%, transparent); padding-inline: var(--space-3); }
+.demo-note { width: min(900px, 100%); padding: 0 var(--space-1); color: var(--text-secondary); font-size: 12px; line-height: 1.5; }
+.prototype-controls { position: fixed; right: var(--space-5); bottom: var(--space-2); z-index: 5; display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3); border: 1px solid var(--border-color); border-radius: var(--radius-block); background: var(--bg-surface); box-shadow: 0 8px 24px color-mix(in srgb, var(--overlay) 50%, transparent); }
+.prototype-controls label { display: flex; align-items: center; gap: 6px; color: var(--text-secondary); font-size: 12px; }
+.prototype-controls select { min-height: 28px; border: 1px solid var(--border-color); border-radius: var(--radius-control); background: var(--bg-surface); color: var(--text-main); }
+.empty-state { margin: var(--space-6) auto; max-width: 400px; text-align: center; color: var(--text-secondary); line-height: 1.7; }
+.empty-state h3 { color: var(--text-main); font-size: 16px; font-weight: 550; }
+.empty-state p { font-size: 14px; }
+.toast { position: absolute; left: 50%; bottom: 64px; transform: translateX(-50%); z-index: 6; padding: 10px var(--space-4); border: 1px solid var(--border-color); border-radius: var(--radius-control); background: var(--bg-surface); color: var(--text-main); box-shadow: 0 8px 24px color-mix(in srgb, var(--overlay) 50%, transparent); font-size: 13px; white-space: nowrap; }
+@media (min-width: 1100px) { .prototype-controls { right: var(--space-6); bottom: var(--space-2); } }
+@media (max-width: 760px) {
+    .prototype-stage { padding: var(--space-4); }
+    .diff-dialog { height: calc(100dvh - 136px); }
+    .dialog-header { flex-wrap: wrap; gap: var(--space-2); padding: var(--space-3); }
+    .title-group { width: calc(100% - 72px); }
+    .header-actions { width: 100%; padding-top: var(--space-1); border-top: 1px solid var(--line); }
+    .header-actions .text-button { flex: 1; }
+    .header-actions .menu-wrap { margin-left: auto; }
+    .readonly-tag { display: none; }
+    .source-bar, .read-toolbar, .search-row { padding-inline: var(--space-3); }
+    .source-clear { padding-inline: 6px; }
+    .read-toolbar { flex-wrap: wrap; }
+    .view-summary { order: 3; width: 100%; margin: 0; }
+    .document-content { padding-inline: var(--space-3); }
+    .demo-note { padding-inline: var(--space-1); }
+    .prototype-controls label { display: none; }
+}
+@media (max-width: 440px) {
+    .prototype-stage { padding: var(--space-4); }
+    .diff-dialog { width: 100%; height: calc(100dvh - 132px); border-radius: var(--radius-modal); }
+    .source-help { display: none; }
+    .source-chip { padding-inline: var(--space-2); }
+    .source-clear { width: 32px; padding-inline: 0; }
+    .source-clear span { display: none; }
+    .source-note { gap: var(--space-2); }
+    .unchanged-key { width: 100%; }
+    .locate-count { min-width: 44px; }
+    .locate-tools { gap: 0; }
+    .tool-divider { margin-inline: 2px; }
+    .search-row { flex-wrap: wrap; }
+    .search-field { flex-basis: calc(100% - 80px); }
+    .match-option { margin-left: auto; }
+    .text-button { font-size: 13px; }
+    .toast { max-width: calc(100% - 32px); white-space: normal; text-align: center; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; } }
+</style>
+</head>
+<body>
+<svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
+<symbol id="i-changes" viewBox="0 0 24 24"><path d="M6 3v12m0 0 3-3m-3 3-3-3M18 21V9m0 0-3 3m3-3 3 3M13 3h8M3 21h8"/></symbol>
+<symbol id="i-undo" viewBox="0 0 24 24"><path d="m9 5-6 6 6 6M3 11h10a7 7 0 0 1 7 7v1"/></symbol>
+<symbol id="i-ai" viewBox="0 0 24 24"><path d="m10 3 2.2 6.8L19 12l-6.8 2.2L10 21l-2.2-6.8L1 12l6.8-2.2L10 3ZM19 2v5m-2.5-2.5h5"/></symbol>
+<symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+<symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+<symbol id="i-reset" viewBox="0 0 24 24"><path d="M4 4v6h6M5.5 15a7 7 0 1 0 .5-7l-2 2"/></symbol>
+<symbol id="i-up" viewBox="0 0 24 24"><path d="m6 14 6-6 6 6"/></symbol>
+<symbol id="i-down" viewBox="0 0 24 24"><path d="m6 10 6 6 6-6"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></symbol>
+<symbol id="i-locate" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></symbol>
+<symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="m8 12 3 3 5-6"/></symbol>
+<symbol id="i-eye-off" viewBox="0 0 24 24"><path d="m3 3 18 18M10 6a12 12 0 0 1 2 0c5 0 9 6 9 6a17 17 0 0 1-3 3M6 6a18 18 0 0 0-3 6s4 6 9 6a10 10 0 0 0 4-1M10 10a3 3 0 0 0 4 4"/></symbol>
+<symbol id="i-layout" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 4v16M12 9h5m-5 4h5"/></symbol>
+<symbol id="i-theme" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4v16M12 7a5 5 0 0 1 0 10"/></symbol>
+</defs></svg>
+<main class="prototype-stage">
+<section class="diff-dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
+<header class="dialog-header">
+<div class="title-group"><svg class="title-icon" aria-hidden="true"><use href="#i-changes"/></svg><h1 id="dialog-title">改动明细</h1><span class="readonly-tag">只读对比</span></div>
+<div class="header-actions">
+<button class="text-button revert-button" id="revert-action"><svg aria-hidden="true"><use href="#i-undo"/></svg><span>撤回净化</span></button>
+<button class="text-button" id="ai-action"><svg aria-hidden="true"><use href="#i-ai"/></svg><span>AI 改写</span></button>
+<div class="menu-wrap"><button class="icon-button" id="menu-toggle" aria-label="更多操作" aria-expanded="false" aria-controls="action-menu"><svg aria-hidden="true"><use href="#i-more"/></svg></button><div class="action-menu" id="action-menu" hidden><button id="related-toggle"><svg aria-hidden="true"><use href="#i-target"/></svg><span>相关规则：关闭</span></button><button id="compact-toggle"><svg aria-hidden="true"><use href="#i-layout"/></svg><span>顶部按钮：展开</span></button><button id="entry-toggle" aria-pressed="false"><svg aria-hidden="true"><use href="#i-eye-off"/></svg><span>尾部入口：显示</span></button></div></div>
+<button class="icon-button" id="close-action" aria-label="关闭改动明细"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
+</div>
+</header>
+<section class="source-bar" aria-labelledby="source-heading" data-od-id="source-filter">
+<div class="source-heading"><h2 id="source-heading">按来源查看</h2><span class="source-help">可多选 · 再次点击取消</span></div>
+<div class="source-list" role="group" aria-label="筛选改动来源">
+<button class="source-chip" data-source="program" aria-pressed="false"><span>程序改写</span><span class="count">2</span></button>
+<button class="source-chip" data-source="ai" aria-pressed="false"><span>AI 改写</span><span class="count">3</span></button>
+<button class="source-chip" data-source="manual" aria-pressed="false"><span>手动改写</span><span class="count">2</span></button>
+<button class="source-clear" id="source-clear" title="查看全部来源，清空来源筛选" aria-label="查看全部来源，清空来源筛选"><svg aria-hidden="true"><use href="#i-reset"/></svg><span>全部来源</span></button>
+</div>
+<div class="source-note"><span class="original-key">未改动正文</span><span class="unchanged-key">AI 未修改（原文）</span></div>
+</section>
+<div class="read-toolbar" aria-label="显示与定位工具">
+<div class="mode-control" role="group" aria-label="显示范围"><button data-mode="sentence" aria-pressed="true">逐句</button><button data-mode="snippet" aria-pressed="false">片段</button><button data-mode="full" aria-pressed="false">全文</button></div>
+<span class="view-summary" id="view-summary">7 处改动 · 仅看有改动的句子</span>
+<div class="locate-tools" role="group" aria-label="逐条定位改动">
+<button class="icon-button" id="previous-change" aria-label="上一处改动"><svg aria-hidden="true"><use href="#i-up"/></svg></button><span class="locate-count" id="locate-count" aria-live="polite">0 / 7</span><button class="icon-button" id="next-change" aria-label="下一处改动"><svg aria-hidden="true"><use href="#i-down"/></svg></button>
+<span class="tool-divider"></span><button class="icon-button" id="search-toggle" aria-label="搜索正文" aria-expanded="false" aria-controls="search-row"><svg aria-hidden="true"><use href="#i-search"/></svg></button>
+</div>
+</div>
+<div class="search-row" id="search-row" hidden>
+<label class="search-field"><svg aria-hidden="true"><use href="#i-search"/></svg><input id="search-input" type="search" aria-label="搜索正文内容" placeholder="搜索当前正文" autocomplete="off"></label>
+<button class="icon-button" id="search-previous" aria-label="上一个搜索结果"><svg aria-hidden="true"><use href="#i-up"/></svg></button><span class="locate-count" id="search-count">0 / 0</span><button class="icon-button" id="search-next" aria-label="下一个搜索结果"><svg aria-hidden="true"><use href="#i-down"/></svg></button>
+<label class="match-option"><input type="checkbox" id="only-matches">仅匹配</label>
+</div>
+<article class="document-content" id="document-content" aria-label="改动正文演示">
+<h2>正文对比</h2>
+<div class="empty-state" id="filter-empty" hidden><h3>当前筛选下没有改动</h3><p>选择其他来源，或点「全部来源」恢复完整对比。</p><button id="empty-reset">查看全部来源</button></div><div class="diff-entry" data-source="ai" data-search>
+<div class="entry-meta"><span class="source-label">AI 改写</span><span class="entry-number">01</span><button class="locate-entry" aria-label="定位第一处改动"><svg aria-hidden="true"><use href="#i-locate"/></svg>定位</button></div>
+<p class="diff-copy">她停在门前，手指搭在冰凉的金属把手上。<del>她感到非常害怕，心跳得很快。</del><ins>门后传来一声轻响，她屏住呼吸，没有立刻推门。</ins>走廊尽头的灯闪了一下。</p>
+</div>
+<div class="diff-entry" data-source="program" data-search>
+<div class="entry-meta"><span class="source-label">程序改写</span><span class="entry-number">02</span><button class="locate-entry" aria-label="定位第二处改动"><svg aria-hidden="true"><use href="#i-locate"/></svg>定位</button></div>
+<p class="diff-copy"><del>他的眼神中透露出一丝不易察觉的温柔。</del><ins>他移开视线，替她拢好被夜风吹乱的衣领。</ins>远处的末班车正缓缓进站。</p>
+</div>
+<div class="diff-entry" data-source="manual" data-search>
+<div class="entry-meta"><span class="source-label">手动改写</span><span class="entry-number">03</span><button class="locate-entry" aria-label="定位第三处改动"><svg aria-hidden="true"><use href="#i-locate"/></svg>定位</button></div>
+<p class="diff-copy">雨已经停了，路面上留着零星的积水。<del>她慢慢地向前走去。</del><ins>她绕过水洼，朝亮着灯的街角走去。</ins></p>
+</div>
+<div class="diff-entry" data-source="ai" data-search>
+<div class="entry-meta"><span class="source-label">AI 改写</span><span class="entry-number">04</span><button class="locate-entry" aria-label="定位第四处改动"><svg aria-hidden="true"><use href="#i-locate"/></svg>定位</button></div>
+<p class="diff-copy">“你来了。”他没有抬头，只把另一把椅子拉开。<del>这句话似乎带着一种无法言说的复杂情绪。</del><ins>桌上的茶还热着，杯口却没有人碰过。</ins></p>
+</div>
+<div class="diff-entry" data-source="program" data-search>
+<div class="entry-meta"><span class="source-label">程序改写</span><span class="entry-number">05</span><button class="locate-entry" aria-label="定位第五处改动"><svg aria-hidden="true"><use href="#i-locate"/></svg>定位</button></div>
+<p class="diff-copy">旧车站的钟慢了两分钟。<del>时间仿佛在这一刻静止了。</del><ins>秒针咔哒一声，越过刻度。</ins>候车厅里只剩下他们两个人。</p>
+</div>
+<div class="diff-entry" data-source="ai" data-search>
+<div class="entry-meta"><span class="source-label">AI 改写</span><span class="entry-number">06</span><button class="locate-entry" aria-label="定位第六处改动"><svg aria-hidden="true"><use href="#i-locate"/></svg>定位</button></div>
+<p class="diff-copy">她低头核对那张折过多次的车票。<del>她的心中充满了坚定。</del><ins>确认站名后，她把车票收进外套口袋。</ins><mark>这一处保留原文，AI 未修改。</mark></p>
+</div>
+<div class="diff-entry" data-source="manual" data-search>
+<div class="entry-meta"><span class="source-label">手动改写</span><span class="entry-number">07</span><button class="locate-entry" aria-label="定位第七处改动"><svg aria-hidden="true"><use href="#i-locate"/></svg>定位</button></div>
+<p class="diff-copy">列车驶入站台，带起一阵潮湿的风。<del>她转头看向他的方向。</del><ins>她回头时，他已经站在检票口旁。</ins></p>
+</div>
+</article>
+<div class="toast" id="toast" role="status" hidden></div>
+</section>
+<footer class="demo-note">设计预览 · 正文与计数均为演示数据。保留现有操作和只读边界，不增加片段编辑或选择性恢复。</footer>
+</main>
+<aside class="prototype-controls" aria-label="设计稿预览设置"><label>预览字号 <select id="font-scale"><option value="1">100%</option><option value="1.2">120%</option><option value="1.4">140%</option></select></label><button class="icon-button" id="theme-toggle" aria-label="切换明暗主题" title="切换明暗主题"><svg aria-hidden="true"><use href="#i-theme"/></svg></button></aside>
+<script>
+(function () {
+    const $ = id => document.getElementById(id);
+    const entries = () => [...document.querySelectorAll('.diff-entry')];
+    const chips = [...document.querySelectorAll('.source-chip')];
+    const modes = [...document.querySelectorAll('[data-mode]')];
+    const originals = new Map(entries().map(entry => [entry, entry.querySelector('.diff-copy').innerHTML]));
+    const expandedCopies = new Map(entries().map(entry => [entry, entry.querySelector('.diff-copy').textContent + ' 她收起伞，听见身后传来列车进站的提示音。']));
+    let selected = new Set(), hasFiltered = false, mode = 'sentence', current = -1, hits = [], hitIndex = -1;
+    let toastTimer;
+    function toast(message) { clearTimeout(toastTimer); $('toast').textContent = message; $('toast').hidden = false; toastTimer = setTimeout(() => { $('toast').hidden = true; }, 2600); }
+    function visibleEntries() { return entries().filter(entry => !entry.hidden); }
+    function clearLocation() { current = -1; entries().forEach(entry => entry.classList.remove('is-current')); }
+    function updateLocation() {
+        const visible = visibleEntries();
+        $('locate-count').textContent = (current < 0 ? 0 : current + 1) + ' / ' + visible.length;
+        $('previous-change').disabled = !visible.length;
+        $('next-change').disabled = !visible.length;
+    }
+    function locate(index) {
+        const visible = visibleEntries();
+        if (!visible.length) { clearLocation(); updateLocation(); return; }
+        current = (index + visible.length) % visible.length;
+        entries().forEach(entry => entry.classList.remove('is-current'));
+        const target = visible[current];
+        target.classList.add('is-current');
+        target.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+        updateLocation();
+    }
+    function applyFilters() {
+        entries().forEach(entry => { entry.hidden = hasFiltered && !selected.has(entry.dataset.source); });
+        const count = visibleEntries().length;
+        $('view-summary').textContent = count + ' 处改动 · ' + ({ sentence: '仅看有改动的句子', snippet: '保留改动附近的上下文', full: '保留完整段落上下文' })[mode];
+        clearLocation(); updateLocation(); removeSearchMarks();
+        $('filter-empty').hidden = count !== 0;
+    }
+    chips.forEach(chip => chip.addEventListener('click', () => {
+        const source = chip.dataset.source;
+        selected.has(source) ? selected.delete(source) : selected.add(source);
+        hasFiltered = true;
+        chip.setAttribute('aria-pressed', String(selected.has(source)));
+        applyFilters();
+    }));
+    $('source-clear').addEventListener('click', () => { selected.clear(); hasFiltered = false; chips.forEach(chip => chip.setAttribute('aria-pressed', 'false')); applyFilters(); });
+    $('empty-reset').addEventListener('click', () => $('source-clear').click());
+    modes.forEach(button => button.addEventListener('click', () => {
+        mode = button.dataset.mode;
+        modes.forEach(item => item.setAttribute('aria-pressed', String(item === button)));
+        entries().forEach(entry => {
+            const copy = entry.querySelector('.diff-copy');
+            copy.innerHTML = originals.get(entry);
+            if (mode === 'snippet') {
+                copy.querySelectorAll('mark').forEach(mark => { mark.textContent = ''; });
+            } else if (mode === 'full') {
+                copy.textContent = expandedCopies.get(entry);
+            }
+        });
+        applyFilters();
+    }));
+    $('previous-change').addEventListener('click', () => locate(current < 0 ? visibleEntries().length - 1 : current - 1));
+    $('next-change').addEventListener('click', () => locate(current + 1));
+    document.querySelectorAll('.locate-entry').forEach(button => button.addEventListener('click', () => locate(visibleEntries().indexOf(button.closest('.diff-entry')))));
+    function clearSearch() {
+        removeSearchMarks();
+        entries().forEach(entry => { entry.hidden = hasFiltered && !selected.has(entry.dataset.source); });
+    }
+    function removeSearchMarks() {
+        hits.forEach(hit => hit.replaceWith(document.createTextNode(hit.textContent)));
+        hits = []; hitIndex = -1; $('search-count').textContent = '0 / 0';
+        visibleEntries().forEach(entry => { entry.querySelector('.diff-copy').innerHTML = originals.get(entry); });
+    }
+    function search() {
+        clearSearch();
+        const query = $('search-input').value.trim();
+        if (!query) return;
+        visibleEntries().forEach(entry => {
+            const walker = document.createTreeWalker(entry.querySelector('.diff-copy'), NodeFilter.SHOW_TEXT);
+            const nodes = [];
+            while (walker.nextNode()) nodes.push(walker.currentNode);
+            nodes.forEach(node => {
+                let index = node.textContent.indexOf(query);
+                while (index >= 0) {
+                    const range = document.createRange(); range.setStart(node, index); range.setEnd(node, index + query.length);
+                    const mark = document.createElement('mark'); mark.className = 'search-hit'; range.surroundContents(mark); hits.push(mark);
+                    node = mark.nextSibling; index = node && node.textContent ? node.textContent.indexOf(query) : -1;
+                }
+            });
+        });
+        $('search-count').textContent = (hits.length ? 1 : 0) + ' / ' + hits.length;
+        if ($('only-matches').checked) entries().forEach(entry => { entry.hidden = (hasFiltered && !selected.has(entry.dataset.source)) || !entry.querySelector('mark.search-hit'); });
+        if (hits.length) goToHit(0);
+    }
+    function goToHit(index) {
+        if (!hits.length) return;
+        hitIndex = (index + hits.length) % hits.length;
+        hits.forEach((hit, i) => hit.style.outline = i === hitIndex ? '1px solid var(--accent-color)' : '');
+        hits[hitIndex].scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+        $('search-count').textContent = (hitIndex + 1) + ' / ' + hits.length;
+    }
+    $('search-toggle').addEventListener('click', () => { const opening = $('search-row').hidden; $('search-row').hidden = !opening; $('search-toggle').setAttribute('aria-expanded', String(opening)); if (opening) $('search-input').focus(); else { $('search-input').value = ''; $('only-matches').checked = false; clearSearch(); } });
+    $('search-input').addEventListener('input', search);
+    $('search-previous').addEventListener('click', () => goToHit(hitIndex - 1));
+    $('search-next').addEventListener('click', () => goToHit(hitIndex + 1));
+    $('only-matches').addEventListener('change', search);
+    $('menu-toggle').addEventListener('click', () => { const opening = $('action-menu').hidden; $('action-menu').hidden = !opening; $('menu-toggle').setAttribute('aria-expanded', String(opening)); });
+    document.addEventListener('click', event => { if (!event.target.closest('.menu-wrap')) { $('action-menu').hidden = true; $('menu-toggle').setAttribute('aria-expanded', 'false'); } });
+    $('related-toggle').addEventListener('click', event => { const active = event.currentTarget.getAttribute('aria-pressed') !== 'true'; event.currentTarget.setAttribute('aria-pressed', String(active)); event.currentTarget.querySelector('span').textContent = '相关规则：' + (active ? '开启' : '关闭'); toast(active ? '设计预览：点击差异文字可推测相关规则' : '已关闭相关规则模式'); });
+    $('compact-toggle').addEventListener('click', event => { const compact = document.body.classList.toggle('is-compact'); document.querySelectorAll('.header-actions .text-button span').forEach(span => span.hidden = compact); event.currentTarget.querySelector('span').textContent = '顶部按钮：' + (compact ? '收纳' : '展开'); });
+    $('entry-toggle').addEventListener('click', event => { const hidden = event.currentTarget.getAttribute('aria-pressed') === 'true'; event.currentTarget.setAttribute('aria-pressed', String(!hidden)); event.currentTarget.querySelector('span').textContent = '尾部入口：' + (hidden ? '显示' : '隐藏'); toast('设计预览：消息尾部入口已' + (hidden ? '显示' : '隐藏')); });
+    $('revert-action').addEventListener('click', () => toast('设计预览：沿用现有确认流程，不会直接撤回正文'));
+    $('ai-action').addEventListener('click', () => toast('设计预览：沿用现有 AI 改写流程，此稿不发送请求'));
+    $('close-action').addEventListener('click', () => toast('设计稿仅展示单个弹窗；实施时保留关闭与焦点管理'));
+    $('theme-toggle').addEventListener('click', () => { const light = document.documentElement.dataset.theme === 'light'; document.documentElement.dataset.theme = light ? 'dark' : 'light'; });
+    $('font-scale').addEventListener('change', event => document.documentElement.style.setProperty('--font-scale', event.target.value));
+    document.addEventListener('keydown', event => { if (event.key === 'Escape') { $('action-menu').hidden = true; $('menu-toggle').setAttribute('aria-expanded', 'false'); if (!$('search-row').hidden) $('search-toggle').click(); } });
+    updateLocation();
+}());
+</script>
+</body>
+</html>
