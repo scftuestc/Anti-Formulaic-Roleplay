@@ -32,6 +32,8 @@ node --test tests/persistence.mjs
 | [text-sentences.mjs](../tests/text-sentences.mjs) | 句末标点、闭合引号/括号、换行和省略号 |
 | [diff-compare.mjs](../tests/diff-compare.mjs) | Myers 操作、随机文本重建、片段投影、无共同字符快速路径 |
 | [diff-document.mjs](../tests/diff-document.mjs) | 全文阶段展示、未变化阶段省略 |
+| [diff-render-cache.mjs](../tests/diff-render-cache.mjs) | 渲染缓存的消息/分支/模式隔离、完整输入签名、容量与阶段变更失效 |
+| [diff-modal-cache-integration.mjs](../tests/diff-modal-cache-integration.mjs) | 真实 Difference 查看器复用缓存、Worker 返回后输入变化时丢弃旧结果 |
 | [diff-related-rules.mjs](../tests/diff-related-rules.mjs) | 相关规则评分、简易规则管道字面量 |
 | [unchanged-targets.mjs](../tests/unchanged-targets.mjs) | `aiUnchanged` 区间、琥珀标记、重载/撤回/裁剪 |
 | [util-primitives.mjs](../tests/util-primitives.mjs) | 共享 record/JSON/ID/正则/HTML 工具 |
@@ -116,7 +118,7 @@ node --test tests/persistence.mjs
 | [display-notification-identity.mjs](../tests/display-notification-identity.mjs) | 延迟显示通知复核聊天、消息、Swipe、正文及生成身份，异步失败后只释放一次 |
 | [composer-button.mjs](../tests/composer-button.mjs) | 双宿主原生按钮、表单延迟挂载与外层容器重建、重复节点与卸载、最近助手消息选择、助手延迟就绪后的手动改写、挂载失败保护、旧脚本清理后刷新与切换开关 |
 | [legacy-maintenance.mjs](../tests/legacy-maintenance.mjs) | 确认与取消、历史模板与停用副本、嵌套文件夹、同 ID 修改保护、并发编辑、写后重读、部分失败与无法核实、设置页绑定 |
-| [diff-button-live.mjs](../tests/diff-button-live.mjs) | 聊天输入框与组合输入保护、光标选区、DOM 重建和按钮投影、键盘访问、渲染不改正文、编辑后清缓存 |
+| [diff-button-live.mjs](../tests/diff-button-live.mjs) | 聊天输入框与组合输入保护、光标选区、DOM 重建和按钮投影、最新占位入口、Swipe 显隐与定位、生成结束/停止重投、键盘访问、渲染不改正文、编辑后清缓存 |
 | [presets.mjs](../tests/presets.mjs) | 规则集与 API 参数隔离、旧参数移除与提示词继承、Gemini 温度迁移、自动绑定时具名保存与临时草稿保护、确认失效 |
 | [preset-save-state.mjs](../tests/preset-save-state.mjs) | 规则集保存状态与 AI 计数、提示词比较、临时规则另存、新建确认、当前规则集与绑定状态、角色与补全预设解绑回退、切换期间防误操作、推荐配置恢复与草稿分开备份 |
 | [builtin-preset.mjs](../tests/builtin-preset.mjs) | 内置数据同步与摘要、随包文件导入、原厂升级与自定义配置保留、启用规则改写和删除例句的匹配覆盖、易混表达的专项规则及回退、同句台词与标点、XML 正则与否定保护、京味及古风等可选规则的幂等性、新装与补建、删除和重命名保护。匹配覆盖不衡量模型改写准确率 |
@@ -178,7 +180,7 @@ node --test tests/persistence.mjs
 | 用户编辑 | 自动任务 stale；手动改写保留编辑尾部 |
 | Swipe | 切换、删除、Difference 元数据重编号。新建非流式分支，延长渲染监听时间，分别核对普通净化、AI 成功与回退的保存快照和重载后的分支正文 |
 | 聊天保存 | 保存或延迟 Swipe 期间切换到同名聊天、重开原聊天、关闭页面、失败重试、integrity 未变化或缺失 |
-| Difference | 片段/全文、相关规则及 `aiUnchanged`。撤回后缩小窗口仍受保护，重新净化使用当前正文。重建工具栏、聊天区、人设抽屉及 Theater 后控件不重不漏 |
+| Difference | 片段/全文、相关规则及 `aiUnchanged`。撤回后缩小窗口仍受保护，重新净化使用当前正文。重建工具栏、聊天区、人设抽屉及 Theater 后控件不重不漏。核对最新空回复/占位不显示入口而前轮入口保留，Swipe 显隐时入口不遮挡计数器，生成结束/停止后重投。重复打开同一分支不重复比较；编辑、AI 写回、切换分支和删除 Swipe 后旧缓存失效 |
 | 深度清理 | 初始零选中不能扫描。四类独立勾选，切换分类、过滤和批选后核对计数。窄屏展开运行设置，核对导览和取消。核对部分失败与 V1 迁移提示。首批成功后让下批直接写入全失败，核对跨批回执与错误页关闭 |
 | 深度清理进度与审核布局 | 在 860px 宽度分别以 100% 和 160% 字号打开，核对运行设置和批次摘要在双栏默认展开、单栏默认收起。检查长来源名和按钮。限流时核对等待时间和组数。展开同一分支的消息，核对顺序和 Swipe。切换对照、原版、净化后、最终，核对本批和下一批分开显示 |
 | 深度清理审查与聊天 | 连续编辑立即切换或应用，保留末次输入，应用中禁止编辑。对象 Swipe 和 `swipes: null` 保留格式与扩展字段。保存中编辑或切分支，核对正文、显示缓存与复核提示 |

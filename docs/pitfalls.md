@@ -178,8 +178,8 @@
 
 - **风险**　写入和读取的格式不一致会使旧阶段失效。裁剪或删除 Swipe 时还可能误删撤回保护、错配分支。
 - **迁移**　`migrateChatDiffMetadata` 要求旧 `hasAiTrace`/`finalSource` 记录含原文和 Program 文本。有 AI 轨迹时还需 `finalSource === "program"` 和 AI 文本。不兼容的阶段记录会被删除。旧 `__blai_is_reverted` 独立迁移，保护范围仍跨 Swipe（C-07）。
-- **禁止**　绕过 `diff/messageMeta.js` 改字段。变更时同步核对校验、读写、迁移、裁剪和 Swipe 重编号。
-- **回归**　`tests/unchanged-targets.mjs` 覆盖分支标记、撤回与裁剪，迁移等见[缺测区](testing.md#已知缺测区)。
+- **禁止**　绕过 `diff/messageMeta.js` 改字段。变更时同步核对校验、读写、迁移、裁剪和 Swipe 重编号。派生 HTML 只能放 `renderCache.js` 的弱引用内存缓存，不得另存正文；阶段实际变更、裁剪、清空、迁移和 Swipe 重编号同步失效。
+- **回归**　`tests/unchanged-targets.mjs` 覆盖分支标记、撤回与裁剪，`tests/diff-render-cache.mjs` 和 `tests/diff-modal-cache-integration.mjs` 覆盖缓存签名、容量、失效和 Worker 返回后输入复核；迁移等见[缺测区](testing.md#已知缺测区)。
 
 ## P-16 以“恢复上游完整功能”为由复活已删除模块
 
