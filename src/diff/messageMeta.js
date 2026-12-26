@@ -2,6 +2,7 @@
 import { getMessageDiffBranchKey } from '../chat/messageBranch.js';
 import { extensionName } from '../settings/defaults.js';
 import { isRecord } from '../util/primitives.js';
+import { clearDiffRenderCache } from './renderCache.js';
 
 const branchMetaKey = '__blai_diff_branch_meta';
 const messageProtectionKey = 'message';
@@ -61,6 +62,7 @@ function writeBranchMeta(msg, branchKey, next) {
     msg[branchMetaKey][branchKey] = next;
     // Explicit recleanse releases the legacy message-wide choice after a successful commit.
     if (clearsMessageProtection) delete msg[branchMetaKey][messageProtectionKey];
+    clearDiffRenderCache(msg);
     return true;
 }
 
@@ -98,16 +100,20 @@ export function pruneChatDiffMetadata(chat, retainedIndices) {
         const msg = chat[index];
         const container = msg?.[branchMetaKey];
         if (retained.has(index) || msg?.is_user === true || !isRecord(container)) continue;
+        let messageChanged = false;
         for (const [key, entry] of Object.entries(container)) {
             if (isProtectionOnly(entry)) continue;
             if (entry?.reverted === true) container[key] = { reverted: true };
             else delete container[key];
+            messageChanged = true;
             if (firstChanged < 0) firstChanged = index;
         }
         if (Object.keys(container).length === 0) {
             delete msg[branchMetaKey];
+            messageChanged = true;
             if (firstChanged < 0) firstChanged = index;
         }
+        if (messageChanged) clearDiffRenderCache(msg);
     }
     return firstChanged;
 }
@@ -117,6 +123,7 @@ export function clearMessageDiffMeta(msg, branchKey = getMessageDiffBranchKey(ms
     if (!isRecord(container) || !Object.hasOwn(container, branchKey)) return false;
     delete container[branchKey];
     if (Object.keys(container).length === 0) delete msg[branchMetaKey];
+    clearDiffRenderCache(msg);
     return true;
 }
 
@@ -136,6 +143,7 @@ export function deleteMessageDiffSwipe(msg, deletedIndex) {
         changed = true;
     }
     if (Object.keys(container).length === 0) delete msg[branchMetaKey];
+    if (changed) clearDiffRenderCache(msg);
     return changed;
 }
 
@@ -144,6 +152,7 @@ export function migrateChatDiffMetadata(chat, chatMetadata) {
     let changed = false;
     for (const msg of Array.isArray(chat) ? chat : []) {
         if (!isRecord(msg)) continue;
+        const messageChangedBefore = changed;
         const container = msg[branchMetaKey];
         if (isRecord(container)) {
             for (const [key, entry] of Object.entries(container)) {
@@ -184,6 +193,7 @@ export function migrateChatDiffMetadata(chat, chatMetadata) {
             delete msg[key];
             changed = true;
         }
+        if (changed !== messageChangedBefore) clearDiffRenderCache(msg);
     }
     const cacheKey = `${extensionName}_diff_state_v3`;
     if (isRecord(chatMetadata) && Object.hasOwn(chatMetadata, cacheKey)) {

@@ -21,6 +21,7 @@ import { getMessageDiffMeta, isMessageDiffReverted, setMessageDiffReverted } fro
 import { findRelatedRulesForDiffChange } from './relatedRules.js';
 import { requestManualAiRewriteForMessage } from '../aiRewrite/index.js';
 import { closeModal, openModal } from '../ui/modal.js';
+import { getCachedDiffRender, setCachedDiffRender } from './renderCache.js';
 
 export function recleanseDiffMessageAtIndex(index) {
     const { chat } = getAppContext();
@@ -344,7 +345,7 @@ export function bindDiffEvents() {
             contentEl.html('<div class="blai-diff-empty">当前消息未触发差异。</div>');
             return;
         }
-        const pairs = ['ai', 'program'].flatMap(section => {
+        const buildPairs = () => ['ai', 'program'].flatMap(section => {
             const pair = getDiffComparisonForMessage(index, section);
             if (!pair) return [];
             const aiSettings = extension_settings[extensionName].aiRewrite;
@@ -353,9 +354,23 @@ export function bindDiffEvents() {
                 newRanges: collectAiXmlScopeSegments(pair.newText, aiSettings, { includeEmpty: true }),
             }) }];
         });
+        const pairs = buildPairs();
+        const branchKey = getMessageDiffBranchKey(msg);
+        const paint = (rendered) => {
+            const notice = omitVariableUpdates(msg.mes) !== omitVariableUpdates(meta.programMes)
+                ? '<div class="blai-diff-empty">当前消息与记录的处理结果不同；下方展示记录的净化阶段。</div>' : '';
+            const empty = '<div class="blai-diff-empty">当前消息未触发差异。</div>';
+            contentEl.html(notice + (mode === 'full'
+                ? `<div class="blai-diff-full-text">${rendered.join('') || empty}</div>`
+                : rendered.join('<hr class="blai-diff-divider">') || empty));
+        };
+        const cached = getCachedDiffRender(msg, { branchKey, mode, pairs });
+        if (cached) {
+            paint(cached);
+            return;
+        }
         const controller = new AbortController();
         comparisonController = controller;
-        const branchKey = getMessageDiffBranchKey(msg);
         contentEl.html('<div class="blai-diff-empty"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i>正在比较文本…</div>');
         let rendered;
         try {
@@ -369,12 +384,9 @@ export function bindDiffEvents() {
         }
         if (controller.signal.aborted || diffRuntimeState.currentMessage !== msg
             || getDiffMessageByIndex(index) !== msg || getMessageDiffBranchKey(msg) !== branchKey) return;
-        const notice = omitVariableUpdates(msg.mes) !== omitVariableUpdates(meta.programMes)
-            ? '<div class="blai-diff-empty">当前消息与记录的处理结果不同；下方展示记录的净化阶段。</div>' : '';
-        const empty = '<div class="blai-diff-empty">当前消息未触发差异。</div>';
-        contentEl.html(notice + (mode === 'full'
-            ? `<div class="blai-diff-full-text">${rendered.join('') || empty}</div>`
-            : rendered.join('<hr class="blai-diff-divider">') || empty));
+        if (JSON.stringify(buildPairs()) !== JSON.stringify(pairs)) return;
+        setCachedDiffRender(msg, { branchKey, mode, pairs }, rendered);
+        paint(rendered);
     }
 
     diffRuntimeState.diffModalClose = closeDiffModal;
