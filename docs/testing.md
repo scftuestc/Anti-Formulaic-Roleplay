@@ -36,7 +36,7 @@ node --test tests/persistence.mjs
 | [diff-search-viewer.mjs](../tests/diff-search-viewer.mjs) | 正文搜索、仅匹配、命中与改写项定位、默认仅匹配时清空及纯空格查询、退出清理、源文本与坐标不变 |
 | [diff-source-filter.mjs](../tests/diff-source-filter.mjs) | 手改阶段派生、来源集合归一、空筛选、不可变输入和手改来源标注 |
 | [diff-render-cache.mjs](../tests/diff-render-cache.mjs) | 渲染缓存的消息/分支/模式隔离、完整输入签名、容量与阶段变更失效 |
-| [diff-modal-cache-integration.mjs](../tests/diff-modal-cache-integration.mjs) | 真实 Difference 查看器复用缓存、Worker 返回后输入/显示模式变化时丢弃旧结果、逐句/片段/全文直选与当前模式幂等、常驻来源筛选的缓存隔离、计数去重、手改与空筛选共存、会话清理 |
+| [diff-modal-cache-integration.mjs](../tests/diff-modal-cache-integration.mjs) | 真实 Difference 查看器复用缓存、Worker 返回后输入/显示模式变化时丢弃旧结果、逐句/片段/全文直选与当前模式幂等、常驻来源筛选的缓存隔离、计数去重、手改与空筛选共存、手改点击隔离及程序规则候选、会话清理 |
 | [diff-related-rules.mjs](../tests/diff-related-rules.mjs) | 相关规则评分、简易规则管道字面量 |
 | [unchanged-targets.mjs](../tests/unchanged-targets.mjs) | `aiUnchanged` 区间、琥珀标记、重载/撤回/裁剪 |
 | [util-primitives.mjs](../tests/util-primitives.mjs) | 共享 record/JSON/ID/正则/HTML 工具 |

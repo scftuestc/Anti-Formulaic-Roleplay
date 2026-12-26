@@ -41,7 +41,7 @@ test('source filter normalizes selected sections and leaves pairs immutable', ()
     assert.equal(getVisibleDiffSections(), null);
 });
 
-test('manual differences carry source attribution and stay out of related-rule candidates', () => {
+test('manual differences carry source attribution', () => {
     installMessage();
     const html = renderDiffDocument([{ section: 'manual', oldText: 'old', newText: 'new' }], 'full').join('');
     assert.match(html, /data-blai-diff-section="manual"/u);

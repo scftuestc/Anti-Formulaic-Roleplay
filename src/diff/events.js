@@ -720,7 +720,8 @@ export function bindDiffEvents() {
     $(document).off('click', '#blai-diff-ai-rewrite').on('click', '#blai-diff-ai-rewrite', () => triggerCurrentDiffAiRewrite());
 
     $(document).off('click', '#blai-diff-modal-content del.blai-diff-change, #blai-diff-modal-content ins.blai-diff-change').on('click', '#blai-diff-modal-content del.blai-diff-change, #blai-diff-modal-content ins.blai-diff-change', function(e) {
-        if (diffRuntimeState.diffRelatedRuleMode !== true) return;
+        if (diffRuntimeState.diffRelatedRuleMode !== true
+            || !['program', 'ai'].includes(this.getAttribute('data-blai-diff-section'))) return;
         e.preventDefault();
         e.stopPropagation();
         $('#blai-diff-modal-content .blai-diff-change').removeClass('blai-diff-change-selected');

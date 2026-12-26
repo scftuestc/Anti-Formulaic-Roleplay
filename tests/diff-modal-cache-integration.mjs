@@ -249,6 +249,28 @@ test('Difference source filter isolates cached renders and resets navigation sta
     assert.deepEqual(saves, []);
 });
 
+test('clicking a manual change skips candidate lookup while a program change still opens it', t => {
+    const viewer = installDiffViewer(t, installWorker(t).Worker);
+    t.after(installGlobals({ Node: { ELEMENT_NODE: 1 } }));
+    const msg = installMessage();
+    msg.mes = 'edited';
+    const settings = getAppContext().extension_settings[extensionName];
+    settings.rules = [{ name: 'fixture', subRules: [{ mode: 'text', targets: ['old', 'new'], replacements: ['edited'] }] }];
+    bindDiffEvents();
+    diffRuntimeState.currentMessage = msg;
+    diffRuntimeState.diffRelatedRuleMode = true;
+    const click = viewer.handlers.get('#blai-diff-modal-content del.blai-diff-change, #blai-diff-modal-content ins.blai-diff-change');
+    const manual = {
+        tagName: 'DEL', textContent: 'new', closest() { return this; },
+        getAttribute: key => key === 'data-blai-diff-section' ? 'manual' : null,
+    };
+    const event = { preventDefault() {}, stopPropagation() {} };
+    click.call(manual, event);
+    assert.ok(!viewer.elements.get('blai-diff-related-body')?.html);
+    click.call({ ...manual, textContent: 'old', getAttribute: key => key === 'data-blai-diff-section' ? 'program' : null }, event);
+    assert.match(viewer.elements.get('blai-diff-related-body').html, /data-rule-index="0"/u);
+});
+
 test('manual edit notice cannot displace the empty source filter message', async t => {
     const worker = installWorker(t);
     const viewer = installDiffViewer(t, worker.Worker);
