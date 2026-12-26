@@ -16,17 +16,17 @@
 | P-06 | Luker 新 Swipe 槽未物化时只写 `mes` 并延迟保存 | `host-order` |
 | P-07 | retention 与 cleanse/apply 不得重复入队 | `incremental-save-count` |
 | P-08 | 无异常不等于保存已确认 | `persistence` |
-| P-09 | 深度清理不得用局部校验覆盖整份资源 | `deep-clean-write-safety`、`deep-clean-write-chat` |
+| P-09 | 深度清理不得用局部校验覆盖整份资源 | `deep-clean-write-safety`、`deep-clean-write-chat`、`world-info-editor` |
 | P-10 | Shujuku V1 迁移失败不得重复迁移 | `deep-clean-v1-retry` |
 | P-11 | 深度清理部分失败不得报告全部成功 | `deep-clean-summary`、`deep-clean-write-lifecycle` |
 | P-12 | 任意完整 EJS 模板必须跳过 | `deep-clean-summary` |
 | P-13 | 简易规则、空候选和 sticky flag 必须统一语义 | `rules-input` |
 | P-14 | 边界回抄只做有证据的裁剪，不能越修越激进 | `boundary-*`、`narration-copies` 等 |
-| P-15 | Diff 是持久 schema，字段和迁移必须全链路同步 | `unchanged-targets` 等 |
+| P-15 | Diff 是持久 schema，字段和迁移必须全链路同步 | `unchanged-targets`、`diff-render-cache`、`finalization`、`event-bindings` |
 | P-16 | 不得借合并/重构复活已删除功能 | `removed-features`、`luker-host` |
 | P-17 | Shujuku V2 回放和真实存档兼容风险 | `shujuku-replay`、`shujuku-replay-timeline`、`shujuku-realtime` |
 | P-18 | 用户正则没有 ReDoS 隔离，不得声称已有防护 | 无专项测试 |
-| P-19 | 顶层事件绑定和原生对话框是已知技术债 | `event-bindings`、`guided-tour`，命名空间冲突仍缺测 |
+| P-19 | 顶层事件绑定和原生对话框是已知技术债 | `event-bindings`、`guided-tour`、`ui-flows`，命名空间冲突仍缺测 |
 | P-20 | 自动预设绑定不得绕过未保存检查 | `presets` |
 | P-21 | 深度清理超时必须用预设配置，停止必须用请求 id | `streaming`、`ai-transport` |
 | P-22 | 消息栏原生 button 会带出浏览器默认外观 | `diff-button-live` |
@@ -110,8 +110,10 @@
 ## P-09 深度清理只校验目标条目就整文件写回
 
 - **风险**　局部校验通过后整份写回，仍会覆盖其他字段的并发修改。按 C-15 回归以下情况。
-  - 世界书比较整本 `stableStringify`，核对目标 `content` 后用最新整本更新缓存。人设比较完整 settings，写前和回执后复核实时条目和当前描述。Luker 还检查 `user_avatar` 和受影响的当前描述，包括字段缺失。
-  - 不同世界书可以复用同一 uid。确认当前选书及可用的渲染身份后，按 uid 定位控件。写前快照用于识别草稿，只投影本次提交的条目。重绘会替换整页，其他条目有草稿也应跳过重绘。两宿主都要等待同步，重绘后再核对选书及原值。草稿冲突或同步失败按部分写入处理，不重发保存。
+  - **世界书**　两次读取间比较整本 `stableStringify`，逐条核对原文。Luker 条件写后重读整本，普通 SillyTavern 在确认保存后使用提交副本。两者都等待 `setWorldInfoCache` 完成。
+    - 旧缓存有草稿时不替换整本。只向旧对象和控件投影已提交且仍等于原文的条目。缓存、渲染对象或文本框中有异于写前和写后内容的草稿，即使不在本次选择内，也跳过整页重绘并报告部分写入。
+    - 不同世界书可复用 uid。先核对选书和可用的渲染身份，再按 uid 找控件。仅编辑器可见且有更新时重绘，返回后复核身份和原值。
+  - **人设**　比较完整 settings，写前和回执后复核实时条目与当前描述。Luker 还检查 `user_avatar` 和受影响的当前描述，包括字段缺失。
   - 聊天分支指纹含聊天头、非目标消息、其他 Swipe 和 Shujuku。回执后核对实时指纹和消息引用，再同步正文、清理 `display_text`、更新 integrity。冲突报 `DeepCleanPartialWriteError`，需复核，不自动重试。
   - 仅缺少 `swipes` 或值为 `null` 时按主分支处理。跳过空槽和畸形容器。对象槽只改 `mes`，清理目标槽及对应 `swipe_info` 的显示缓存。仅当前槽还需核对并同步消息正文、清理消息缓存（普通聊天见 P-06）。
   - 角色核对目标标量、受影响的备用开场白或内嵌世界书条目的完整数组，忽略无关统计。内嵌条目按唯一 ID 重新定位，精简镜像与自身快照比较。回执后重读确认目标值且本地未变才同步。
@@ -178,8 +180,9 @@
 
 - **风险**　写入和读取的格式不一致会使旧阶段失效。裁剪或删除 Swipe 时还可能误删撤回保护、错配分支。
 - **迁移**　`migrateChatDiffMetadata` 要求旧 `hasAiTrace`/`finalSource` 记录含原文和 Program 文本。有 AI 轨迹时还需 `finalSource === "program"` 和 AI 文本。不兼容的阶段记录会被删除。旧 `__blai_is_reverted` 独立迁移，保护范围仍跨 Swipe（C-07）。
-- **禁止**　绕过 `diff/messageMeta.js` 改字段。变更时同步核对校验、读写、迁移、裁剪和 Swipe 重编号。派生 HTML 只能放 `renderCache.js` 的弱引用内存缓存，不得另存正文；阶段实际变更、裁剪、清空、迁移和 Swipe 重编号同步失效。
-- **回归**　`tests/unchanged-targets.mjs` 覆盖分支标记、撤回与裁剪，`tests/diff-render-cache.mjs` 和 `tests/diff-modal-cache-integration.mjs` 覆盖缓存签名、容量、迁移逐条失效和 Worker 返回后输入复核。迁移时按消息判断内容是否改变，整段聊天的变更标记只用于汇总。`tests/finalization.mjs` 核对裁剪后的分支撤回标记随 Swipe 重编号，旧版消息级保护跨分支生效，主动重新净化以当前正文为源。剩余场景见[缺测区](testing.md#已知缺测区)。
+- **失效**　按[硬边界](architecture.md#硬边界)第 4 条维护字段。写入、裁剪、清空、迁移或 Swipe 重编号时清除对应消息的渲染缓存（C-29）。迁移逐条判断，整段聊天的变更标志只用于汇总。
+- **删除 Swipe**　同一事件源只绑定一次（P-19）。删除后分支与撤回标记一起前移，不能重复重排。删除活动 AI 目标所在或更早的分支时取消旧任务。
+- **回归**　索引中的用例覆盖撤回、裁剪、迁移和重排。查看器异步复核见 C-29，真实时序见[缺测区](testing.md#已知缺测区)。
 
 ## P-16 以“恢复上游完整功能”为由复活已删除模块
 
@@ -210,10 +213,10 @@
 ## P-19 顶层事件绑定与原生对话框的遗留问题
 
 - **风险**　多个模块在 `document` 上绑定事件，`.off(event, selector)` 可能解除其他扩展的绑定。规则、预设和 AI 设置仍有原生对话框，在移动端或无头环境下难以控制。
-- **当前防护**　启动重试时，`bindHostLifecycleEvents` 对同一事件源只注册一次，否则一次删除可能再次移除刚刚前移的 Swipe 历史。新弹窗使用 `ui/modal.js`，切换供应商清除已填连接、API 预设的同名覆盖、放弃改动后切换、删除以及自动预设绑定等操作共用 `ui/notifications.js` 的 `showRiskConfirmModal` 队列。确定、取消、Esc 或背景点击只回答当前问题。程序关闭或重建界面时通过 `onDispose` 取消所有等待中的确认，避免一次点击批准多项操作。
+- **当前防护**　`bindHostLifecycleEvents` 用 `WeakSet` 防止重试启动时重复注册（P-15）。新弹窗使用 `ui/modal.js`，切换供应商清除已填连接、API 预设的同名覆盖、放弃改动后切换、删除以及自动预设绑定等操作共用 `ui/notifications.js` 的 `showRiskConfirmModal` 队列。确定、取消、Esc 或背景点击只回答当前问题。程序关闭或重建界面时通过 `onDispose` 取消所有等待中的确认，避免一次点击批准多项操作。
 - **快捷键**　两宿主的聊天快捷键在 `document` 冒泡阶段处理。主窗口和弹窗只在打开期间捕获冲突键，保留原生输入、选区和插件局部按键。组合输入中的 Enter 和 Esc 不提交或退出。宿主原生对话框优先，导览优先于底层工作区，楼层数滑块自行处理 Esc。
 - **移动端返回**　Luker 安卓和鸿蒙客户端先处理全屏及网页历史。交给网页后，宿主可能直接关闭聊天，不一定派发 Esc。`bindLukerBackHandler` 只在有原回调时接入。最后一层关闭或重置时恢复原回调，若已有其他扩展接管则仅停用本层并透传。不改网页历史。
-- **回归**　`tests/event-bindings.mjs` 重复调用 `bindEvents`，核对单次点击的设置保存和单次删除后的 Swipe 历史，并触发提示词保存、规则集导入和楼层数键盘操作，核对主窗口关闭后范围标签草稿已清空。`tests/guided-tour.mjs` 模拟导览与弹窗的 Escape 监听。`tests/ui-flows.mjs` 验证确认顺序、关闭清理、焦点与宿主快捷键隔离。真实传播顺序和命名空间冲突仍缺测。
+- **回归**　`event-bindings` 验证重绑后单次处理、快捷键和草稿清理。`guided-tour`、`ui-flows` 验证 Escape、确认队列、焦点和快捷键隔离。真实传播顺序与命名空间冲突仍缺测。
 - **禁止**　未核实选择器冲突范围就批量改绑，或新增裸 `confirm`/`prompt`。
 - **剩余风险**：已知技术债，暂缓处理。
 
