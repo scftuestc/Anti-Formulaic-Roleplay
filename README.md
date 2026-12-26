@@ -114,11 +114,11 @@ Luker 无需酒馆助手；SillyTavern 通常需要先启用酒馆助手（Taver
 
 ## 来源与署名
 
-本项目基于 Veridis 的 [Veridis Rewrite](https://github.com/The-Veridis-Lion/Veridis-Rewrite) 修改，原作者为 Veridis。修改与再发布请遵守下方许可。
+本项目基于 Veridis 的 [Veridis Rewrite](https://github.com/The-Veridis-Lion/Veridis-Rewrite) 修改，原作者为 Veridis。原项目讨论区：[Discord](https://discord.com/channels/1134557553011998840/1488671923776000020)。修改与再发布请遵守下方许可。
 
 ## 许可与版权
 
-本插件允许在**修改后**进行非商业性质的二次发布，但必须遵守以下规则：
+本插件允许在**修改后**进行非商业性质的二次发布。完整条款见 [LICENSE](LICENSE)，以该文件为准；概要如下：
 
 - **禁止任何商业使用**：不得以任何形式将本插件、本插件的修改版或其代码用于直接或间接商业获利，包括但不限于出售、付费分发、付费下载、订阅服务、商业产品捆绑、收费整合、商业推广或其他盈利性用途。
 - **禁止直接二传本体**：未经修改的原版插件不得原样转载、搬运、镜像、重新打包或二次发布。
