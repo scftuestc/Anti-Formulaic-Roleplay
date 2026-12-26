@@ -152,7 +152,7 @@ export function migrateChatDiffMetadata(chat, chatMetadata) {
     let changed = false;
     for (const msg of Array.isArray(chat) ? chat : []) {
         if (!isRecord(msg)) continue;
-        const messageChangedBefore = changed;
+        let messageChanged = false;
         const container = msg[branchMetaKey];
         if (isRecord(container)) {
             for (const [key, entry] of Object.entries(container)) {
@@ -170,11 +170,11 @@ export function migrateChatDiffMetadata(chat, chatMetadata) {
                         reverted: false,
                     };
                 } else delete container[key];
-                changed = true;
+                messageChanged = true;
             }
             if (Object.keys(container).length === 0) {
                 delete msg[branchMetaKey];
-                changed = true;
+                messageChanged = true;
             }
         }
         // The legacy gate applied to the message, across all Swipes, until recleanse.
@@ -182,7 +182,7 @@ export function migrateChatDiffMetadata(chat, chatMetadata) {
         if (msg.__blai_is_reverted === true) {
             if (!isRecord(msg[branchMetaKey])) msg[branchMetaKey] = {};
             msg[branchMetaKey][messageProtectionKey] = { reverted: true };
-            changed = true;
+            messageChanged = true;
         }
         for (const key of [
             '__blai_is_reverted', '__blai_original_mes', '__blai_diff_source_signature',
@@ -191,9 +191,12 @@ export function migrateChatDiffMetadata(chat, chatMetadata) {
         ]) {
             if (!Object.hasOwn(msg, key)) continue;
             delete msg[key];
+            messageChanged = true;
+        }
+        if (messageChanged) {
+            clearDiffRenderCache(msg);
             changed = true;
         }
-        if (changed !== messageChangedBefore) clearDiffRenderCache(msg);
     }
     const cacheKey = `${extensionName}_diff_state_v3`;
     if (isRecord(chatMetadata) && Object.hasOwn(chatMetadata, cacheKey)) {

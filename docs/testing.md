@@ -35,7 +35,7 @@ node --test tests/persistence.mjs
 | [diff-display-blocks.mjs](../tests/diff-display-blocks.mjs) | 逐句/段落显示切块、引号、首尾及纯换行增删的原始坐标、三档渲染与输入不变性 |
 | [diff-search-viewer.mjs](../tests/diff-search-viewer.mjs) | 正文搜索、仅匹配、命中与改写项定位、默认仅匹配时清空及纯空格查询、退出清理、源文本与坐标不变 |
 | [diff-source-filter.mjs](../tests/diff-source-filter.mjs) | 手改阶段派生、来源集合归一、空筛选、不可变输入和手改来源标注 |
-| [diff-render-cache.mjs](../tests/diff-render-cache.mjs) | 渲染缓存的消息/分支/模式隔离、完整输入签名、容量与阶段变更失效 |
+| [diff-render-cache.mjs](../tests/diff-render-cache.mjs) | 渲染缓存的消息/分支/模式隔离、完整输入签名、容量与阶段变更失效、旧阶段迁移逐条清缓存、重复迁移不清缓存 |
 | [diff-modal-cache-integration.mjs](../tests/diff-modal-cache-integration.mjs) | 真实 Difference 查看器复用缓存、Worker 返回后输入/显示模式变化时丢弃旧结果、逐句/片段/全文直选与当前模式幂等、常驻来源筛选的缓存隔离、计数去重、手改与空筛选共存、手改点击隔离及程序规则候选、会话清理 |
 | [diff-related-rules.mjs](../tests/diff-related-rules.mjs) | 相关规则评分、简易规则管道字面量 |
 | [unchanged-targets.mjs](../tests/unchanged-targets.mjs) | `aiUnchanged` 区间、琥珀标记、重载/撤回/裁剪 |
@@ -140,7 +140,7 @@ node --test tests/persistence.mjs
 6. **角色卡写入**　真实宿主代理对象与服务端写入竞态。
 7. **后台比较**　模拟 Worker 已覆盖审查编辑，浏览器加载、消息传递和 Difference 渲染取消仍需实测。
 8. **终稿与保存**　自动测试只统计插件发起的保存。宿主存盘、第三方监听器、切换分支与关闭页面的相对时序需实测。
-9. **Diff 元数据**　缺少旧阶段迁移、跨 Swipe 撤回保护、裁剪后保留撤回标记及主动重新净化的专项回归。
+9. **Diff 元数据**　缺少旧 AI 阶段的完整迁移矩阵、跨 Swipe 撤回保护、裁剪后保留撤回标记及主动重新净化的专项回归。
 10. **事件绑定**：顶层 `.off(event, selector)` 重复绑定的幂等性、与其他扩展的选择器冲突和真实传播顺序。
 11. **宿主集成**　输入表单重建后的真实布局、快捷回复共存、事件顺序和旧脚本清理全流程。
 12. **诊断隐私**　真实浏览器升级、清空后的存储、控制台、复制和移动端下载。
