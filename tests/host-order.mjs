@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { beforeEach, test } from 'node:test';
 import { setImmediate as settle } from 'node:timers/promises';
 import { installGlobals } from './helpers/globals.mjs';
 import { cleanseMessageDataAtIndex, performIncrementalCleanse } from '../src/chat/cleanse.js';
@@ -15,8 +15,9 @@ import { installDocumentStub, installFakeHost, installHostEvents, installTavernH
 const original = '他极其认真地检查桌面。';
 const cleaned = '他严肃认真地检查桌面。';
 
+beforeEach(t => t.after(installDocumentStub()));
+
 function setup(message, options = {}) {
-    installDocumentStub();
     const settings = makeSettings({
         rules: [{
             name: 'Fixture',

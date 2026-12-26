@@ -1,13 +1,20 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
-import { initAppContext } from '../src/host/appContext.js';
+import { after, beforeEach, test } from 'node:test';
+import { getAppContext, initAppContext } from '../src/host/appContext.js';
 import { generationLifecycle } from '../src/host/generationLifecycle.js';
 import { refreshMessageDisplay } from '../src/chat/display.js';
+import { installGlobals } from './helpers/globals.mjs';
 import { installDocumentStub, installFakeHost } from './helpers/host.mjs';
 
 // LoreFrame's presence check is cached per module instance; enable it once so
 // MESSAGE_UPDATED cases are exercised without depending on real DOM globals.
-globalThis['online-content-floating-window'] = true;
+after(installGlobals({ 'online-content-floating-window': true }));
+
+beforeEach(t => {
+    const previous = { ...getAppContext() };
+    t.after(() => initAppContext(previous));
+    t.after(installDocumentStub());
+});
 
 const boundaries = [
     'none', 'chat', 'chat-id', 'message', 'swipe', 'unmaterialized',
@@ -19,7 +26,6 @@ for (const scheduler of ['raf', 'timeout']) {
         for (const boundary of boundaries) {
             test(`${scheduler} ${event}: deferred notification ${boundary}`, async () => {
                 generationLifecycle.cancelActive();
-                installDocumentStub();
                 const frames = [];
                 const emitted = [];
                 const msg = {
@@ -89,7 +95,7 @@ for (const scheduler of ['raf', 'timeout']) {
     }
 }
 
-test('atomic display releases the snapshot before projecting the Difference button', async () => {
+test('atomic display releases the snapshot before projecting the Difference button', async t => {
     const msg = { is_user: false, mes: 'answer', swipe_id: 0, swipes: ['answer'] };
     const messageNode = {
         nodeType: 1,
@@ -121,27 +127,21 @@ test('atomic display releases the snapshot before projecting the Difference butt
     host.updateMessageBlock = () => {};
     const order = [];
     const frames = [];
-    globalThis.requestAnimationFrame = fn => frames.push(fn);
-    try {
-        refreshMessageDisplay(0, {
-            atomicSwap: { release() { order.push('release'); messageNode.attributes.mesid = '0'; } },
-        });
-        await new Promise(resolve => setImmediate(resolve));
-        assert.equal(frames.length, 1);
-        messageNode.attributes.mesid = 'hidden';
-        frames.shift()();
-        assert.deepEqual(order, ['release']);
-        assert.equal(buttonArea.children.length, 1);
-    } finally {
-        delete globalThis.requestAnimationFrame;
-    }
+    t.after(installGlobals({ requestAnimationFrame: fn => frames.push(fn) }));
+    refreshMessageDisplay(0, {
+        atomicSwap: { release() { order.push('release'); messageNode.attributes.mesid = '0'; } },
+    });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(frames.length, 1);
+    messageNode.attributes.mesid = 'hidden';
+    frames.shift()();
+    assert.deepEqual(order, ['release']);
+    assert.equal(buttonArea.children.length, 1);
 });
 
 test('a rejected user render notification releases the display once after the listener settles', async (t) => {
-    installDocumentStub();
     const frames = [];
-    globalThis.requestAnimationFrame = fn => frames.push(fn);
-    t.after(() => { delete globalThis.requestAnimationFrame; });
+    t.after(installGlobals({ requestAnimationFrame: fn => frames.push(fn) }));
     const emitted = [];
     const host = {
         chat: [{ is_user: true, mes: 'fixture' }], chatId: 'one',

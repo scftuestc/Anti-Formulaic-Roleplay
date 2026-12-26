@@ -27,7 +27,7 @@ import { installProgressToasts, installReply, setupFinalization, startScheduledR
 import { installHostEvents, installTavernHelper, makeAssistantMessage } from './helpers/host.mjs';
 
 function setupReceipt(t) {
-    const h = setupFinalization();
+    const h = setupFinalization(t);
     document.querySelectorAll = () => [];
     h.msg.swipe_id = 0;
     h.msg.swipes = [h.msg.mes];
@@ -286,7 +286,7 @@ test('terminating a scheduled task after its receipt returns the final to Progra
 });
 
 test('failed deferred apply releases final ownership to the normal cleanse', async (t) => {
-    const h = setupFinalization();
+    const h = setupFinalization(t);
     installReply(t);
     await startScheduledRewrite(t, h.payload);
     assert.equal(generationLifecycle.getSession(h.generationId)?.requestState, 'succeeded');
@@ -295,7 +295,7 @@ test('failed deferred apply releases final ownership to the normal cleanse', asy
 });
 
 test('a deferred commit with an unchanged target keeps final ownership and the annotation', async (t) => {
-    const h = setupFinalization({ text: '甲极其认真。\n乙极其专注。' });
+    const h = setupFinalization(t, { text: '甲极其认真。\n乙极其专注。' });
     const original = h.msg.mes;
     t.after(installTavernHelper(async () => '{"hit-1":"甲认真。","hit-2":"乙极其专注。"}'));
     await startScheduledRewrite(t, h.payload);
@@ -308,7 +308,7 @@ test('a deferred commit with an unchanged target keeps final ownership and the a
 });
 
 test('a failed early request waits for the final source before applying Program fallback', async (t) => {
-    const h = setupFinalization();
+    const h = setupFinalization(t);
     const original = h.msg.mes;
     t.after(installTavernHelper(async () => 'invalid json'));
     await startScheduledRewrite(t, h.payload);
@@ -320,8 +320,8 @@ test('a failed early request waits for the final source before applying Program 
     assert.equal(h.msg.mes, '他认真认真地检查桌面。追加。');
 });
 
-test('fallback that cannot apply does not claim the final commit', () => {
-    const h = setupFinalization({
+test('fallback that cannot apply does not claim the final commit', t => {
+    const h = setupFinalization(t, {
         ai: { apiKey: '' },
         extra: [makeAssistantMessage('后面的消息。')],
     });
@@ -329,7 +329,7 @@ test('fallback that cannot apply does not claim the final commit', () => {
 });
 
 test('automatic targets become stale after a user edit', (t) => {
-    const h = setupFinalization();
+    const h = setupFinalization(t);
     t.after(installTavernHelper(async () => '{}'));
     const taskCheck = buildAiRewriteTaskCheck(h.payload);
     const task = taskCheck.task;
@@ -341,7 +341,7 @@ test('automatic targets become stale after a user edit', (t) => {
 });
 
 test('a frozen automatic target follows the message reference and original Swipe until reset', (t) => {
-    const h = setupFinalization();
+    const h = setupFinalization(t);
     installReply(t);
     h.msg.swipes = [h.msg.mes, h.msg.mes];
     h.msg.swipe_id = 0;

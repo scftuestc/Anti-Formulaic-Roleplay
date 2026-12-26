@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync, readdirSync } from 'node:fs';
+import { installGlobals } from './helpers/globals.mjs';
 import { initAppContext } from '../src/host/appContext.js';
 import { extensionName } from '../src/settings/defaults.js';
 import { normalizeUiFontScale, bindUiFontScaleEvents } from '../src/ui/fontScale.js';
@@ -11,14 +12,14 @@ test('font scale defaults, rounds and clamps unsupported stored values', () => {
     }
 });
 
-test('UI and diff sizes save independently and missing diff preference starts at standard', () => {
+test('UI and diff sizes save independently and missing diff preference starts at standard', t => {
     let saves = 0;
     const style = new Map();
     const select = { value: '1' }, diffSelect = { value: '1' };
-    globalThis.document = {
+    t.after(installGlobals({ document: {
         documentElement: { style: { setProperty: (key, value) => style.set(key, value) } },
         getElementById: id => id === 'blai-ui-font-scale' ? select : diffSelect,
-    };
+    } }));
     const settings = { rules: [{ enabled: true }], aiRewrite: { temperature: 0.95, promptTemplate: 'Keep' }, presets: { mine: { rules: [] } }, uiFontScale: 1.3 };
     initAppContext({ extension_settings: { [extensionName]: settings }, saveSettingsDebounced: () => saves++ });
     const before = structuredClone(settings);
@@ -37,12 +38,12 @@ test('UI and diff sizes save independently and missing diff preference starts at
     assert.deepEqual(settings, { ...before, uiFontScale: 1.6, diffFontScale: 1.2 });
 });
 
-test('missing controls still initialize both CSS preferences safely', () => {
+test('missing controls still initialize both CSS preferences safely', t => {
     const style = new Map();
-    globalThis.document = {
+    t.after(installGlobals({ document: {
         documentElement: { style: { setProperty: (key, value) => style.set(key, value) } },
         getElementById: () => null,
-    };
+    } }));
     initAppContext({ extension_settings: { [extensionName]: { uiFontScale: 'invalid', diffFontScale: Infinity } }, saveSettingsDebounced() {} });
     bindUiFontScaleEvents();
     assert.equal(style.get('--blai-ui-font-scale'), '1');

@@ -1,6 +1,6 @@
 # 测试与验收手册
 
-> 类型：手册 | 状态：current | 最后核对：2026-12-26 | 适用：本文所在分支
+> 类型：手册 | 状态：current | 最后核对：2026-12-27 | 适用：本文所在分支
 
 按 [architecture 的修改导航](architecture.md#修改导航)定位任务要跑的测试；完整 C-xx 契约到回归测试的映射集中在该文档的契约表，本页不重复。
 
@@ -13,6 +13,12 @@ node --test tests/*.mjs
 
 # 单个文件
 node --test tests/persistence.mjs
+
+# 单独运行一个用例，检查是否依赖前序用例
+node --test --test-name-pattern="Difference display mode" tests/diff-modal-cache-integration.mjs
+
+# 本地 Node 支持随机排序时，可用固定种子复现顺序问题
+node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.mjs
 ```
 
 - 使用 Node 内置 `node:test` 和 `node:assert/strict`。
@@ -53,7 +59,7 @@ node --test tests/persistence.mjs
 | [finalization.mjs](../tests/finalization.mjs) | 终稿归属与延迟回退、编辑和过期保护、手动任务隔离、目标消失时单次提交、删除 Swipe 后的取消与 Diff 重排 |
 | [finalization-requests.mjs](../tests/finalization-requests.mjs) | 调度前与在途取消、编辑后禁止回退、分组重试、格式错误回退及原样响应日志 |
 | [finalization-progress.mjs](../tests/finalization-progress.mjs) | 多规则及重叠目标计数、关闭与终止分离、旧通知失效、Luker 最小化与重试、传统 toastr 布局 |
-| [streaming-final-text.mjs](../tests/streaming-final-text.mjs) | 同帧合并与过期帧、XML 提前调度、AI 预览不落终稿、关闭自动改写、Luker 续写仅保存一次 |
+| [streaming-final-text.mjs](../tests/streaming-final-text.mjs) | 同帧合并与过期帧、延迟刷新 Diff 按钮时合并重复请求、XML 提前调度、AI 预览不落终稿、关闭自动改写、Luker 续写仅保存一次 |
 | [manual-rebase.mjs](../tests/manual-rebase.mjs) | 手动改写、编辑后 rebase、取消/过期、空正文、三种 Swipe 形态 |
 
 ### 传输、参数、隐私与日志
@@ -118,7 +124,7 @@ node --test tests/persistence.mjs
 | [boot-guard.mjs](../tests/boot-guard.mjs) | 启动失败重试、并发与重复启动拦截、迁移独立导入、启动时不清理旧脚本 |
 | [ai-prompt.mjs](../tests/ai-prompt.mjs) | 事实保护与局部改写优先级、命中位置去重与重叠、重试目标隔离、长片段与转义、普通与多条目输出约束、占位符字面量、示例 ID 和多条目绑定、协议 9 和 10 基础版与附加约束版分别迁移、自定义保留 |
 | [removed-features.mjs](../tests/removed-features.mjs) | 单一诊断入口、无版本检查/反馈、已删除模块保持不存在 |
-| [display-notification-identity.mjs](../tests/display-notification-identity.mjs) | 延迟显示通知复核聊天、消息、Swipe、正文及生成身份，异步失败后只释放一次 |
+| [display-notification-identity.mjs](../tests/display-notification-identity.mjs) | 延迟显示通知复核聊天、消息、Swipe、正文及生成身份，释放快照后再挂载 Diff 按钮，异步失败后只释放一次 |
 | [composer-button.mjs](../tests/composer-button.mjs) | 双宿主原生按钮、表单延迟挂载与外层容器重建、重复节点与卸载、最近助手消息选择、助手延迟就绪后的手动改写、挂载失败保护、旧脚本清理后刷新与切换开关 |
 | [legacy-maintenance.mjs](../tests/legacy-maintenance.mjs) | 确认与取消、历史模板与停用副本、嵌套文件夹、同 ID 修改保护、并发编辑、写后重读、部分失败与无法核实、设置页绑定 |
 | [diff-button-live.mjs](../tests/diff-button-live.mjs) | 聊天输入框与组合输入保护、光标选区、DOM 重建和按钮投影、单条窗口下占位回复不挤掉上一条入口和记录、保留其他 Swipe、AI 定位不回退、Swipe 显隐与定位、生成结束/停止重投、键盘访问、渲染不改正文、编辑后清缓存 |
@@ -159,7 +165,8 @@ node --test tests/persistence.mjs
 - 用 [globals.mjs](../tests/helpers/globals.mjs) 的 `t.after(installGlobals(values))` 安装临时全局变量，或用 `await withGlobals(values, run)` 限定到单个操作。`undefined` 表示临时删除，恢复时使用原属性描述符，不触发 getter。
 - [async.mjs](../tests/helpers/async.mjs) 的 `deferred()` 控制完成时机，`waitFor` 等待外部状态，默认 500 毫秒超时并附最近改写阶段。
 - 验证定时触发和取消时优先使用 `t.mock.timers`，生产逻辑读取 `Date.now()` 时同步模拟 `Date`。推进时钟后按需等待 Promise 回调完成，避免在冻结的计时器上调用 `waitFor`。
-- [finalization.mjs](../tests/helpers/finalization.mjs) 提供生成会话、助手回复和进度提示。`startScheduledRewrite` 用模拟时钟触发零延迟任务。
+- 用例需要宿主设置或 DOM 时自行初始化，在恢复 DOM 前执行完待处理的显示回调。切换宿主时一次安装目标环境，同一用例模拟多次请求时复用一个 mock，避免重复覆盖同一全局属性后恢复到中间状态。
+- [finalization.mjs](../tests/helpers/finalization.mjs) 的 `setupFinalization(t, options)` 建立生成会话并登记 DOM 清理。`startScheduledRewrite` 用模拟时钟触发零延迟任务。
 - Shujuku 回放测试通过 [shujuku.mjs](../tests/helpers/shujuku.mjs) 构造合成存档，各用例保留待验证的日志和版本变化。
 - 测试名描述可观察行为，同时断言结果与副作用。边界启发式须覆盖安全裁剪、证据不足时保留原文、幂等和源文本及偏移不变。
 - 改保存/分支时同时测试流式、非流式、string swipe、object swipe 和 pending slot。

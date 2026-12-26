@@ -4,6 +4,7 @@ import { parseAiResponse, parseAiRewriteResponseObject } from '../src/aiRewrite/
 import { clearAiCommunicationRecords, getAiCommunicationRecords, snapshotAiCommunicationRequest } from '../src/aiRewrite/communicationMonitor.js';
 import { requestAiRewrite } from '../src/aiRewrite/generation.js';
 import { installFakeHost, installTavernHelper, makeSettings } from './helpers/host.mjs';
+import { installGlobals } from './helpers/globals.mjs';
 import { clearAiRewriteDebugLog, getAiRewriteDebugDisplayText, getAiRewriteDebugLogText, getAiRewriteRuntimeLog, recordAiRewriteDebug } from '../src/aiRewrite/debug.js';
 import { performIncrementalCleanse } from '../src/chat/cleanse.js';
 import { extensionName } from '../src/settings/defaults.js';
@@ -52,19 +53,15 @@ test('runtime diagnostics redact previews and base URLs', () => {
 
 test('invalid JSON and unknown IDs never echo provider text into errors or stored diagnostics', async (t) => {
     installFakeHost();
-    const previous = globalThis.localStorage;
     const writes = [];
-    globalThis.localStorage = {
+    const restore = installGlobals({ localStorage: {
         getItem: () => JSON.stringify([{ stage: 'parse-failed', details: { error: 'markerPrivate' } }]),
         removeItem() {},
         setItem(key, value) { writes.push(value); },
-    };
+    } });
     clearAiRewriteDebugLog();
-    t.after(() => {
-        clearAiRewriteDebugLog();
-        if (previous === undefined) delete globalThis.localStorage;
-        else globalThis.localStorage = previous;
-    });
+    t.after(clearAiRewriteDebugLog);
+    t.after(restore);
     for (const raw of ['{"id":markerPrivate}', '{"markerPrivate":"x"}']) {
         assert.throws(() => parseAiResponse(raw, new Map([['id', {}]])), error => {
             assert.equal(error.name, 'AiRewriteResponseFormatError');
@@ -104,21 +101,19 @@ test('communication snapshots keep prompt text but omit native and nested creden
 
 test('legacy request failures are sanitized before display, copy, storage, DOM and runtime exposure', async t => {
     installFakeHost();
-    const previous = { localStorage: globalThis.localStorage, document: globalThis.document };
     const store = new Map();
     const writes = [];
     const exposed = [];
-    globalThis.localStorage = {
+    const localStorage = {
         getItem: key => store.get(key),
         setItem(key, value) { writes.push(value); store.set(key, value); },
         removeItem: key => store.delete(key),
     };
-    globalThis.document = { documentElement: { setAttribute: (_, value) => exposed.push(value) } };
+    const document = { documentElement: { setAttribute: (_, value) => exposed.push(value) } };
+    const restore = installGlobals({ localStorage, document });
     clearAiRewriteDebugLog();
-    t.after(() => {
-        clearAiRewriteDebugLog();
-        Object.assign(globalThis, previous);
-    });
+    t.after(clearAiRewriteDebugLog);
+    t.after(restore);
     const stages = ['request-error', 'retry', 'run-error', 'boundary-repair-failed', 'fetch-failure',
         'fetch-failure-ignored', 'schedule-callback-failed', 'manual-run-failed', 'run-cancelled'];
     const events = stages.map(stage => ({

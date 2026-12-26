@@ -10,7 +10,7 @@ import { installProgressToasts, installReply, setupFinalization, startScheduledR
 import { installTavernHelper } from './helpers/host.mjs';
 
 test('live progress counts targets hit by multiple subrules without including source or rule text', t => {
-    const { msg } = setupFinalization();
+    const { msg } = setupFinalization(t);
     const toasts = installProgressToasts(t, { luker: true });
     const match = (subRuleIndex, relativeStart) => ({
         ruleIndex: 0, subRuleIndex, relativeStart, matchedText: 'private', aiPromptTemplate: 'instruction',
@@ -29,7 +29,7 @@ test('live progress counts targets hit by multiple subrules without including so
 });
 
 test('Luker progress stays inside the full card and updates without replacing a minimized toast', t => {
-    const { msg } = setupFinalization();
+    const { msg } = setupFinalization(t);
     const task = { automatic: true, generationId: 'fixture', messageRef: msg, items: [1, 2] };
     const toasts = installProgressToasts(t, { luker: true });
     const terminate = t.mock.fn();
@@ -59,7 +59,7 @@ test('Luker progress stays inside the full card and updates without replacing a 
 });
 
 test('Luker replaces detached cards and ignores old controls after the generation changes', t => {
-    const { msg } = setupFinalization();
+    const { msg } = setupFinalization(t);
     const first = { automatic: true, generationId: 'first', messageRef: msg };
     const next = { ...first, generationId: 'next' };
     const toasts = installProgressToasts(t, { luker: true });
@@ -79,7 +79,7 @@ test('Luker replaces detached cards and ignores old controls after the generatio
 });
 
 test('Luker close hides only the active task, and ordinary notifications keep native layout', t => {
-    const { msg } = setupFinalization();
+    const { msg } = setupFinalization(t);
     const task = { messageRef: msg };
     const toasts = installProgressToasts(t, { luker: true });
     const terminate = t.mock.fn();
@@ -95,7 +95,7 @@ test('Luker close hides only the active task, and ordinary notifications keep na
 });
 
 test('terminating a deferred response discards it before the host finalizes', async (t) => {
-    const h = setupFinalization();
+    const h = setupFinalization(t);
     const original = h.msg.mes;
     const toasts = installProgressToasts(t);
     const counter = installReply(t);
@@ -112,7 +112,7 @@ test('terminating a deferred response discards it before the host finalizes', as
 });
 
 test('dismissing progress keeps both requests running without reopening the toast', async (t) => {
-    const h = setupFinalization({ text: '甲极其认真。\n乙极其专注。', ai: { maxItemsPerRequest: 1 } });
+    const h = setupFinalization(t, { text: '甲极其认真。\n乙极其专注。', ai: { maxItemsPerRequest: 1 } });
     const toasts = installProgressToasts(t);
     let calls = 0;
     t.after(installTavernHelper(async () => {
@@ -128,7 +128,7 @@ test('dismissing progress keeps both requests running without reopening the toas
 });
 
 test('only the current progress toast can stop the active group', async (t) => {
-    const h = setupFinalization({ text: '甲极其认真。\n乙极其专注。', ai: { maxItemsPerRequest: 1 } });
+    const h = setupFinalization(t, { text: '甲极其认真。\n乙极其专注。', ai: { maxItemsPerRequest: 1 } });
     const original = h.msg.mes;
     const toasts = installProgressToasts(t);
     const stops = [];

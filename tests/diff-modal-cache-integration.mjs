@@ -107,10 +107,12 @@ function installDiffViewer(t, WorkerOverride) {
         activeElement: null,
     };
     const restoreGlobals = installGlobals({ document: documentStub, window: { setTimeout, clearTimeout }, $, Worker: WorkerOverride, Element: FakeElement });
+    const previous = { ...getAppContext() };
     resetDiffRuntimeState();
     t.after(() => {
         resetDiffRuntimeState();
         resetModalState();
+        initAppContext(previous);
     });
     t.after(restoreGlobals);
     return { elements, handlers: delegated.handlers };
@@ -186,12 +188,7 @@ test('one replacement counts once per source with raw delete and insert offsets 
 test('Difference display mode is selected directly and an active mode does not compare again', async t => {
     const worker = installWorker(t);
     const viewer = installDiffViewer(t, worker.Worker);
-    const settings = getAppContext().extension_settings[extensionName];
-    settings.diffViewMode = 'snippet';
-    t.after(() => { settings.diffViewMode = 'snippet'; });
-    const msg = { is_user: false, mes: 'new', swipe_id: 0, swipes: ['new'], extra: {} };
-    writeMessageDiffProgram(msg, getMessageDiffBranchKey(msg), 'old', 'new');
-    initAppContext({ chat: [msg], extension_settings: { [extensionName]: settings }, saveSettingsDebounced() {} });
+    const msg = installMessage();
     bindDiffEvents();
     diffRuntimeState.currentMessage = msg;
     const selectMode = viewer.handlers.get('[data-blai-diff-mode]');

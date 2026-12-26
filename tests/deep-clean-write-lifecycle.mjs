@@ -317,21 +317,20 @@ test('safe diagnostics count one failure per chat unit and distinguish conflicts
     const second = { ...chatChange, locator: { ...chatChange.locator, messageIndex: 2 } };
     const host = await setupDirectApply(t, [chatChange, second]);
     const readStored = captureDiagnostics(t);
-    const fetch = fakeFetch([]);
-    t.mock.method(globalThis, 'fetch', fetch);
+    const fetch = t.mock.method(globalThis, 'fetch', fakeFetch([]));
     await assert.rejects(runDeepCleanProgramProcessing(), /direct apply failed/);
     const { summary } = getDeepCleanDiagnosticSlots().latestFailure;
     assert.equal(summary.failedItemCount, 2);
     assert.equal(summary.failedUnitCount, 1);
     assert.deepEqual(summary.writeFailureCounts, { target_missing: 1 });
-    assert.equal(fetch.calls.length, 0);
+    assert.equal(fetch.mock.callCount(), 0);
     assert.equal(host.chat[0].mes, 'old text');
 
     for (const [reason, setup] of [
         ['missing_integrity', live => { delete live.chatMetadata.integrity; }],
         ['conflict', live => { live.chat[0].mes = 'private edit'; }],
-        ['http_409', () => t.mock.method(globalThis, 'fetch', fakeFetch([new Response('private', { status: 409 })]))],
-        ['write_error', () => t.mock.method(globalThis, 'fetch', async () => { throw new Error('private'); })],
+        ['http_409', () => fetch.mock.mockImplementationOnce(fakeFetch([new Response('private', { status: 409 })]))],
+        ['write_error', () => fetch.mock.mockImplementationOnce(async () => { throw new Error('private'); })],
     ]) {
         setup(await setupDirectApply(t));
         await assert.rejects(runDeepCleanProgramProcessing(), /direct apply failed/);

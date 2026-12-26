@@ -14,7 +14,7 @@ function oldMeta(text) {
 function setupRetention(t, text, rules = []) {
     resetIncrementalChatSaveState();
     t.after(resetIncrementalChatSaveState);
-    installDocumentStub();
+    t.after(installDocumentStub());
     const chat = Array.from({ length: 4 }, (_, i) => makeAssistantMessage(`旧消息 ${i}`));
     chat[0].__blai_diff_branch_meta = oldMeta(chat[0].mes);
     const message = makeAssistantMessage(text);

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import { getAppContext, initAppContext } from '../src/host/appContext.js';
 import { bindDiagnosticsEvents } from '../src/diagnostics/events.js';
 import { clearAiRewriteDebugLog, getAiRewriteDebugDisplayText, recordAiRewriteDebug } from '../src/diagnostics/runtimeLog.js';
@@ -12,7 +12,10 @@ import { installFakeHost, installTavernHelper } from './helpers/host.mjs';
 import { deferred } from './helpers/async.mjs';
 import { requestAiRewrite } from '../src/aiRewrite/generation.js';
 
-function setup(t) {
+const originalLuker = Object.getOwnPropertyDescriptor(globalThis, 'Luker');
+after(() => assert.deepEqual(Object.getOwnPropertyDescriptor(globalThis, 'Luker'), originalLuker));
+
+function setup(t, host = 'Luker') {
     installFakeHost();
     const { copyText, download, getExtensionVersion } = getAppContext();
     const files = [], copies = [], messages = [];
@@ -28,19 +31,21 @@ function setup(t) {
         remove() {}, attr() {}, append() {}, find() { return this; },
         text(value) { messages.push(value); return this; },
     };
-    t.after(installGlobals({
+    const restore = installGlobals({
         document: { querySelector: () => null }, window: { setTimeout() {} }, $: selector => {
             if (selector === '#blai-risk-confirm-text') return { text(value) { confirmations.push(value); } };
             if (selector === '#blai-risk-confirm-ok' || selector === '#blai-risk-confirm-cancel') {
                 return { on(_, handler) { handlers.set(selector, handler); } };
             }
             return stub;
-        }, Luker: { getContext() {} },
+        },
+        Luker: host === 'Luker' ? { getContext() {} } : undefined,
+        __veridisAiRewriteLog: undefined,
         localStorage: {
             getItem: key => store.get(key), setItem: (key, value) => store.set(key, value),
             removeItem: key => store.delete(key),
         },
-    }));
+    });
     initAppContext({
         copyText: value => copies.push(JSON.parse(value)),
         download: (text, name, type) => files.push({ data: JSON.parse(text), name, type }),
@@ -52,6 +57,7 @@ function setup(t) {
         clearAiCommunicationRecords('deep-clean');
         initAppContext({ copyText, download, getExtensionVersion });
     });
+    t.after(restore);
     clearAiRewriteDebugLog();
     bindDiagnosticsEvents();
     const click = (id, accept = true) => {
@@ -228,13 +234,12 @@ for (const status of [200, 429]) {
 
 for (const host of ['Luker', 'SillyTavern Web']) {
     test(host + ' AI context export keeps prompt and reply separate from settings, logs and storage', async t => {
-        const { files, copies, store, click } = setup(t);
+        const { files, copies, store, click } = setup(t, host);
         const prompt = 'fixture prompt\n第二行';
         const response = '{"id":"fixture reply"}';
         if (host === 'Luker') {
             t.mock.method(globalThis, 'fetch', async () => Response.json({ choices: [{ message: { content: response } }] }));
         } else {
-            t.after(installGlobals({ Luker: undefined }));
             t.after(installTavernHelper(async () => response));
         }
         await requestAiRewrite(prompt, {
@@ -351,8 +356,7 @@ test('Deep Clean context has its own log, view, download and clear revision', as
 });
 
 test('provider error text and unexpected helper payloads never become exported replies', async t => {
-    const { files, click } = setup(t);
-    t.after(installGlobals({ Luker: undefined }));
+    const { files, click } = setup(t, 'SillyTavern Web');
     let result = '  [API 错误] https://private.invalid/?key=private';
     t.after(installTavernHelper(async () => result));
     assert.equal(await requestAiRewrite('first', {}), result);

@@ -5,7 +5,7 @@ import { clearAiRewriteDebugLog, getAiRewriteRuntimeLog, getShareableRuntimeEven
 import { bindHostLifecycleEvents } from '../src/host/lifecycleEvents.js';
 import { clearPendingShujukuRewrite, markLatestMessageShujukuRewritePending } from '../src/shujuku/realtime.js';
 import { deferred } from './helpers/async.mjs';
-import { installChatChangeEvents, installDocumentStub, installFakeHost, makeSettings } from './helpers/host.mjs';
+import { installChatChangeEvents, installFakeHost, makeSettings } from './helpers/host.mjs';
 
 const programRule = {
     name: 'Fixture',
@@ -69,7 +69,6 @@ function appendFrameEntry(frame, targetIndex, rowId, value, revision) {
 function setup({ rows, message, updateRow }) {
     clearPendingShujukuRewrite();
     clearAiRewriteDebugLog();
-    installDocumentStub();
     const settings = makeSettings({
         shujukuAutoProgramRewriteEnabled: true,
         rules: [programRule],

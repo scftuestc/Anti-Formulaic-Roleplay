@@ -11,12 +11,11 @@ import { clearAiRewriteDebugLog, getAiRewriteRuntimeLog } from '../src/aiRewrite
 import { initAppContext } from '../src/host/appContext.js';
 import { getCurrentChatIdentity } from '../src/host/context.js';
 import { bindHostLifecycleEvents } from '../src/host/lifecycleEvents.js';
-import { installChatChangeEvents, installDocumentStub, installFakeHost } from './helpers/host.mjs';
+import { installChatChangeEvents, installFakeHost } from './helpers/host.mjs';
 
 beforeEach(() => {
     resetIncrementalChatSaveState();
     clearAiRewriteDebugLog();
-    installDocumentStub();
 });
 
 function saveEvents() {

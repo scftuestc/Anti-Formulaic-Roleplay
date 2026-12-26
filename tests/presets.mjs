@@ -1,20 +1,13 @@
 import assert from 'node:assert/strict';
 import { test, beforeEach, afterEach } from 'node:test';
-import { installFakeHost } from './helpers/host.mjs';
+import { installDocumentStub, installFakeHost } from './helpers/host.mjs';
+import { installGlobals } from './helpers/globals.mjs';
 import { defaultAiRewriteSettings, defaultSettings } from '../src/settings/defaults.js';
 import { migrateOldData } from '../src/settings/migration.js';
 import { buildImportedPresetEntry, buildPresetEntry, hasPresetAiRewriteChanges } from '../src/presets/model.js';
 import { isActiveAiApiPresetDirty, normalizeAiApiPresetEntry } from '../src/aiRewrite/apiPresets.js';
 import { applyCharacterPresetBinding, applyPresetByName } from '../src/presets/application.js';
 import { presetsRuntimeState } from '../src/presets/state.js';
-
-function installDocumentStub() {
-    globalThis.document = {
-        getElementById: () => null,
-        querySelector: () => null,
-        documentElement: { setAttribute() {} },
-    };
-}
 
 function installJQueryStub() {
     const chain = new Proxy({ length: 0 }, {
@@ -24,7 +17,7 @@ function installJQueryStub() {
             return () => chain;
         },
     });
-    globalThis.$ = () => chain;
+    return installGlobals({ $: () => chain, HTMLSelectElement: undefined });
 }
 
 function makeBindingFixture({ chatCompletion = false } = {}) {
@@ -54,15 +47,13 @@ function makeBindingFixture({ chatCompletion = false } = {}) {
     return { settings, savedRule, dirtyRule, boundRule };
 }
 
-beforeEach(() => {
-    installDocumentStub();
-    installJQueryStub();
+beforeEach(t => {
+    t.after(installDocumentStub());
+    t.after(installJQueryStub());
     presetsRuntimeState.lastPresetBindingSignature = '';
 });
 
 afterEach(() => {
-    delete globalThis.$;
-    delete globalThis.HTMLSelectElement;
     presetsRuntimeState.lastPresetBindingSignature = '';
 });
 

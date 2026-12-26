@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { setImmediate as settle } from 'node:timers/promises';
+import { installGlobals } from './globals.mjs';
 import { getCurrentChatIdentity } from '../../src/host/context.js';
 import { generationLifecycle } from '../../src/host/generationLifecycle.js';
 import { buildAiRewriteTaskCheck, resetAiRewriteRuntimeState, scheduleAiRewriteForMessage } from '../../src/aiRewrite/runtime.js';
@@ -12,10 +13,10 @@ import {
     resetHostGlobals,
 } from './host.mjs';
 
-export function setupFinalization({ text = '他极其认真地检查桌面。', ai = {}, extra = [] } = {}) {
+export function setupFinalization(t, { text = '他极其认真地检查桌面。', ai = {}, extra = [] } = {}) {
     resetAiRewriteRuntimeState();
     generationLifecycle.cancelActive('test-reset');
-    installDocumentStub();
+    t.after(installDocumentStub());
     resetHostGlobals();
     const settings = makeRewriteSettings([{
         enabled: true,
@@ -77,7 +78,7 @@ export function installProgressToasts(t, { luker = false } = {}) {
         remove() { this.removed = true; this.isConnected = false; },
     });
     document.createElement = element;
-    globalThis.toastr = {
+    const toastr = {
         info(text, caption, options) {
             const close = element();
             const toast = element();
@@ -98,10 +99,8 @@ export function installProgressToasts(t, { luker = false } = {}) {
             return { jquery: true, 0: toast };
         },
     };
-    t.after(() => {
-        resetAiRewriteRuntimeState();
-        delete globalThis.toastr;
-        delete document.createElement;
-    });
+    const restore = installGlobals({ toastr });
+    t.after(() => resetAiRewriteRuntimeState());
+    t.after(restore);
     return toasts;
 }

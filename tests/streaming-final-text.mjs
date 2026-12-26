@@ -12,6 +12,7 @@ import { handleStreamingToken } from '../src/host/streaming.js';
 import { streamingRuntimeState } from '../src/host/streamingState.js';
 import { markRegexDirty } from '../src/rules/state.js';
 import { defaultAiRewriteSettings } from '../src/settings/defaults.js';
+import { installGlobals } from './helpers/globals.mjs';
 import { installDocumentStub, installFakeHost, installHostEvents, installTavernHelper, makeAssistantMessage, makeSettings } from './helpers/host.mjs';
 
 test('Luker auto-continue suppresses intermediate finalization but not a deferred final or ordinary finish', async (t) => {
@@ -46,8 +47,8 @@ test('Luker auto-continue suppresses intermediate finalization but not a deferre
     }
 });
 
-test('final cleanup applies only program rules and never AI replacements', () => {
-    installDocumentStub();
+test('final cleanup applies only program rules and never AI replacements', t => {
+    t.after(installDocumentStub());
     const settings = makeSettings({
         rules: [{
             name: 'Fixture',
@@ -68,17 +69,18 @@ test('final cleanup applies only program rules and never AI replacements', () =>
 });
 
 function previewFixture(t, withFrames = true) {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
     const frames = new Map();
     const rendered = [];
     let nextFrame = 0;
-    if (withFrames) {
-        globalThis.requestAnimationFrame = callback => {
+    const restoreFrames = installGlobals({
+        requestAnimationFrame: withFrames ? callback => {
             frames.set(++nextFrame, callback);
             return nextFrame;
-        };
-        globalThis.cancelAnimationFrame = id => frames.delete(id);
-    }
-    installDocumentStub();
+        } : undefined,
+        cancelAnimationFrame: withFrames ? id => frames.delete(id) : undefined,
+    });
+    const restoreDocument = installDocumentStub();
     const surface = {};
     const node = { querySelector: selector => selector === '.mes_text' ? surface : null };
     document.getElementById = id => id === 'chat' ? { querySelector: () => node } : null;
@@ -111,15 +113,16 @@ function previewFixture(t, withFrames = true) {
     };
     markRegexDirty();
     t.after(() => {
-        delete globalThis.requestAnimationFrame;
-        delete globalThis.cancelAnimationFrame;
+        resetAiRewriteRuntimeState();
+        // Drain the shared Diff projection timer while this chat and DOM are still installed.
+        t.mock.timers.tick(100);
         initAppContext({ getStreamingProcessor: null });
         generationLifecycle.cancelActive('test');
         streamingRuntimeState.isStreamingGeneration = false;
         markRegexDirty();
-        installDocumentStub();
-        document.querySelectorAll = () => [];
     });
+    t.after(restoreFrames);
+    t.after(restoreDocument);
     function paint() {
         const pending = [...frames.values()];
         frames.clear();
@@ -152,10 +155,7 @@ test('Luker auto-continue replaces the processor and saves only the merged Progr
     chat[0] = { is_user: true, mes: 'start' };
     const msg = { ...makeAssistantMessage(''), swipe_id: 0, swipes: [''], swipe_info: [{}] };
     host.saveChat = async () => { saves.push(structuredClone(msg)); };
-    t.after(() => {
-        resetIncrementalChatSaveState();
-        resetAiRewriteRuntimeState();
-    });
+    t.after(resetIncrementalChatSaveState);
     bindHostLifecycleEvents();
 
     events.emit('GENERATION_STARTED', 'normal', {}, false);
@@ -204,6 +204,7 @@ test('Luker auto-continue replaces the processor and saves only the merged Progr
 
 test('stream previews coalesce on the latest full host text without delaying the host or changing chat', async t => {
     const { chat, processor, rendered, frames, paint } = previewHost(t);
+    const scan = t.mock.method(document, 'querySelectorAll');
     assert.equal(await processor.onProgressStreaming(0, 'ab'), 'ab');
     await processor.onProgressStreaming(0, 'ab aa');
     await processor.onProgressStreaming(0, '  ab aab!  ');
@@ -215,6 +216,9 @@ test('stream previews coalesce on the latest full host text without delaying the
     await processor.onProgressStreaming(0, 'ab aab! ab');
     paint();
     assert.deepEqual(rendered, ['X X?', 'X X? X']);
+    assert.equal(scan.mock.callCount(), 0);
+    t.mock.timers.tick(100);
+    assert.equal(scan.mock.callCount(), 1);
 });
 
 for (const [name, options] of [
@@ -227,10 +231,7 @@ for (const [name, options] of [
         settings.aiRewrite.autoTriggerEnabled = false;
         host.updateMessageBlock = t.mock.fn();
         initAppContext({ getStreamingProcessor: () => processor });
-        t.after(() => {
-            resetIncrementalChatSaveState();
-            resetAiRewriteRuntimeState();
-        });
+        t.after(resetIncrementalChatSaveState);
         bindHostLifecycleEvents();
         chat[0] = { is_user: true, mes: 'start' };
         events.emit('GENERATION_STARTED', 'normal', {}, false);
@@ -278,7 +279,6 @@ test('a final host callback cancels the pending preview before awaiting the host
 test('closing the AI scope schedules the request before the next visual frame', async t => {
     const { processor, settings, session, rendered } = previewHost(t);
     t.after(installTavernHelper(async () => '{}'));
-    t.after(() => resetAiRewriteRuntimeState('test'));
     settings.rules[0].subRules[1].targets = ['ready'];
     settings.aiRewrite = {
         ...structuredClone(defaultAiRewriteSettings), xmlScopeTag: 'story',

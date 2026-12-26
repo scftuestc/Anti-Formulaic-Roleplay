@@ -17,7 +17,7 @@ import { installTavernHelper } from './helpers/host.mjs';
 
 test('cancelling a scheduled automatic run prevents it from starting', async (t) => {
     t.mock.timers.enable({ apis: ['setTimeout'] });
-    const h = setupFinalization();
+    const h = setupFinalization(t);
     const counter = installReply(t);
     const task = buildAiRewriteTaskCheck(h.payload).task;
     assert.ok(task, 'fixture task should build');
@@ -33,7 +33,7 @@ test('cancelling a scheduled automatic run prevents it from starting', async (t)
 });
 
 async function startOwnedRequest(t) {
-    const h = setupFinalization({ ai: { timeoutMs: 1000 } });
+    const h = setupFinalization(t, { ai: { timeoutMs: 1000 } });
     clearAiRewriteDebugLog();
     const reply = deferred();
     const generate = t.mock.fn(() => reply.promise);
@@ -76,7 +76,7 @@ test('cancelling after a user edit does not apply the Program fallback', async (
 });
 
 test('a retry keeps accepted groups and commits both results together', async (t) => {
-    const h = setupFinalization({ text: '甲极其认真。\n乙极其专注。', ai: { maxItemsPerRequest: 1, maxRetries: 1 } });
+    const h = setupFinalization(t, { text: '甲极其认真。\n乙极其专注。', ai: { maxItemsPerRequest: 1, maxRetries: 1 } });
     const original = h.msg.mes;
     const calls = [];
     t.after(installTavernHelper(async (config) => {
@@ -92,7 +92,7 @@ test('a retry keeps accepted groups and commits both results together', async (t
 });
 
 test('an invalid response skips retries and applies the Program fallback once', async (t) => {
-    const h = setupFinalization({ ai: { maxRetries: 2 } });
+    const h = setupFinalization(t, { ai: { maxRetries: 2 } });
     clearAiRewriteDebugLog();
     let calls = 0;
     t.after(installTavernHelper(async () => {
@@ -118,7 +118,7 @@ test('an invalid response skips retries and applies the Program fallback once', 
 });
 
 test('a successful reply that echoes the original is marked unchanged in the write receipt', async t => {
-    const { msg } = setupFinalization();
+    const { msg } = setupFinalization(t);
     clearAiRewriteDebugLog();
     t.after(installTavernHelper(async () => JSON.stringify({ 'hit-1': msg.mes })));
     const result = await runAiRewriteForMessageNow(0, { manual: true });
