@@ -109,7 +109,7 @@ test('Luker patches only the selected world entry and caches the verified book w
         { op: 'test', path: '/entries/a~0~1b', value: book.entries['a~/b'] },
         { op: 'replace', path: '/entries/a~0~1b/content', value: 'new a' },
     ] });
-    assert.deepEqual(cache, [['fixture-book', saved]]);
+    assert.deepEqual(cache, [['fixture-book', saved, { before: book, changes: [change] }]]);
 });
 
 test('Luker rejects a world patch conflict without a full save and flags unverified writes', async t => {
