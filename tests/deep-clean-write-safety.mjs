@@ -7,6 +7,7 @@ import { applyPersonaUnit } from '../src/deepClean/apply/persona.js';
 import { DeepCleanPartialWriteError } from '../src/deepClean/apply/io.js';
 import { persistDeepCleanProposedBatch } from '../src/deepClean/apply/index.js';
 import { resetHostGlobals } from './helpers/host.mjs';
+import { deferred } from './helpers/async.mjs';
 import {
     bookItem, chatBranch, chatChange, fakeFetch, useLuker, worldBook, worldBookChange, writeContext as context,
 } from './helpers/deep-clean.mjs';
@@ -60,6 +61,35 @@ test('world book write waits for cache/editor synchronization and reports post-s
         applyWorldBookUnit(failingFetch, context, 'fixture-book', [worldBookChange]),
         error => error instanceof DeepCleanPartialWriteError && /编辑器或缓存同步失败/.test(error.message),
     );
+});
+
+test('Luker waits for editor synchronization and reports a rejected redraw as a partial write', async t => {
+    useLuker(t);
+    const verified = structuredClone(worldBook);
+    verified.entries.a.content = bookItem.reviewedText;
+    const fetchImpl = fakeFetch([worldBook, worldBook, { ok: true, applied: 2 }, verified]);
+    const redraw = deferred();
+    let started = false;
+    initAppContext({ setWorldInfoCache: async () => {
+        started = true;
+        await redraw.promise;
+        throw new Error('private editor failure');
+    } });
+    const progress = [];
+    const pending = persistDeepCleanProposedBatch({
+        contentItems: [bookItem],
+        programProposedResults: [{ itemIndex: 0, programCandidate: bookItem.reviewedText }],
+    }, [0], { context, fetchImpl, onProgress: event => progress.push(event) });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(started, true);
+    assert.deepEqual(progress.map(event => event.completed), [0]);
+    redraw.resolve();
+    const { unitResults: [result] } = await pending;
+    assert.equal(result.status, 'failed');
+    assert.equal(result.partialWrite, true);
+    assert.equal(result.failureReason, 'verification_failed');
+    assert.doesNotMatch(result.error, /private editor failure/);
+    assert.equal(fetchImpl.calls.filter(call => call.path.endsWith('/patch')).length, 1);
 });
 
 test('Luker patches only the selected world entry and caches the verified book with concurrent changes', async t => {

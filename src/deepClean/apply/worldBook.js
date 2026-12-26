@@ -51,9 +51,9 @@ export async function applyWorldBookUnit(fetchImpl, context, worldBookKey, chang
             if (changes.some(change => verified.entries[change.locator.entryKey]?.content !== change.reviewedText)) {
                 throw new Error('世界书条目写后校验失败');
             }
-            setWorldInfoCache(worldBookKey, verified);
+            await setWorldInfoCache(worldBookKey, verified);
         } catch (cause) {
-            throw new DeepCleanPartialWriteError('世界书已写入，但校验或缓存同步失败。请核对世界书，不要重复应用。', { cause });
+            throw new DeepCleanPartialWriteError('世界书已写入，但校验、编辑器或缓存同步失败。请核对世界书，不要重复应用。', { cause });
         }
         return;
     }
