@@ -21,7 +21,7 @@
 | 消息/Swipe | `chat/messageBranch.js`、`chat/display.js`、`host/lifecycleEvents.js` | C-01、C-05、C-09、C-21、C-22，P-03、P-06 | `message-branch`、`host-order`、`finalization`、`manual-rebase`、`display-notification-identity`、`diff-button-live` |
 | 消息栏透视按钮 | `diff/view.js`、`tracking.js`、`bottomEntryPlacement.js`、`dom/observer.js`、`dom/message.js`、`host/lifecycleEvents.js`、`styles/diff.css` | P-22 | `diff-button-live`、`display-notification-identity` |
 | 聊天保存 | `host/context.js`、`chat/persistence.js`、`host/lifecycleEvents.js` | C-08～C-10；P-05～P-08 | `persistence`、`incremental-save-count`、`host-order` |
-| Difference/撤回 | `diff/events.js`、`messageMeta.js`、`state.js`、`compare.js`、`background.js`、`renderCache.js`、`relatedRules.js`、`retention.js` | C-02、C-07、C-10，P-07、P-15 | `diff-compare`、`diff-document`、`diff-modal-cache-integration`、`diff-render-cache`、`diff-related-rules`、`unchanged-targets`、`manual-rebase`、`incremental-save-count` |
+| Difference/撤回 | `diff/events.js`、`messageMeta.js`、`state.js`、`compare.js`、`sentenceBlocks.js`、`search.js`、`background.js`、`renderCache.js`、`relatedRules.js`、`retention.js` | C-02、C-07、C-10，P-07、P-15 | `diff-compare`、`diff-display-blocks`、`diff-search-viewer`、`diff-document`、`diff-modal-cache-integration`、`diff-render-cache`、`diff-related-rules`、`unchanged-targets`、`manual-rebase`、`incremental-save-count` |
 | 深度清理 | `deepClean/lifecycle.js`、`batches.js`、`summary.js`，其他入口见[模块所有权](#深度清理与-shujuku) | C-11、C-15～C-18、C-25、C-28，P-09～P-12、P-21、P-23 | `deep-clean-*`、`streaming`、`ai-transport` |
 | Shujuku | `shujuku/storageEvidence.js`、`realtime.js`、`shujuku/deepClean/replay.js`、`logReplay.js`、`sheetIdentity.js`、`v1.js`，SQL 与迁移见[模块所有权](#深度清理与-shujuku) | C-16、C-24，P-10、P-17 | `deep-clean-v1-retry`、`shujuku-realtime`、`shujuku-replay*` |
 | 启动/设置迁移 | 根目录 `index.js`、`host/bootGuard.js`、`extensionIdentity.js`、`settings/defaults.js`、`migration.js` | C-23、C-26、C-27，[兼容规则](development.md#设置与持久数据兼容) | `boot-guard`、`settings-cleanup`、`request-options`、`ai-prompt`、`builtin-preset`、`theme` |
@@ -94,7 +94,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/rules/batch.js` | 从规则页复选框读取选择，管理反序、风险确认、批量删除和跨规则集复制或移动 | `bindRuleBatchEvents` |
 | `src/rules/editorView.js`、`events.js` | 规则编辑、校验、局部启停与焦点，搜索及透视返回路径 | `openEditModal`、`openSingleRuleModal`、`renderSubrulesToModal`、`bindRuleEvents` |
 | `src/rules/search.js` | 搜索、结果菜单与搜索状态，选中结果后交回编辑入口 | `bindRuleSearchEvents`、`openRuleSearchModal`、`closeRuleSearchModal` |
-| `src/text/sentences.js` | 唯一句子边界实现，AI 目标选择和 Diff 共用 | `splitTextRangeIntoSentences` |
+| `src/text/sentences.js` | 唯一句子边界实现，AI 目标选择和 Diff 共用；`diff/sentenceBlocks.js` 只负责显示块的引号合并，不反向改变这里的 AI 目标语义 | `splitTextRangeIntoSentences` |
 | `src/text/variableUpdates.js` | `<UpdateVariable>` 范围收集与剔除 | `collectVariableUpdateRanges`、`omitVariableUpdates` |
 | `src/scope/events.js` | 标签与分组编辑、保存和模式切换，校验失败保留草稿 | `bindScopeEvents`、`persistScopeTags`、`persistGroups` |
 | `src/scope/view.js` | 渲染标签与分组，管理编辑器打开和重置 | `renderScopeTagsModal`、`openScopeTagEditor`、`resetScopeTagEditor`、`closeScopeTagsModal` |
@@ -151,6 +151,8 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/diff/messageMeta.js` | 每分支阶段记录、canonical 校验、`aiUnchanged`、裁剪、旧元数据迁移 | `getMessageDiffMeta`、`writeMessageDiffProgram`、`writeMessageDiffAiStage`、`pruneChatDiffMetadata` |
 | `src/diff/state.js`、`events.js` | 查看器状态、阶段选择、撤回、重新净化、手动 AI | `getDiffComparisonForMessage`、`refreshDiffViewer`、`bindDiffEvents`、`recleanseDiffMessageAtIndex` |
 | `src/diff/compare.js` | Myers diff、差异渲染、未修改目标投影 | `getTextDiffOperations`、`renderDiffDocument` |
+| `src/diff/sentenceBlocks.js` | 仅用于显示的逐句/段落切块与引号边界，不改变 AI 目标句语义 | `splitDisplayIntoSentenceUnits`、`splitDisplayIntoParagraphUnits` |
+| `src/diff/search.js` | 会话内正文文本节点搜索与临时 `<mark>` 清理，不修改消息、阶段或撤回坐标 | `findSearchHitMarks`、`clearSearchMarks`、`clearSearchState` |
 | `src/diff/background.js`、`worker.js` | Difference 文档渲染和深度清理审核共用的 Worker 调度与取消 | `renderDiffDocumentInBackground`、`compareTextPairsInBackground` |
 | `src/diff/renderCache.js` | 以消息弱引用保存有界派生 HTML；按分支、模式、来源集合和完整输入签名复用，不持久化正文 | `getCachedDiffRender`、`setCachedDiffRender`、`clearDiffRenderCache` |
 | `src/diff/relatedRules.js` | 根据选区和上下文查找相关规则 | `findRelatedRulesForDiffChange` |
@@ -284,6 +286,8 @@ index.js（唯一直接导入宿主模块的组合根）
 ### 5. Difference、撤回与保留
 
 净化与 AI 写回按分支记录 `originalMes → aiMes|null → programMes`。查看器选定阶段对，交给 Worker 调用 `compare.js` 渲染。深度清理审核复用同一路径获取差异操作。每次请求各用一个 Worker，完成、失败或取消后终止。相同消息、分支、显示模式和完整输入可复用 `renderCache.js` 的有界内存 HTML；Worker 返回后再次构建输入，签名不同即丢弃。阶段写入、裁剪、清空、迁移或 Swipe 重编号使对应消息缓存失效，缓存不进入聊天记录或设置。
+
+显示范围按逐句、片段、全文循环，模式作为缓存键的一部分。`sentenceBlocks.js` 只处理显示块的引号与换行，不改 AI 目标句边界。正文搜索与改写项定位仅操作当前 DOM：搜索在文本节点内创建临时 `<mark>`，仅匹配开关只切换块显隐，关闭、重开或重新渲染时清理查询、隐藏状态和高亮。跨 `del/ins` 的字符串不保证命中；搜索不触发 Worker、保存或正文写入。
 
 仅当当前正文仍等于记录的 `programMes` 时才能撤回。移出保留窗口时可删去比较文本，仍须保留撤回标记。重新净化见 C-07，旧记录迁移见 [陷阱索引](pitfalls.md#陷阱索引) P-15。
 
