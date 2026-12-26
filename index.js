@@ -4,7 +4,7 @@ import * as hostLibraries from "../../../../lib.js";
 import * as hostUtils from "../../../utils.js";
 import { saveSettingsDebounced, eventSource, event_types, chat } from "../../../../script.js";
 import { user_avatar } from "../../../personas.js";
-import { world_info, worldInfoCache } from "../../../world-info.js";
+import { world_info, worldInfoCache, showWorldEditor } from "../../../world-info.js";
 import { applyStreamFadeIn } from "../../../util/stream-fadein.js";
 
 import { extensionName } from './src/settings/defaults.js';
@@ -25,6 +25,7 @@ import { createDefaultSettings, ensureSettingsShape, maybeCopyLegacySettings, ma
 import { syncComposerButton } from './src/aiRewrite/composerButton.js';
 import { resolveExtensionIdentity } from './src/host/extensionIdentity.js';
 import { createBootGuard } from './src/host/bootGuard.js';
+import { createWorldInfoCacheSynchronizer } from './src/host/worldInfoEditor.js';
 
 const { extension_settings, getContext: getSillyTavernContext } = extensionsModule;
 const { externalId, templateDirectory } = resolveExtensionIdentity(import.meta.url);
@@ -51,7 +52,7 @@ initAppContext({
     parseYaml: typeof hostLibraries.yaml?.parse === 'function'
         ? text => hostLibraries.yaml.parse(text, { maxAliasCount: 50 }) : null,
     getWorldInfoState: () => world_info,
-    setWorldInfoCache: (name, data) => worldInfoCache.set(name, data),
+    setWorldInfoCache: createWorldInfoCacheSynchronizer({ worldInfoCache, showWorldEditor }),
     getCurrentPersonaIdentity: () => user_avatar,
 });
 

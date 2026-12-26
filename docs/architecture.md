@@ -25,6 +25,7 @@
 | 深度清理 | `deepClean/lifecycle.js`、`batches.js`、`summary.js`，其他入口见[模块所有权](#深度清理与-shujuku) | C-11、C-15～C-18、C-25、C-28，P-09～P-12、P-21、P-23 | `deep-clean-*`、`streaming`、`ai-transport` |
 | Shujuku | `shujuku/storageEvidence.js`、`realtime.js`、`shujuku/deepClean/replay.js`、`logReplay.js`、`sheetIdentity.js`、`v1.js`，SQL 与迁移见[模块所有权](#深度清理与-shujuku) | C-16、C-24，P-10、P-17 | `deep-clean-v1-retry`、`shujuku-realtime`、`shujuku-replay*` |
 | 启动/设置迁移 | 根目录 `index.js`、`host/bootGuard.js`、`extensionIdentity.js`、`settings/defaults.js`、`migration.js` | C-23、C-26、C-27，[兼容规则](development.md#设置与持久数据兼容) | `boot-guard`、`settings-cleanup`、`request-options`、`ai-prompt`、`builtin-preset`、`theme` |
+| 世界书编辑器写后同步 | 根目录 `index.js`、`host/worldInfoEditor.js`、`deepClean/apply/worldBook.js` | C-15、P-09，[硬边界](#硬边界) 1、7 | `world-info-editor`、`deep-clean-write-safety`、`deep-clean-write-lifecycle` |
 | 预设 | `presets/application.js`、`model.js`、`bindings.js`、`builtin.js`、`view.js`、`events.js` | C-19、C-27，P-20 | `presets`、`builtin-preset`、`preset-save-state` |
 | 诊断/隐私 | `aiRewrite/debug.js`、`communicationMonitor.js`、`chat/cleanse.js`、`deepClean/diagnostics.js`、`diagnostics/view.js`、`records.js`、`events.js`、`styles/diagnostics.css`、`diagnostics/clipboard.js`、`diagnostics/export.js` | [硬边界](#硬边界) 6、10 | `privacy`、`log-time`、`luker-host`、`diagnostics-*` |
 | 已删除功能防回归 | [产品边界](development.md#产品边界与隐私) | C-20，P-16 | `removed-features`、`luker-host` |
@@ -68,6 +69,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | `index.js` | 组合根，注入宿主并按[启动流程](#1-启动)装配扩展 | 无导出；由 manifest 加载 |
 | `src/events.js` | 顶层 UI 事件 binder 的组合根 | `bindEvents` |
 | `src/host/appContext.js` | 保存 `index.js` 注入的宿主引用，供功能层读取 | `initAppContext`、`getAppContext`、`getCurrentChatMetadata` |
+| `src/host/worldInfoEditor.js` | 写后同步世界书缓存、编辑器持有的旧对象和未修改的 textarea；不负责资源保存 | `createWorldInfoCacheSynchronizer` |
 | `src/host/extensionIdentity.js` | 从模块地址解析扩展标识和模板目录 | `resolveExtensionIdentity` |
 | `src/integrations/luker.js` | 识别 `Luker.getContext`。弹窗栈临时接入已有返回回调，仅消费插件返回 | `isLukerHost`、`getHostRuntimeLabel`、`bindLukerBackHandler` |
 | `src/integrations/tavernHelper.js` | 统一发现 TavernHelper，按能力即时检查或等待就绪（默认超时 2 秒）。Luker 直接返回空值 | `getTavernHelperGlobalApi`、`getTavernHelperGenerationApi`、`getTavernHelperModelApi`、`getTavernHelperScriptApi`、`waitForTavernHelper*Api` |
@@ -339,7 +341,7 @@ Program、AI 和回退共用槽位检查。新 Swipe 数组已扩展、槽仍为
 | C-12 | Program、AI、Diff 直接使用各自编译器校验过的正则。简易规则统一由 `compileSimpleTargetPattern` 拒绝空匹配。`\|` 和未闭合的 `{` 按字面匹配，`?` 保留可选量词语义 | `rules/engine.js`、`rules/regex.js` | `tests/rules-input.mjs` |
 | C-13 | 正则移除 sticky `y` 并补齐 `g`。编译时拒绝匹配空串或在探测文本上产生零宽匹配的规则。运行时仍须跳过零宽替换并标记追踪结果无效 | `rules/regex.js`、`rules/engine.js` | `tests/rules-input.mjs` |
 | C-14 | AI 响应必须是单个 JSON 对象，id 数量/未知 id/值类型严格校验；宿主 `[API 错误]` 文本必须识别为格式错误，不得当作改写结果 | `aiRewrite/response.js` | `tests/boundary-writeback.mjs`、`tests/privacy.mjs` |
-| C-15 | 深度清理写前重读并复核完整指纹。Luker 世界书、人设、角色仅按旧值条件更新，禁止无条件降级。聊天按来源复核分支或存档，保留 Swipe 格式，Luker 要求 integrity。写后冲突保留实时修改并提示复核（P-09） | `deepClean/apply/*` | `tests/deep-clean-write-safety.mjs`、`tests/deep-clean-write-chat.mjs` |
+| C-15 | 深度清理写前重读并复核完整指纹。Luker 世界书、人设、角色仅按旧值条件更新，禁止无条件降级。聊天按来源复核分支或存档，保留 Swipe 格式，Luker 要求 integrity。写后冲突保留实时修改并提示复核（P-09）。世界书确认写入后同步缓存、旧编辑器对象及未修改的 textarea，等待可见编辑器重绘；同步失败按部分写入提示复核 | `deepClean/apply/*`、`host/worldInfoEditor.js` | `tests/deep-clean-write-safety.mjs`、`tests/deep-clean-write-chat.mjs`、`tests/world-info-editor.mjs` |
 | C-16 | V1 迁移只写一次。按迁移快照与回执版本重读整分支并复核实时聊天。指纹不符或 400/409 停止，其他保存失败最多重试一次。已迁移但修改未确认须提示核对 | `deepClean/apply/chat.js`、`shujuku/deepClean/v1.js` | `tests/deep-clean-v1-retry.mjs` |
 | C-17 | AI 计划组结果、实际调用与最终写入分开统计。按程序候选判定 AI 是否改动，不依赖审核和保存结果。超限、鉴权跳过和恢复见 P-11。直接应用遇整批写入全失败时中止。停止或异常时按跨批回执汇总，无回执项不得推算为保留原文 | `deepClean/aiProcessing.js`、`deepClean/summary.js`、`deepClean/lifecycle.js` | `tests/deep-clean-execution.mjs`、`tests/deep-clean-summary.mjs`、`tests/deep-clean-view.mjs` |
 | C-18 | 取消或替换初始选择时中止目录读取和预检。冻结前核对选择，各阶段与每次保存前复核运行归属，含 V1 迁移与重试。旧任务不得继续写入或更新工作区 | `deepClean/selection.js`、`deepClean/state.js`、`deepClean/lifecycle.js`、`deepClean/apply/*` | `tests/deep-clean-summary.mjs`、`tests/deep-clean-selection.mjs`、`tests/deep-clean-write-safety.mjs`、`tests/deep-clean-write-lifecycle.mjs`、`tests/deep-clean-v1-retry.mjs` |

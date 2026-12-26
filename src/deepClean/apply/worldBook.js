@@ -66,5 +66,9 @@ export async function applyWorldBookUnit(fetchImpl, context, worldBookKey, chang
         `Deep Clean 世界书保存失败： ${worldBookKey}`,
     );
     if (saved?.ok !== true) throw new DeepCleanWriteError('unconfirmed', `Deep Clean 世界书保存未确认: ${worldBookKey}`);
-    setWorldInfoCache(worldBookKey, worldBook);
+    try {
+        await setWorldInfoCache(worldBookKey, worldBook);
+    } catch (cause) {
+        throw new DeepCleanPartialWriteError('世界书已写入，但编辑器或缓存同步失败。请核对世界书，不要重复应用。', { cause });
+    }
 }

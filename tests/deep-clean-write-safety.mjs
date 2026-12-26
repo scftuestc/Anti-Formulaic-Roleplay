@@ -35,6 +35,33 @@ test('world book write saves only after an unchanged re-read', async () => {
     assert.equal(fetchImpl.calls[2].body.data.entries.a.content, 'new a');
 });
 
+test('world book write waits for cache/editor synchronization and reports post-save failure', async () => {
+    const fetchImpl = fakeFetch([worldBook, worldBook, { ok: true }]);
+    let finishSynchronization;
+    let resolveSynchronization;
+    const synchronization = new Promise(resolve => { resolveSynchronization = resolve; });
+    initAppContext({
+        setWorldInfoCache: async () => {
+            finishSynchronization = resolveSynchronization;
+            await synchronization;
+        },
+    });
+    let settled = false;
+    const writing = applyWorldBookUnit(fetchImpl, context, 'fixture-book', [worldBookChange]);
+    writing.finally(() => { settled = true; }).catch(() => {});
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(settled, false);
+    finishSynchronization();
+    await writing;
+
+    initAppContext({ setWorldInfoCache: async () => { throw new Error('editor redraw failed'); } });
+    const failingFetch = fakeFetch([worldBook, worldBook, { ok: true }]);
+    await assert.rejects(
+        applyWorldBookUnit(failingFetch, context, 'fixture-book', [worldBookChange]),
+        error => error instanceof DeepCleanPartialWriteError && /编辑器或缓存同步失败/.test(error.message),
+    );
+});
+
 test('Luker patches only the selected world entry and caches the verified book with concurrent changes', async t => {
     useLuker(t);
     const book = { entries: { 'a~/b': { uid: 2, content: 'old a' }, b: { content: 'other' } } };
