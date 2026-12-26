@@ -18,7 +18,7 @@
 | P-08 | 无异常不等于保存已确认 | `persistence` |
 | P-09 | 深度清理不得用局部校验覆盖整份资源 | `deep-clean-write-safety`、`deep-clean-write-chat`、`world-info-editor` |
 | P-10 | Shujuku V1 迁移失败不得重复迁移 | `deep-clean-v1-retry` |
-| P-11 | 深度清理部分失败不得报告全部成功 | `deep-clean-summary`、`deep-clean-write-lifecycle` |
+| P-11 | 深度清理部分失败不得报告全部成功 | `deep-clean-summary`、`deep-clean-write-lifecycle`、`deep-clean-result-view`、`deep-clean-execution` |
 | P-12 | 任意完整 EJS 模板必须跳过 | `deep-clean-summary` |
 | P-13 | 简易规则、空候选和 sticky flag 必须统一语义 | `rules-input` |
 | P-14 | 边界回抄只做有证据的裁剪，不能越修越激进 | `boundary-*`、`narration-copies` 等 |
@@ -144,9 +144,9 @@
   - 直接应用和审核应用停止时均等待当前单元，按回执区分已应用、失败和需复核。取消不计失败。有失败才记 `stopped_with_failures`，主动停止不覆盖最近成功记录。
   - 诊断和安全 JSON 仅保留固定类别、有效 HTTP 状态、布尔值和数值。禁止持久化正文、原始异常、资源名称、定位信息、目标 ID 和失败明细。旧记录缺字段不推算。存储不可用或配额耗尽仍须返回汇总或错误。
 - **排查“输出达到长度限制”**　同一请求若有 `finishReason=length`、`contentType=reasoning_only`、`contentLength=0`，且推理和输出 token 数相等并大于零，则仅生成推理，未返回改写正文。完成页和诊断按最近失败、AI 上下文按单次请求提示关闭思考。仍计 `output_truncated`，不自动拆批。“稳定”限制每批内容和目标数，无法限制推理用量。
-  - 单凭 `length` 或导出统计无法定位上限来源。核对「AI → 生成参数」和深度清理请求预览。Max Tokens 为 0 时插件默认不指定上限，切换规则集不改变它。对照[请求诊断](architecture.md#6-深度清理)中的设置值和请求值，检查附加参数与排除字段。
+  - `length` 不能说明上限来源。对照「AI → 生成参数」、深度清理预览与[请求诊断](architecture.md#6-深度清理)。Max Tokens 为 0 仅表示设置未指定，模板可补默认值，附加和排除字段也会改变请求。核对[模板转换](architecture.md#供应商与请求参数)后的两个上限字段，切换规则集不改变 API 参数。
   - DeepSeek 官方接口可选 DeepSeek 模板关闭思考，小范围复测。`custom` 默认保留通用格式，仅在显式选择「按模型名匹配」时按名称匹配参数。核对实际匹配结果、附加参数及中转支持，禁止据此更换供应商或地址。
-- **回归**　除索引外，核对 `tests/deep-clean-review-view.mjs`、`tests/deep-clean-result-view.mjs`、`tests/deep-clean-execution.mjs`、`tests/ai-transport.mjs`。停止无法撤销已发请求，宿主无响应仍需等待，断连后先核对存档再决定是否重新扫描（[D-015](decisions.md#d-015-deep-clean-停止后保留写入回执)）。
+- **回归**　另查 `deep-clean-review-view`、`deep-clean-progress-view` 和 `ai-transport`。停止无法撤销已发请求，宿主无响应仍需等待，断连后先核对存档再决定是否重新扫描（[D-015](decisions.md#d-015-deep-clean-停止后保留写入回执)）。
 
 ## P-12 EJS 模板被当作普通正文
 

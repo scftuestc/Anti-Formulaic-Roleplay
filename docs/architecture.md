@@ -14,7 +14,7 @@
 | 句子切分/AI 目标 | `text/sentences.js`、`aiRewrite/matching.js` | C-05；P-14 | `text-sentences`、`manual-rebase`、`rewrite-targets`、`boundary-*` |
 | AI Prompt/响应协议 | `aiRewrite/planning.js`、`response.js`、`requestOptions.js`，默认全局提示词在 `settings/defaults.js`，默认规则集附加约束在 `presets/builtinPrompt.js` | C-14、C-26 | `request-options`、`boundary-writeback`、`privacy`、`ai-prompt`、`builtin-preset`、`deep-clean-planning`、`deep-clean-execution` |
 | 宿主识别、生成与模型列表 | `integrations/luker.js`、`tavernHelper.js`、`aiRewrite/generation.js`、`isolatedRequest.js`、`nativeResponse.js`、`modelList.js` | [硬边界](#硬边界) 6，C-25、C-28，P-21、P-23 | `luker-host`、`ai-model-list`、`tavern-helper-boundary`、`streaming`、`ai-transport`、`sillytavern-lifecycle` |
-| 供应商、请求参数与 API 预设 | `aiRewrite/providers.js`、`providerOptions.js`、`requestOptions.js`、`apiPresets.js`、`settingsEvents.js`、`apiPresetEvents.js`、`samplingPreview.js` | [硬边界](#硬边界) 6，C-19、C-25 | `request-*`、`ai-settings`、`ai-provider-controls`、`ai-model-list`、`ai-markup`、`ai-transport` |
+| 供应商、请求参数与 API 预设 | `aiRewrite/providers.js`、`providerOptions.js`、`requestOptions.js`、`apiPresets.js`、`settingsEvents.js`、`apiPresetEvents.js`、`samplingPreview.js` | [供应商与请求参数](#供应商与请求参数)，C-19、C-25 | `request-*`、`ai-settings`、`ai-provider-controls`、`ai-model-list`、`ai-markup`、`ai-transport` |
 | 输入框按钮/旧脚本维护 | `aiRewrite/composerButton.js`、`chat/cleanse.js`、`integrations/legacyMaintenance.js`、`src/events.js` | [硬边界](#硬边界) 9，P-23 | `composer-button`、`legacy-maintenance`、`tavern-helper-boundary`、`boot-guard` |
 | AI 回抄/边界 | `aiRewrite/boundary*.js`、`narrationCopies.js`、`adjacentContinuation.js` | C-05、C-14；P-14 | `boundary-dialogue`、`boundary-writeback`、`narration-copies`、`adjacent-continuation` |
 | 流式视觉预览 | `host/streaming.js`、`host/generationLifecycle.js`、`rules/engine.js`、`dom/streaming.js` | C-03、C-28，P-01 | `streaming-final-text`、`sillytavern-lifecycle`、`finalization` |
@@ -119,22 +119,22 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/aiRewrite/status.js` | 进度显示实际多规则目标数和重叠数。关闭只隐藏，终止仅针对当前任务。Luker 卡片更新保留最小化状态与位置 | `showAiRewriteProgress`、`notifyAiRewriteStatus`、`clearAiRewriteStatusToast` |
 | `src/aiRewrite/execution.js` | 普通消息分组、超时、取消、边界纠正。重试保留已成功组，跳过协议错误 | `executeAiRewriteRequests`、`cancelActiveAiRewriteRequest` |
 | `src/aiRewrite/generation.js` | 改写请求编排、传输选择和按 ID 取消，深度清理复用底层调用 | `buildAiRequestParameters`、`getAiRewriteTransport`、`requestAiRewrite`、`callAiRewriteGenerateRaw` |
-| `src/aiRewrite/samplingPreview.js` | 复用请求构造与供应商过滤，仅预览数值和输出上限，不发请求 | `formatAiSamplingPreview` |
+| `src/aiRewrite/samplingPreview.js` | 预览过滤后的采样、输出上限、思考档位或预算，显示配置错误，不发请求 | `formatAiSamplingPreview` |
 | `src/aiRewrite/responseDiagnostics.js` | 提取响应类型、结束原因、长度与用量，排除正文和推理 | `collectAiResponseDiagnostics`、`projectAiResponseDiagnostics` |
 | `src/aiRewrite/nativeResponse.js` | 解析 Gemini 候选和 Anthropic 内容块，将原生结束原因及用量映射到共享诊断，只返回可见文字 | `readGeminiResponsePart`、`readClaudeResponsePart` |
 | `src/aiRewrite/deepSeek.js` | 官方模板的思考、输出和采样约束。原生由 Luker 转换，兼容路径用附加参数 | `applyDeepSeekOptions` |
 | `src/aiRewrite/providerOptions.js` | 模板参数过滤、原生来源和输出上限转换。自定义匹配只复用兼容参数策略 | `applyProviderOptions` |
-| `src/aiRewrite/customProfile.js` | 自定义参数格式、按模型名匹配、兼容思考字段与输出上限。默认通用，匹配只读模型名副本，不改连接和模型 ID。第三方参数格式手动选择，SiliconFlow 匹配保留完整路径 | `customProfileId`、`resolveCustomProfile`、`applyCustomThinking`、`applyCustomLimit` |
+| `src/aiRewrite/customProfile.js` | 自定义参数策略与上限。默认通用，匹配用模型名副本，第三方格式手选，硅基流动保留路径 | `customProfileId`、`resolveCustomProfile`、`applyCustomThinking`、`applyCustomLimit` |
 | `src/aiRewrite/isolatedRequest.js` | quiet chat-completions 代理、SSE 处理和 Luker 的自定义及供应商模型列表 | `hasRuleRouter`、`requestAiRewriteViaProxy`、`requestAiModelListViaProxy` |
-| `src/aiRewrite/providers.js` | 供应商分组与显示顺序、地址、能力和连接快照。分组独立于接入站点，预设仍按 ID 读取。旧连接保留自定义地址。DeepSeek 默认关闭思考并用 JSON Object | `aiProviderGroups`、`getAiProvider`、`getAiProviderIssue`、`getAiCredentialIssue`、`resolveAiEndpoint`、`snapshotAiConnection` |
+| `src/aiRewrite/providers.js` | 供应商分组、站点、模型和凭据校验、连接快照。预设按 ID 读取。DeepSeek 默认关闭思考，使用 JSON Object | `aiProviderGroups`、`getAiProvider`、`getAiProviderIssue`、`getAiCredentialIssue`、`resolveAiEndpoint`、`snapshotAiConnection` |
 | `src/aiRewrite/vertex.js` | Vertex AI 鉴权、项目和区域校验及官方端点派生 | `vertexSettings`、`getVertexIssue`、`vertexOrigin`、`vertexEndpoint` |
 | `src/aiRewrite/siliconFlow.js` | 硅基流动思考开关、强度和预算互斥、采样范围及 JSON 回退 | `siliconFlowThinking`、`applySiliconFlowOptions`、`siliconFlowPromptOnly` |
 | `src/aiRewrite/glm.js` | GLM 思考开关、强度、JSON 能力及采样限制 | `glmThinking`、`glmThinkingPreview`、`glmJsonOutput`、`applyGlmOptions` |
 | `src/aiRewrite/qwen.js` | 百炼工作空间域名、QwenCloud 地域、千问思考开关、有效强度、预算互斥及思考时的 JSON 兼容策略 | `bailianWorkspaceUrl`、`qwenThinking`、`applyQwenOptions` |
 | `src/aiRewrite/geminiThinking.js` | Gemini 型号档位、原生预算或强度、兼容协议映射和请求诊断读取 | `geminiThinking`、`applyGeminiThinking`、`readGeminiThinkingMode` |
 | `src/aiRewrite/thinking.js` | 根据宿主和模型提供思考档位，按 OpenAI 对话模型限制强度，映射 Claude 自适应强度或预算。预设保留跨宿主档位，请求只用当前支持的值 | `getThinkingOptions`、`applyClaudeThinking` |
-| `src/aiRewrite/settingsEvents.js` | 切换供应商时重置连接并退出当前 API 预设，有待清空的输入或模型列表时先确认。桌面和手机共用同一组表单控件。同步保存状态和请求预览，从字段说明生成参数帮助，校验失败时展开高级请求参数 | `bindAiSettingsEvents`、`updateAiRewriteSetting`、`syncAiRewriteSettingsUI` |
-| `src/aiRewrite/modelList.js` | 模型列表及手填回退。核对请求序号与连接，切换预设使旧请求失效 | `runAiModelsHealthCheck`、`resetAiApiCheckState`、`syncAiModelControl` |
+| `src/aiRewrite/settingsEvents.js` | 供应商、站点及 Vertex 鉴权切换。清空已有连接输入前确认，成功切换退出当前 API 预设。同步表单、参数帮助、保存提示与错误展开 | `bindAiSettingsEvents`、`updateAiRewriteSetting`、`syncAiRewriteSettingsUI` |
+| `src/aiRewrite/modelList.js` | 模型列表与手填。按序号、连接和 Vertex 身份过滤迟到响应。切换 API 预设使旧请求失效 | `runAiModelsHealthCheck`、`resetAiApiCheckState`、`syncAiModelControl` |
 | `src/aiRewrite/apiPresetEvents.js` | API 预设增删改与选择，异步确认后复核设置、当前选择和目标 | `bindAiApiPresetEvents`、`syncAiApiPresetSelect` |
 | `src/aiRewrite/apiPresets.js` | API 预设与模型列表归一、独立保存状态提示（C-19） | `normalizeAiApiPresetEntry`、`normalizeAiModelOptions`、`syncAiApiPresetLabel` |
 | `src/aiRewrite/requestOptions.js` | 附加/排除参数、YAML/JSON、原型污染防护和实际输出上限 | `parseAiRequestOptions`、`getAiRequestLimits` |
@@ -232,29 +232,39 @@ index.js（唯一直接导入宿主模块的组合根）
 3. **普通聊天保存只允许 `chat/persistence.js` 入队。** 其他模块不得直接调用 `saveChat`。深度清理独立走 `/api/chats/save`，保留 `force: false` 和宿主版本检查。写前重读不能替代服务端原子版本校验。
 4. **Diff 阶段元数据只允许 `diff/messageMeta.js` 写入。** 新字段必须同时更新 canonical 校验、读取、比较、迁移、裁剪和 Swipe 重编号。
 5. **Program 规则只允许 `rules/engine.js` 执行。** AI 匹配、深度清理、DOM 预览和流式预览都必须复用同一编译/替换语义。
-6. **生成与模型列表分开选路。** `aiRewrite/generation.js` 为普通改写和深度清理选择传输。Luker 或有 `CultivationRuleRouter` 时走 `isolatedRequest.js` 的 quiet 代理，其余经 TavernHelper（C-28）。`aiRewrite/modelList.js` 仅在 Luker 走代理，其余用助手 `getModelList`。助手发现统一经 `integrations/tavernHelper.js`。禁止 UI、诊断或深度清理直连服务。
-   - 官方模板在输入、连接快照、模型列表和生成前统一通过 `resolveAiEndpoint` 排除已知套餐凭据误用。`getAiCredentialIssue` 只拒绝可识别的错配，不按密钥推测站点。ChatGPT 和 Claude Code 的订阅不替代平台 API Key。自定义及旧连接不套用模板密钥规则。
-   - Luker 拉取模型时向 `/status` 提交对应来源、固定地址及非空插件凭据，避免回退宿主密钥。自定义连接沿用原鉴权。
-   - Google Vertex AI 用独立的 `vertexai` 预设。项目模式将冻结的项目、区域和 OAuth 令牌用于 Google 的 `endpoints/openapi`，模型名前仅加一次 `google/`。Luker 用 `openai` quiet 路由和 `vertexai` 的 OAuth 模型列表。Express 仅限 Luker，用 `vertexai`、固定官方 `reverse_proxy` 和 `x-goog-api-key`，清除宿主生成的 Authorization，复用 Gemini 解析。Express 和 SillyTavern 的 Vertex 连接只手填模型。
-   - Luker 生成沿用同一来源和密钥。DeepSeek、OpenAI、Google AI Studio、Anthropic 分别走 `deepseek`、`openai`、`makersuite`、`claude`。Anthropic 使用 Claude API 的 Messages 和提示词约束 JSON。
-   - 第三方平台在 Luker 通过 `custom` 生成并拉取列表，显式覆盖鉴权以免使用宿主密钥。保留完整模型 ID，不按模型名改用原厂模板。OpenRouter 与自定义的同名参数格式共用 `reasoning.effort`，选定强度时清除冲突开关与预算。
-   - 硅基流动两站显式选择，`Pro/` 前缀属于模型 ID。使用 `enable_thinking`，部分型号支持 `reasoning_effort`，手填 `thinking_budget` 与正文上限分开。DeepSeek R1 系列与原版 V3 使用提示词约束 JSON。
-   - xAI 的 Grok 对话模型在 Luker 生成和拉取列表均走 `xai`，两个官方地址显式选用。按型号限制 `reasoning_effort`，过滤冲突的惩罚和停止参数，接口默认排除宿主推断的强度。
-   - 「接入站点」以 API 预设中的 `baseUrl` 为准。只接受当前模板列出的地址，地址不符不带原密钥。跨站切换沿用换供应商确认并使旧模型列表失效。月之暗面开放平台在 Luker 走 `moonshot`，K2.5/2.6 用思考开关，K3 按模型限制强度，排除宿主补入的冲突字段。Kimi Code 会员密钥不能用于开放平台。
-   - MiniMax 使用两宿主的 `custom` 兼容路由，按站点固定地址并显式覆盖鉴权。M Plan 与按量密钥不互相回退。美国托管限制按量 M4 系列。M2 请求分离推理，M3 开关、M3.1 Flash 和 M4 强度按型号过滤。统一使用提示词约束 JSON。
-   - 智谱和 Z.AI 共用 `zai` 模板。Luker 生成走原生 `zai`，模型列表走 `custom` 的 `/status`，均固定所选标准站点和插件凭据。国际站 Coding Plan 仅在 SillyTavern 提供。Luker 载入该预设时保留地址和密钥，由 `getAiEndpointIssue` 在刷新、预检、生成前拦截，不回退标准站点。官方和自定义匹配共用 GLM 参数策略，5.3 以前只用提示词约束 JSON。
-   - `volcengine` 只连接火山方舟标准对话接口，两宿主走 `custom`。接受豆包对话模型和 `ep-` 接入点，后者不从名称推断强度。按 Seed 型号过滤固定采样，显式选择开关或强度只发一种。手填总上限时排除回答上限。
-   - 千问按密钥来源区分 `bailian` 与 `qwencloud`，在两宿主走 `custom` 兼容路由。百炼接受列出的 DashScope 站点或经校验的业务空间域名，QwenCloud 仅用本平台地域域名。两者都拒绝套餐密钥。支持总输出上限的 Max、Plus 和 Flash 使用 `max_completion_tokens`。模型列表只经宿主尝试兼容接口，失败则手填，不改用其他地域或计费通道。
-   - Google AI Studio 沿用旧预设标识 `providerId: 'gemini'`，仅连接 `generativelanguage.googleapis.com` 的 Gemini Developer API。禁止按模型名推断供应商或将密钥转给 Vertex AI。去掉模型名前的 `models/`，由 Luker 将采样和 JSON MIME 类型写入 `generationConfig`。
-   - Gemini 显式档位在原生路由用 `generationConfig.thinkingConfig`，2.5 用预算，后续型号用强度。兼容路由用 `reasoning_effort`，Vertex 项目模式的零预算和 XHIGH 用 `extra_body.google.thinking_config`。同一请求只保留一套思考控制，接口默认保留高级参数。
-   - SillyTavern 的两条生成路径都用 `custom` 对话补全。Google AI Studio 的模型列表和生成共用官方 `/v1beta/openai` 地址。模板先核对保存的固定地址再选兼容地址，助手显式覆盖自定义请求头，避免沿用主聊天的额外凭据。
-   - 原生流式只提取 Gemini 首个候选和 Anthropic 文本块。Gemini 须有结束原因，Anthropic 还须收到 `message_stop`。推理、工具调用、过滤、拒答或截断不能作为改写正文。两种输出方式共用 JSON 和目标 ID 校验。
+6. **生成与模型列表分开选路。** 普通改写与深度清理由 `aiRewrite/generation.js` 选路。Luker 或存在 `CultivationRuleRouter` 时用 `isolatedRequest.js` 的 quiet 代理，其余走 TavernHelper（C-28）。`modelList.js` 仅在 Luker 用代理，其他宿主经助手 `getModelList`。手填例外见[供应商与请求参数](#供应商与请求参数)。助手发现统一经 `integrations/tavernHelper.js`。禁止 UI、诊断或深度清理直连服务。
 7. **深度清理资源写入只允许 `deepClean/apply/*` 的 unit。** 不得在扫描、Review 或 UI 中直接写世界书/人设/角色/聊天。
 8. **Shujuku 持久结构只允许 `src/shujuku/**` 解释。** 上层只消费单元格读取/写入结果。
 9. **UI 仅投影与转发。** 两宿主的输入框按钮只管理 `#blai-composer-button-bar`，启动、开关和表单重建均不访问脚本库。点击直接进入手动改写流程。仅在用户确认旧版维护后才可清理匹配的自有脚本（P-23）。
 10. **日志与持久诊断不得包含正文、凭据、请求头及含凭据的 URL。** `safeAiRequestError` 仅提取取消或 HTTP 状态，JSON 错误保留类别和长度。新旧事件经 `sanitizeDebugDetails` 限定标识、计数和已知原因。普通净化调试仅记录索引和预览开关。复制与导出共用 `getShareableRuntimeEvents` 白名单。深度清理仅导出最近两次失败，不含模型名。两类安全导出均不得读取页面正文或 AI 上下文。
 
     **AI 上下文单独处理。** 通信仅存内存，不自动上传。普通改写遮蔽地址、密钥、请求头与附加参数。深度清理只取实际尝试的提示词，按最终校验记成功、部分成功或失败，仅成功保留回复。用户主动导出时须提示隐私风险。`getAiCommunicationExportRecords` 按时间倒序提取时间、耗时、状态、原始提示词、原始回复或安全错误，排除请求配置、任务标识、原始异常和宿主 API 错误正文。
+
+### 供应商与请求参数
+
+`resolveAiEndpoint` 按 API 预设的供应商和站点解析地址。模板地址不符或 `getAiCredentialIssue` 识别出错配时清空请求凭据，不根据密钥推测站点。ChatGPT 和 Claude Code 订阅不能代替平台 API Key。自定义连接保留原地址和鉴权，参数匹配不改变模型 ID 或传输。第三方模板不按模型名改走原厂站点。
+
+下表按 Luker 的生成来源列出模板，模型列表默认用同一来源向 `/status` 提交站点和插件凭据。SillyTavern 的代理和助手生成均走 `custom` 对话补全。模板走兼容接口时显式覆盖鉴权，防止沿用主聊天凭据。切换供应商、站点或 Vertex 鉴权后，旧模型列表失效。
+
+| 模板 | Luker 生成 | 站点、列表和参数例外 |
+|---|---|---|
+| DeepSeek / OpenAI | `deepseek` / `openai` | OpenAI 对话模板用 `max_completion_tokens`，按模型限制采样与推理强度 |
+| Google AI Studio | `makersuite` | 保留 `gemini` 标识，去掉模型前缀 `models/`。仅用 Gemini Developer API，SillyTavern 列表与生成用 `/v1beta/openai`，不转交 Vertex |
+| Vertex 项目 | `openai` | 冻结项目、区域和 OAuth 令牌，走 `endpoints/openapi`，只加一次 `google/`。列表用 `vertexai`，SillyTavern 手填模型 |
+| Vertex Express | `vertexai` | 仅 Luker，手填模型。固定官方 `reverse_proxy`，清除宿主 Authorization，用 `x-goog-api-key` 和 Gemini 解析 |
+| Anthropic | `claude` | 原生 Messages，用提示词约束 JSON。模板缺正数上限或排除 `max_tokens` 时补 4096 |
+| 月之暗面 | `moonshot` | 开放平台拒绝 Kimi Code 凭据。K2.5/2.6 用开关，K3 按型号限制强度，排除宿主补入的冲突字段 |
+| 智谱 / Z.AI | `zai` | 列表用 `custom`。国际站 Coding Plan 仅 SillyTavern。Luker 保留预设，拦截刷新、预检和生成，禁止改走标准站。GLM 的 JSON 能力见 `glmJsonOutput` |
+| xAI | `xai` | 两个官方站点显式选择。Grok 按型号过滤惩罚、停止与强度参数，接口默认时阻止宿主推断强度 |
+| 百炼 / QwenCloud | `custom` | 分用 `bailian` 和 `qwencloud`。百炼允许 DashScope 或校验后的业务空间，QwenCloud 限本平台地域。拒绝套餐凭据。列表失败手填，不跨站。部分 Max、Plus、Flash 使用总输出上限 |
+| MiniMax | `custom` | 中国站和国际站可用 M Plan 或按量密钥。美国托管限按量 M4 系列，M4-Highspeed 也仅限按量。M2 分离推理，M3 开关、M3.1 Flash 与 M4 强度按型号过滤。提示词约束 JSON |
+| 火山方舟 | `custom` | 仅标准对话接口。豆包 Seed 按型号过滤采样，显式开关和强度互斥，不凭 `ep-` 名称推断强度 |
+| OpenRouter | `custom` | 保留模型全名。与自定义同名格式共用 `reasoning.effort`，显式强度清除冲突开关和预算 |
+| SiliconFlow | `custom` | 两站显式选择，保留 `Pro/`。开关、强度与独立预算按型号过滤。DeepSeek R1 系列与原版 V3 用提示词约束 JSON |
+
+- Gemini 原生采样和 JSON MIME 类型写入 `generationConfig`。显式思考档位用 `thinkingConfig`，2.5 用预算，后续型号用强度。兼容接口用 `reasoning_effort`，Vertex 项目零预算和 XHIGH 用 `extra_body.google.thinking_config`。显式选择只保留一套控制，接口默认保留高级参数。
+- 原生流式只读 Gemini 首个候选或 Claude 文本块。均需结束原因，Claude 另需 `message_stop`。推理、工具、过滤、拒答和截断不能代替正文。两种输出方式均校验 JSON 与目标 ID。
+- 上限由 `providerOptions.js` 转换。OpenAI、非 M2 的 MiniMax 和适用的千问模板使用 `max_completion_tokens`。火山方舟与 OpenRouter 填入有效总上限时移除 `max_tokens`。自定义可选单字段或全部省略。合批和诊断见[深度清理](#6-深度清理)。
 
 ## 关键数据流
 
@@ -315,7 +325,7 @@ index.js（唯一直接导入宿主模块的组合根）
 
 - **合批**　新 DeepSeek 连接以 `preferStableBatch` 默认选“稳定”，上限 10 条内容、20 个目标。“均衡”上限 20 条、40 个目标。其余默认“按 AI 设置”（`preset`），目标限 `maxItemsPerRequest`。按投影后的 `rewriteItems` 计数，同目标多次命中只算一次。
 - **长度**　按字符串 `length` 计，合批来源限 40,000，`renderMultiItemPromptPure` 完整提示词限 50,000。单条超合批限制独占请求，提示词超限则保留投影并直接回退。
-- **输出估算**　目标 ID 与原文的紧凑 JSON 含转义和分隔符，每 UTF-16 码元估 1 token。合批、预览与诊断从同一请求构造器读取过滤后的上限。OpenAI 仅用 `max_completion_tokens`（同名附加值优先），其余模板用 `max_tokens`。Anthropic 要求正值，未填、填 0 或排除时采用 4096。自定义可指定单个输出字段或同时省略，默认取匹配后仍有效的最小正值，无则不限。估算仅影响合批，参数解析失败由执行阶段回退。
+- **输出估算**　按目标 ID 和原文的紧凑 JSON 计入转义和分隔符，每 UTF-16 码元估 1 token。合批、预览与诊断共用 `buildAiRequestParameters` 和 `getAiRequestLimits`。从过滤后的 `max_tokens`、`max_completion_tokens` 取最小正数，两者均无有效值时不按输出限制合批。参数解析失败留到执行阶段回退。
 - **请求诊断**　`diagnostics/fields.js` 取 `configuredMaxTokens`、`requestMaxTokens`、可选 `requestMaxCompletionTokens` 和 `thinkingMode`。上下文及近期失败逐次记录，`summary.aiRequestSettings` 取末次。`unset` 和 `default` 分别表示未指定 `max_tokens` 和思考模式，不能推断服务端实际限制。
 - **恢复**　`maxRetries` 为 0 时禁用。每组最多恢复一轮，全程含预读共享两次额外调用。空白、空响应、JSON 或条目错误仅按原 ID 与范围重发失败条目。明确截断且至少两条、预算足两次时，按条目二分串行发送，不递归。拒答、过滤、仅推理、超时、停止和 HTTP 错误均不重发，截断标记不能覆盖这些限制。定位失配单独回退。逐次计时，整组结束再推进进度。
 - **鉴权**　HTTP 401 或 403 会停止同一冻结输入下的后续 AI 调用，包含预读批次。未发送的组记录 `auth_blocked` 并回退程序结果，不增加实际调用数。新一轮重新检查。
