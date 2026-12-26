@@ -232,7 +232,7 @@
 
 ## P-22 消息栏原生 button 带出浏览器默认外观
 
-- **现象**：消息操作栏的“改动明细”显示为灰色圆角方块，时钟图标几乎不可见，和相邻的宿主图标按钮不一致。
+- **现象**：消息操作栏的“净化前文透视”显示为灰色圆角方块，时钟图标几乎不可见，和相邻的宿主图标按钮不一致。
 - **根因**：为键盘可访问性把入口从 `<div class="mes_button fa-solid ...">` 改成原生 `<button>` 后，宿主 `.mes_button` 样式仍按 `div` 编写，只设置 cursor/透明度和间距，没有重置原生控件的 `appearance`、背景与边框；浏览器默认的 `buttonface` 背景、outset 边框和默认 padding 直接可见。
 - **当前防护**：`styles/diff.css` 的 `.blai-diff-btn` 显式重置 `-webkit-appearance/appearance`、`background`、`border`、`padding`、`margin` 和 `color`，同时保留原生 button 的键盘语义；消息 DOM 仍由 `diff/view.js` 唯一投影。
 - **回归**：`tests/diff-button-live.mjs` 的原生键盘控件测试与 `reset native button chrome` 样式断言。

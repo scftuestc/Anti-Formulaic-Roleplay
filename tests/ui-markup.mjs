@@ -144,22 +144,6 @@ test('all generation and request fields explain their effect on hover and focus'
     assert.match(aiCss, /\.blai-ai-control\[title\]:focus-within::after\s*\{[^}]*content:\s*attr\(title\)/u);
 });
 
-test('Difference keeps the approved detail viewer structure and direct display controls', () => {
-    const modal = markup.slice(markup.indexOf('id="blai-diff-modal"'), markup.indexOf('id="blai-diff-related-modal"'));
-    assert.match(modal, /class="blai-diff-title-text">改动明细<\/span>/u);
-    assert.match(modal, /class="blai-diff-readonly-tag">只读对比<\/span>/u);
-    assert.match(modal, /aria-label="改动明细来源筛选"/u);
-    for (const source of ['program', 'ai', 'manual']) {
-        assert.match(modal, new RegExp(`data-blai-diff-filter-source="${source}"[^>]*aria-pressed="false"`, 'u'));
-    }
-    for (const mode of ['sentence', 'snippet', 'full']) {
-        assert.match(modal, new RegExp(`data-blai-diff-mode="${mode}"[^>]*aria-pressed="${mode === 'snippet'}"`, 'u'));
-    }
-    assert.match(modal, /id="blai-diff-nav-summary"/u);
-    assert.match(modal, /id="blai-diff-only-matches"[^>]*checked/u);
-    assert.doesNotMatch(modal, /净化前文透视|blai-diff-filter-panel|blai-diff-filter-toggle|blai-diff-mode-text/u);
-    assert.doesNotMatch(markup, /前文透视/u);
-});
 test('every modal card declares an accessible labelled dialog', () => {
     assert.equal((markup.match(/role="dialog"/gu) || []).length, modals.length + 3);
     for (const { id, card, title } of modals) {
@@ -213,10 +197,10 @@ test('icon-only modal controls expose an accessible name', () => {
 
     for (const id of [
         'blai-import-choice-close', 'blai-diff-related-close', 'blai-diff-revert-toggle',
-        'blai-diff-ai-rewrite', 'blai-diff-search-toggle', 'blai-rule-search-back',
+        'blai-diff-ai-rewrite', 'blai-diff-mode-toggle', 'blai-rule-search-back',
         'blai-rule-search-clear', 'blai-modal-sub-cancel',
     ]) {
-        const tag = markup.match(new RegExp(`<button[^>]*id="${id}"[^>]*>`));
+        const tag = markup.match(new RegExp(`<button id="${id}"[^>]*>`));
         assert.ok(tag, `missing ${id}`);
         assert.match(tag[0], /aria-label="[^"]+"/u, `${id} is missing aria-label`);
     }

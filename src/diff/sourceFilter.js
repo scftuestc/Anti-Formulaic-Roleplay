@@ -20,6 +20,7 @@ export function filterDiffPairs(pairs, visibleSections) {
 
 export function resetDiffSourceFilter() {
     diffRuntimeState.diffFilterEnabled = false;
+    diffRuntimeState.diffFilterPanelOpen = false;
     diffRuntimeState.diffSelectedSources = [];
 }
 

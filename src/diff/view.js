@@ -42,8 +42,8 @@ export function ensureMessageDiffButton(index, messageNode, trackedSet) {
             const button = document.createElement('button');
             button.type = 'button';
             button.className = 'mes_button blai-diff-btn blai-diff-btn-top fa-solid fa-clock-rotate-left interactable';
-            button.title = '改动明细';
-            button.setAttribute('aria-label', '改动明细');
+            button.title = '净化前文透视';
+            button.setAttribute('aria-label', '净化前文透视');
             button.setAttribute('data-index', String(index));
 
             if (isTopInExtra && extraMenu) {

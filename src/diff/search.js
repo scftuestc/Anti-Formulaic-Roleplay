@@ -32,9 +32,7 @@ export function findSearchHitMarks(contentEl, query) {
 
     const walker = document.createTreeWalker(contentEl, NodeFilter.SHOW_TEXT, {
         acceptNode(node) {
-            return node.nodeValue && node.nodeValue.trim()
-                && !node.parentElement?.closest?.('.blai-diff-entry-meta, [data-blai-local-escape]')
-                ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
+            return node.nodeValue && node.nodeValue.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
         },
     });
     const nodes = [];

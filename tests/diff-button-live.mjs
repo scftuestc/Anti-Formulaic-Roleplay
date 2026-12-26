@@ -487,8 +487,8 @@ test('Difference buttons are native keyboard-operable controls with accessible n
     const bottom = fixture.messageNode.querySelector('.blai-diff-btn-bottom');
     for (const button of [top, bottom]) {
         assert.equal(button.tagName, 'BUTTON');
-        assert.equal(button.getAttribute('aria-label'), '改动明细');
-        assert.match(button.title, /^改动明细/u);
+        assert.equal(button.getAttribute('aria-label'), '净化前文透视');
+        assert.match(button.title, /^净化前文透视/u);
     }
 });
 
