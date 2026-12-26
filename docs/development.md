@@ -19,11 +19,7 @@
 - 需要吸收上游时，在 `test` 上普通 merge `main`，逐项判断“吸收 / test 已有 / 保留 test / 不采用”。不改写已有历史，禁止整提交 cherry-pick、全选 `ours`/`theirs` 或 force-push 共享分支。
 - 仅在合并上游或追查决策时查阅 [D-020](decisions.md#d-020-分支与发布) 与 D-013。
 
-合并上游最低要求：
-
-1. 核对两边 HEAD、共同祖先、工作区、main 独有提交和最终内容差异。
-2. 以 `test` 的产品边界与数据安全机制为基线处理冲突，逐项核查功能兼容性。
-3. 合并后运行全量测试，并在真实 Luker 验证宿主路径。
+吸收上游前核对双方 HEAD、共同祖先、工作区和 `main` 独有提交。按 `test` 的产品边界与数据保护要求处理冲突，复查最终差异。合并后运行完整检查，并在真实 Luker 验证宿主路径。
 
 ## 本地开发
 
@@ -37,16 +33,13 @@
 1. 修改 `rule set/Default rule set.json` 后执行 `node scripts/generate-builtin-rules.mjs` 同步 `src/presets/builtinRules.js`。推荐规则的 `builtinRulesVersion` 独立于导出格式和提示词协议。改规则时递增版本并更新界面说明和测试摘要。
 2. 仅把核实过的旧版原厂规则摘要加入 `src/presets/builtin.js` 的 `previousRulesDigests`。摘要取 `stableStringify(rules)` 的 UTF-8 字节计算 SHA-256。运行 [builtin-preset](../tests/builtin-preset.mjs) 与 [preset-save-state](../tests/preset-save-state.mjs)。
 
-默认规则集未记录版本号，或版本号为 0 至当前版本之前的整数时，才核验升级条件。提示词须匹配原厂，默认规则集有未保存改动时跳过。旧版缺原提示词则把版本标为 `null`，防止继承提示词后误升级。规则已是新版时可离线补版本号。替换旧规则须匹配已知摘要，异步返回后复核预设、版本、活动项、提示词、草稿和规则快照。无法核实时保留原配置供手动恢复。
+自动升级只检查两类默认规则集，即没有版本号的记录，以及版本号为非负整数且低于当前版本的记录。提示词须匹配原厂，默认规则集有未保存改动时跳过。旧版缺原提示词则把版本标为 `null`，防止继承提示词后误升级。规则已是新版时可离线补版本号。替换旧规则须匹配已知摘要，异步返回后复核预设、版本、活动项、提示词、草稿和规则快照。无法核实时保留原配置供手动恢复。
 
 ## 代码组织与风格
 
-- 沿用 `src/<feature>/` 和一个文件一个主要 owner；新文件顶部用 `Owns ...` 说明拥有/不拥有什么。
-- 新行为先补测试；先查 [architecture 的修改导航与共享工具](architecture.md#修改导航)，再新增实现，不跨层写资源。
-- ESM；源码 `.js`、测试 `.mjs`；4 空格、单引号、分号；文件名使用 lowerCamelCase 或 feature 名。
-- 用户可见文案使用中文；技术注释和测试名可用英文，保留已有英文所有权注释。
-- 命名沿用 `get*`、`resolve*`、`build*`、`apply*`、`normalize*`、`validate*`、`bind*`、`render*`、`record*` 的现有语义。
-- 仓库没有 ESLint、Prettier 或 TypeScript 强制配置；保持局部风格，不做无关格式化或批量重排。
+- 按[修改导航](architecture.md#修改导航)定位职责和[共享工具](architecture.md#共享工具与-canonical-入口)。沿用 `src/<feature>/`，每个文件一个主要职责，新文件顶部用 `Owns ...` 说明边界。新增行为先补测试，不跨层写资源。
+- 使用 ESM，源码 `.js`、测试 `.mjs`，4 空格、单引号、分号。文件名沿用 lowerCamelCase 或功能名，函数前缀沿用相邻模块的语义。
+- 界面文案用中文，技术注释和测试名可用英文，保留已有职责注释。保持局部风格，不做无关格式化或批量重排。
 
 ## 设置与持久数据兼容
 
@@ -63,10 +56,8 @@
 
 ## 提交规范
 
-- 使用 Conventional Commits 和现有 scope，如 `fix(chat)`、`fix(ai-rewrite)`、`fix(deep-clean)`、`test(...)`、`docs(...)`、`chore(release)`。
-- 每次提交聚焦一个问题。提交体说明边界、失败路径和验证方式。
-- 提交前先跑相关回归，再执行 `npm test` 和 `git diff --check`。按[手工验收矩阵](testing.md#手工验收矩阵)核对受影响的宿主路径，未执行项注明“未实测”。
-- 不伪造测试结果，不混入无关格式化、重排或依赖升级。
+- 按问题分批，沿用 Conventional Commits 和现有 scope，如 `fix(chat)`、`docs(testing)`。提交体写明边界、失败路径和验证，避免混入无关改动或依赖升级。
+- 先跑相关回归，再执行 `npm test` 和 `git diff --check`。按[手工验收矩阵](testing.md#手工验收矩阵)核对受影响的宿主路径。结果如实记录，未执行项写“未实测”。
 
 ## 发布流程
 
