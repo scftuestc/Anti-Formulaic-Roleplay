@@ -20,18 +20,20 @@ class Element {
         this.tagName = tag.toUpperCase();
         this.children = [];
         this.parentNode = null;
+        this.parentElement = null;
         this.className = '';
-        this.hidden = false;
+        this.attributes = {};
         this.isConnected = true;
         this.classList = {
             add: name => { if (!this.className.split(/\s+/).includes(name)) this.className = `${this.className} ${name}`.trim(); },
             remove: name => { this.className = this.className.split(/\s+/).filter(item => item !== name).join(' '); },
         };
     }
-    appendChild(child) { child.parentNode?.removeChild?.(child); child.parentNode = this; this.children.push(child); return child; }
+    appendChild(child) { child.parentNode?.removeChild?.(child); child.parentNode = this; child.parentElement = this; this.children.push(child); return child; }
     insertBefore(child, reference) {
         child.parentNode?.removeChild?.(child);
         child.parentNode = this;
+        child.parentElement = this;
         const index = this.children.indexOf(reference);
         if (index < 0) this.children.push(child);
         else this.children.splice(index, 0, child);
@@ -41,13 +43,15 @@ class Element {
         const index = this.children.indexOf(child);
         if (index >= 0) this.children.splice(index, 1);
         child.parentNode = null;
+        child.parentElement = null;
         return child;
     }
     replaceChild(fragment, mark) {
         const index = this.children.indexOf(mark);
         this.children.splice(index, 1, ...fragment.children);
-        for (const child of fragment.children) child.parentNode = this;
+        for (const child of fragment.children) { child.parentNode = this; child.parentElement = this; }
         mark.parentNode = null;
+        mark.parentElement = null;
         mark.isConnected = false;
         fragment.children = [];
     }
@@ -60,11 +64,15 @@ class Element {
             } else index++;
         }
     }
+    setAttribute(name, value) { this.attributes[name] = String(value); }
+    getAttribute(name) { return this.attributes[name] ?? null; }
     matches(selector) {
         return selector.split(', ').some(part => {
             part = part.trim();
             if (part.startsWith('mark.')) return this.tagName === 'MARK' && this.className.split(/\s+/).includes(part.slice(5));
             if (part.startsWith('del.') || part.startsWith('ins.')) return this.tagName === part.slice(0, 3).toUpperCase() && this.className.split(/\s+/).includes(part.slice(4));
+            if (part.startsWith('del.') || part.startsWith('ins.')) return this.tagName === part.slice(0, 3).toUpperCase() && this.className.split(/\s+/).includes(part.slice(4));
+            if (part.startsWith('[data-blai-diff-locate-entry="')) return this.getAttribute('data-blai-diff-locate-entry') === part.slice(30, -2);
             return part.startsWith('.') && this.className.split(/\s+/).includes(part.slice(1));
         });
     }
@@ -78,6 +86,10 @@ class Element {
         return result;
     }
     querySelector(selector) { return this.querySelectorAll(selector)[0] || null; }
+    closest(selector) {
+        for (let node = this; node; node = node.parentElement) if (node.matches?.(selector)) return node;
+        return null;
+    }
     compareDocumentPosition(other) {
         const all = [];
         const visit = node => { all.push(node); node.children?.forEach(visit); };
@@ -95,6 +107,11 @@ function installViewer(t) {
         return elements.get(id);
     };
     const content = getElement('blai-diff-modal-content');
+    const modeButtons = ['sentence', 'snippet', 'full'].map(mode => {
+        const button = new Element('button');
+        button.setAttribute('data-blai-diff-mode', mode);
+        return button;
+    });
     const handlers = new Map();
     const $ = selector => {
         if (selector === document) return {
@@ -120,7 +137,7 @@ function installViewer(t) {
     const documentStub = {
         getElementById: getElement,
         querySelector: () => null,
-        querySelectorAll: () => [],
+        querySelectorAll: selector => selector === '[data-blai-diff-mode]' ? modeButtons : [],
         createElement: tag => new Element(tag),
         createDocumentFragment: () => new Element('#fragment'),
         createTreeWalker(root, _type, { acceptNode }) {
@@ -197,8 +214,15 @@ test('Difference navigation cycles change items and keeps source coordinates', a
     const insertion = block('new');
     insertion.tagName = 'INS';
     insertion.className = 'blai-diff-change';
-    viewer.content.appendChild(deletion);
-    viewer.content.appendChild(insertion);
+    const entry = block('', 'blai-diff-entry');
+    const metadata = block('程序改写', 'blai-diff-entry-meta');
+    entry.appendChild(metadata);
+    entry.appendChild(deletion);
+    entry.appendChild(insertion);
+    const locate = new Element('button');
+    locate.setAttribute('data-blai-diff-locate-entry', '0');
+    metadata.appendChild(locate);
+    viewer.content.appendChild(entry);
     viewer.elements.set('blai-diff-nav-count', new Element());
     const readText = node => node instanceof TextNode ? node.nodeValue : node.children.map(readText).join('');
 
@@ -210,6 +234,9 @@ test('Difference navigation cycles change items and keeps source coordinates', a
     assert.equal(viewer.elements.get('blai-diff-nav-count').textContent, '2 / 2');
     viewer.handlers.get('#blai-diff-nav-prev')();
     assert.equal(diffRuntimeState.diffNavIndex, 0);
+    viewer.handlers.get('[data-blai-diff-locate-entry]').call(locate);
+    assert.equal(diffRuntimeState.diffNavIndex, 0);
+    assert.ok(entry.className.split(/\s+/).includes('blai-diff-nav-current'));
     assert.equal(deletion.oldStart, '0');
     assert.equal(deletion.oldEnd, '3');
     assert.equal(readText(deletion), 'old');
@@ -228,15 +255,20 @@ test('Difference search marks, filters and navigates without changing source tex
     viewer.content.appendChild(changed);
     viewer.content.appendChild(other);
 
+    const metadata = block('old AI 改写', 'blai-diff-entry-meta');
+    changed.insertBefore(metadata, changed.firstChild);
+    const readText = node => node instanceof TextNode ? node.nodeValue : node.children.map(readText).join('');
+    assert.equal(readText(changed), 'old AI 改写old');
+
     viewer.handlers.get('#blai-diff-search-toggle')();
     viewer.elements.get('blai-diff-search-input').value = 'old';
     viewer.handlers.get('#blai-diff-search-input').call({ value: 'old' });
     assert.equal(viewer.content.querySelectorAll('mark.blai-diff-search-hit').length, 1);
+    assert.equal(metadata.querySelectorAll('mark.blai-diff-search-hit').length, 0);
     assert.equal(other.hidden, true);
     assert.equal(diffRuntimeState.diffSearchIndex, 0);
     assert.equal(viewer.elements.get('blai-diff-search-count').textContent, '1 / 1');
-    const readText = node => node instanceof TextNode ? node.nodeValue : node.children.map(readText).join('');
-    assert.equal(readText(changed), 'old');
+    assert.equal(readText(changed), 'old AI 改写old');
 
     viewer.elements.get('blai-diff-only-matches').checked = false;
     viewer.handlers.get('#blai-diff-only-matches').call({ checked: false });
@@ -249,6 +281,6 @@ test('Difference search marks, filters and navigates without changing source tex
     viewer.handlers.get('#blai-diff-search-back')();
     assert.equal(other.hidden, false);
     assert.equal(viewer.content.querySelectorAll('mark.blai-diff-search-hit').length, 0);
-    assert.equal(readText(changed), 'old');
+    assert.equal(readText(changed), 'old AI 改写old');
     assert.deepEqual(msg, { is_user: false, mes: 'new', swipe_id: 0, swipes: ['new'], extra: {}, __blai_diff_branch_meta: msg.__blai_diff_branch_meta });
 });

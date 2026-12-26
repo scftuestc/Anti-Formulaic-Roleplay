@@ -14,3 +14,13 @@ test('full preview retains both changed stages and a standalone unchanged record
         {section:'program',oldText:'乙。',newText:'丙。'}],'full').length,2);
     assert.equal(renderDiffDocument([{section:'program',oldText:'甲。',newText:'甲。'}],'full').length,1);
 });
+
+test('read-only Difference entries expose their source and stable navigation targets', () => {
+    const blocks = renderDiffDocument([{ section: 'ai', oldText: '原文。', newText: '新文。' }], 'sentence');
+    assert.match(blocks[0], /^<div class="blai-diff-entry" data-blai-diff-entry="ai" data-blai-diff-entry-index="0">/u);
+    assert.match(blocks[0], /class="blai-diff-entry-meta"/u);
+    assert.match(blocks[0], /aria-label="定位AI 改写第 1 处改动"/u);
+    assert.match(blocks[0], /AI 改写/);
+    assert.match(blocks[0], /class="blai-diff-entry-body blai-diff-snippet"/u);
+    assert.match(blocks[0], /data-blai-diff-entry-index="0"/u);
+});

@@ -9,9 +9,9 @@ export const diffRuntimeState = {
     diffModalClose: null,
     diffRelatedRuleMode: false,
     diffFilterEnabled: false,
-    diffFilterPanelOpen: false,
     diffSelectedSources: [],
     diffNavIndex: -1,
+    diffViewModeHint: '',
     diffSearchMode: false,
     diffSearchQuery: '',
     diffSearchIndexes: [],
@@ -40,9 +40,9 @@ export function resetDiffRuntimeState() {
     resetDiffSourceFilter();
     diffRuntimeState.diffRelatedRuleMode = false;
     diffRuntimeState.diffFilterEnabled = false;
-    diffRuntimeState.diffFilterPanelOpen = false;
     diffRuntimeState.diffSelectedSources = [];
     diffRuntimeState.diffNavIndex = -1;
+    diffRuntimeState.diffViewModeHint = '';
     diffRuntimeState.diffSearchMode = false;
     diffRuntimeState.diffSearchQuery = '';
     diffRuntimeState.diffSearchIndexes = [];
