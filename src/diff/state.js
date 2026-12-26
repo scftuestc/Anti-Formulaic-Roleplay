@@ -1,12 +1,16 @@
 /** Transient viewer interaction only. Comparisons are derived from the selected branch. */
 import { getAppContext } from '../host/appContext.js';
 import { getMessageDiffMeta } from './messageMeta.js';
+import { resetDiffSourceFilter } from './sourceFilter.js';
 
 export const diffRuntimeState = {
     currentMessage: null,
     diffModalRefresh: null,
     diffModalClose: null,
     diffRelatedRuleMode: false,
+    diffFilterEnabled: false,
+    diffFilterPanelOpen: false,
+    diffSelectedSources: [],
     diffNavIndex: -1,
     diffSearchMode: false,
     diffSearchQuery: '',
@@ -33,7 +37,11 @@ export function refreshDiffViewer(index) {
 export function resetDiffRuntimeState() {
     diffRuntimeState.diffModalClose?.();
     diffRuntimeState.currentMessage = null;
+    resetDiffSourceFilter();
     diffRuntimeState.diffRelatedRuleMode = false;
+    diffRuntimeState.diffFilterEnabled = false;
+    diffRuntimeState.diffFilterPanelOpen = false;
+    diffRuntimeState.diffSelectedSources = [];
     diffRuntimeState.diffNavIndex = -1;
     diffRuntimeState.diffSearchMode = false;
     diffRuntimeState.diffSearchQuery = '';
@@ -51,5 +59,7 @@ export function getDiffComparisonForMessage(index, section) {
     }
     return section === 'program'
         ? { oldText: meta.aiMes ?? meta.originalMes, newText: meta.programMes }
-        : null;
+        : section === 'manual'
+            ? { oldText: meta.programMes, newText: String(msg?.mes ?? '') }
+            : null;
 }

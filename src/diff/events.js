@@ -23,6 +23,7 @@ import { requestManualAiRewriteForMessage } from '../aiRewrite/index.js';
 import { closeModal, openModal } from '../ui/modal.js';
 import { getCachedDiffRender, setCachedDiffRender } from './renderCache.js';
 import { clearSearchMarks, clearSearchState, findSearchHitMarks, syncSearchCount } from './search.js';
+import { DIFF_SOURCE_SECTIONS, getVisibleDiffSections, sameVisibleSections } from './sourceFilter.js';
 
 export function recleanseDiffMessageAtIndex(index) {
     const { chat } = getAppContext();
@@ -61,11 +62,48 @@ export function bindDiffEvents() {
         $('#blai-diff-menu-toggle').attr('aria-expanded', 'true');
     };
 
+    const syncDiffSourceFilterUi = () => {
+        const enabled = diffRuntimeState.diffFilterEnabled === true;
+        $('#blai-diff-filter-toggle').attr('aria-expanded', String(diffRuntimeState.diffFilterPanelOpen))
+            .attr('aria-pressed', String(enabled)).toggleClass('is-active', enabled);
+        $('#blai-diff-filter-panel').prop('hidden', !diffRuntimeState.diffFilterPanelOpen);
+        document.querySelectorAll('[data-blai-diff-filter-source]').forEach(chip => {
+            const selected = diffRuntimeState.diffSelectedSources.includes(chip.getAttribute('data-blai-diff-filter-source'));
+            $(chip).attr('aria-pressed', String(selected)).toggleClass('is-active', selected);
+        });
+    };
+
+    const syncDiffSourceStats = () => {
+        const counts = { program: 0, ai: 0, manual: 0 };
+        const content = document.getElementById('blai-diff-modal-content');
+        const seen = new Set();
+        content?.querySelectorAll('[data-blai-diff-section]').forEach(node => {
+            const section = node.getAttribute('data-blai-diff-section');
+            if (!Object.hasOwn(counts, section)) return;
+            const key = [
+                section,
+                node.getAttribute('data-blai-old-start'),
+                node.getAttribute('data-blai-old-end'),
+                node.getAttribute('data-blai-new-start'),
+                node.getAttribute('data-blai-new-end'),
+            ].join('|');
+            if (seen.has(key)) return;
+            seen.add(key);
+            counts[section]++;
+        });
+        for (const section of DIFF_SOURCE_SECTIONS) {
+            $(`#blai-diff-stat-${section}`).text(String(counts[section]));
+        }
+    };
+
     const syncDiffSearchUi = () => {
         const enabled = diffRuntimeState.diffSearchMode === true;
         $('#blai-diff-search-row').prop('hidden', !enabled);
         $('#blai-diff-search-toggle').attr('aria-expanded', String(enabled)).toggleClass('is-active', enabled);
         $('#blai-diff-only-matches').prop('checked', diffRuntimeState.diffOnlyMatches !== false);
+        syncDiffNavCount();
+        syncDiffSourceStats();
+        syncDiffSourceFilterUi();
         $('#blai-diff-search-input').val(diffRuntimeState.diffSearchQuery);
         $('#blai-diff-search-prev, #blai-diff-search-next').prop('disabled', searchHitMarks.length === 0);
         syncSearchCount();
@@ -425,7 +463,13 @@ export function bindDiffEvents() {
         closeDiffActionsMenu();
         closeDiffRelatedModal();
         clearDiffSearch();
+        diffRuntimeState.diffFilterEnabled = false;
+        diffRuntimeState.diffFilterPanelOpen = false;
+        diffRuntimeState.diffSelectedSources = [];
         diffRuntimeState.diffSearchMode = false;
+        diffRuntimeState.diffFilterEnabled = false;
+        diffRuntimeState.diffFilterPanelOpen = false;
+        diffRuntimeState.diffSelectedSources = [];
         diffRuntimeState.diffRelatedRuleMode = false;
         syncDiffRelatedModeState();
         closeModal('#blai-diff-modal');
@@ -453,7 +497,9 @@ export function bindDiffEvents() {
             contentEl.html('<div class="blai-diff-empty">当前消息未触发差异。</div>');
             return;
         }
-        const buildPairs = () => ['ai', 'program'].flatMap(section => {
+        const buildPairs = () => ['ai', 'program', 'manual'].flatMap(section => {
+            const visibleSections = getVisibleDiffSections();
+            if (visibleSections && !visibleSections.includes(section)) return [];
             const pair = getDiffComparisonForMessage(index, section);
             if (!pair) return [];
             const aiSettings = extension_settings[extensionName].aiRewrite;
@@ -463,11 +509,13 @@ export function bindDiffEvents() {
             }) }];
         });
         const pairs = buildPairs();
+        const visibleSections = getVisibleDiffSections();
         const branchKey = getMessageDiffBranchKey(msg);
         const paint = (rendered) => {
             const notice = omitVariableUpdates(msg.mes) !== omitVariableUpdates(meta.programMes)
                 ? '<div class="blai-diff-empty">当前消息与记录的处理结果不同；下方展示记录的净化阶段。</div>' : '';
-            const empty = '<div class="blai-diff-empty">当前消息未触发差异。</div>';
+            const empty = visibleSections ? '<div class="blai-diff-empty">当前筛选下没有改写内容，请更换来源或清空筛选。</div>'
+                : '<div class="blai-diff-empty">当前消息未触发差异。</div>';
             contentEl.html(notice + (mode === 'full'
                 ? `<div class="blai-diff-full-text">${rendered.join('') || empty}</div>`
                 : rendered.join('<hr class="blai-diff-divider">') || empty));
@@ -477,7 +525,7 @@ export function bindDiffEvents() {
             if (diffRuntimeState.diffSearchMode) runDiffSearch(diffRuntimeState.diffSearchQuery);
             syncDiffSearchUi();
         };
-        const cached = getCachedDiffRender(msg, { branchKey, mode, pairs });
+        const cached = getCachedDiffRender(msg, { branchKey, mode, visibleSections, pairs });
         if (cached) {
             paint(cached);
             return;
@@ -487,7 +535,7 @@ export function bindDiffEvents() {
         contentEl.html('<div class="blai-diff-empty"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i>正在比较文本…</div>');
         let rendered;
         try {
-            rendered = await renderDiffDocumentInBackground(pairs, mode, { signal: controller.signal });
+            rendered = await renderDiffDocumentInBackground(pairs, mode, { signal: controller.signal, visibleSections });
         } catch (error) {
             if (controller.signal.aborted) return;
             contentEl.html(`<div class="blai-diff-empty">文本比较失败：${escapeHtml(error.message)}</div>`);
@@ -497,8 +545,9 @@ export function bindDiffEvents() {
         }
         if (controller.signal.aborted || diffRuntimeState.currentMessage !== msg
             || getDiffMessageByIndex(index) !== msg || getMessageDiffBranchKey(msg) !== branchKey) return;
-        if (JSON.stringify(buildPairs()) !== JSON.stringify(pairs)) return;
-        setCachedDiffRender(msg, { branchKey, mode, pairs }, rendered);
+        if (JSON.stringify(buildPairs()) !== JSON.stringify(pairs)
+            || !sameVisibleSections(getVisibleDiffSections(), visibleSections)) return;
+        setCachedDiffRender(msg, { branchKey, mode, visibleSections, pairs }, rendered);
         paint(rendered);
     }
 
@@ -515,6 +564,9 @@ export function bindDiffEvents() {
         diffRuntimeState.currentMessage = msg;
         closeDiffRelatedModal();
         clearDiffSearch();
+        diffRuntimeState.diffFilterEnabled = false;
+        diffRuntimeState.diffFilterPanelOpen = false;
+        diffRuntimeState.diffSelectedSources = [];
         diffRuntimeState.diffSearchMode = false;
         diffRuntimeState.diffNavIndex = -1;
         renderDiffModalContent(index);
@@ -564,6 +616,29 @@ export function bindDiffEvents() {
         const current = modes.includes(settings.diffViewMode) ? settings.diffViewMode : 'snippet';
         settings.diffViewMode = modes[(modes.indexOf(current) + 1) % modes.length];
         saveSettingsDebounced();
+        refreshDiffViewer();
+    });
+
+    $(document).off('click', '#blai-diff-filter-toggle').on('click', '#blai-diff-filter-toggle', () => {
+        diffRuntimeState.diffFilterPanelOpen = diffRuntimeState.diffFilterPanelOpen !== true;
+        syncDiffSourceFilterUi();
+    });
+    $(document).off('click', '[data-blai-diff-filter-source]').on('click', '[data-blai-diff-filter-source]', function() {
+        const source = this.getAttribute('data-blai-diff-filter-source');
+        if (!DIFF_SOURCE_SECTIONS.includes(source)) return;
+        const selected = new Set(diffRuntimeState.diffSelectedSources);
+        if (selected.has(source)) selected.delete(source);
+        else selected.add(source);
+        diffRuntimeState.diffSelectedSources = DIFF_SOURCE_SECTIONS.filter(section => selected.has(section));
+        diffRuntimeState.diffFilterEnabled = true;
+        syncDiffSourceFilterUi();
+        refreshDiffViewer();
+    });
+    $(document).off('click', '#blai-diff-filter-clear').on('click', '#blai-diff-filter-clear', () => {
+        diffRuntimeState.diffFilterEnabled = false;
+        diffRuntimeState.diffSelectedSources = [];
+        diffRuntimeState.diffFilterPanelOpen = false;
+        syncDiffSourceFilterUi();
         refreshDiffViewer();
     });
 

@@ -139,7 +139,7 @@ function renderDiffOperation(operation, section) {
             `class="blai-diff-change"`,
             `data-blai-diff-type="${operation.type === 'delete' ? 'delete' : 'insert'}"`,
         ];
-        if (['ai', 'program'].includes(section)) attrs.push(`data-blai-diff-section="${section}"`);
+        if (['ai', 'program', 'manual'].includes(section)) attrs.push(`data-blai-diff-section="${section}"`);
         ['oldStart', 'oldEnd', 'newStart', 'newEnd'].forEach((key) => {
             if (Number.isFinite(Number(operation[key]))) attrs.push(`data-blai-${key.replace(/[A-Z]/g, m => `-${m.toLowerCase()}`)}="${Number(operation[key])}"`);
         });
@@ -283,9 +283,10 @@ function annotateUnchangedTargets(pair, operations) {
 }
 
 /** The existing Full/Snippet renderer, now consuming independent recorded pairs. */
-export function renderDiffDocument(pairs, mode) {
+export function renderDiffDocument(pairs, mode, visibleSections = null) {
     const blocks = [];
     for (const pair of pairs) {
+        if (Array.isArray(visibleSections) && !visibleSections.includes(pair.section)) continue;
         // An unchanged later stage adds no comparison information to a full view.
         if (mode === 'full' && pair.oldText === pair.newText
             && !pair.aiUnchanged?.length

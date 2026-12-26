@@ -817,9 +817,9 @@
                 </div>
                 <div class="blai-diff-legend" aria-label="改写阶段颜色说明">
                     <span class="blai-diff-legend-item" data-source="original"><i></i>原文本</span>
-                    <span class="blai-diff-legend-item" data-source="program"><i></i>程序改写</span>
-                    <span class="blai-diff-legend-item" data-source="ai"><i></i>AI 改写</span>
-                    <span class="blai-diff-legend-item" data-source="manual"><i></i>手动改写</span>
+                    <span class="blai-diff-legend-item" data-source="program"><i></i>程序改写 <span id="blai-diff-stat-program">0</span></span>
+                    <span class="blai-diff-legend-item" data-source="ai"><i></i>AI 改写 <span id="blai-diff-stat-ai">0</span></span>
+                    <span class="blai-diff-legend-item" data-source="manual"><i></i>手动改写 <span id="blai-diff-stat-manual">0</span></span>
                     <span class="blai-diff-legend-item" data-source="unchanged"><i></i>AI 未修改（原文）</span>
                 </div>
                 <div class="blai-diff-toolbar" aria-label="改写项定位与正文搜索">
@@ -828,6 +828,7 @@
                         <span id="blai-diff-nav-count" class="blai-diff-nav-count" aria-live="polite">0 / 0</span>
                         <button type="button" id="blai-diff-nav-next" class="blai-icon-btn blai-diff-nav-btn" title="下一个改写项" aria-label="下一个改写项"><i class="fas fa-arrow-down" aria-hidden="true"></i></button>
                     </div>
+                    <button type="button" id="blai-diff-filter-toggle" class="blai-icon-btn blai-diff-nav-btn" title="按来源筛选，可多选" aria-label="按来源筛选，可多选" aria-pressed="false" aria-expanded="false" aria-controls="blai-diff-filter-panel"><i class="fas fa-filter" aria-hidden="true"></i></button>
                     <button type="button" id="blai-diff-search-toggle" class="blai-icon-btn blai-diff-nav-btn" title="在正文中搜索" aria-label="在正文中搜索" aria-expanded="false" aria-controls="blai-diff-search-input"><i class="fas fa-magnifying-glass" aria-hidden="true"></i></button>
                 </div>
                 <div id="blai-diff-search-row" class="blai-diff-search-row" role="group" aria-label="正文搜索" hidden>
@@ -837,6 +838,12 @@
                     <span id="blai-diff-search-count" class="blai-diff-nav-count" aria-live="polite">0 / 0</span>
                     <button type="button" id="blai-diff-search-next" class="blai-icon-btn blai-diff-nav-btn" title="下一个命中" aria-label="下一个命中"><i class="fas fa-arrow-down" aria-hidden="true"></i></button>
                     <label class="blai-diff-only-matches" title="关闭后保留全部正文，只高亮命中处"><input type="checkbox" id="blai-diff-only-matches" checked><span>仅匹配</span></label>
+                </div>
+                <div id="blai-diff-filter-panel" class="blai-diff-filter-panel" role="group" aria-label="按改写来源筛选，可多选" hidden>
+                    <button type="button" class="blai-diff-filter-chip" data-blai-diff-filter-source="program" aria-pressed="false" title="只看程序改写">程序</button>
+                    <button type="button" class="blai-diff-filter-chip" data-blai-diff-filter-source="ai" aria-pressed="false" title="只看 AI 改写">AI</button>
+                    <button type="button" class="blai-diff-filter-chip" data-blai-diff-filter-source="manual" aria-pressed="false" title="只看插件改写后你在正文里的改动">手改</button>
+                    <button type="button" id="blai-diff-filter-clear" class="blai-diff-filter-clear" title="清空全部筛选分类">清空</button>
                 </div>
                 <div id="blai-diff-modal-content" class="blai-diff-modal-content"></div>
             </div>

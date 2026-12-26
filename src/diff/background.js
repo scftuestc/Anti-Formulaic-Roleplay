@@ -29,8 +29,8 @@ function runComparison(kind, payload, signal) {
     });
 }
 
-export function renderDiffDocumentInBackground(pairs, mode, { signal } = {}) {
-    return runComparison('document', { pairs, mode }, signal);
+export function renderDiffDocumentInBackground(pairs, mode, { signal, visibleSections = null } = {}) {
+    return runComparison('document', { pairs, mode, visibleSections }, signal);
 }
 
 export function compareTextPairsInBackground(pairs, { signal } = {}) {

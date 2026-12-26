@@ -4,7 +4,7 @@ import { getTextDiffOperations, renderDiffDocument } from './compare.js';
 self.onmessage = ({ data }) => {
     try {
         let result;
-        if (data.kind === 'document') result = renderDiffDocument(data.pairs, data.mode);
+        if (data.kind === 'document') result = renderDiffDocument(data.pairs, data.mode, data.visibleSections);
         else if (data.kind === 'pairs') {
             result = data.pairs.map(pair => getTextDiffOperations(pair.oldText, pair.newText));
         } else throw new Error('Unknown Difference request');
