@@ -1,12 +1,16 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { beforeEach, test } from 'node:test';
+import { setImmediate as settle } from 'node:timers/promises';
 import { loadDeepCleanResourceInventory } from '../src/deepClean/inventory.js';
 import {
     cancelDeepCleanInitialSelection, freezeDeepCleanInput,
     setDeepCleanFinalSelection,
 } from '../src/deepClean/selection.js';
 import { deepCleanRuntimeState } from '../src/deepClean/state.js';
-import { installFakeHost } from './helpers/host.mjs';
+import { deferred } from './helpers/async.mjs';
+import { installAppContext, installFakeHost } from './helpers/host.mjs';
+
+beforeEach(installAppContext);
 
 function beginSelection(t, inventory) {
     installFakeHost({ settings: { presets: { p: {} } } });
@@ -128,10 +132,12 @@ test('inventory skips unused persona connections even with many characters and c
 function pendingCatalog() {
     const characters = Array.from({ length: 7 }, (_, i) => ({ avatar: i + '.png' }));
     const pending = [];
-    const options = inventoryOptions({ characters }, ['p'], (key, signal) => new Promise((resolve, reject) => {
-        pending.push({ key, signal, resolve, reject });
-        signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
-    }));
+    const options = inventoryOptions({ characters }, ['p'], (key, signal) => {
+        const task = deferred();
+        pending.push({ key, signal, resolve: task.resolve });
+        signal?.addEventListener('abort', () => task.reject(signal.reason), { once: true });
+        return task.promise;
+    });
     return { characters, pending, options };
 }
 
@@ -139,7 +145,7 @@ test('chat directories load in bounded groups and merge in host order even after
     const { characters, pending, options } = pendingCatalog();
     const inventory = loadDeepCleanResourceInventory(options);
     for (let start = 0; start < characters.length; start += 3) {
-        await new Promise(resolve => setImmediate(resolve));
+        await settle();
         assert.equal(pending.length, Math.min(start + 3, characters.length));
         for (const task of pending.slice(start).reverse()) {
             task.resolve([{ file_id: 'one', chat_metadata: { persona: 'p' } }, { file_id: 'two' }]);
@@ -154,7 +160,7 @@ test('chat directories load in bounded groups and merge in host order even after
 test('a failed chat directory aborts its peers, keeps the original error and never starts the next group', async () => {
     const { pending, options } = pendingCatalog();
     const inventory = loadDeepCleanResourceInventory(options);
-    await new Promise(resolve => setImmediate(resolve));
+    await settle();
     assert.equal(pending.length, 3);
     pending[1].resolve({ unexpected: true });
     await assert.rejects(inventory, /1\.png/);
@@ -166,7 +172,7 @@ test('cancelling an inventory aborts every active directory without loading more
     const { pending, options } = pendingCatalog();
     const controller = new AbortController();
     const inventory = loadDeepCleanResourceInventory({ ...options, signal: controller.signal });
-    await new Promise(resolve => setImmediate(resolve));
+    await settle();
     controller.abort();
     await assert.rejects(inventory, { name: 'AbortError' });
     assert.equal(pending.length, 3);

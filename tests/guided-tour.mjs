@@ -4,7 +4,7 @@ import { installGlobals } from './helpers/globals.mjs';
 import { readFileSync } from 'node:fs';
 import { bindTourEvents, closeGuidedTour, offerDeepCleanTourFirstUse } from '../src/ui/tour.js';
 import { isModalOpen, openModal, resetModalState } from '../src/ui/modal.js';
-import { initAppContext } from '../src/host/appContext.js';
+import { installAppContext } from './helpers/host.mjs';
 import { extensionName } from '../src/settings/defaults.js';
 
 class FakeElement {
@@ -83,12 +83,6 @@ function installFixture({ firstUse = false, back } = {}) {
     elements.clear();
     documentListeners = [];
     delegatedHandlers = new Map();
-    const previous = {
-        document: globalThis.document,
-        window: globalThis.window,
-        Element: globalThis.Element,
-        $: globalThis.$,
-    };
     const main = new FakeElement('div', 'blai-purifier-popup');
     main.setAttribute('data-theme', 'auto');
     elements.set(main.id, main);
@@ -138,9 +132,7 @@ function installFixture({ firstUse = false, back } = {}) {
             if (type === 'keydown' && capture) documentListeners = documentListeners.filter(item => item !== listener);
         },
     };
-    globalThis.Element = FakeElement;
-    globalThis.document = documentStub;
-    globalThis.window = {
+    const windowStub = {
         __lukerHandleBack: back,
         innerWidth: 1280,
         innerHeight: 800,
@@ -149,7 +141,7 @@ function installFixture({ firstUse = false, back } = {}) {
         addEventListener() {},
         removeEventListener() {},
     };
-    globalThis.$ = selector => {
+    const $ = selector => {
         assert.equal(selector, documentStub);
         return {
             length: 0,
@@ -158,7 +150,8 @@ function installFixture({ firstUse = false, back } = {}) {
         };
     };
     const settings = { guidedTourSeen: { main: false, deepClean: !firstUse } };
-    initAppContext({ extension_settings: { [extensionName]: settings }, saveSettingsDebounced() {} });
+    const restoreGlobals = installGlobals({ document: documentStub, window: windowStub, Element: FakeElement, $ });
+    const restoreContext = installAppContext(null, { extension_settings: { [extensionName]: settings }, saveSettingsDebounced() {} });
     resetModalState();
     openModal('#blai-deep-clean-workspace');
     bindTourEvents();
@@ -199,10 +192,8 @@ function installFixture({ firstUse = false, back } = {}) {
         restore() {
             closeGuidedTour({ restore: false });
             resetModalState();
-            for (const [key, value] of Object.entries(previous)) {
-                if (value === undefined) delete globalThis[key];
-                else globalThis[key] = value;
-            }
+            restoreContext();
+            restoreGlobals();
         },
     };
 }

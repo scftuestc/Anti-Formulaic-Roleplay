@@ -4,8 +4,7 @@ import { initAppContext } from '../src/host/appContext.js';
 import { applyBranchUnit } from '../src/deepClean/apply/chat.js';
 import { persistDeepCleanProposedBatch } from '../src/deepClean/apply/index.js';
 import { readDeepCleanContentItems } from '../src/deepClean/contentItems.js';
-import { resetHostGlobals } from './helpers/host.mjs';
-import { chatBranch, chatChange, fakeFetch, installLiveChat, writeContext as context } from './helpers/deep-clean.mjs';
+import { chatBranch, chatChange, fakeFetch, installChatHost, installLiveChat, writeContext as context } from './helpers/deep-clean.mjs';
 
 for (const [name, edit] of [
     ['new text', host => { host.chat[0].mes = 'later edit'; }],
@@ -108,9 +107,8 @@ for (const hostName of ['Luker', 'SillyTavern']) {
     });
 }
 
-test('Deep Clean reads and saves null main branches and object Swipes together without manufacturing slots', async () => {
-    resetHostGlobals();
-    initAppContext({ getSillyTavernContext: () => ({ characters: [] }) });
+test('Deep Clean reads and saves null main branches and object Swipes together without manufacturing slots', async t => {
+    installChatHost(t, { characters: [] });
     const branch = [
         { chat_metadata: {} },
         { is_user: false, mes: 'main', swipes: null, extra: { display_text: 'cached' } },
@@ -188,13 +186,8 @@ test('switching chats while saving does not apply the receipt to the old or new 
     assert.equal(next.chat[0].mes, 'old text');
 });
 
-function useStoredChat() {
-    resetHostGlobals();
-    initAppContext({ getSillyTavernContext: () => ({ groupId: null, characters: [] }) });
-}
-
-test('chat write rejects a branch changed after the initial read', async () => {
-    useStoredChat();
+test('chat write rejects a branch changed after the initial read', async t => {
+    installChatHost(t);
     const fetchImpl = fakeFetch([
         chatBranch('old text'),
         chatBranch('concurrent edit'),
@@ -209,8 +202,8 @@ test('chat write rejects a branch changed after the initial read', async () => {
     ]);
 });
 
-test('chat write saves after an unchanged re-read', async () => {
-    useStoredChat();
+test('chat write saves after an unchanged re-read', async t => {
+    installChatHost(t);
     const fetchImpl = fakeFetch([
         chatBranch('old text'),
         chatBranch('old text'),
@@ -227,8 +220,8 @@ test('chat write saves after an unchanged re-read', async () => {
     assert.equal(savedMessage.swipes[0], 'new text');
 });
 
-test('a full chat save rejects non-target changes even with the same integrity', async () => {
-    useStoredChat();
+test('a full chat save rejects non-target changes even with the same integrity', async t => {
+    installChatHost(t);
     for (const edit of [
         branch => branch.push({ is_user: true, mes: 'appended' }),
         branch => { branch[0].chat_metadata.other = true; },
@@ -257,8 +250,7 @@ test('an edited inactive Swipe keeps the active text and its display override', 
     assert.deepEqual(message, fetchImpl.calls[0].body.chat[1]);
 });
 
-test('live chat write rejects a message edited during apply', async () => {
-    resetHostGlobals();
+test('live chat write rejects a message edited during apply', async t => {
     const original = { is_user: false, mes: 'old text', swipes: ['old text'], swipe_id: 0 };
     const edited = { is_user: false, mes: 'concurrent edit', swipes: ['concurrent edit'], swipe_id: 0 };
     let chatReads = 0;
@@ -273,7 +265,7 @@ test('live chat write rejects a message edited during apply', async () => {
             return [chatReads === 1 ? structuredClone(original) : structuredClone(edited)];
         },
     };
-    initAppContext({ getSillyTavernContext: () => liveContext });
+    installChatHost(t, liveContext);
     const fetchImpl = fakeFetch([]);
     await assert.rejects(
         () => applyBranchUnit(fetchImpl, liveContext, 'fixture.png', 'fixture-chat', [chatChange]),

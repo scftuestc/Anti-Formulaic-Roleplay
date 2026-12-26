@@ -199,7 +199,7 @@ test('the protocol 8 built-in prompt migrates to the current default', () => {
 for (const [version, plain, digest] of [
     [9, protocol9AiRewritePrompt, 'a037ad5ebbcb66d78d85cd70d3846cbd5273f3d5495538985011831711fb826d'],
     [10, protocol10AiRewritePrompt, 'a2acea994ebb748180a6e993a789370e97b81b047cdec1c15a744dc7b754b61b'],
-]) test(`protocol ${version} upgrades plain and guarded prompts separately without replacing user edits`, () => {
+]) test(`protocol ${version} upgrades plain and guarded prompts separately without replacing user edits`, t => {
     const guarded = withBuiltinPresetConstraints(plain);
     // Pin the shipped text independently of the helper used to rebuild it.
     assert.equal(createHash('sha256').update(guarded).digest('hex'), digest);
@@ -219,7 +219,7 @@ for (const [version, plain, digest] of [
         Plain: { rules: [], aiRewrite: { ...previous, promptTemplate: plain } },
         Custom: { rules: [], aiRewrite: { ...previous, promptTemplate: edited } },
     };
-    installFakeHost({ settings });
+    installFakeHost({ t, settings });
 
     migrateOldData();
 
@@ -254,7 +254,7 @@ test('custom prompts still require the one-time migration decision', () => {
     }), false);
 });
 
-test('startup migration upgrades the saved built-in prompt and preset prompt', () => {
+test('startup migration upgrades the saved built-in prompt and preset prompt', t => {
     const settings = structuredClone(defaultSettings);
     settings.logLevel = 0;
     settings.aiRewrite.promptTemplate = protocol8AiRewritePrompt;
@@ -266,7 +266,7 @@ test('startup migration upgrades the saved built-in prompt and preset prompt', (
             aiRewrite: { ...defaultAiRewriteSettings, promptTemplate: protocol8AiRewritePrompt },
         },
     };
-    installFakeHost({ settings });
+    installFakeHost({ t, settings });
 
     migrateOldData();
 
@@ -275,12 +275,12 @@ test('startup migration upgrades the saved built-in prompt and preset prompt', (
     assert.equal(settings.presets.Legacy.aiRewrite.promptTemplate, defaultAiRewritePrompt);
 });
 
-test('startup migration keeps a custom global prompt unchanged', () => {
+test('startup migration keeps a custom global prompt unchanged', t => {
     const settings = structuredClone(defaultSettings);
     settings.logLevel = 0;
     settings.aiRewrite.promptTemplate = 'My custom rewrite prompt';
     settings.aiRewrite.globalPromptMigrationDecisionMade = true;
-    installFakeHost({ settings });
+    installFakeHost({ t, settings });
 
     migrateOldData();
 

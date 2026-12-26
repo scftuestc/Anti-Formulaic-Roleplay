@@ -39,7 +39,38 @@ export function makeAssistantMessage(mes, extra = {}) {
     return { is_user: false, mes, extra };
 }
 
+// initAppContext merges references into a singleton. Restore its shape as well as its values.
+export function installAppContext(t, overrides = {}) {
+    const context = getAppContext();
+    const previous = { ...context };
+    initAppContext(overrides);
+    const restore = () => {
+        for (const key of Object.keys(context)) {
+            if (!Object.hasOwn(previous, key)) delete context[key];
+        }
+        initAppContext(previous);
+    };
+    if (t) restoreHostAfter(t, restore);
+    return restore;
+}
+
+// node:test runs t.after hooks in registration order. Unwind overlapping host fixtures in reverse.
+const hostRestores = new WeakMap();
+
+function restoreHostAfter(t, restore) {
+    let stack = hostRestores.get(t);
+    if (!stack) {
+        stack = [];
+        hostRestores.set(t, stack);
+        t.after(() => {
+            for (const undo of stack.reverse()) undo();
+        });
+    }
+    stack.push(restore);
+}
+
 export function installFakeHost({
+    t,
     chat = [],
     settings = makeSettings(),
     chatId = 'fixture-chat',
@@ -53,33 +84,33 @@ export function installFakeHost({
         updateMessageBlock() {},
         ...context,
     };
-    initAppContext({
+    const restore = installAppContext(t, {
         chat,
         extension_settings: { [extensionName]: settings },
         saveSettingsDebounced() {},
         saveChat,
         getSillyTavernContext: () => host,
     });
-    return { chat, settings, host };
+    return { chat, settings, host, restore };
 }
 
 export function installHostEvents(t, names = []) {
     const { eventSource, event_types } = getAppContext();
     const events = new EventEmitter();
     events.makeFirst = events.prependListener;
-    t.after(installGlobals({ window: new EventTarget() }));
+    restoreHostAfter(t, installGlobals({ window: new EventTarget() }));
     initAppContext({
         event_types: Object.fromEntries(names.map(name => [name, name])),
         eventSource: events,
     });
-    t.after(() => initAppContext({ eventSource, event_types }));
+    restoreHostAfter(t, () => initAppContext({ eventSource, event_types }));
     return events;
 }
 
 // CHAT_CHANGED also refreshes preset controls and Diff buttons after the synchronous reset.
 export function installChatChangeEvents(t) {
-    t.after(installGlobals({ $: () => [] }));
-    t.after(installDocumentStub());
+    restoreHostAfter(t, installGlobals({ $: () => [] }));
+    restoreHostAfter(t, installDocumentStub());
     document.querySelectorAll = () => [];
     return installHostEvents(t, ['CHAT_CHANGED']);
 }
@@ -92,7 +123,7 @@ export const rewriteHosts = [
 ];
 
 export function installRewriteHost(t, { luker, router, hasHelper }, host, helper) {
-    t.after(installGlobals({
+    restoreHostAfter(t, installGlobals({
         Luker: luker ? { getContext: () => host } : undefined,
         CultivationRuleRouter: router ? {} : undefined,
     }));
@@ -106,12 +137,6 @@ export function installTavernHelper(generateRaw) {
 // Count reads even when discovery catches errors from a host getter.
 export function trackTavernHelperReads(t, api) {
     let reads = 0;
-    t.after(installGlobals({ get TavernHelper() { reads++; return api; } }));
+    restoreHostAfter(t, installGlobals({ get TavernHelper() { reads++; return api; } }));
     return () => reads;
-}
-
-export function resetHostGlobals() {
-    delete globalThis.TavernHelper;
-    delete globalThis.CultivationRuleRouter;
-    delete globalThis.Luker;
 }

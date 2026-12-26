@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
-import { getAppContext, initAppContext } from '../src/host/appContext.js';
+import { initAppContext } from '../src/host/appContext.js';
 import { bindDiagnosticsEvents } from '../src/diagnostics/events.js';
 import { clearAiRewriteDebugLog, getAiRewriteDebugDisplayText, recordAiRewriteDebug } from '../src/diagnostics/runtimeLog.js';
 import { extensionName } from '../src/settings/defaults.js';
@@ -16,8 +16,7 @@ const originalLuker = Object.getOwnPropertyDescriptor(globalThis, 'Luker');
 after(() => assert.deepEqual(Object.getOwnPropertyDescriptor(globalThis, 'Luker'), originalLuker));
 
 function setup(t, host = 'Luker') {
-    installFakeHost();
-    const { copyText, download, getExtensionVersion } = getAppContext();
+    const { restore: restoreHost } = installFakeHost();
     const files = [], copies = [], messages = [];
     const handlers = new Map();
     const confirmations = [];
@@ -55,7 +54,7 @@ function setup(t, host = 'Luker') {
         clearAiRewriteDebugLog();
         clearAiCommunicationRecords();
         clearAiCommunicationRecords('deep-clean');
-        initAppContext({ copyText, download, getExtensionVersion });
+        restoreHost();
     });
     t.after(restore);
     clearAiRewriteDebugLog();

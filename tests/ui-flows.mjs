@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { installGlobals } from './helpers/globals.mjs';
-import { makeRewriteSettings } from './helpers/host.mjs';
+import { installAppContext, makeRewriteSettings } from './helpers/host.mjs';
 import { writeMessageDiffProgram } from '../src/diff/messageMeta.js';
 import { getAppContext, initAppContext } from '../src/host/appContext.js';
 import { extensionName } from '../src/settings/defaults.js';
@@ -180,10 +180,7 @@ function installFixture() {
             return this;
         },
     };
-    const previous = { document: globalThis.document, window: globalThis.window, Element: globalThis.Element, $: globalThis.$ };
-    globalThis.Element = FakeElement;
-    globalThis.$ = selector => selector === document ? delegated : jquery(selector);
-    globalThis.document = {
+    const documentStub = {
         activeElement: null,
         body: { classList: { add() {}, remove() {} } },
         querySelector: selector => elements[selector.replace(/^#/, '')] || null,
@@ -191,12 +188,15 @@ function installFixture() {
         addEventListener(type, listener) { if (type === 'keydown') keydownListeners.add(listener); },
         removeEventListener(type, listener) { keydownListeners.delete(listener); },
     };
-    globalThis.window = { setTimeout: callback => { callback(); return 0; }, clearTimeout() {} };
+    const restoreGlobals = installGlobals({
+        document: documentStub, Element: FakeElement,
+        $: selector => selector === documentStub ? delegated : jquery(selector),
+        window: { setTimeout: callback => { callback(); return 0; }, clearTimeout() {} },
+    });
     resetModalState();
-    const previousContext = { ...getAppContext() };
     const settings = { rules: [{ name: 'Group', subRules: [{ targets: ['old'], replacements: ['new'], mode: 'simple' }] }] };
     const saves = [];
-    initAppContext({
+    const restoreContext = installAppContext(null, {
         extension_settings: { [extensionName]: settings },
         saveSettingsDebounced() { saves.push(structuredClone(settings)); },
     });
@@ -215,11 +215,8 @@ function installFixture() {
         tab: (shiftKey = false) => keydown('Tab', { shiftKey }),
         restore() {
             resetModalState();
-            initAppContext(previousContext);
-            for (const [key, value] of Object.entries(previous)) {
-                if (value === undefined) delete globalThis[key];
-                else globalThis[key] = value;
-            }
+            restoreContext();
+            restoreGlobals();
         },
     };
 }

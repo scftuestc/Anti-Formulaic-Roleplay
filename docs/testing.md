@@ -67,6 +67,7 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 | 文件 | 覆盖重点 |
 |---|---|
 | [request-options.mjs](../tests/request-options.mjs) | 旧连接兼容、供应商与密钥绑定、已知套餐密钥错配拦截、Google AI Studio 旧预设与 Vertex AI 地址隔离、Gemini 分型号档位、预算和强度互斥、模型过滤、DeepSeek 快照、OpenAI 型号与档位、关闭思考后的采样和输出上限、自定义参数匹配、GLM 思考与采样范围、GLM-5.2 手填强度的实际档位预览、Qwen 思考强度与预算互斥、JSON 回退与排除字段、采样预览、零值、流式开关与 YAML 注入 |
+| [host-fixtures.mjs](../tests/host-fixtures.mjs) | 交替安装宿主与事件源后的逆序恢复、临时字段清理、异步失败后恢复全局属性且不触发 getter、请求取消时保留原始原因 |
 | [streaming.mjs](../tests/streaming.mjs) | SSE 单字节分片、UTF-8、CRLF、JSON 回退与中止、Gemini 候选、Anthropic 分块与结束标记、MiniMax 分离推理与空响应分类、推理隔离、CSRF、用量与错误分类、超时和 429 跨批退避及 Retry-After |
 | [ai-transport.mjs](../tests/ai-transport.mjs) | 四种宿主环境下每次静默改写仅调用选定路径一次，代理路径不读取 TavernHelper。模型列表鉴权、多站点鉴权、Kimi 原生与 MiniMax、千问兼容请求、Vertex 项目及 Express 分流、助手预检、静默请求按 ID 取消且不打断主聊天 |
 | [sillytavern-lifecycle.mjs](../tests/sillytavern-lifecycle.mjs) | 后台停止事件保留主流式状态，其他或无 ID 的停止事件沿用原行为 |
@@ -154,16 +155,18 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 ## 新增测试规范
 
 - 优先复用 [host.mjs](../tests/helpers/host.mjs)。
-  - `installFakeHost` 注入聊天与设置。角色绑定放入 `context`，`context.saveChat` 是首选，顶层 `saveChat` 是备用。`makeRewriteSettings` 创建独立的模拟连接，默认禁用重试。
+  - `installFakeHost({ t, chat, settings })` 注入聊天与设置。与 `installHostEvents` 等工具共用同一个 `t` 时，用例结束后按安装的逆序恢复。临时嵌套宿主可省略 `t`，在 `finally` 中调用返回的 `restore()`。角色绑定放入 `context`，`context.saveChat` 是首选，顶层 `saveChat` 是备用。`makeRewriteSettings` 创建独立的模拟连接，默认禁用重试。
+  - 只替换部分宿主字段时使用 `installAppContext(t, overrides)`。在用例内多次调用 `initAppContext` 时，先调用 `installAppContext(t)` 或在文件中注册 `beforeEach(installAppContext)`。恢复时删除新增字段，原对象内部的修改需自行清理。
   - `t.after(installDocumentStub())` 注入最小 DOM，测试后恢复原值。用 `installHostEvents` 和 `bindHostLifecycleEvents` 触发真实监听器，`installChatChangeEvents` 补齐切聊时的预设与 Diff 刷新。
-  - `installTavernHelper` 的停止方法为空实现，验证取消需自行计数。`trackTavernHelperReads` 可断言零读取。`resetHostGlobals` 清理宿主全局对象。
+  - `installTavernHelper` 的停止方法为空实现，验证取消需自行计数。`trackTavernHelperReads` 可断言零读取。
   - `rewriteHosts` 与 `installRewriteHost` 模拟四种传输环境，模型列表另见[硬边界](architecture.md#硬边界)第 6 条。
 - 深度清理请求规划和执行共用 [deep-clean-planning.mjs](../tests/helpers/deep-clean-planning.mjs)，分别按原文和内置预设的目标数量构造批次。
-- [deep-clean.mjs](../tests/helpers/deep-clean.mjs) 提供聊天、世界书与写入候选。`fakeFetch` 按 `avatar_url` 和 `file_name` 区分聊天，目录请求带 `metadata: true`。
+- [deep-clean.mjs](../tests/helpers/deep-clean.mjs) 提供聊天、世界书与写入候选。`installChatHost` 安装指定聊天上下文，`installLiveChat` 默认模拟 Luker 当前聊天。`fakeFetch` 按 `avatar_url` 和 `file_name` 区分聊天，目录请求带 `metadata: true`。
+- [diff-viewer.mjs](../tests/helpers/diff-viewer.mjs) 共用 Difference 控件、消息、模式断言和 Worker 任务记录。搜索测试单独提供文本树与严格检查偏移的 Range。
 - [legacy-composer.mjs](../tests/helpers/legacy-composer.mjs) 提供独立的历史脚本样本、模拟脚本库和提示记录，供输入框与维护测试共用。
 - [diagnostics.mjs](../tests/helpers/diagnostics.mjs) 模拟诊断列表插入、移除和详情收放，供日志及 AI 上下文回归使用。
 - 用 [globals.mjs](../tests/helpers/globals.mjs) 的 `t.after(installGlobals(values))` 安装临时全局变量，或用 `await withGlobals(values, run)` 限定到单个操作。`undefined` 表示临时删除，恢复时使用原属性描述符，不触发 getter。
-- [async.mjs](../tests/helpers/async.mjs) 的 `deferred()` 控制完成时机，`waitFor` 等待外部状态，默认 500 毫秒超时并附最近改写阶段。
+- [async.mjs](../tests/helpers/async.mjs) 的 `deferred()` 返回 `promise`、`resolve` 和 `reject`，可控制成功与失败时机。`waitForAbort(signal)` 模拟等待取消的请求，保留原始取消原因。`waitFor` 等待外部状态，默认 500 毫秒超时并附最近改写阶段。仅需等待下一轮事件循环时，使用 `node:timers/promises` 的 `setImmediate`。
 - 验证定时触发和取消时优先使用 `t.mock.timers`，生产逻辑读取 `Date.now()` 时同步模拟 `Date`。推进时钟后按需等待 Promise 回调完成，避免在冻结的计时器上调用 `waitFor`。
 - 用例需要宿主设置或 DOM 时自行初始化，在恢复 DOM 前执行完待处理的显示回调。切换宿主时一次安装目标环境，同一用例模拟多次请求时复用一个 mock，避免重复覆盖同一全局属性后恢复到中间状态。
 - [finalization.mjs](../tests/helpers/finalization.mjs) 的 `setupFinalization(t, options)` 建立生成会话并登记 DOM 清理。`startScheduledRewrite` 用模拟时钟触发零延迟任务。

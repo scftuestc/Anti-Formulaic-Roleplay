@@ -28,7 +28,7 @@ function recoveryRun(sources, maxRetries = 2) {
 }
 
 test('one recovery per failed group, two extra calls across all batches of the same frozen input', async t => {
-    installFakeHost();
+    installFakeHost({ t });
     const run = recoveryRun(['A'], 5);
     const replies = ['   ', '{', '', '{"item-0-hit-1":"X"}', ' ', ' ', '{"item-0-hit-1":"A"}'];
     const ids = [];
@@ -56,7 +56,7 @@ test('one recovery per failed group, two extra calls across all batches of the s
 });
 
 test('partial recovery resends only rejected items and leaves both changed and unchanged successes alone', async t => {
-    installFakeHost();
+    installFakeHost({ t });
     const run = recoveryRun(['A', 'B', 'C']);
     run.programProposedResults[1].rewriteItems[0].matches.push({ projectedStart: 0, projectedEnd: 1, programFallbackText: 'F' });
     const prompts = [], progress = [];
@@ -79,7 +79,7 @@ test('partial recovery resends only rejected items and leaves both changed and u
 });
 
 test('failed recovery preserves the first valid item and only falls back the rejected item', async t => {
-    installFakeHost();
+    installFakeHost({ t });
     const run = recoveryRun(['A', 'B']);
     const replies = ['{"item-1-hit-1":"Y"}', '{'];
     t.after(installTavernHelper(async () => replies.shift()));
@@ -94,7 +94,7 @@ test('failed recovery preserves the first valid item and only falls back the rej
 });
 
 function installProxyReplies(t, answers) {
-    installFakeHost();
+    installFakeHost({ t });
     t.after(installGlobals({ Luker: { getContext() {} } }));
     const bodies = [];
     t.mock.method(globalThis, 'fetch', async (_url, options) => {
@@ -120,7 +120,7 @@ test('Vertex project mode keeps frozen routing and validates Deep Clean candidat
 });
 
 test('native Gemini and Anthropic validate Deep Clean IDs and reject filtered or refused candidates', async t => {
-    installFakeHost();
+    installFakeHost({ t });
     t.after(installGlobals({ Luker: { getContext() {} } }));
     const text = '{"item-0-hit-1":"X"}';
     const replies = [
@@ -231,7 +231,7 @@ test('a length finish cannot override an explicit refusal or a reasoning-only re
 });
 
 test('a verified reasoning-only truncation explains the exhausted output budget without changing recovery', async t => {
-    installFakeHost();
+    installFakeHost({ t });
     t.after(installGlobals({ Luker: { getContext() {} } }));
     clearAiCommunicationRecords('deep-clean');
     t.after(() => clearAiCommunicationRecords('deep-clean'));
@@ -265,7 +265,7 @@ test('local target errors stay out of recovery even when a sibling is missing an
 });
 
 test('zero retries and explicit cancellation prevent recovery', async t => {
-    installFakeHost();
+    installFakeHost({ t });
     let calls = 0;
     t.after(installTavernHelper(async () => { calls++; return '   '; }));
     const disabled = await executeDeepCleanAiRequests(recoveryRun(['A'], 0));
@@ -277,7 +277,7 @@ test('zero retries and explicit cancellation prevent recovery', async t => {
 });
 
 test('Deep Clean records actual proxy calls independently and keeps only safe failed request metrics', async t => {
-    installFakeHost();
+    installFakeHost({ t });
     t.after(installGlobals({ Luker: { getContext() {} } }));
     clearAiCommunicationRecords('deep-clean');
     t.after(() => clearAiCommunicationRecords('deep-clean'));
@@ -347,7 +347,7 @@ test('Deep Clean diagnostics report the API output limit separately from request
     const preset = { aiRewrite: { maxTokens: 10000 } };
     const aiRewrite = aiConnection({ providerId: 'deepseek', baseUrl: 'https://api.deepseek.com',
         thinkingMode: 'max', maxTokens: 0, apiKey: 'private' });
-    installFakeHost({ settings: { presets: { fixture: preset }, aiRewrite } });
+    installFakeHost({ t, settings: { presets: { fixture: preset }, aiRewrite } });
     t.after(installGlobals({ Luker: { getContext() {} } }));
     clearAiCommunicationRecords('deep-clean');
     t.after(() => clearAiCommunicationRecords('deep-clean'));
@@ -404,7 +404,7 @@ test('custom thinking and completion limits reflect explicit request fields with
 });
 
 test('clearing Deep Clean during a helper request hides the late response and skips unsent requests', async t => {
-    installFakeHost();
+    installFakeHost({ t });
     const pending = deferred();
     const sent = deferred();
     t.after(installTavernHelper(async () => { sent.resolve(); return pending.promise; }));
@@ -422,7 +422,7 @@ test('clearing Deep Clean during a helper request hides the late response and sk
 });
 
 test('balanced Deep Clean packs 1232 targets in order and bounds the impact of one failed request', async t => {
-    installFakeHost();
+    installFakeHost({ t });
     const run = builtinPlanningRun([...Array(202).fill(3), ...Array(313).fill(2)]);
     run.input.aiBatchMode = 'balanced';
     run.input.aiConnection = aiConnection({ maxRetries: 0, maxItemsPerRequest: 10 });
@@ -447,7 +447,7 @@ test('balanced Deep Clean packs 1232 targets in order and bounds the impact of o
 });
 
 test('output grouping honors frozen provider overrides and exclusions without changing the sent limits', async t => {
-    installFakeHost();
+    installFakeHost({ t });
     const run = planningRun(['A', 'B']);
     run.input.aiConnection = aiConnection({ maxTokens: 100 });
     const groups = (additionalParameters, excludedParameters = '') => {
@@ -476,7 +476,7 @@ test('output grouping honors frozen provider overrides and exclusions without ch
 });
 
 test('an indivisible item above the target limit runs alone and its failure stays in that request', async t => {
-    installFakeHost();
+    installFakeHost({ t });
     const run = planningRun(['A', 'BC', 'D']);
     run.input.aiConnection = aiConnection({ maxRetries: 0, maxItemsPerRequest: 1 });
     const { rewriteItems } = run.programProposedResults[1];
@@ -502,7 +502,7 @@ test('an indivisible item above the target limit runs alone and its failure stay
 
 for (const failure of ['missing connection', 'rejection', 'timeout', 'stop']) {
     test('AI batch fallback and progress on ' + failure, async t => {
-        installFakeHost();
+        installFakeHost({ t });
         t.mock.timers.enable({ apis: ['setTimeout'] });
         const run = planningRun(['A', 'B', 'C'.repeat(50_000)]);
         if (failure !== 'missing connection') {
@@ -548,7 +548,7 @@ for (const failure of ['missing connection', 'rejection', 'timeout', 'stop']) {
 
 for (const status of [401, 403]) {
     test('HTTP ' + status + ' stops later AI calls across batches of the same run only', async t => {
-        installFakeHost();
+        installFakeHost({ t });
         const run = planningRun(['A', 'B']);
         run.input.aiConnection = aiConnection({ maxItemsPerRequest: 1 });
         run.programProposedResults[1].rewriteItems[0].matches.push({ projectedStart: 0, projectedEnd: 1, programFallbackText: 'F' });
@@ -574,7 +574,7 @@ for (const status of [401, 403]) {
 }
 
 test('helper 429 backoff doubles up to 8 seconds and resets after a different response', async t => {
-    installFakeHost();
+    installFakeHost({ t });
     t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 0 });
     const run = planningRun(Array(9).fill('A'));
     run.input.aiConnection = aiConnection({ maxRetries: 0, maxItemsPerRequest: 1 });
@@ -608,7 +608,7 @@ test('helper 429 backoff doubles up to 8 seconds and resets after a different re
 });
 
 test('AI failure diagnostics distinguish transport, provider, response and target errors without retaining text', async t => {
-    installFakeHost();
+    installFakeHost({ t });
     const run = planningRun(['A', 'B']);
     run.input.aiConnection = aiConnection({ apiKey: 'fixture-secret', maxRetries: 0 });
     run.aiRequestPlan = planDeepCleanAiRequests(run);
@@ -715,7 +715,7 @@ test('review navigation and apply resolve sparse items linearly and keep live bl
 });
 
 test('successful AI requests keep the frozen program batch intact for review', async t => {
-    installFakeHost();
+    installFakeHost({ t });
     t.after(installTavernHelper(async () => '{"item-0-hit-1":"ok"}'));
     const run = planningRun(['A']);
     run.input.aiConnection = aiConnection();

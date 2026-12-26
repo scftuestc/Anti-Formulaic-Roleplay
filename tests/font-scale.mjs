@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync, readdirSync } from 'node:fs';
 import { installGlobals } from './helpers/globals.mjs';
-import { initAppContext } from '../src/host/appContext.js';
+import { installAppContext } from './helpers/host.mjs';
 import { extensionName } from '../src/settings/defaults.js';
 import { normalizeUiFontScale, bindUiFontScaleEvents } from '../src/ui/fontScale.js';
 
@@ -21,7 +21,7 @@ test('UI and diff sizes save independently and missing diff preference starts at
         getElementById: id => id === 'blai-ui-font-scale' ? select : diffSelect,
     } }));
     const settings = { rules: [{ enabled: true }], aiRewrite: { temperature: 0.95, promptTemplate: 'Keep' }, presets: { mine: { rules: [] } }, uiFontScale: 1.3 };
-    initAppContext({ extension_settings: { [extensionName]: settings }, saveSettingsDebounced: () => saves++ });
+    installAppContext(t, { extension_settings: { [extensionName]: settings }, saveSettingsDebounced: () => saves++ });
     const before = structuredClone(settings);
     bindUiFontScaleEvents();
     assert.equal(select.value, '1.3');
@@ -44,7 +44,7 @@ test('missing controls still initialize both CSS preferences safely', t => {
         documentElement: { style: { setProperty: (key, value) => style.set(key, value) } },
         getElementById: () => null,
     } }));
-    initAppContext({ extension_settings: { [extensionName]: { uiFontScale: 'invalid', diffFontScale: Infinity } }, saveSettingsDebounced() {} });
+    installAppContext(t, { extension_settings: { [extensionName]: { uiFontScale: 'invalid', diffFontScale: Infinity } }, saveSettingsDebounced() {} });
     bindUiFontScaleEvents();
     assert.equal(style.get('--blai-ui-font-scale'), '1');
     assert.equal(style.get('--blai-diff-font-scale'), '1');

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { setImmediate as settle } from 'node:timers/promises';
 import { createWorldInfoCacheSynchronizer } from '../src/host/worldInfoEditor.js';
 import { installGlobals } from './helpers/globals.mjs';
 import { deferred } from './helpers/async.mjs';
@@ -173,7 +174,7 @@ test('world-book synchronization preserves further edits to the replacement text
 
     let settled = false;
     const synchronizing = synchronize('book', verified, syncInfo(previous, 'a')).finally(() => { settled = true; });
-    await new Promise(resolve => setImmediate(resolve));
+    await settle();
     assert.equal(settled, false);
     assert.equal(textarea.value, 'new a');
     replacement.value = 'newest user draft';

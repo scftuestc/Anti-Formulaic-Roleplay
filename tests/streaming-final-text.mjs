@@ -17,7 +17,7 @@ import { installGlobals } from './helpers/globals.mjs';
 import { installDocumentStub, installFakeHost, installHostEvents, installTavernHelper, makeAssistantMessage, makeSettings } from './helpers/host.mjs';
 
 test('Luker auto-continue suppresses intermediate finalization but not a deferred final or ordinary finish', async (t) => {
-    const { chat, host } = installFakeHost({ chat: [makeAssistantMessage('')], settings: makeSettings({ rules: [] }) });
+    const { chat, host, restore } = installFakeHost({ chat: [makeAssistantMessage('')], settings: makeSettings({ rules: [] }) });
     const processor = {
         async onProgressStreaming(id, text) { chat[id].mes = text; },
         async finalizeIntermediaryMessage(id, text, options) {
@@ -28,9 +28,9 @@ test('Luker auto-continue suppresses intermediate finalization but not a deferre
     markRegexDirty();
     t.after(() => {
         markRegexDirty();
-        initAppContext({ getStreamingProcessor: null });
         generationLifecycle.cancelActive('test');
     });
+    t.after(restore);
     const finals = [];
     for (const finishOptions of [{ deferEmit: true }, { unlockUI: true }]) {
         const session = generationLifecycle.startGeneration({ chatId: host.chatId, chat });
@@ -63,7 +63,7 @@ test('final cleanup applies only program rules and never AI replacements', t => 
     });
     const original = '他极其认真地检查桌面——随后停下。';
     const msg = makeAssistantMessage(original);
-    installFakeHost({ chat: [msg], settings, chatId: 'fixture-chat' });
+    installFakeHost({ t, chat: [msg], settings });
     cleanseMessageDataAtIndex(0);
     assert.equal(msg.mes, '他极其认真地检查桌面，随后停下。');
     assert.doesNotMatch(msg.mes, /严肃/u);
@@ -92,7 +92,7 @@ function previewFixture(t, withFrames = true) {
             { mode: 'text', rewriteMode: 'ai', targets: ['!'], replacements: ['?'] },
         ] }],
     });
-    const { chat, host } = installFakeHost({
+    const { chat, host, restore } = installFakeHost({
         settings, chat: [makeAssistantMessage('')],
         context: {
             powerUserSettings: {},
@@ -117,11 +117,11 @@ function previewFixture(t, withFrames = true) {
         resetAiRewriteRuntimeState();
         // Drain the shared Diff projection timer while this chat and DOM are still installed.
         t.mock.timers.tick(100);
-        initAppContext({ getStreamingProcessor: null });
         generationLifecycle.cancelActive('test');
         streamingRuntimeState.isStreamingGeneration = false;
         markRegexDirty();
     });
+    t.after(restore);
     t.after(restoreFrames);
     t.after(restoreDocument);
     function paint() {

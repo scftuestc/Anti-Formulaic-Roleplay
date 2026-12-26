@@ -1,16 +1,19 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { beforeEach, test } from 'node:test';
+import { setImmediate as settle } from 'node:timers/promises';
 import { initAppContext } from '../src/host/appContext.js';
 import { applyWorldBookUnit } from '../src/deepClean/apply/worldBook.js';
 import { applyCharacterUnit } from '../src/deepClean/apply/character.js';
 import { applyPersonaUnit } from '../src/deepClean/apply/persona.js';
 import { DeepCleanPartialWriteError } from '../src/deepClean/apply/io.js';
 import { persistDeepCleanProposedBatch } from '../src/deepClean/apply/index.js';
-import { resetHostGlobals } from './helpers/host.mjs';
+import { installAppContext, installRewriteHost } from './helpers/host.mjs';
 import { deferred } from './helpers/async.mjs';
 import {
     bookItem, chatBranch, chatChange, fakeFetch, useLuker, worldBook, worldBookChange, writeContext as context,
 } from './helpers/deep-clean.mjs';
+
+beforeEach(installAppContext);
 
 test('world book write rejects a document changed after the first read', async () => {
     const changed = structuredClone(worldBook);
@@ -36,23 +39,18 @@ test('world book write saves only after an unchanged re-read', async () => {
     assert.equal(fetchImpl.calls[2].body.data.entries.a.content, 'new a');
 });
 
-test('world book write waits for cache/editor synchronization and reports post-save failure', async () => {
+test('world book write waits for cache/editor synchronization and reports post-save failure', async t => {
     const fetchImpl = fakeFetch([worldBook, worldBook, { ok: true }]);
-    let finishSynchronization;
-    let resolveSynchronization;
-    const synchronization = new Promise(resolve => { resolveSynchronization = resolve; });
-    initAppContext({
-        setWorldInfoCache: async () => {
-            finishSynchronization = resolveSynchronization;
-            await synchronization;
-        },
-    });
+    const synchronization = deferred();
+    const sync = t.mock.fn(() => synchronization.promise);
+    initAppContext({ setWorldInfoCache: sync });
     let settled = false;
     const writing = applyWorldBookUnit(fetchImpl, context, 'fixture-book', [worldBookChange]);
     writing.finally(() => { settled = true; }).catch(() => {});
-    await new Promise(resolve => setImmediate(resolve));
+    await settle();
     assert.equal(settled, false);
-    finishSynchronization();
+    assert.equal(sync.mock.callCount(), 1);
+    synchronization.resolve();
     await writing;
 
     initAppContext({ setWorldInfoCache: async () => { throw new Error('editor redraw failed'); } });
@@ -80,7 +78,7 @@ test('Luker waits for editor synchronization and reports a rejected redraw as a 
         contentItems: [bookItem],
         programProposedResults: [{ itemIndex: 0, programCandidate: bookItem.reviewedText }],
     }, [0], { context, fetchImpl, onProgress: event => progress.push(event) });
-    await new Promise(resolve => setImmediate(resolve));
+    await settle();
     assert.equal(started, true);
     assert.deepEqual(progress.map(event => event.completed), [0]);
     redraw.resolve();
@@ -478,8 +476,8 @@ async function checkStoppedResourceWrites() {
     assert.equal(persona.powerUserSettings.persona_descriptions.p1.description, 'old p1');
 }
 
-test('stopping during each resource re-read skips the write without counting a failure', async () => {
-    resetHostGlobals();
+test('stopping during each resource re-read skips the write without counting a failure', async t => {
+    installRewriteHost(t, {});
     await checkStoppedResourceWrites();
 });
 

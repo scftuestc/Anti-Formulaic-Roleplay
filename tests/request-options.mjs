@@ -3,12 +3,12 @@ import { test } from 'node:test';
 import { parseAiRequestOptions } from '../src/aiRewrite/requestOptions.js';
 import { buildAiRewriteGenerateRawConfig } from '../src/aiRewrite/generation.js';
 import { formatAiSamplingPreview } from '../src/aiRewrite/samplingPreview.js';
-import { installRewriteHost } from './helpers/host.mjs';
+import { installAppContext, installFakeHost, installRewriteHost } from './helpers/host.mjs';
 import { getAiConfigIssue, snapshotAiRewriteTaskSettings } from '../src/aiRewrite/task.js';
 import { getCurrentPresetAiRewriteSettings } from '../src/presets/model.js';
 import { normalizeAiApiPresetEntry, normalizeAiModelOptions } from '../src/aiRewrite/apiPresets.js';
 import { initAppContext } from '../src/host/appContext.js';
-import { defaultSettings, extensionName } from '../src/settings/defaults.js';
+import { defaultSettings } from '../src/settings/defaults.js';
 import { ensureSettingsShape } from '../src/settings/migration.js';
 import { snapshotAiRequestSettings } from '../src/diagnostics/fields.js';
 import { aiProviders } from '../src/aiRewrite/providers.js';
@@ -147,8 +147,8 @@ test('stream field is controlled by the toggle and incompatible values fail earl
     assert.equal(matching.should_stream, false);
 });
 
-test('YAML parsing is used only through the injected host parser', () => {
-    initAppContext({ parseYaml: raw => raw === 'reasoning_effort: none' ? { reasoning_effort: 'none' } : ['top_k'] });
+test('YAML parsing is used only through the injected host parser', t => {
+    installAppContext(t, { parseYaml: raw => raw === 'reasoning_effort: none' ? { reasoning_effort: 'none' } : ['top_k'] });
     assert.deepEqual(parseAiRequestOptions({ additionalParameters: 'reasoning_effort: none' }), {
         additional: { reasoning_effort: 'none' }, excluded: [],
     });
@@ -185,14 +185,14 @@ test('API presets and ordinary requests use the same generation parameters witho
     assert.equal(limited.maxContextChars, 60000);
 });
 
-test('old and current API preset snapshots normalize new fields with compatible defaults', () => {
+test('old and current API preset snapshots normalize new fields with compatible defaults', t => {
     const settings = structuredClone(defaultSettings);
     settings.aiRewrite.apiPresets = {
         fixture: { additionalParameters: '{"reasoning_effort":"none"}', excludedParameters: 'top_k', streamingEnabled: true },
         old: {},
     };
     settings.aiRewrite.activeApiPreset = 'fixture';
-    initAppContext({ extension_settings: { [extensionName]: settings } });
+    installFakeHost({ t, settings });
     ensureSettingsShape();
     const fixture = settings.aiRewrite.apiPresets.fixture;
     const old = settings.aiRewrite.apiPresets.old;
@@ -204,7 +204,7 @@ test('old and current API preset snapshots normalize new fields with compatible 
     assert.equal(old.streamingEnabled, false);
 });
 
-test('legacy connections stay custom even on official domains and API presets keep their own provider', () => {
+test('legacy connections stay custom even on official domains and API presets keep their own provider', t => {
     const settings = structuredClone(defaultSettings);
     const legacy = { ...connection, baseUrl: 'https://api.deepseek.com/v1' };
     settings.aiRewrite = { ...legacy, apiPresets: {
@@ -212,7 +212,7 @@ test('legacy connections stay custom even on official domains and API presets ke
         official: { providerId: 'openai', apiKey: 'fixture', model: 'model' },
         mismatch: { ...connection, providerId: 'deepseek' },
     } };
-    initAppContext({ extension_settings: { [extensionName]: settings } });
+    installFakeHost({ t, settings });
     ensureSettingsShape();
     const { apiPresets } = settings.aiRewrite;
     for (const ai of [settings.aiRewrite, apiPresets.legacy, apiPresets.unknown]) {
@@ -250,13 +250,13 @@ test('Vertex project, location and auth stay with API presets and invalid paths 
         'text-bison', 'imagen-3', 'gemini-live-flash', 'gemini-embedding-001'], 'vertexai'), ['gemini-2.5-flash']);
 });
 
-test('saved gemini connections stay on Google AI Studio and never reuse a Vertex AI endpoint key', () => {
+test('saved gemini connections stay on Google AI Studio and never reuse a Vertex AI endpoint key', t => {
     const baseUrl = 'https://generativelanguage.googleapis.com';
     const saved = { providerId: 'gemini', baseUrl, model: 'gemini-2.5-flash', apiKey: 'fixture' };
     const vertex = { ...saved, baseUrl: 'https://us-central1-aiplatform.googleapis.com' };
     const settings = structuredClone(defaultSettings);
     settings.aiRewrite = { ...saved, apiPresets: { saved, vertex, custom: { ...vertex, providerId: 'custom' } } };
-    initAppContext({ extension_settings: { [extensionName]: settings } });
+    installFakeHost({ t, settings });
     ensureSettingsShape();
     const { apiPresets } = settings.aiRewrite;
     for (const ai of [settings.aiRewrite, apiPresets.saved]) {

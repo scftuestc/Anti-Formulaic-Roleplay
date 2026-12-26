@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
-import { initAppContext } from '../../src/host/appContext.js';
-import { resetHostGlobals } from './host.mjs';
+import { installAppContext, installRewriteHost } from './host.mjs';
 
 export const writeContext = { getRequestHeaders: () => ({ 'Content-Type': 'application/json' }) };
 
@@ -47,15 +46,18 @@ export function chatBranch(text) {
 }
 
 export function useLuker(t) {
-    globalThis.Luker = { getContext() {} };
-    t.after(resetHostGlobals);
+    installRewriteHost(t, { luker: true });
 }
 
-export function installLiveChat(t, luker = true) {
-    if (luker) useLuker(t);
-    else resetHostGlobals();
+export function installChatHost(t, host = { groupId: null, characters: [] }, luker = false) {
+    installRewriteHost(t, { luker }, host);
+    installAppContext(t, { getSillyTavernContext: () => host });
+    return host;
+}
+
+export function makeLiveChat() {
     const [header, message] = chatBranch('old text');
-    const host = {
+    return {
         groupId: null,
         characters: [{ avatar: 'fixture.png' }],
         characterId: 0,
@@ -63,8 +65,10 @@ export function installLiveChat(t, luker = true) {
         chat: [message],
         chatMetadata: header.chat_metadata,
     };
-    initAppContext({ getSillyTavernContext: () => host });
-    return host;
+}
+
+export function installLiveChat(t, luker = true) {
+    return installChatHost(t, makeLiveChat(), luker);
 }
 
 // Script responses for one chat, including reads of a checkpoint created by a V1 migration.

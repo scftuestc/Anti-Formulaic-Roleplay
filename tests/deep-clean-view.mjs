@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setImmediate as settle } from 'node:timers/promises';
+import { installAppContext } from './helpers/host.mjs';
 import { installGlobals } from './helpers/globals.mjs';
 import { getTextDiffOperations } from '../src/diff/compare.js';
 import { resolveDeepCleanReviewedText } from '../src/deepClean/review.js';
@@ -46,12 +47,8 @@ function makeSelection() {
 }
 
 function installViewFixture(t) {
-    const previousContext = { ...getAppContext() };
     const previousState = { ...deepCleanRuntimeState };
-    t.after(() => {
-        initAppContext(previousContext);
-        Object.assign(deepCleanRuntimeState, previousState);
-    });
+    t.after(() => Object.assign(deepCleanRuntimeState, previousState));
     const elements = new Map();
     const handlers = new Map();
     let id = 0;
@@ -119,7 +116,8 @@ function installViewFixture(t) {
     }));
     const register = (selector, tag = 'div') => { const node = element(tag, selector); elements.set(node.id || `${tag}-${++id}`, node); return node; };
     for (const selector of ['#blai-deep-clean-workspace', '#blai-deep-clean-content', '#blai-deep-clean-header-actions', '#blai-deep-clean-eyebrow', '#blai-deep-clean-title', '#blai-deep-clean-description', '#blai-deep-clean-controls', '#blai-deep-clean-live']) register(selector);
-    initAppContext({ extension_settings: { [extensionName]: { ...structuredClone(defaultSettings), guidedTourSeen: { main: true, deepClean: true } } } });
+    const settings = { ...structuredClone(defaultSettings), guidedTourSeen: { main: true, deepClean: true } };
+    installAppContext(t, { extension_settings: { [extensionName]: settings } });
     const content = elements.get('blai-deep-clean-content');
     return {
         content, register, handlers,

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
-import { deferred } from './helpers/async.mjs';
+import { deferred, waitForAbort } from './helpers/async.mjs';
 import { installGlobals } from './helpers/globals.mjs';
-import { installDocumentStub, installFakeHost, makeAssistantMessage, makeRewriteSettings } from './helpers/host.mjs';
+import { installAppContext, installDocumentStub, installFakeHost, makeAssistantMessage, makeRewriteSettings } from './helpers/host.mjs';
 import { buildAiRewriteTaskCheck, runAiRewriteForMessageNow, cancelAiRewriteTask, resetAiRewriteRuntimeState } from '../src/aiRewrite/runtime.js';
 import { applyAcceptedRewrites, applyProgramFallbackRewrites } from '../src/aiRewrite/apply.js';
 import { resolveManualProgramTail } from '../src/aiRewrite/task.js';
@@ -17,6 +17,7 @@ const edited = '他极其认真地检查柜子——随后离开。\n“保留�
 const rewritten = '他认真地检查柜子，随后离开。';
 
 beforeEach(t => {
+    installAppContext(t);
     t.after(installDocumentStub());
     t.after(installGlobals({ CultivationRuleRouter: {}, fetch: undefined }));
 });
@@ -225,10 +226,10 @@ test('full manual request, valid model response, rebase and native atomic writeb
 test('cancelling an edited-body request preserves live text and old history', async () => {
     const h = harness(), before = structuredClone(h.chat);
     const sent = deferred();
-    globalThis.fetch = (_url, options) => new Promise((_resolve, reject) => {
-        options.signal.addEventListener('abort', () => reject(options.signal.reason || new DOMException('Aborted', 'AbortError')), { once: true });
+    globalThis.fetch = (_url, options) => {
         sent.resolve();
-    });
+        return waitForAbort(options.signal);
+    };
     const running = runAiRewriteForMessageNow(1, { manual: true });
     await sent.promise;
     cancelAiRewriteTask('fixture-cancel');

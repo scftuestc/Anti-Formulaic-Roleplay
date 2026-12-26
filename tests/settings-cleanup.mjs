@@ -1,12 +1,9 @@
 import assert from 'node:assert/strict';
-import { test, afterEach } from 'node:test';
+import { test } from 'node:test';
+import { installGlobals } from './helpers/globals.mjs';
 import { installFakeHost } from './helpers/host.mjs';
 import { defaultSettings, extensionName } from '../src/settings/defaults.js';
 import { ensureSettingsShape } from '../src/settings/migration.js';
-
-afterEach(() => {
-    delete globalThis.window;
-});
 
 test('default settings no longer contain the removed Chinese variant fields', () => {
     assert.equal(Object.hasOwn(defaultSettings, 'zhVariantCompatEnabled'), false);
@@ -14,13 +11,13 @@ test('default settings no longer contain the removed Chinese variant fields', ()
     assert.equal(Object.hasOwn(defaultSettings, 'zhVariantDictionary'), false);
 });
 
-test('settings migration clears removed Chinese variant fields and cached dictionaries', () => {
+test('settings migration clears removed Chinese variant fields and cached dictionaries', t => {
     const settings = structuredClone(defaultSettings);
     settings.zhVariantCompatEnabled = true;
     settings.zhVariantCompatOptions = { tw: false, hk: true };
     settings.zhVariantDictionary = { status: 'verified', packageVersion: 'fixture' };
     const removedKeys = [];
-    globalThis.window = {
+    const window = {
         localStorage: {
             get length() {
                 return 2;
@@ -35,7 +32,8 @@ test('settings migration clears removed Chinese variant fields and cached dictio
             },
         },
     };
-    installFakeHost({ settings });
+    t.after(installGlobals({ window }));
+    installFakeHost({ t, settings });
 
     ensureSettingsShape();
 

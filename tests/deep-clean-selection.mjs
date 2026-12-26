@@ -4,7 +4,7 @@ import { deferred } from './helpers/async.mjs';
 import { installGlobals } from './helpers/globals.mjs';
 import { installFakeHost, makeSettings } from './helpers/host.mjs';
 import { fakeFetch, worldBook } from './helpers/deep-clean.mjs';
-import { getAppContext, initAppContext } from '../src/host/appContext.js';
+import { initAppContext } from '../src/host/appContext.js';
 import { getTextDiffOperations } from '../src/diff/compare.js';
 import { resolveDeepCleanReviewedText, selectDeepCleanReviewBlock, setDeepCleanReviewBlockText } from '../src/deepClean/review.js';
 import { deepCleanRuntimeState } from '../src/deepClean/state.js';
@@ -17,6 +17,7 @@ import {
 function selectionHost(t, settings = makeSettings({ presets: { fixture: { rules: [] } } }), context = {}) {
     t.after(installGlobals({ Luker: undefined, CultivationRuleRouter: undefined, TavernHelper: undefined, fetch: undefined }));
     installFakeHost({
+        t,
         context: { characters: [{ avatar: 'fixture.png' }], getWorldInfoNames: () => [], loadWorldInfo() {}, ...context },
         settings,
     });
@@ -69,8 +70,6 @@ test('Luker scans a frozen ruleset, flushes review edits and patches only the ac
         }
         terminate() {}
     } }));
-    const { setWorldInfoCache } = getAppContext();
-    t.after(() => initAppContext({ setWorldInfoCache }));
     const cache = t.mock.fn();
     initAppContext({ setWorldInfoCache: cache });
     await startDeepCleanRun();

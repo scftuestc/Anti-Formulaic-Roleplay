@@ -1,16 +1,15 @@
 import assert from 'node:assert/strict';
-import { test, beforeEach, afterEach } from 'node:test';
+import { test, beforeEach } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { stableStringify } from '../src/util/primitives.js';
-import { installFakeHost } from './helpers/host.mjs';
+import { installFakeHost, makeSettings } from './helpers/host.mjs';
 import { installGlobals } from './helpers/globals.mjs';
 import { aiRewritePromptProtocolVersion, defaultAiRewriteSettings, defaultSettings } from '../src/settings/defaults.js';
 import { migrateOldData } from '../src/settings/migration.js';
 import { applyCompiledReplacements, compileProcessors } from '../src/rules/engine.js';
 import { applyAiProgramFallbackMatches, buildRewriteItems, collectAiMatches, compileAiMatchers } from '../src/aiRewrite/matching.js';
 import { renderPromptPure } from '../src/aiRewrite/planning.js';
-import { makeSettings } from './helpers/host.mjs';
 import { countEnabledAiSubRules } from '../src/rules/model.js';
 import { compileRegexTarget, iterateRuleMatches } from '../src/rules/regex.js';
 import {
@@ -33,12 +32,8 @@ function ruleByName(name) {
     return builtinDefaultRules.find((rule) => rule.name === name);
 }
 
-beforeEach(() => {
-    installFakeHost({ settings: structuredClone(defaultSettings) });
-});
-
-afterEach(() => {
-    delete globalThis.$;
+beforeEach(t => {
+    installFakeHost({ t, settings: structuredClone(defaultSettings) });
 });
 
 test('the built-in rule module mirrors the canonical JSON preset', () => {

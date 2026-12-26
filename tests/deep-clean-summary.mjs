@@ -7,7 +7,7 @@ import { summarizeDeepCleanAiBatch } from '../src/deepClean/summary.js';
 import { createDeepCleanSafeDiagnostic, getDeepCleanDiagnosticSlots, projectDeepCleanSafeDiagnostic, recordDeepCleanFailure } from '../src/deepClean/diagnostics.js';
 import { builtinPlanningRun, planningRun } from './helpers/deep-clean-planning.mjs';
 import { planDeepCleanAiRequests } from '../src/deepClean/aiPlanning.js';
-import { installFakeHost, installTavernHelper, resetHostGlobals } from './helpers/host.mjs';
+import { installFakeHost, installTavernHelper } from './helpers/host.mjs';
 import { installGlobals } from './helpers/globals.mjs';
 
 test('Deep Clean records native and compatible protocols without copying arbitrary fields', t => {
@@ -52,8 +52,7 @@ test('DeepSeek diagnostics only describe known protocol and generation modes wit
 });
 
 test('Luker chat listing distinguishes a failed index from an empty catalog', async (t) => {
-    resetHostGlobals();
-    t.after(resetHostGlobals);
+    t.after(installGlobals({ Luker: undefined }));
     const load = response => loadDeepCleanResourceInventory({
         context: { characters: [{ avatar: 'fixture.png' }], getWorldInfoNames: () => [] },
         fetchImpl: async path => ({ ok: true, json: async () => path === '/api/avatars/get' ? [] : response }),
@@ -122,7 +121,7 @@ test('initial-selection cancellation discards only unfrozen UI state', async () 
 
 test('skipped AI batches retain counts without keeping candidate text or request bodies', async t => {
     const { runDeepCleanProgramProcessing } = await import('../src/deepClean/lifecycle.js');
-    installFakeHost();
+    installFakeHost({ t });
     const lifecycle = lifecycleFixture({
         nextAffectedItemCursor: 0,
         run: {
@@ -178,7 +177,7 @@ test('completion counts are mutually exclusive and list failed units', async () 
 
 test('AI changes and unchanged replies compare with the program candidate, independent of review decisions', async t => {
     const { deriveDeepCleanCompletionSummary } = await import('../src/deepClean/lifecycle.js');
-    installFakeHost();
+    installFakeHost({ t });
     const run = planningRun(['A', 'B']);
     Object.assign(run.input, { characterKeys: [], chats: [] });
     run.contentItems[0].originalText = 'before program edits';
@@ -201,7 +200,7 @@ test('AI changes and unchanged replies compare with the program candidate, indep
 
 test('AI item validation distinguishes partial, failed and successful requests without discarding valid edits', async (t) => {
     const { deriveDeepCleanCompletionSummary } = await import('../src/deepClean/lifecycle.js');
-    resetHostGlobals();
+    t.after(installGlobals({ Luker: undefined, CultivationRuleRouter: undefined }));
     const responses = [{ 'item-0-hit-1': 'valid' }, {}, { 'item-3-hit-1': 'valid' }];
     t.after(installTavernHelper(async () => JSON.stringify(responses.shift())));
     const requestItem = itemIndex => ({
@@ -247,13 +246,10 @@ test('AI item validation distinguishes partial, failed and successful requests w
 
 test('applied fallback after a partial AI failure still produces a safe failure diagnostic', async (t) => {
     const { runDeepCleanApply } = await import('../src/deepClean/lifecycle.js');
-    installFakeHost();
-    const previous = globalThis.localStorage;
+    installFakeHost({ t });
     let stored;
-    globalThis.localStorage = { getItem: () => stored, setItem: (_, value) => { stored = value; } };
+    t.after(installGlobals({ localStorage: { getItem: () => stored, setItem: (_, value) => { stored = value; } } }));
     t.after(() => {
-        if (previous === undefined) delete globalThis.localStorage;
-        else globalThis.localStorage = previous;
         deepCleanRuntimeState.deepCleanSelection = null;
         deepCleanRuntimeState.deepCleanPhase = null;
     });
@@ -333,7 +329,7 @@ test('safe diagnostic storage only keeps known AI and write reasons, HTTP codes 
 
 test('recovered groups count as success while diagnostics retain the actual attempts across batches', async t => {
     const { deriveDeepCleanCompletionSummary } = await import('../src/deepClean/lifecycle.js');
-    installFakeHost();
+    installFakeHost({ t });
     const run = planningRun(['A', 'B']);
     Object.assign(run.input, { characterKeys: [], chats: [], aiConnection: { baseUrl: 'https://fixture.invalid', apiKey: 'fixture', model: 'fixture' } });
     run.scanResult = { scannedItemCount: 2, affectedItemCount: 2, affectedItemIndexes: [0, 1] };
@@ -421,7 +417,7 @@ test('completion aggregates AI requests across batches and counts each affected 
 
 test('a failed lookahead reports the error after review instead of returning a user stop', async (t) => {
     const { runDeepCleanApply } = await import('../src/deepClean/lifecycle.js');
-    installFakeHost();
+    installFakeHost({ t });
     deepCleanRuntimeState.deepCleanPhase = 'review';
     deepCleanRuntimeState.deepCleanSelection = lifecycleFixture({
         diagnosticStartedAt: Date.now(),
@@ -444,7 +440,7 @@ test('a failed lookahead reports the error after review instead of returning a u
 for (const action of ['replace', 'stop', 'stop-and-reopen']) {
     test(`review apply respects run ownership while waiting for edits: ${action}`, async (t) => {
         const { runDeepCleanApply, requestDeepCleanStop } = await import('../src/deepClean/lifecycle.js');
-        installFakeHost();
+        installFakeHost({ t });
         const previous = lifecycleFixture({
             currentReviewSession: { reviewItemIndexes: [] },
             run: {

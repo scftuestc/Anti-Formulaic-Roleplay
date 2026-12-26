@@ -1,13 +1,12 @@
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
 import { readFile } from 'node:fs/promises';
-import { initAppContext } from '../src/host/appContext.js';
+import { installGlobals } from './helpers/globals.mjs';
 import { applyBranchUnit } from '../src/deepClean/apply/chat.js';
 import { persistDeepCleanProposedBatch } from '../src/deepClean/apply/index.js';
 import { prepareLateShujukuV1Migration, readLateShujukuV1Cells } from '../src/shujuku/deepClean/v1.js';
 import initSqlJs from '../vendor/sql.js/sql-wasm.mjs';
-import { fakeFetch } from './helpers/deep-clean.mjs';
-import { resetHostGlobals } from './helpers/host.mjs';
+import { fakeFetch, installChatHost } from './helpers/deep-clean.mjs';
 
 const settingsNamespace = 'shujuku_v120__userscript_settings_v1';
 const profilePrefix = 'shujuku_v120_profile_v1';
@@ -90,28 +89,22 @@ async function migratedBranch() {
     return branch;
 }
 
-const realFetch = globalThis.fetch;
 const wasm = new URL('../vendor/sql.js/sql-wasm.wasm', import.meta.url);
-globalThis.fetch = async input => {
+after(installGlobals({ async fetch(input) {
     assert.equal(input?.url ?? String(input), wasm.href, 'only the bundled SQLite WASM may be loaded');
     return new Response(await readFile(wasm), { headers: { 'Content-Type': 'application/wasm' } });
-};
-after(() => { globalThis.fetch = realFetch; });
+} }));
 
 // Re-read the exact checkpoint sent by this migration, including its generated revision.
 const readSaved = saved => saved;
 
 function openV1Chat(t, luker) {
-    resetHostGlobals();
-    t.after(resetHostGlobals);
     const [header, ...chat] = v1Branch();
     const live = {
         ...context, groupId: null, characters: [{ avatar: 'fixture.png' }],
         characterId: 0, chatId, chat, chatMetadata: header.chat_metadata,
     };
-    if (luker) globalThis.Luker = { getContext: () => live };
-    initAppContext({ getSillyTavernContext: () => live });
-    return live;
+    return installChatHost(t, live, luker);
 }
 
 function persistV1Batch(fetchImpl, options = {}) {
@@ -129,9 +122,8 @@ function assertMigrationOnly(unit, live, receipt) {
     assert.deepEqual(live.chat[0].TavernDB_ACU_IsolatedData[isolationKey].storageFrame.logEntries, []);
 }
 
-test('V2 constraint failure prevents the branch save including ordinary message changes', async () => {
-    resetHostGlobals();
-    initAppContext({ getSillyTavernContext: () => ({ groupId: null, characters: [] }) });
+test('V2 constraint failure prevents the branch save including ordinary message changes', async t => {
+    installChatHost(t);
     const branch = await migratedBranch();
     const data = branch[1].TavernDB_ACU_IsolatedData[isolationKey].storageFrame.checkpoint.data[sheetKey];
     data.sourceData.ddl = 'CREATE TABLE fixture_sheet (row_id INTEGER PRIMARY KEY, name TEXT UNIQUE);';
@@ -143,9 +135,8 @@ test('V2 constraint failure prevents the branch save including ordinary message 
     assert.deepEqual(fetchImpl.calls.map(call => call.path), ['/api/chats/get']);
 });
 
-test('V1 checks the proposed values against the Guide before persisting the migration', async () => {
-    resetHostGlobals();
-    initAppContext({ getSillyTavernContext: () => ({ groupId: null, characters: [] }) });
+test('V1 checks the proposed values against the Guide before persisting the migration', async t => {
+    installChatHost(t);
     const branch = v1Branch();
     const template = branch[0].chat_metadata.TavernDB_ACU_InternalSheetGuide.tags[isolationKey].data;
     template[sheetKey].sourceData.ddl = 'CREATE TABLE fixture_sheet (row_id INTEGER PRIMARY KEY, name TEXT UNIQUE);';
@@ -155,9 +146,8 @@ test('V1 checks the proposed values against the Guide before persisting the migr
     assert.deepEqual(fetchImpl.calls.map(call => call.path), ['/api/chats/get']);
 });
 
-test('a V2 target cannot borrow the V1 checkpoint being prepared for the same isolation', async () => {
-    resetHostGlobals();
-    initAppContext({ getSillyTavernContext: () => ({ groupId: null, characters: [] }) });
+test('a V2 target cannot borrow the V1 checkpoint being prepared for the same isolation', async t => {
+    installChatHost(t);
     const branch = v1Branch();
     branch[1].TavernDB_ACU_IsolatedData[isolationKey].independentData[sheetKey].content.push(['2', change.originalText]);
     const fetchImpl = fakeFetch([branch, branch, { ok: true }]);
@@ -166,9 +156,8 @@ test('a V2 target cannot borrow the V1 checkpoint being prepared for the same is
     assert.deepEqual(fetchImpl.calls.map(call => call.path), ['/api/chats/get']);
 });
 
-test('V1 and V2 evidence must belong to separate isolations during migration and mutation', async () => {
-    resetHostGlobals();
-    initAppContext({ getSillyTavernContext: () => ({ groupId: null, characters: [] }) });
+test('V1 and V2 evidence must belong to separate isolations during migration and mutation', async t => {
+    installChatHost(t);
     const branch = v1Branch();
     const migrated = await migratedBranch();
     const slot = migrated[1].TavernDB_ACU_IsolatedData[isolationKey];
@@ -189,9 +178,8 @@ test('V1 and V2 evidence must belong to separate isolations during migration and
     }
 });
 
-test('V1-only migration checks the whole branch even without ordinary text changes', async () => {
-    resetHostGlobals();
-    initAppContext({ getSillyTavernContext: () => ({ groupId: null, characters: [] }) });
+test('V1-only migration checks the whole branch even without ordinary text changes', async t => {
+    installChatHost(t);
     const edited = v1Branch();
     edited.push({ is_user: true, mes: 'appended' });
     const fetchImpl = fakeFetch([v1Branch(), edited]);
@@ -203,9 +191,8 @@ for (const [stopAt, saves] of [
     ['migration re-read', 0], ['migration receipt', 1], ['mutation re-read', 1],
     ['mutation failure', 2], ['retry re-read', 2],
 ]) {
-    test(`V1 stop at ${stopAt} prevents further writes and identifies an applied migration`, async () => {
-        resetHostGlobals();
-        initAppContext({ getSillyTavernContext: () => ({ groupId: null, characters: [] }) });
+    test(`V1 stop at ${stopAt} prevents further writes and identifies an applied migration`, async t => {
+        installChatHost(t);
         let stopped = false;
         const step = (stage, value) => saved => {
             if (stage === stopAt) stopped = true;
@@ -278,9 +265,8 @@ for (const [name, luker, edit] of [
     });
 }
 
-test('V1 retry refuses a changed stored branch even if its integrity did not rotate', async () => {
-    resetHostGlobals();
-    initAppContext({ getSillyTavernContext: () => ({ groupId: null, characters: [] }) });
+test('V1 retry refuses a changed stored branch even if its integrity did not rotate', async t => {
+    installChatHost(t);
     const fetchImpl = fakeFetch([
         v1Branch(), v1Branch(), { ok: true }, readSaved, readSaved, new Response(null, { status: 503 }),
         saved => { saved[0].chat_metadata.other = true; return saved; }, readSaved, { ok: true },
@@ -307,9 +293,8 @@ test('Luker retries a transient failure on the same migration and publishes only
     assert.deepEqual(live.chat, saves[2].body.chat.slice(1));
 });
 
-test('V1 mutation save retries once after the mutation write fails', async () => {
-    resetHostGlobals();
-    initAppContext({ getSillyTavernContext: () => ({ groupId: null, characters: [] }) });
+test('V1 mutation save retries once after the mutation write fails', async t => {
+    installChatHost(t);
     const fetchImpl = fakeFetch([
         v1Branch(),
         v1Branch(),
@@ -358,9 +343,8 @@ test('V1 mutation retry rejects an edit in the live chat', async t => {
     assert.equal(fetchImpl.calls.filter((call) => call.path === '/api/chats/save').length, 2);
 });
 
-test('V1 mutation save reports an applied migration when the retry also fails', async () => {
-    resetHostGlobals();
-    initAppContext({ getSillyTavernContext: () => ({ groupId: null, characters: [] }) });
+test('V1 mutation save reports an applied migration when the retry also fails', async t => {
+    installChatHost(t);
     const fetchImpl = fakeFetch([
         v1Branch(),
         v1Branch(),

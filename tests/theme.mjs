@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import { afterEach, test } from 'node:test';
+import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
-import { initAppContext } from '../src/host/appContext.js';
+import { installGlobals } from './helpers/globals.mjs';
 import { extensionName } from '../src/settings/defaults.js';
-import { makeSettings } from './helpers/host.mjs';
+import { installAppContext, makeSettings } from './helpers/host.mjs';
 import * as theme from '../src/ui/theme.js';
 
 function makeNode(id, classes = []) {
@@ -33,10 +33,10 @@ function makeWrapper(nodes) {
     return api;
 }
 
-function installThemeFixture(themeMode = 'auto') {
+function installThemeFixture(t, themeMode = 'auto') {
     const settings = makeSettings({ themeMode });
     let saves = 0;
-    initAppContext({
+    installAppContext(t, {
         extension_settings: { [extensionName]: settings },
         saveSettingsDebounced() { saves++; },
     });
@@ -56,9 +56,7 @@ function installThemeFixture(themeMode = 'auto') {
     const handlers = new Map();
     const empty = () => makeWrapper([]);
 
-    globalThis.document = documentNode;
-    globalThis.window = { setTimeout: () => 1, clearTimeout() {} };
-    globalThis.$ = (selector) => {
+    const $ = selector => {
         if (selector === documentNode) {
             const api = makeWrapper([]);
             api.off = () => api;
@@ -79,6 +77,7 @@ function installThemeFixture(themeMode = 'auto') {
         return empty();
     };
 
+    t.after(installGlobals({ document: documentNode, window: { setTimeout: () => 1, clearTimeout() {} }, $ }));
     return {
         settings,
         surfaces,
@@ -93,14 +92,8 @@ function installThemeFixture(themeMode = 'auto') {
     };
 }
 
-afterEach(() => {
-    delete globalThis.$;
-    delete globalThis.document;
-    delete globalThis.window;
-});
-
-test('theme application normalizes invalid values and updates every current surface without saving', () => {
-    const fixture = installThemeFixture('dark');
+test('theme application normalizes invalid values and updates every current surface without saving', t => {
+    const fixture = installThemeFixture(t, 'dark');
     assert.equal(typeof theme.applyThemeMode, 'function');
 
     theme.applyThemeMode(fixture.settings.themeMode);
@@ -116,8 +109,8 @@ test('theme application normalizes invalid values and updates every current surf
     assert.equal(fixture.saves(), 0);
 });
 
-test('theme toggle preserves the auto light dark cycle and saves each user choice once', () => {
-    const fixture = installThemeFixture('auto');
+test('theme toggle preserves the auto light dark cycle and saves each user choice once', t => {
+    const fixture = installThemeFixture(t, 'auto');
     theme.bindThemeEvents();
 
     for (const expected of ['light', 'dark', 'auto']) {

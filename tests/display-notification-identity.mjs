@@ -1,18 +1,19 @@
 import assert from 'node:assert/strict';
 import { after, beforeEach, test } from 'node:test';
-import { getAppContext, initAppContext } from '../src/host/appContext.js';
+import { setImmediate as settle } from 'node:timers/promises';
+import { deferred } from './helpers/async.mjs';
+import { initAppContext } from '../src/host/appContext.js';
 import { generationLifecycle } from '../src/host/generationLifecycle.js';
 import { refreshMessageDisplay } from '../src/chat/display.js';
 import { installGlobals } from './helpers/globals.mjs';
-import { installDocumentStub, installFakeHost } from './helpers/host.mjs';
+import { installAppContext, installDocumentStub, installFakeHost } from './helpers/host.mjs';
 
 // LoreFrame's presence check is cached per module instance; enable it once so
 // MESSAGE_UPDATED cases are exercised without depending on real DOM globals.
 after(installGlobals({ 'online-content-floating-window': true }));
 
 beforeEach(t => {
-    const previous = { ...getAppContext() };
-    t.after(() => initAppContext(previous));
+    installAppContext(t);
     t.after(installDocumentStub());
 });
 
@@ -24,7 +25,7 @@ const boundaries = [
 for (const scheduler of ['raf', 'timeout']) {
     for (const event of ['rendered', 'updated']) {
         for (const boundary of boundaries) {
-            test(`${scheduler} ${event}: deferred notification ${boundary}`, async () => {
+            test(`${scheduler} ${event}: deferred notification ${boundary}`, async t => {
                 generationLifecycle.cancelActive();
                 const frames = [];
                 const emitted = [];
@@ -46,10 +47,10 @@ for (const scheduler of ['raf', 'timeout']) {
                 };
                 initAppContext({ chat: host.chat, getSillyTavernContext: () => host });
 
-                const originalRaf = globalThis.requestAnimationFrame;
-                const originalTimeout = globalThis.setTimeout;
-                if (scheduler === 'raf') globalThis.requestAnimationFrame = (fn) => frames.push(fn);
-                else globalThis.setTimeout = (fn) => frames.push(fn);
+                const schedule = fn => frames.push(fn);
+                t.after(installGlobals(scheduler === 'raf'
+                    ? { requestAnimationFrame: schedule }
+                    : { requestAnimationFrame: undefined, setTimeout: schedule }));
                 try {
                     if (boundary === 'unmaterialized') msg.swipe_id = 2;
                     const before = JSON.stringify(msg);
@@ -83,12 +84,6 @@ for (const scheduler of ['raf', 'timeout']) {
                     }
                 } finally {
                     generationLifecycle.cancelActive();
-                    if (scheduler === 'raf') {
-                        if (originalRaf === undefined) delete globalThis.requestAnimationFrame;
-                        else globalThis.requestAnimationFrame = originalRaf;
-                    } else {
-                        globalThis.setTimeout = originalTimeout;
-                    }
                 }
             });
         }
@@ -131,7 +126,7 @@ test('atomic display releases the snapshot before projecting the Difference butt
     refreshMessageDisplay(0, {
         atomicSwap: { release() { order.push('release'); messageNode.attributes.mesid = '0'; } },
     });
-    await new Promise(resolve => setImmediate(resolve));
+    await settle();
     assert.equal(frames.length, 1);
     messageNode.attributes.mesid = 'hidden';
     frames.shift()();
@@ -148,12 +143,12 @@ test('a rejected user render notification releases the display once after the li
         updateMessageBlock() {},
         event_types: { USER_MESSAGE_RENDERED: 'user-rendered', MESSAGE_UPDATED: 'updated' },
     };
-    let rejectListener;
+    const listener = deferred();
     initAppContext({
         chat: host.chat, getSillyTavernContext: () => host,
         eventSource: { emit(...args) {
             emitted.push(args);
-            return new Promise((_, reject) => { rejectListener = reject; });
+            return listener.promise;
         } },
     });
     let released = 0;
@@ -162,12 +157,12 @@ test('a rejected user render notification releases the display once after the li
     }), true);
     assert.deepEqual(emitted, []);
     frames.shift()();
-    await new Promise(resolve => setImmediate(resolve));
+    await settle();
     assert.deepEqual(emitted, [['user-rendered', 0]]);
     assert.equal(released, 0);
     assert.equal(frames.length, 0);
-    rejectListener(new Error('fixture'));
-    await new Promise(resolve => setImmediate(resolve));
+    listener.reject(new Error('fixture'));
+    await settle();
     assert.equal(frames.length, 1);
     frames.shift()();
     assert.equal(released, 1);

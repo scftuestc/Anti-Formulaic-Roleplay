@@ -11,9 +11,10 @@ import { clearAiRewriteDebugLog, getAiRewriteRuntimeLog } from '../src/aiRewrite
 import { initAppContext } from '../src/host/appContext.js';
 import { getCurrentChatIdentity } from '../src/host/context.js';
 import { bindHostLifecycleEvents } from '../src/host/lifecycleEvents.js';
-import { installChatChangeEvents, installFakeHost } from './helpers/host.mjs';
+import { installAppContext, installChatChangeEvents, installFakeHost } from './helpers/host.mjs';
 
-beforeEach(() => {
+beforeEach(t => {
+    installAppContext(t);
     resetIncrementalChatSaveState();
     clearAiRewriteDebugLog();
 });

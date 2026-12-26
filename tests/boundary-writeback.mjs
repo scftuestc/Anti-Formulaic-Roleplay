@@ -18,7 +18,7 @@ async function runCorrection(t, mode) {
         targets: ['铭文', '极其'], replacements: [], aiPromptTemplate: 'Clean wording; preserve meaning.',
     }]);
     const msg = makeAssistantMessage(target + tail, { fixture: true });
-    installFakeHost({ chat: [msg], settings, chatId: 'fixture' });
+    installFakeHost({ t, chat: [msg], settings, chatId: 'fixture' });
     const key = getMessageDiffBranchKey(msg);
     writeMessageDiffProgram(msg, key, target + tail, target + tail);
 

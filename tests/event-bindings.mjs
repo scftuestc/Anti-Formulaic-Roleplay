@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { bindEvents } from '../src/events.js';
 import { flushIncrementalChatSave, resetIncrementalChatSaveState } from '../src/chat/persistence.js';
 import { getMessageDiffMeta, writeMessageDiffProgram } from '../src/diff/messageMeta.js';
-import { getAppContext, initAppContext } from '../src/host/appContext.js';
+import { initAppContext } from '../src/host/appContext.js';
 import { installDocumentStub, installFakeHost, installHostEvents } from './helpers/host.mjs';
 import { installGlobals } from './helpers/globals.mjs';
 
@@ -18,15 +18,13 @@ const topLevelEvents = readFileSync(new URL('../src/events.js', import.meta.url)
 const markup = readFileSync(new URL('../templates/purifier.html', import.meta.url), 'utf8');
 
 test('rebinding top-level events toggles once per click and renumbers Swipe history once per deletion', async t => {
-    const previous = { ...getAppContext() };
-    t.after(() => initAppContext(previous));
     t.after(installDocumentStub());
     document.querySelectorAll = () => [];
     document.createElement = document.createDocumentFragment = () => ({ appendChild() {} });
     const msg = { is_user: false, mes: 'kept', swipe_id: 1, swipes: ['removed', 'kept'] };
     writeMessageDiffProgram(msg, 'swipe:1', 'original', 'kept');
     const saves = [];
-    const { settings } = installFakeHost({ chat: [msg], context: { saveChat: async () => saves.push(structuredClone(msg)) } });
+    const { settings } = installFakeHost({ t, chat: [msg], context: { saveChat: async () => saves.push(structuredClone(msg)) } });
     t.after(resetIncrementalChatSaveState);
     const events = installHostEvents(t, ['MESSAGE_SWIPE_DELETED']);
     const save = t.mock.fn();

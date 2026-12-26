@@ -4,6 +4,7 @@ import { setImmediate as settle } from 'node:timers/promises';
 import { clearAiRewriteDebugLog, getAiRewriteRuntimeLog, getShareableRuntimeEvents } from '../src/aiRewrite/debug.js';
 import { bindHostLifecycleEvents } from '../src/host/lifecycleEvents.js';
 import { clearPendingShujukuRewrite, markLatestMessageShujukuRewritePending } from '../src/shujuku/realtime.js';
+import { installGlobals } from './helpers/globals.mjs';
 import { deferred } from './helpers/async.mjs';
 import { installChatChangeEvents, installFakeHost, makeSettings } from './helpers/host.mjs';
 
@@ -75,7 +76,7 @@ function setup({ rows, message, updateRow }) {
     });
     const table = makeTable([...rows]);
     const chat = [message];
-    const { host } = installFakeHost({ chat, settings, chatId: 'fixture-chat' });
+    const { host, restore: restoreHost } = installFakeHost({ chat, settings, chatId: 'fixture-chat' });
     const callbacks = [];
     const calls = [];
     const api = {
@@ -88,8 +89,7 @@ function setup({ rows, message, updateRow }) {
             callbacks[0] = callback;
         },
     };
-    const previousWindow = globalThis.window;
-    globalThis.window = { ...(previousWindow || {}), AutoCardUpdaterAPI: api };
+    const restoreWindow = installGlobals({ window: { AutoCardUpdaterAPI: api } });
     return {
         chat,
         host,
@@ -98,8 +98,8 @@ function setup({ rows, message, updateRow }) {
         calls,
         restore() {
             clearPendingShujukuRewrite();
-            if (previousWindow === undefined) delete globalThis.window;
-            else globalThis.window = previousWindow;
+            restoreWindow();
+            restoreHost();
         },
     };
 }

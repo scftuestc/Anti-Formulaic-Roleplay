@@ -52,7 +52,7 @@ test('runtime diagnostics redact previews and base URLs', () => {
 });
 
 test('invalid JSON and unknown IDs never echo provider text into errors or stored diagnostics', async (t) => {
-    installFakeHost();
+    installFakeHost({ t });
     const writes = [];
     const restore = installGlobals({ localStorage: {
         getItem: () => JSON.stringify([{ stage: 'parse-failed', details: { error: 'markerPrivate' } }]),
@@ -100,7 +100,7 @@ test('communication snapshots keep prompt text but omit native and nested creden
 });
 
 test('legacy request failures are sanitized before display, copy, storage, DOM and runtime exposure', async t => {
-    installFakeHost();
+    installFakeHost({ t });
     const store = new Map();
     const writes = [];
     const exposed = [];
@@ -149,7 +149,7 @@ test('legacy request failures are sanitized before display, copy, storage, DOM a
 });
 
 test('incremental cleanse debug output never serializes message payload or source text', t => {
-    installFakeHost({ settings: makeSettings({ logLevel: 4 }) });
+    installFakeHost({ t, settings: makeSettings({ logLevel: 4 }) });
     const output = [];
     t.mock.method(console, 'log', (...args) => output.push(args));
     const payload = { messageId: 0, mes: 'privateMarker' };
@@ -160,7 +160,7 @@ test('incremental cleanse debug output never serializes message payload or sourc
 });
 
 test('helper failures preserve HTTP status without exposing external error text', async (t) => {
-    installFakeHost();
+    installFakeHost({ t });
     clearAiCommunicationRecords();
     t.after(clearAiCommunicationRecords);
     t.after(installTavernHelper(async () => {

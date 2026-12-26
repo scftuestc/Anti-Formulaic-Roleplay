@@ -10,14 +10,13 @@ import {
     installTavernHelper,
     makeAssistantMessage,
     makeRewriteSettings,
-    resetHostGlobals,
 } from './host.mjs';
 
 export function setupFinalization(t, { text = '他极其认真地检查桌面。', ai = {}, extra = [] } = {}) {
     resetAiRewriteRuntimeState();
     generationLifecycle.cancelActive('test-reset');
     t.after(installDocumentStub());
-    resetHostGlobals();
+    t.after(installGlobals({ Luker: undefined, CultivationRuleRouter: undefined }));
     const settings = makeRewriteSettings([{
         enabled: true,
         mode: 'text',
@@ -28,7 +27,7 @@ export function setupFinalization(t, { text = '他极其认真地检查桌面。
     }], ai);
     const msg = makeAssistantMessage(text);
     const chat = [msg, ...extra];
-    const { host } = installFakeHost({ chat, settings });
+    const { host } = installFakeHost({ t, chat, settings });
     const chatId = getCurrentChatIdentity();
     const session = generationLifecycle.startGeneration({ chatId, chat, mode: 'normal' });
     generationLifecycle.bindMessage(0, { generationId: session.generationId, chatId, chat });

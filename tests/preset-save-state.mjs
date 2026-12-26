@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import { afterEach, test } from 'node:test';
+import { beforeEach, test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { defaultAiRewriteSettings } from '../src/settings/defaults.js';
-import { installFakeHost, makeSettings } from './helpers/host.mjs';
+import { installAppContext, installFakeHost, makeSettings } from './helpers/host.mjs';
 import { installGlobals } from './helpers/globals.mjs';
 import { buildPresetEntry } from '../src/presets/model.js';
 import { buildBuiltinPresetEntry, builtinPresetName } from '../src/presets/builtin.js';
@@ -74,10 +74,9 @@ function makeProjectionFixture() {
     return { settings, nodes };
 }
 
-afterEach(() => {
-    delete globalThis.$;
-    delete globalThis.document;
-    delete globalThis.window;
+beforeEach(t => {
+    installAppContext(t);
+    t.after(installGlobals({ $: undefined, document: undefined, window: undefined }));
 });
 
 test('ruleset save state follows both rule and preset-owned AI snapshot changes', () => {

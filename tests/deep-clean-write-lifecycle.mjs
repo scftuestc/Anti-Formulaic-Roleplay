@@ -6,13 +6,28 @@ import { requestDeepCleanStop, runDeepCleanApply, runDeepCleanProgramProcessing 
 import { clearDeepCleanDiagnostics, getDeepCleanDiagnosticSlots } from '../src/deepClean/diagnostics.js';
 import { deepCleanRuntimeState } from '../src/deepClean/state.js';
 import { scanDeepCleanContentItems } from '../src/deepClean/scan.js';
+import { installAppContext } from './helpers/host.mjs';
 import { installGlobals } from './helpers/globals.mjs';
 import {
-    bookItem, chatChange, fakeFetch, installLiveChat, useLuker, worldBook, writeContext as context,
+    bookItem, chatChange, fakeFetch, installLiveChat, makeLiveChat, useLuker, worldBook, writeContext as context,
 } from './helpers/deep-clean.mjs';
 
 async function setupDirectApply(t, items = [chatChange]) {
     const host = installLiveChat(t);
+    t.after(() => {
+        deepCleanRuntimeState.deepCleanSelection = null;
+        deepCleanRuntimeState.deepCleanPhase = null;
+    });
+    await prepareDirectApply(items);
+    return host;
+}
+
+async function restartDirectApply(host) {
+    Object.assign(host, makeLiveChat());
+    await prepareDirectApply([chatChange]);
+}
+
+async function prepareDirectApply(items) {
     const sub = { enabled: true, mode: 'text', rewriteMode: 'program', targets: ['old'], replacements: ['new'] };
     const input = {
         processingMode: 'program', programApplyPolicy: 'direct', characterKeys: [], chats: [],
@@ -25,11 +40,6 @@ async function setupDirectApply(t, items = [chatChange]) {
         diagnosticStartedAt: Date.now(),
     };
     deepCleanRuntimeState.deepCleanPhase = 'scan-result';
-    t.after(() => {
-        deepCleanRuntimeState.deepCleanSelection = null;
-        deepCleanRuntimeState.deepCleanPhase = null;
-    });
-    return host;
 }
 
 test('replacing the run after preparation blocks direct apply and further progress', async (t) => {
@@ -178,9 +188,9 @@ test('review stop settles the issued save without waiting for the next AI batch'
 });
 
 test('stopping during the second world book read retains the earlier chat receipt only', async t => {
-    const host = await setupDirectApply(t, [chatChange, bookItem]);
+    await setupDirectApply(t, [chatChange, bookItem]);
     const cache = [];
-    initAppContext({ getSillyTavernContext: () => host, setWorldInfoCache: (...args) => cache.push(args) });
+    initAppContext({ setWorldInfoCache: (...args) => cache.push(args) });
     const fetch = fakeFetch([{ ok: true, integrity: 'saved' }, worldBook, () => {
         requestDeepCleanStop();
         return worldBook;
@@ -217,7 +227,7 @@ for (const failure of ['access denied', 'quota exceeded']) {
         assert.equal(getDeepCleanDiagnosticSlots().lastSuccess, null);
         if (failure === 'access denied') assert.equal(clearDeepCleanDiagnostics(), false);
 
-        await setupDirectApply(t);
+        await restartDirectApply(host);
         await assert.rejects(runDeepCleanProgramProcessing(), /direct apply failed for every unit/);
         assert.equal(deepCleanRuntimeState.deepCleanPhase, 'error');
         assert.equal(deepCleanRuntimeState.deepCleanSelection, null);
@@ -332,7 +342,8 @@ test('safe diagnostics count one failure per chat unit and distinguish conflicts
         ['http_409', () => fetch.mock.mockImplementationOnce(fakeFetch([new Response('private', { status: 409 })]))],
         ['write_error', () => fetch.mock.mockImplementationOnce(async () => { throw new Error('private'); })],
     ]) {
-        setup(await setupDirectApply(t));
+        await restartDirectApply(host);
+        setup(host);
         await assert.rejects(runDeepCleanProgramProcessing(), /direct apply failed/);
         assert.deepEqual(getDeepCleanDiagnosticSlots().latestFailure.summary.writeFailureCounts, { [reason]: 1 });
         assert.doesNotMatch(readStored(), /fixture-chat|private|fixture.png|old text/);
@@ -341,7 +352,7 @@ test('safe diagnostics count one failure per chat unit and distinguish conflicts
 
 test('a rejected Luker patch retains HTTP status in the failed unit', async t => {
     useLuker(t);
-    initAppContext({ setWorldInfoCache() {} });
+    installAppContext(t, { setWorldInfoCache() {} });
     const fetchImpl = fakeFetch([worldBook, worldBook, new Response('private', { status: 409 })]);
     const { unitResults: [unit] } = await persistDeepCleanProposedBatch({
         contentItems: [bookItem],

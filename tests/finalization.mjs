@@ -235,14 +235,15 @@ test('an edit notification without changed text preserves the pending result', a
 test('discarding an edited automatic target leaves a separate manual request alone', async (t) => {
     const h = setupReceipt(t);
     h.chat.push(makeAssistantMessage('极其认真。'));
-    let reply;
-    t.after(installTavernHelper(() => new Promise(resolve => { reply = resolve; })));
+    const reply = deferred();
+    const generate = t.mock.fn(() => reply.promise);
+    t.after(installTavernHelper(generate));
     const manual = runAiRewriteForMessageNow(1, { manual: true });
-    await waitFor(() => reply);
+    await waitFor(() => generate.mock.callCount());
     h.msg.mes = '独立编辑。';
     h.edit(0);
     h.receive(0);
-    reply('{"hit-1":"手动改写。"}');
+    reply.resolve('{"hit-1":"手动改写。"}');
     await manual;
     assert.equal(h.chat[1].mes, '手动改写。');
     assert.equal(h.msg.mes, '独立编辑。');

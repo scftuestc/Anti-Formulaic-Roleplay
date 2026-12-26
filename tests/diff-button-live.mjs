@@ -103,7 +103,7 @@ function makeChatFixture() {
 
 function installLiveChat(t, message = makeAssistantMessage('answer'), eventTypes = []) {
     const fixture = makeChatFixture();
-    const { host, settings } = installFakeHost({ chat: [message] });
+    const { host, settings } = installFakeHost({ t, chat: [message] });
     const events = installHostEvents(t, eventTypes);
     t.after(installGlobals({ document: fixture.document, requestAnimationFrame: undefined }));
     t.after(installGlobals({
@@ -432,8 +432,7 @@ test('CHARACTER_MESSAGE_RENDERED projects the button without rewriting text', t 
 test('generation completion and stop restore deferred Difference entry projection', async t => {
     const { fixture, events } = installLiveChat(t, makeAssistantMessage('complete'), ['GENERATION_STARTED', 'GENERATION_ENDED', 'GENERATION_STOPPED']);
     const frames = [];
-    globalThis.requestAnimationFrame = fn => { frames.push(fn); return frames.length; };
-    t.after(() => { delete globalThis.requestAnimationFrame; });
+    t.after(installGlobals({ requestAnimationFrame: fn => { frames.push(fn); return frames.length; } }));
     streamingRuntimeState.isStreamingGeneration = true;
     bindHostLifecycleEvents();
     assert.equal(fixture.buttonArea.querySelector('.blai-diff-btn-top'), null);
@@ -488,11 +487,11 @@ test('latest empty or placeholder replies hide only their own Difference entries
     assert.ok(secondButtons.querySelector('.blai-diff-btn-top'));
 });
 
-test('a pending reply preserves the previous Diff window and its own other Swipe without retargeting AI', () => {
+test('a pending reply preserves the previous Diff window and its own other Swipe without retargeting AI', t => {
     const first = makeAssistantMessage('completed');
     const second = { ...makeAssistantMessage('...'), swipes: ['other', '...'], swipe_id: 1 };
     const chat = [first, { is_user: true, mes: 'prompt' }, second];
-    const { settings } = installFakeHost({ chat });
+    const { settings } = installFakeHost({ t, chat });
     settings.diffTrackedMessageLimit = 1;
     writeMessageDiffProgram(first, 'main', 'original', first.mes);
     writeMessageDiffProgram(second, 'swipe:0', 'alternative', 'other');

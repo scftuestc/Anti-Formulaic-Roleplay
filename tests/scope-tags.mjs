@@ -6,7 +6,7 @@ import { planDeepCleanAiRequests, renderDeepCleanAiRequest } from '../src/deepCl
 import { processDeepCleanProgramCandidates } from '../src/deepClean/programProcessing.js';
 import { scanDeepCleanContentItems } from '../src/deepClean/scan.js';
 import { applyScopedCompiledReplacementsWithTrackedRanges, compileProcessors } from '../src/rules/engine.js';
-import { getAppContext, initAppContext } from '../src/host/appContext.js';
+import { initAppContext } from '../src/host/appContext.js';
 import { bindScopeEvents } from '../src/scope/events.js';
 import { closeScopeTagsModal, renderScopeTagsModal } from '../src/scope/view.js';
 import { installDocumentStub, installFakeHost, makeSettings } from './helpers/host.mjs';
@@ -17,9 +17,7 @@ const rules = (rewriteMode, targets = ['X']) => [{ subRules: [{ mode: 'text', re
 const aiSettings = { xmlScopeTag: '', protectXmlComments: true };
 
 function installScopeEditor(t, overrides) {
-    const previous = { ...getAppContext() };
-    t.after(() => initAppContext(previous));
-    const { settings } = installFakeHost({ settings: makeSettings(overrides) });
+    const { settings } = installFakeHost({ t, settings: makeSettings(overrides) });
     const save = t.mock.fn();
     initAppContext({ saveSettingsDebounced: save });
     t.after(installDocumentStub());

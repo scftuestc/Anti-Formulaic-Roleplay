@@ -1,30 +1,27 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { bindDiffEvents } from '../src/diff/events.js';
-import { renderDiffDocument } from '../src/diff/compare.js';
-import { diffRuntimeState, resetDiffRuntimeState } from '../src/diff/state.js';
-import { getAppContext, initAppContext } from '../src/host/appContext.js';
-import { installFakeHost, makeRewriteSettings } from './helpers/host.mjs';
-import { writeMessageDiffProgram } from '../src/diff/messageMeta.js';
-import { getMessageDiffBranchKey } from '../src/chat/messageBranch.js';
+import { DiffElement, installDiffViewer, installMessage } from './helpers/diff-viewer.mjs';
+import { diffRuntimeState } from '../src/diff/state.js';
+import { getAppContext } from '../src/host/appContext.js';
 import { installGlobals } from './helpers/globals.mjs';
 import { waitFor } from './helpers/async.mjs';
-import { resetModalState } from '../src/ui/modal.js';
 
 class TextNode {
     constructor(value) { this.nodeValue = value; this.parentNode = null; }
 }
 
-class Element {
+class Element extends DiffElement {
     constructor(tag = 'div') {
+        super();
         this.tagName = tag.toUpperCase();
         this.children = [];
         this.parentNode = null;
         this.parentElement = null;
         this.className = '';
-        this.attributes = {};
         this.isConnected = true;
         this.classList = {
+            contains: name => this.className.split(/\s+/).includes(name),
             add: name => { if (!this.className.split(/\s+/).includes(name)) this.className = `${this.className} ${name}`.trim(); },
             remove: name => { this.className = this.className.split(/\s+/).filter(item => item !== name).join(' '); },
         };
@@ -66,8 +63,6 @@ class Element {
             } else index++;
         }
     }
-    setAttribute(name, value) { this.attributes[name] = String(value); }
-    getAttribute(name) { return this.attributes[name] ?? null; }
     matches(selector) {
         return selector.split(', ').some(part => {
             part = part.trim();
@@ -87,7 +82,6 @@ class Element {
         }
         return result;
     }
-    querySelector(selector) { return this.querySelectorAll(selector)[0] || null; }
     closest(selector) {
         for (let node = this; node; node = node.parentElement) if (node.matches?.(selector)) return node;
         return null;
@@ -95,54 +89,9 @@ class Element {
 }
 
 function installViewer(t) {
-    const elements = new Map();
-    const getElement = id => {
-        if (!elements.has(id)) elements.set(id, new Element());
-        return elements.get(id);
-    };
-    const content = getElement('blai-diff-modal-content');
-    const modeButtons = ['sentence', 'snippet', 'full'].map(mode => {
-        const button = new Element('button');
-        button.setAttribute('data-blai-diff-mode', mode);
-        return button;
-    });
-    const handlers = new Map();
-    const $ = selector => {
-        if (selector === document) return {
-            off(type, target) { if (target) handlers.delete(target); return this; },
-            on(type, target, handler) { handlers.set(target, handler); return this; },
-        };
-        const id = String(selector).match(/^#([\w-]+)/)?.[1];
-        const element = getElement(id);
-        const api = {
-            length: 1,
-            html(value) {
-                if (value === undefined) return element.html;
-                element.html = value;
-                while (element.firstChild) element.removeChild(element.firstChild);
-                return api;
-            },
-            text(value) { if (value === undefined) return element.text; element.text = value; element.textContent = value; return api; },
-            val(value) { if (value === undefined) return element.value ?? ''; element.value = value; return api; },
-            attr(key, value) { element[key] = value; return api; },
-            prop(key, value) { if (value === undefined) return element[key]; element[key] = value; return api; },
-            is: key => key === ':visible',
-            toggleClass() { return api; },
-            removeClass(name) {
-                const child = selector.split(' ')[1];
-                if (child) element.querySelectorAll(child).forEach(node => node.classList.remove(name));
-                else element.classList.remove(name);
-                return api;
-            },
-            trigger() { return api; },
-        };
-        for (const name of ['empty', 'off', 'on', 'addClass', 'toggle', 'removeAttr']) api[name] = () => api;
-        return api;
-    };
-    const documentStub = {
-        getElementById: getElement,
-        querySelector: selector => content.querySelector(selector),
-        querySelectorAll: selector => selector === '[data-blai-diff-mode]' ? modeButtons : [],
+    const viewer = installDiffViewer(t, { Element });
+    t.after(installGlobals({ NodeFilter: { SHOW_TEXT: 4, FILTER_ACCEPT: 1, FILTER_REJECT: 2 } }));
+    Object.assign(document, {
         createElement: tag => new Element(tag),
         createDocumentFragment: () => new Element('#fragment'),
         createTreeWalker(root, _type, { acceptNode }) {
@@ -177,38 +126,18 @@ function installViewer(t) {
                 },
             };
         },
-        addEventListener() {},
-        body: { classList: { add() {}, remove() {} } },
-        documentElement: { setAttribute() {} },
-        activeElement: null,
-    };
-    const restore = installGlobals({
-        document: documentStub,
-        window: { setTimeout, clearTimeout },
-        $,
-        Element,
-        NodeFilter: { SHOW_TEXT: 4, FILTER_ACCEPT: 1, FILTER_REJECT: 2 },
-        Worker: class {
-            postMessage() { throw new Error('search must not start a Worker'); }
-            terminate() {}
-        },
     });
-    const previous = { ...getAppContext() };
-    resetDiffRuntimeState();
-    t.after(() => { resetDiffRuntimeState(); resetModalState(); initAppContext(previous); });
-    t.after(restore);
-    const msg = { is_user: false, mes: 'new', swipe_id: 0, swipes: ['new'], extra: {} };
-    writeMessageDiffProgram(msg, getMessageDiffBranchKey(msg), 'old', 'new');
-    const before = structuredClone(msg);
     const saveChat = t.mock.fn();
-    installFakeHost({ chat: [msg], settings: makeRewriteSettings([]), saveChat, context: { saveChat } });
+    const msg = installMessage('old', 'new', saveChat);
+    const before = structuredClone(msg);
     bindDiffEvents();
     diffRuntimeState.currentMessage = msg;
-    function assertReadOnly() {
+    function assertReadOnly(expectedJobs = 0) {
+        assert.equal(viewer.jobs.length, expectedJobs);
         assert.deepEqual(getAppContext().chat, [before]);
         assert.equal(saveChat.mock.callCount(), 0);
     }
-    return { elements, handlers, content, assertReadOnly };
+    return { ...viewer, assertReadOnly };
 }
 
 const readText = node => node instanceof TextNode ? node.nodeValue : node.children.map(readText).join('');
@@ -323,15 +252,7 @@ test('Difference search highlights original UTF-16 spans even when lowercasing e
 });
 
 test('Difference clears live search on source and display changes while retaining the selected source', async t => {
-    const { content, elements, handlers, assertReadOnly } = installViewer(t);
-    const jobs = [];
-    globalThis.Worker = class {
-        postMessage({ pairs, mode, visibleSections }) {
-            jobs.push({ mode, visibleSections });
-            this.onmessage({ data: { result: renderDiffDocument(pairs, mode, visibleSections) } });
-        }
-        terminate() {}
-    };
+    const { content, elements, handlers, jobs, assertReadOnly } = installViewer(t);
     for (const [attribute, value, mode] of [['filter-source', 'program', 'snippet'], ['mode', 'full', 'full']]) {
         const { entry } = changeEntry(content, 0, 'DEL', 'old');
         const other = changeEntry(content, 1, 'INS', 'new').entry;
@@ -348,10 +269,10 @@ test('Difference clears live search on source and display changes while retainin
         assert.equal(elements.get('blai-diff-search-input').value, '');
         assert.equal(elements.get('blai-diff-search-row').hidden, true);
         assert.equal(elements.get('blai-diff-search-count').textContent, '0 / 0');
-        assert.deepEqual(jobs.at(-1), { mode, visibleSections: ['program'] });
+        assert.equal(jobs.at(-1).payload.mode, mode);
+        assert.deepEqual(jobs.at(-1).payload.visibleSections, ['program']);
     }
-    assert.equal(jobs.length, 2);
-    assertReadOnly();
+    assertReadOnly(2);
 });
 
 test('Difference search filters body text and ignores metadata and previous search hints', t => {

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
+import { installGlobals } from './helpers/globals.mjs';
 import { focusLatestRuleCard } from '../src/rules/view.js';
 
 const foundationCss = readFileSync(new URL('../styles/foundation.css', import.meta.url), 'utf8');
@@ -32,19 +33,11 @@ function installFocusFixture(card, pageOverrides = {}) {
         querySelectorAll(selector) { return selector === '.blai-home-card' ? [card] : []; },
         closest(selector) { return selector === '.page-panel.active' ? page : null; },
     };
-    const previousDocument = globalThis.document;
-    const previousWindow = globalThis.window;
-    globalThis.document = { getElementById: (id) => (id === 'blai-home-rule-grid' ? container : null) };
-    globalThis.window = { setTimeout: () => 0 };
-    return {
-        scrolls,
-        restore() {
-            if (previousDocument === undefined) delete globalThis.document;
-            else globalThis.document = previousDocument;
-            if (previousWindow === undefined) delete globalThis.window;
-            else globalThis.window = previousWindow;
-        },
-    };
+    const restore = installGlobals({
+        document: { getElementById: id => id === 'blai-home-rule-grid' ? container : null },
+        window: { setTimeout: () => 0 },
+    });
+    return { scrolls, restore };
 }
 
 test('rule focus scrolls up when the latest card is above the page viewport', () => {

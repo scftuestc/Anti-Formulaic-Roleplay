@@ -1,25 +1,17 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { installGlobals } from './helpers/globals.mjs';
 import { motionMs, prefersReducedMotion } from '../src/ui/motion.js';
 
-test('motion helpers respect the reduced-motion preference', () => {
+test('motion helpers respect the reduced-motion preference', t => {
+    t.after(installGlobals({ matchMedia: undefined }));
     assert.equal(prefersReducedMotion(), false);
     assert.equal(motionMs(200), 200);
 
     globalThis.matchMedia = () => ({ matches: true });
-    try {
-        assert.equal(prefersReducedMotion(), true);
-        assert.equal(motionMs(200), 0);
-    } finally {
-        delete globalThis.matchMedia;
-    }
+    assert.equal(prefersReducedMotion(), true);
+    assert.equal(motionMs(200), 0);
 
-    globalThis.matchMedia = () => {
-        throw new Error('unsupported');
-    };
-    try {
-        assert.equal(prefersReducedMotion(), false);
-    } finally {
-        delete globalThis.matchMedia;
-    }
+    globalThis.matchMedia = () => { throw new Error('unsupported'); };
+    assert.equal(prefersReducedMotion(), false);
 });

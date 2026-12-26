@@ -11,31 +11,28 @@ import { syncPresetPromptUI } from '../src/presets/view.js';
 import { ensureSettingsShape } from '../src/settings/migration.js';
 import { snapshotAiCommunicationRequest } from '../src/aiRewrite/communicationMonitor.js';
 import { applySavedChatIntegrity } from '../src/deepClean/apply/chat.js';
-import { getAppContext, initAppContext } from '../src/host/appContext.js';
+import { getAppContext } from '../src/host/appContext.js';
 import { deferred } from './helpers/async.mjs';
 import { installGlobals } from './helpers/globals.mjs';
 import { installDocumentStub, installFakeHost, installRewriteHost, rewriteHosts } from './helpers/host.mjs';
 
-test('Luker detection uses the host global without changing other hosts', () => {
-    delete globalThis.Luker;
+test('Luker detection uses the host global without changing other hosts', t => {
+    t.after(installGlobals({ Luker: undefined }));
     assert.equal(isLukerHost(), false);
     assert.equal(getHostRuntimeLabel(), 'SillyTavern Web');
     globalThis.Luker = { getContext() {} };
     assert.equal(isLukerHost(), true);
     assert.equal(getHostRuntimeLabel(), 'Luker');
-    delete globalThis.Luker;
 });
 
-test('Luker and rule-routed hosts use the native proxy; plain SillyTavern keeps TavernHelper', () => {
-    delete globalThis.Luker;
-    delete globalThis.CultivationRuleRouter;
+test('Luker and rule-routed hosts use the native proxy; plain SillyTavern keeps TavernHelper', t => {
+    t.after(installGlobals({ Luker: undefined, CultivationRuleRouter: undefined }));
     assert.equal(getAiRewriteTransport(), 'tavern-helper-custom-api');
     globalThis.Luker = { getContext() {} };
     assert.equal(getAiRewriteTransport(), 'sillytavern-chat-completions-proxy');
     delete globalThis.Luker;
     globalThis.CultivationRuleRouter = {};
     assert.equal(getAiRewriteTransport(), 'sillytavern-chat-completions-proxy');
-    delete globalThis.CultivationRuleRouter;
 });
 
 function bindModelSettings(t) {
@@ -89,6 +86,7 @@ function bindModelSettings(t) {
     bindAiSettingsEvents();
     return {
         field,
+        get thinkingModes() { return field('#blai-ai-thinking-mode').options.map(option => option.value); },
         click(selector) { return handlers.get(`click:${selector}`).call(field(selector), { preventDefault() {} }); },
         refresh() { return this.click('#blai-ai-model-fetch'); },
         input(selector, value, type = 'input') {
@@ -124,9 +122,7 @@ test('rules toolbar reflects AI configuration, automatic mode, scope and missing
 });
 
 function bindSavedSettings(t) {
-    const previous = { ...getAppContext() };
-    t.after(() => initAppContext(previous));
-    const { settings } = installFakeHost();
+    const { settings } = installFakeHost({ t });
     const api = { baseUrl: 'https://fixture.invalid', apiKey: 'fixture-key', model: 'alpha', modelOptions: [' alpha ', 'alpha', 'beta'] };
     const other = { ...api, model: 'beta', temperature: 0.9 };
     Object.assign(settings.aiRewrite, api, { activeApiPreset: 'test', apiPresets: { test: api, other } });
@@ -458,7 +454,7 @@ test('provider picker keeps custom separate and groups each official provider by
 });
 
 test('restoring a GLM preset selects its domestic provider and retains the international site and effort', async t => {
-    const { settings, host } = installFakeHost();
+    const { settings, host } = installFakeHost({ t });
     installRewriteHost(t, { luker: true }, host);
     t.after(installGlobals({ prompt: () => 'glm' }));
     const ui = bindModelSettings(t);
@@ -609,9 +605,7 @@ test('saved API presets restore their own provider, URL lock and masked key with
 });
 
 test('Luker templates leave model choice explicit, preserve manual input on an empty list and keep custom auto-selection', async t => {
-    const previous = { ...getAppContext() };
-    t.after(() => initAppContext(previous));
-    const { host, settings } = installFakeHost();
+    const { host, settings } = installFakeHost({ t });
     installRewriteHost(t, { luker: true }, host);
     const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ data: [{ id: 'first' }] }));
     const ui = bindModelSettings(t);
@@ -644,7 +638,7 @@ test('Luker templates leave model choice explicit, preserve manual input on an e
 });
 
 test('Bailian allows verified workspace hosts and restores the old site when the switch is cancelled', async t => {
-    const { host, settings } = installFakeHost();
+    const { host, settings } = installFakeHost({ t });
     installRewriteHost(t, { luker: true }, host);
     let entry = 'llm-fixture.ap-northeast-1.maas.aliyuncs.com';
     t.after(installGlobals({ prompt: () => entry }));
@@ -677,39 +671,37 @@ test('Bailian allows verified workspace hosts and restores the old site when the
 });
 
 test('both Google templates distinguish off, minimal and model-specific effort modes', async t => {
-    const { host } = installFakeHost();
+    const { host } = installFakeHost({ t });
     installRewriteHost(t, { luker: true }, host);
     const ui = bindModelSettings(t);
-    const modes = () => ui.field('#blai-ai-thinking-mode').options.map(o => o.value);
     for (const provider of ['gemini', 'vertexai']) {
         await ui.input('#blai-ai-provider', provider, 'change');
         ui.input('#blai-ai-model-manual', 'gemini-2.5-flash', 'change');
-        assert.deepEqual(modes(), ['default', 'none', 'low', 'medium', 'high']);
+        assert.deepEqual(ui.thinkingModes, ['default', 'none', 'low', 'medium', 'high']);
         ui.input('#blai-ai-thinking-mode', 'none', 'change');
         assert.match(ui.field('#blai-ai-sampling-preview').text, /思考 关闭|项目 ID/u);
         ui.input('#blai-ai-model-manual', 'gemini-3-flash-preview', 'change');
-        assert.deepEqual(modes(), ['default', 'minimal', 'low', 'medium', 'high']);
+        assert.deepEqual(ui.thinkingModes, ['default', 'minimal', 'low', 'medium', 'high']);
         ui.input('#blai-ai-model-manual', 'gemini-3-pro-preview', 'change');
-        assert.deepEqual(modes(), ['default', 'low', 'high']);
+        assert.deepEqual(ui.thinkingModes, ['default', 'low', 'high']);
         ui.input('#blai-ai-model-manual', '', 'change');
     }
 });
 
 test('SiliconFlow site changes clear credentials and reset thinking levels for the selected model', async t => {
-    const { host, settings } = installFakeHost();
+    const { host, settings } = installFakeHost({ t });
     installRewriteHost(t, { luker: true }, host);
     const ui = bindModelSettings(t);
     await ui.input('#blai-ai-provider', 'siliconflow', 'change');
     assert.equal(settings.aiRewrite.baseUrl, 'https://api.siliconflow.cn/v1');
-    const modes = () => ui.field('#blai-ai-thinking-mode').options.map(o => o.value);
     ui.input('#blai-ai-model-manual', 'Pro/zai-org/GLM-5.2', 'change');
-    assert.deepEqual(modes(), ['default', 'none', 'enabled', 'high', 'max']);
+    assert.deepEqual(ui.thinkingModes, ['default', 'none', 'enabled', 'high', 'max']);
     ui.input('#blai-ai-thinking-mode', 'max', 'change');
     ui.input('#blai-ai-model-manual', 'Qwen/Qwen3-32B', 'change');
-    assert.deepEqual(modes(), ['default', 'none', 'enabled']);
+    assert.deepEqual(ui.thinkingModes, ['default', 'none', 'enabled']);
     assert.equal(settings.aiRewrite.thinkingMode, 'default');
     ui.input('#blai-ai-model-manual', 'deepseek-ai/DeepSeek-R1', 'change');
-    assert.deepEqual(modes(), ['default']);
+    assert.deepEqual(ui.thinkingModes, ['default']);
     assert.equal(ui.field('.blai-ai-json-option').hidden, true);
     ui.input('#blai-ai-api-key', 'fixture');
     const site = 'https://api.siliconflow.com/v1';
@@ -722,7 +714,7 @@ test('SiliconFlow site changes clear credentials and reset thinking levels for t
 });
 
 test('OpenRouter refreshes full model slugs on SillyTavern and preserves the selected variant in a preset', async t => {
-    const { host, settings } = installFakeHost();
+    const { host, settings } = installFakeHost({ t });
     const apiurl = 'https://openrouter.ai/api/v1';
     const model = 'deepseek/deepseek-v4-flash:free';
     const getModelList = t.mock.fn(async () => ['openai/text-embedding-3-small', model, 'openrouter/auto']);
@@ -745,36 +737,34 @@ test('OpenRouter refreshes full model slugs on SillyTavern and preserves the sel
 });
 
 test('Doubao accepts a manual endpoint ID and adjusts reasoning choices for known Seed models', async t => {
-    const { host, settings } = installFakeHost();
+    const { host, settings } = installFakeHost({ t });
     installRewriteHost(t, { luker: true }, host);
     const ui = bindModelSettings(t);
     await ui.input('#blai-ai-provider', 'volcengine', 'change');
     assert.equal(settings.aiRewrite.baseUrl, 'https://ark.cn-beijing.volces.com/api/v3');
     assert.match(ui.field('#blai-ai-provider-protocol').text, /Coding Plan/u);
-    const modes = () => ui.field('#blai-ai-thinking-mode').options.map(o => o.value);
     ui.input('#blai-ai-model-manual', 'doubao-seed-2-2-turbo-261215', 'change');
-    assert.deepEqual(modes(), ['default', 'none', 'enabled', 'low', 'high', 'max']);
+    assert.deepEqual(ui.thinkingModes, ['default', 'none', 'enabled', 'low', 'high', 'max']);
     ui.input('#blai-ai-thinking-mode', 'max', 'change');
     ui.input('#blai-ai-model-manual', 'doubao-seed-2-0-pro-260215', 'change');
     assert.equal(settings.aiRewrite.thinkingMode, 'default');
-    assert.deepEqual(modes(), ['default', 'none', 'enabled', 'low', 'medium', 'high']);
+    assert.deepEqual(ui.thinkingModes, ['default', 'none', 'enabled', 'low', 'medium', 'high']);
     ui.input('#blai-ai-model-manual', 'ep-20260401-abcde', 'change');
     assert.equal(settings.aiRewrite.model, 'ep-20260401-abcde');
     assert.match(ui.field('#blai-ai-thinking-help').text, /接入点/u);
 });
 
 test('Grok offers only model-specific effort levels and never reuses a key on the alternate site', async t => {
-    const { host, settings } = installFakeHost();
+    const { host, settings } = installFakeHost({ t });
     installRewriteHost(t, { luker: true }, host);
     const ui = bindModelSettings(t);
     await ui.input('#blai-ai-provider', 'xai', 'change');
     assert.equal(settings.aiRewrite.baseUrl, 'https://api.x.ai/v1');
-    const modes = () => ui.field('#blai-ai-thinking-mode').options.map(o => o.value);
     ui.input('#blai-ai-model-manual', 'grok-4.7-latest', 'change');
-    assert.deepEqual(modes(), ['default', 'low', 'medium', 'high', 'xhigh']);
+    assert.deepEqual(ui.thinkingModes, ['default', 'low', 'medium', 'high', 'xhigh']);
     ui.input('#blai-ai-thinking-mode', 'xhigh', 'change');
     ui.input('#blai-ai-model-manual', 'grok-4.3', 'change');
-    assert.deepEqual(modes(), ['default', 'none', 'low', 'medium']);
+    assert.deepEqual(ui.thinkingModes, ['default', 'none', 'low', 'medium']);
     assert.equal(settings.aiRewrite.thinkingMode, 'default');
     ui.input('#blai-ai-api-key', 'fixture');
     const change = ui.input('#blai-ai-endpoint', 'https://api.grok.com/v1', 'change');
@@ -785,36 +775,34 @@ test('Grok offers only model-specific effort levels and never reuses a key on th
 });
 
 test('OpenAI official selector refreshes efforts and clears unsupported selections on model changes', async t => {
-    const { host, settings } = installFakeHost();
+    const { host, settings } = installFakeHost({ t });
     installRewriteHost(t, { luker: true }, host);
     const ui = bindModelSettings(t);
-    const modes = () => ui.field('#blai-ai-thinking-mode').options.map(o => o.value);
     await ui.input('#blai-ai-provider', 'openai', 'change');
     ui.input('#blai-ai-model-manual', 'gpt-5.4', 'change');
-    assert.deepEqual(modes(), ['default', 'none', 'low', 'medium', 'high', 'xhigh']);
+    assert.deepEqual(ui.thinkingModes, ['default', 'none', 'low', 'medium', 'high', 'xhigh']);
     ui.input('#blai-ai-thinking-mode', 'xhigh', 'change');
     assert.match(ui.field('#blai-ai-sampling-preview').text, /思考 极高/u);
     ui.input('#blai-ai-model-manual', 'o3-mini', 'change');
-    assert.deepEqual(modes(), ['default', 'low', 'medium', 'high']);
+    assert.deepEqual(ui.thinkingModes, ['default', 'low', 'medium', 'high']);
     assert.equal(settings.aiRewrite.thinkingMode, 'default');
     ui.input('#blai-ai-model-manual', 'gpt-4o-mini', 'change');
-    assert.deepEqual(modes(), ['default']);
+    assert.deepEqual(ui.thinkingModes, ['default']);
     assert.equal(ui.field('#blai-ai-thinking-mode').disabled, true);
 });
 
 test('MiniMax shows shared subscription sites and only offers thinking controls supported by the model', async t => {
-    const { host, settings } = installFakeHost();
+    const { host, settings } = installFakeHost({ t });
     installRewriteHost(t, { luker: true }, host);
     const ui = bindModelSettings(t);
     await ui.input('#blai-ai-provider', 'minimax', 'change');
     assert.equal(settings.aiRewrite.baseUrl, 'https://api.minimax.cn/v1');
     assert.match(ui.field('#blai-ai-endpoint-help').text, /M Plan/u);
     assert.equal(ui.field('.blai-ai-json-option').hidden, true);
-    const modes = () => ui.field('#blai-ai-thinking-mode').options.map(o => o.value);
     ui.input('#blai-ai-model-manual', 'MiniMax-M3', 'change');
-    assert.deepEqual(modes(), ['default', 'none', 'enabled']);
+    assert.deepEqual(ui.thinkingModes, ['default', 'none', 'enabled']);
     ui.input('#blai-ai-model-manual', 'MiniMax-M4', 'change');
-    assert.deepEqual(modes(), ['default', 'low', 'medium', 'high', 'xhigh', 'max']);
+    assert.deepEqual(ui.thinkingModes, ['default', 'low', 'medium', 'high', 'xhigh', 'max']);
     ui.input('#blai-ai-thinking-mode', 'medium', 'change');
     assert.match(ui.field('#blai-ai-sampling-preview').text, /思考 中/u);
     ui.input('#blai-ai-model-manual', 'MiniMax-M4-Highspeed', 'change');
@@ -825,7 +813,7 @@ test('MiniMax shows shared subscription sites and only offers thinking controls 
 });
 
 test('direct API hints distinguish subscriptions and incompatible key input never reaches discovery', async t => {
-    const { host, settings } = installFakeHost();
+    const { host, settings } = installFakeHost({ t });
     installRewriteHost(t, { luker: true }, host);
     const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ data: [] }));
     const ui = bindModelSettings(t);
@@ -844,7 +832,7 @@ test('direct API hints distinguish subscriptions and incompatible key input neve
 });
 
 test('GLM site selector, thinking and JSON controls follow host and model changes', async t => {
-    const { host, settings } = installFakeHost();
+    const { host, settings } = installFakeHost({ t });
     installRewriteHost(t, { luker: true }, host);
     const ui = bindModelSettings(t);
     await ui.input('#blai-ai-provider', 'zai', 'change');
@@ -853,15 +841,14 @@ test('GLM site selector, thinking and JSON controls follow host and model change
     assert.equal(ui.field(site).options.find(o => o.value === coding).disabled, true);
     await ui.input(site, coding, 'change');
     assert.equal(settings.aiRewrite.baseUrl, 'https://open.bigmodel.cn/api/paas/v4');
-    const modes = () => ui.field('#blai-ai-thinking-mode').options.map(o => o.value);
     ui.input('#blai-ai-model-manual', 'glm-4.7-flash', 'change');
-    assert.deepEqual(modes(), ['default', 'none', 'enabled']);
+    assert.deepEqual(ui.thinkingModes, ['default', 'none', 'enabled']);
     assert.equal(ui.field('.blai-ai-json-option').hidden, true);
     ui.input('#blai-ai-model-manual', 'glm-5.2', 'change');
-    assert.deepEqual(modes(), ['default', 'none', 'enabled', 'high', 'max']);
+    assert.deepEqual(ui.thinkingModes, ['default', 'none', 'enabled', 'high', 'max']);
     ui.input('#blai-ai-thinking-mode', 'none', 'change');
     ui.input('#blai-ai-model-manual', 'glm-5.3-flash', 'change');
-    assert.deepEqual(modes(), ['default', 'low', 'high', 'max']);
+    assert.deepEqual(ui.thinkingModes, ['default', 'low', 'high', 'max']);
     assert.equal(settings.aiRewrite.thinkingMode, 'default');
     assert.equal(ui.field('.blai-ai-json-option').hidden, false);
     Object.assign(settings.aiRewrite, { baseUrl: coding, apiKey: 'fixture' });
@@ -872,7 +859,7 @@ test('GLM site selector, thinking and JSON controls follow host and model change
 });
 
 test('SillyTavern explicitly selects the Z.AI Coding Plan site and never carries over a standard API key', async t => {
-    const { host, settings } = installFakeHost();
+    const { host, settings } = installFakeHost({ t });
     const getModelList = t.mock.fn(async () => ['glm-5.2', 'embedding-3']);
     installRewriteHost(t, { hasHelper: true }, host, { getModelList });
     const ui = bindModelSettings(t);
@@ -892,7 +879,7 @@ test('SillyTavern explicitly selects the Z.AI Coding Plan site and never carries
 });
 
 test('Kimi sites isolate keys, saved connections and pending status requests', async t => {
-    const { host, settings } = installFakeHost();
+    const { host, settings } = installFakeHost({ t });
     installRewriteHost(t, { luker: true }, host);
     t.after(installGlobals({ prompt: () => 'domestic' }));
     const ui = bindModelSettings(t);
@@ -931,7 +918,7 @@ test('Kimi sites isolate keys, saved connections and pending status requests', a
 });
 
 test('Luker identifies the direct API separately from the provider and restores Google AI Studio presets', async t => {
-    const { host, settings } = installFakeHost();
+    const { host, settings } = installFakeHost({ t });
     const reads = installRewriteHost(t, { luker: true }, host);
     t.after(installGlobals({ prompt: () => 'gem' }));
     const ui = bindModelSettings(t);
@@ -962,7 +949,7 @@ test('Luker identifies the direct API separately from the provider and restores 
 });
 
 test('custom profiles show the matched format and keep settings in the API preset without changing the connection', async t => {
-    const { host, settings } = installFakeHost();
+    const { host, settings } = installFakeHost({ t });
     installRewriteHost(t, { luker: true }, host);
     t.after(installGlobals({ prompt: () => 'custom-options' }));
     const ui = bindModelSettings(t);
@@ -1006,32 +993,31 @@ test('custom profiles show the matched format and keep settings in the API prese
 });
 
 test('Claude thinking controls follow the model and host, reset invalid strengths and preserve presets', async t => {
-    const { settings, host } = installFakeHost();
+    const { settings, host } = installFakeHost({ t });
     installRewriteHost(t, { luker: true }, host);
     t.after(installGlobals({ prompt: () => 'claude' }));
     const ui = bindModelSettings(t);
     const menu = '#blai-ai-thinking-mode';
-    const modes = () => ui.field(menu).options.map(option => option.value);
     await ui.input('#blai-ai-provider', 'anthropic', 'change');
     ui.input('#blai-ai-model-manual', 'claude-opus-4-7', 'change');
-    assert.deepEqual(modes(), ['default', 'none', 'low', 'medium', 'high', 'xhigh', 'max']);
+    assert.deepEqual(ui.thinkingModes, ['default', 'none', 'low', 'medium', 'high', 'xhigh', 'max']);
     ui.input(menu, 'xhigh', 'change');
     await ui.click('#blai-ai-api-preset-new');
     assert.equal(settings.aiRewrite.apiPresets.claude.thinkingMode, 'xhigh');
     ui.input('#blai-ai-model-manual', 'claude-sonnet-4-5', 'change');
-    assert.deepEqual(modes(), ['default', 'none', 'low', 'medium', 'high']);
+    assert.deepEqual(ui.thinkingModes, ['default', 'none', 'low', 'medium', 'high']);
     assert.equal(settings.aiRewrite.thinkingMode, 'default');
     assert.match(ui.field('#blai-ai-thinking-help').text, /预算/u);
     delete globalThis.Luker;
     ui.input('#blai-ai-model-manual', 'claude-opus-4-7', 'change');
-    assert.deepEqual(modes(), ['default', 'enabled']);
+    assert.deepEqual(ui.thinkingModes, ['default', 'enabled']);
     ui.input('#blai-ai-model-manual', 'claude-opus-5', 'change');
-    assert.deepEqual(modes(), ['default']);
+    assert.deepEqual(ui.thinkingModes, ['default']);
     assert.match(ui.field('#blai-ai-thinking-help').text, /兼容/u);
 });
 
 test('late Vertex model results cannot cross project, region or authentication changes on a replaced connection', async t => {
-    const { host, settings } = installFakeHost();
+    const { host, settings } = installFakeHost({ t });
     installRewriteHost(t, { luker: true }, host);
     const ui = bindModelSettings(t);
     await ui.input('#blai-ai-provider', 'vertexai', 'change');
@@ -1052,7 +1038,7 @@ test('late Vertex model results cannot cross project, region or authentication c
 });
 
 test('Vertex auth switches clear credentials and manual model entry works without unsupported discovery', async t => {
-    const { host, settings } = installFakeHost();
+    const { host, settings } = installFakeHost({ t });
     installRewriteHost(t, { luker: true }, host);
     const ui = bindModelSettings(t);
     const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ data: [{ id: 'gemini-2.5-flash' }] }));
@@ -1077,9 +1063,7 @@ test('Vertex auth switches clear credentials and manual model entry works withou
 });
 
 test('plain SillyTavern discovers Gemini models through TavernHelper with the compatible address', async t => {
-    const previous = { ...getAppContext() };
-    t.after(() => initAppContext(previous));
-    const { host } = installFakeHost();
+    const { host } = installFakeHost({ t });
     const getModelList = t.mock.fn(async () => ['fixture-model']);
     installRewriteHost(t, { hasHelper: true }, host, { getModelList });
     const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ data: [] }));
@@ -1161,9 +1145,7 @@ test('request option validation follows parameters and streaming without rewriti
 for (const [name, environment] of rewriteHosts) {
     const { luker } = environment;
     test(`${name} refreshes models via ${luker ? 'the host' : 'TavernHelper'} while the prompt and model are edited`, async t => {
-        const previous = { ...getAppContext() };
-        t.after(() => initAppContext(previous));
-        const { host, settings } = installFakeHost();
+        const { host, settings } = installFakeHost({ t });
         const baseUrl = 'https://fixture.invalid/v1/';
         const apiKey = 'fixture-key';
         Object.assign(settings.aiRewrite, { enabled: true, baseUrl, apiKey, modelOptions: ['stale'] });
@@ -1194,9 +1176,7 @@ for (const [name, environment] of rewriteHosts) {
 }
 
 test('a late Luker model list cannot overwrite a newer connection or its status', async t => {
-    const previous = { ...getAppContext() };
-    t.after(() => initAppContext(previous));
-    const { host, settings } = installFakeHost();
+    const { host, settings } = installFakeHost({ t });
     Object.assign(settings.aiRewrite, { enabled: true, baseUrl: 'https://fixture.invalid/v1', apiKey: 'fixture-key' });
     installRewriteHost(t, { luker: true }, host);
     const first = deferred();
@@ -1243,18 +1223,17 @@ test('model proxy normalizes model IDs and sends custom authorization with host 
     assert.equal(Object.hasOwn(body, 'proxy_password'), false);
 });
 
-test('Luker model discovery rejects unsuccessful or malformed responses', async () => {
-    const previousFetch = globalThis.fetch;
-    try {
-        globalThis.fetch = async () => new Response('', { status: 403 });
-        await assert.rejects(requestAiModelListViaProxy({ apiurl: 'https://fixture.invalid/v1', key: 'fixture-key' }, { getRequestHeaders() { return {}; } }), /HTTP 403/u);
-        globalThis.fetch = async () => Response.json({ data: 'invalid' });
-        await assert.rejects(requestAiModelListViaProxy({ apiurl: 'https://fixture.invalid/v1', key: 'fixture-key' }, { getRequestHeaders() { return {}; } }), /模型列表格式/u);
-        globalThis.fetch = async () => { throw new Error('Network failure fixture-key'); };
-        await assert.rejects(requestAiModelListViaProxy({ apiurl: 'https://fixture.invalid/v1', key: 'fixture-key' }, { getRequestHeaders() { return {}; } }), /模型列表拉取失败/u);
-    } finally {
-        globalThis.fetch = previousFetch;
-    }
+test('Luker model discovery rejects unsuccessful or malformed responses', async t => {
+    const fetch = t.mock.method(globalThis, 'fetch', async () => { throw new Error('Network failure fixture-key'); });
+    const request = () => requestAiModelListViaProxy(
+        { apiurl: 'https://fixture.invalid/v1', key: 'fixture-key' },
+        { getRequestHeaders() { return {}; } },
+    );
+    fetch.mock.mockImplementationOnce(async () => new Response('', { status: 403 }));
+    await assert.rejects(request(), /HTTP 403/u);
+    fetch.mock.mockImplementationOnce(async () => Response.json({ data: 'invalid' }));
+    await assert.rejects(request(), /模型列表格式/u);
+    await assert.rejects(request(), /模型列表拉取失败/u);
 });
 
 test('communication snapshots redact API keys and custom request headers', () => {

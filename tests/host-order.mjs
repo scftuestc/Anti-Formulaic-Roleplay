@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import { setImmediate as settle } from 'node:timers/promises';
+import { deferred } from './helpers/async.mjs';
 import { installGlobals } from './helpers/globals.mjs';
 import { cleanseMessageDataAtIndex, performIncrementalCleanse } from '../src/chat/cleanse.js';
 import { getMessageDiffBranchKey } from '../src/chat/messageBranch.js';
@@ -10,12 +11,15 @@ import { clearAiRewriteDebugLog, getAiRewriteRuntimeLog } from '../src/aiRewrite
 import { getCurrentChatIdentity } from '../src/host/context.js';
 import { generationLifecycle } from '../src/host/generationLifecycle.js';
 import { bindHostLifecycleEvents } from '../src/host/lifecycleEvents.js';
-import { installDocumentStub, installFakeHost, installHostEvents, installTavernHelper, makeAssistantMessage, makeSettings } from './helpers/host.mjs';
+import { installAppContext, installDocumentStub, installFakeHost, installHostEvents, installTavernHelper, makeAssistantMessage, makeSettings } from './helpers/host.mjs';
 
 const original = '他极其认真地检查桌面。';
 const cleaned = '他严肃认真地检查桌面。';
 
-beforeEach(t => t.after(installDocumentStub()));
+beforeEach(t => {
+    installAppContext(t);
+    t.after(installDocumentStub());
+});
 
 function setup(message, options = {}) {
     const settings = makeSettings({
@@ -191,15 +195,15 @@ test('deferring a failed save preserves its single retry budget', async (t) => {
     t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
     t.after(installGlobals({ alert: t.mock.fn() }));
     let calls = 0;
-    let release;
+    const firstSave = deferred();
     const { msg } = delayedSwipe(t, () => {
-        if (++calls === 1) return new Promise(resolve => { release = resolve; });
+        if (++calls === 1) return firstSave.promise;
         return false;
     });
     msg.swipes[1] = original;
     queueIncrementalChatSave();
     msg.swipes[1] = null;
-    release(false);
+    firstSave.resolve(false);
     // Flush between the rejected attempt and the queue's finally handler.
     await Promise.resolve();
     assert.equal(calls, 1);
@@ -214,17 +218,17 @@ test('deferring a failed save preserves its single retry budget', async (t) => {
 for (const mode of ['queued', 'retry']) {
     test(`a ${mode} save rechecks the Swipe slot even before MESSAGE_RECEIVED`, async (t) => {
         const snapshots = [];
-        let release;
+        const firstSave = deferred();
         const { msg, chat, session } = delayedSwipe(t, () => {
             snapshots.push(structuredClone(msg.swipes));
-            if (snapshots.length === 1) return new Promise(resolve => { release = resolve; });
+            if (snapshots.length === 1) return firstSave.promise;
         });
         msg.swipes[1] = original;
         queueIncrementalChatSave();
         if (mode === 'queued') queueIncrementalChatSave();
         generationLifecycle.startGeneration({ chatId: session.chatId, chat, mode: 'swipe' });
         msg.swipes[1] = null;
-        release(mode !== 'retry');
+        firstSave.resolve(mode !== 'retry');
         await settle();
         assert.deepEqual(snapshots, [['prior', original]]);
         msg.swipes[1] = cleaned;

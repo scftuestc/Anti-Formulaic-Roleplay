@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { beforeEach, test } from 'node:test';
 import { withGlobals } from './helpers/globals.mjs';
 import { readFileSync } from 'node:fs';
 import {
@@ -13,9 +13,11 @@ import { installToastStub, makeHelper, makeLegacyScript } from './helpers/legacy
 import { requestLegacyComposerButtonCleanup } from '../src/integrations/legacyMaintenance.js';
 import { initAppContext } from '../src/host/appContext.js';
 import { extensionName, defaultSettings } from '../src/settings/defaults.js';
-import { installFakeHost, installHostEvents, makeAssistantMessage, makeRewriteSettings } from './helpers/host.mjs';
+import { installAppContext, installFakeHost, installHostEvents, makeAssistantMessage, makeRewriteSettings } from './helpers/host.mjs';
 import { installReply } from './helpers/finalization.mjs';
 import { waitFor } from './helpers/async.mjs';
+
+beforeEach(installAppContext);
 
 function makeElement(id = '') {
     return {

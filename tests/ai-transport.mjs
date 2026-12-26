@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setImmediate as settle } from 'node:timers/promises';
-import { deferred } from './helpers/async.mjs';
+import { deferred, waitForAbort } from './helpers/async.mjs';
 import { installGlobals } from './helpers/globals.mjs';
 import {
     installFakeHost, installHostEvents, installRewriteHost, makeRewriteSettings, rewriteHosts, trackTavernHelperReads,
@@ -19,7 +19,7 @@ import { getAiCommunicationRecords } from '../src/aiRewrite/communicationMonitor
 const settings = makeRewriteSettings([], { streamingEnabled: true }).aiRewrite;
 
 async function requestOnce(t, environment, transport, ai, response = { choices: [{ message: { content: '{}' } }] }) {
-    const { host } = installFakeHost();
+    const { host } = installFakeHost({ t });
     const generateRaw = t.mock.fn(async () => '{}');
     const reads = installRewriteHost(t, environment, host, { generateRaw, stopGenerationById() {} });
     const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json(response));
@@ -80,7 +80,7 @@ test('Vertex Express uses the Luker Gemini decoder and a plugin API key without 
 });
 
 test('Vertex discovery uses the OAuth publisher endpoint and rejects Express and address mismatches', async t => {
-    const { host } = installFakeHost();
+    const { host } = installFakeHost({ t });
     installRewriteHost(t, { luker: true }, host);
     const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ data: [{ id: 'gemini-2.5-flash' }] }));
     const connection = { ...vertex, apiurl: vertex.baseUrl, key: 'fixture', vertexRegion: 'europe-west4' };
@@ -115,7 +115,7 @@ test('Luker uses a quiet native DeepSeek request with plugin credentials and non
 });
 
 test('DeepSeek thinking and prompt JSON controls override conflicting advanced parameters in both host paths', async t => {
-    const { host } = installFakeHost();
+    const { host } = installFakeHost({ t });
     const ai = { ...deepseek, jsonMode: 'prompt', thinkingMode: 'low',
         excludedParameters: 'thinking,reasoning_effort,max_tokens',
         additionalParameters: JSON.stringify({ model: 'other', messages: [], thinking: { type: 'disabled' },
@@ -182,7 +182,7 @@ test('native Moonshot blocks host-generated thinking fields even when a stale ad
 });
 
 test('Luker model discovery pins compatible sites, refuses mismatched addresses and never sends plan keys to Bailian', async t => {
-    const { host } = installFakeHost();
+    const { host } = installFakeHost({ t });
     const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ data: [{ id: 'fixture-model' }] }));
     const apiurl = 'https://llm-fixture.cn-beijing.maas.aliyuncs.com/compatible-mode/v1';
     const connection = { providerId: 'bailian', apiurl, key: 'fixture' };
@@ -197,7 +197,7 @@ test('Luker model discovery pins compatible sites, refuses mismatched addresses 
 });
 
 test('GLM discovery uses the selected compatible status URL and stops before dispatch on unsupported sites', async t => {
-    const { host, settings: live } = installFakeHost();
+    const { host, settings: live } = installFakeHost({ t });
     installRewriteHost(t, { luker: true }, host);
     const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ data: [{ id: 'glm-5.4' }] }));
     const connection = { providerId: 'zai', key: 'fixture' };
@@ -217,7 +217,7 @@ test('GLM discovery uses the selected compatible status URL and stops before dis
 });
 
 test('compatible discovery pins provider addresses with explicit authorization instead of host provider keys', async t => {
-    const { host } = installFakeHost();
+    const { host } = installFakeHost({ t });
     installRewriteHost(t, { luker: true }, host);
     const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ data: [] }));
     for (const [providerId, apiurl] of [
@@ -239,7 +239,7 @@ test('compatible discovery pins provider addresses with explicit authorization i
 });
 
 test('official model discovery uses only the Luker status endpoint and each native provider source', async t => {
-    const { host } = installFakeHost();
+    const { host } = installFakeHost({ t });
     const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ data: [{ id: 'fixture-model' }] }));
     for (const [providerId, source, apiurl] of [
         ['deepseek', 'deepseek', 'https://api.deepseek.com'],
@@ -260,7 +260,7 @@ test('official model discovery uses only the Luker status endpoint and each nati
 });
 
 test('template discovery never falls back to host credentials, sends to a changed domain or accepts a bypass', async t => {
-    const { host } = installFakeHost();
+    const { host } = installFakeHost({ t });
     const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ error: true, bypass: true, data: [] }));
     const connection = { providerId: 'deepseek', apiurl: 'https://api.deepseek.com', key: 'fixture' };
     await assert.rejects(requestAiModelListViaProxy({ ...connection, key: ' ' }, host));
@@ -271,14 +271,11 @@ test('template discovery never falls back to host credentials, sends to a change
 });
 
 test('proxy does not inspect or stop TavernHelper generations', async t => {
-    installFakeHost();
+    installFakeHost({ t });
     t.after(installGlobals({ CultivationRuleRouter: {} }));
     const reads = trackTavernHelperReads(t, { generateRaw() {}, stopGenerationById() {} });
     const controller = new AbortController();
-    const fetch = t.mock.method(globalThis, 'fetch', (_url, options) =>
-        new Promise((_resolve, reject) => {
-            options.signal.addEventListener('abort', () => reject(options.signal.reason), { once: true });
-        }));
+    const fetch = t.mock.method(globalThis, 'fetch', (_url, options) => waitForAbort(options.signal));
     const pending = callAiRewriteGenerateRaw(
         buildAiRewriteGenerateRawConfig('fixture', {}, 'fixture-generation'),
         controller.signal,
@@ -408,7 +405,7 @@ for (const [name, environment, transport] of rewriteHosts) {
     });
 
     test(`${name} stops only the active Deep Clean request and leaves the main stream running`, async t => {
-        const { host } = installFakeHost();
+        const { host } = installFakeHost({ t });
         const events = installHostEvents(t, ['GENERATION_STARTED', 'GENERATION_STOPPED', 'GENERATION_ENDED']);
         const stopped = [];
         let requests = 0, config, signal, body;

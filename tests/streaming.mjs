@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import { setImmediate as settle } from 'node:timers/promises';
+import { waitForAbort } from './helpers/async.mjs';
 import { installGlobals } from './helpers/globals.mjs';
-import { initAppContext } from '../src/host/appContext.js';
+import { installAppContext } from './helpers/host.mjs';
 import { buildAiRewriteGenerateRawConfig, requestAiRewrite } from '../src/aiRewrite/generation.js';
 import { requestAiRewriteViaProxy } from '../src/aiRewrite/isolatedRequest.js';
 import { executeDeepCleanAiRequests } from '../src/deepClean/aiProcessing.js';
@@ -19,7 +20,7 @@ beforeEach(t => {
     requests = 0;
     parserLoads = 0;
     cancelled = false;
-    initAppContext({ createEventSourceStream: async () => {
+    installAppContext(t, { createEventSourceStream: async () => {
         parserLoads++;
         const decoder = new TextDecoder();
         let buffer = '', eventType = 'message', data = [];
@@ -353,10 +354,10 @@ test('Deep Clean cancels a bounded HTTP-date wait and a new run starts immediate
 test('Deep Clean uses the frozen API timeout even when an old rule set specifies a different timeout', async (t) => {
     t.mock.timers.enable({ apis: ['setTimeout'] });
     let receivedSignal;
-    globalThis.fetch = (_url, options) => new Promise((_resolve, reject) => {
+    globalThis.fetch = (_url, options) => {
         receivedSignal = options.signal;
-        receivedSignal.addEventListener('abort', () => reject(receivedSignal.reason), { once: true });
-    });
+        return waitForAbort(receivedSignal);
+    };
     const run = { input: { preset: { aiRewrite: { timeoutMs: 1000 } }, aiConnection: { ...settings, timeoutMs: 45000, streamingEnabled: false }, processingSemantics: {} },
         contentItems: [], programProposedResults: [], aiRequestPlan: { requests: [{ requestItems: [] }] } };
     const pending = executeDeepCleanAiRequests(run);

@@ -22,7 +22,7 @@ function setupRetention(t, text, rules = []) {
     const settings = makeSettings({ diffTrackedMessageLimit: 3, rules });
     const snapshots = [];
     installFakeHost({
-        chat, settings,
+        t, chat, settings,
         saveChat: async () => { snapshots.push(structuredClone(chat)); },
     });
     async function assertSingleSave(expected) {

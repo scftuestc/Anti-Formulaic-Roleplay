@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test, beforeEach, afterEach } from 'node:test';
-import { installDocumentStub, installFakeHost } from './helpers/host.mjs';
+import { installAppContext, installDocumentStub, installFakeHost } from './helpers/host.mjs';
 import { installGlobals } from './helpers/globals.mjs';
 import { defaultAiRewriteSettings, defaultSettings } from '../src/settings/defaults.js';
 import { migrateOldData } from '../src/settings/migration.js';
@@ -48,6 +48,7 @@ function makeBindingFixture({ chatCompletion = false } = {}) {
 }
 
 beforeEach(t => {
+    installAppContext(t);
     t.after(installDocumentStub());
     t.after(installJQueryStub());
     presetsRuntimeState.lastPresetBindingSignature = '';

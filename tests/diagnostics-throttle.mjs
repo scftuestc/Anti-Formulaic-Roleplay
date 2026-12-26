@@ -10,11 +10,10 @@ const storageKey = `${extensionName}_ai_rewrite_debug_events`;
 const criticalKey = `${extensionName}_ai_rewrite_critical_debug_events`;
 
 function installStorage(t) {
-    installFakeHost();
+    const { restore } = installFakeHost();
     const store = new Map();
     const writes = [];
-    const previousStorage = globalThis.localStorage;
-    globalThis.localStorage = {
+    const storage = {
         getItem: (key) => (store.has(key) ? store.get(key) : null),
         setItem: (key, value) => {
             writes.push(key);
@@ -22,11 +21,9 @@ function installStorage(t) {
         },
         removeItem: (key) => store.delete(key),
     };
-    t.after(() => {
-        clearAiRewriteDebugLog();
-        if (previousStorage === undefined) delete globalThis.localStorage;
-        else globalThis.localStorage = previousStorage;
-    });
+    t.after(() => clearAiRewriteDebugLog());
+    t.after(installGlobals({ localStorage: storage }));
+    t.after(restore);
     clearAiRewriteDebugLog();
     return { store, writes };
 }
