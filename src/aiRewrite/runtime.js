@@ -23,7 +23,7 @@ import {
     resolveAiRewriteFinalCleanse,
 } from './finalization.js';
 import { groupRewriteItemsByPrompt, normalizeLimit } from './planning.js';
-import { extractCurrentAiRewriteScope, escapeRegExp, getAiXmlScopeTag } from './matching.js';
+import { collectAiXmlScopeSegments, escapeRegExp, getAiXmlScopeTag } from './matching.js';
 import {
     clearAiRewriteStatusToast,
     hasAiRewriteStatusToast,
@@ -257,8 +257,7 @@ export function maybeNotifyAiRewriteReadyFromStreamingText(messageId, text, life
     const committedText = typeof resolution.message?.mes === 'string'
         ? resolution.message.mes
         : '';
-    const committedScope = extractCurrentAiRewriteScope(committedText, aiSettings);
-    if (!committedScope.ok) {
+    if (!collectAiXmlScopeSegments(committedText, aiSettings).length) {
         streamingXmlScanByMessageId.set(scanKey, scanState);
         return;
     }
@@ -272,13 +271,13 @@ export function maybeNotifyAiRewriteReadyFromStreamingText(messageId, text, life
         committedSourceLength: committedText.length,
         scanStart,
     });
-    const frozenSnapshot = committedScope.text;
+    // Keep the host coordinates and outer protection until prompt rendering.
     notifyAiRewriteReadyForMessage({
         automatic: true,
         generationId: resolution.generationId,
         chatId: resolution.chatId,
         messageId: index,
-        snapshotText: frozenSnapshot,
+        snapshotText: committedText,
         streamingSnapshot: true,
         source: 'streaming',
     });

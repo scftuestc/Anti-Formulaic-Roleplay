@@ -88,7 +88,7 @@ async function requestAcceptedRewritesOnce(task, run, attempt) {
         const timeoutId = setTimeout(() => controller.abort('timeout'), timeoutMs);
         activeRequest = { task, controller };
         try {
-            const prompt = renderPrompt(task.snapshotText, group.items, task.settings, task.aiSettings, group.promptTemplate);
+            const prompt = renderPrompt(task, group.items, group.promptTemplate);
             logger.info(`发送 AI 改写请求：第 ${attempt}/${maxAttempts} 次，句子目标 ${group.items.length} 个`);
             recordAiRewriteDebug('request-group', {
                 generationId: task.generationId || '',

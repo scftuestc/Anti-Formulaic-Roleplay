@@ -206,7 +206,12 @@ export function collectAiMatches(text, settings, aiSettings, options = {}) {
         ...(aiSettings.protectXmlComments === true ? collectXmlCommentRanges(source) : []),
     ].sort((a, b) => a.start - b.start);
     const scopeScanText = commentRanges.length > 0 ? maskXmlCommentRanges(source, commentRanges) : source;
-    const { editable } = resolveScopeRanges(scopeScanText, settings);
+    const { editable, hasUnclosedScope } = resolveScopeRanges(scopeScanText, settings);
+    // A later closing tag can still put the entire body inside protected text.
+    // Completed comments and variable updates have already been masked.
+    if (options.streamingSnapshot && (hasUnclosedScope
+        || /<UpdateVariable\b/iu.test(scopeScanText)
+        || (aiSettings.protectXmlComments === true && scopeScanText.includes('<!--')))) return [];
     const isAllowedByScope = (start, end) => editable.some(range => start >= range.start && end <= range.end);
     const matches = [];
 
@@ -288,9 +293,8 @@ export function applyAiProgramFallbackMatches(text, matches = []) {
     return output;
 }
 
-export function collectEditableRanges(text, settings, aiSettings) {
+export function collectEditableRanges(text, settings, aiSettings, xmlSegments = collectAiXmlScopeSegments(text, aiSettings)) {
     const source = String(text || '');
-    const xmlSegments = collectAiXmlScopeSegments(source, aiSettings);
     if (xmlSegments.length === 0) return [];
 
     const commentRanges = [
@@ -435,14 +439,14 @@ function getRewriteTargetRange(text, match, editableRange, cache = null) {
 
 function coalesceOverlappingRewriteTargets(targets) {
     const coalesced = [];
-    for (const target of [...targets].sort((left, right) => left.start - right.start || left.end - right.end)) {
+    for (const target of targets.sort((left, right) => left.start - right.start || left.end - right.end)) {
         const previous = coalesced.at(-1);
         if (previous && target.start < previous.end) {
             previous.end = Math.max(previous.end, target.end);
-            previous.matches.push(target.match);
+            for (const match of target.matches) previous.matches.push(match);
             continue;
         }
-        coalesced.push({ start: target.start, end: target.end, matches: [target.match] });
+        coalesced.push(target);
     }
     return coalesced;
 }
@@ -471,7 +475,7 @@ export function buildRewriteItems(text, matches, settings, aiSettings, options =
     const source = String(text || '');
     if (!Array.isArray(matches) || matches.length === 0) return [];
     const segments = collectAiXmlScopeSegments(source, aiSettings);
-    const editableRanges = collectEditableRanges(source, settings, aiSettings);
+    const editableRanges = collectEditableRanges(source, settings, aiSettings, segments);
     const sentenceCache = new Map();
     const wrapperCache = new Map();
     const rangeKey = (range) => `${range.start}:${range.end}`;
@@ -494,7 +498,7 @@ export function buildRewriteItems(text, matches, settings, aiSettings, options =
         if (!editableRange) continue;
         const target = getRewriteTargetRange(source, match, editableRange, rangeCache);
         if (target.start > match.start || target.end < match.end || target.start >= target.end) continue;
-        targets.push({ ...target, match });
+        targets.push({ ...target, matches: [match] });
     }
 
     return coalesceOverlappingRewriteTargets(targets)
@@ -526,9 +530,10 @@ function isValidTrackedRange(range, sourceLength) {
         && range.end <= sourceLength;
 }
 
-export function resolveRewriteTrackedRanges(sourceText, items, aiSettings) {
+export function resolveRewriteTrackedRanges(sourceText, items, aiSettings, scopeSettings) {
     const source = String(sourceText || '');
     const segments = collectAiXmlScopeSegments(source, aiSettings);
+    const editable = scopeSettings && collectEditableRanges(source, scopeSettings, aiSettings, segments);
     const ranges = [];
 
     for (const item of Array.isArray(items) ? items : []) {
@@ -541,6 +546,7 @@ export function resolveRewriteTrackedRanges(sourceText, items, aiSettings) {
         if (!segment
             || start < segment.start
             || end > segment.end
+            || (editable && !editable.some(range => range.start <= start && end <= range.end))
             || source.slice(start, end) !== itemText) {
             return { valid: false, ranges: [], failedItemId: itemId };
         }
@@ -597,25 +603,31 @@ export function materializeProjectedRewriteItems(programText, items, projectedRa
                 || occurrenceRange.end > sentenceRange.end) {
                 return { valid: false, items: [], failedItemId: itemId };
             }
+            if (occurrenceRange.start === occurrenceRange.end) continue;
             projectedMatches.push({
                 ...occurrence,
-                // Prompt coordinates follow the projected sentence even when XML bodies are later cropped.
-                relativeStart: occurrenceRange.start - sentenceRange.start,
                 matchedText: source.slice(occurrenceRange.start, occurrenceRange.end),
                 projectedStart: occurrenceRange.start,
                 projectedEnd: occurrenceRange.end,
             });
         }
+        if (!projectedMatches.length) continue;
         materialized.push({
             ...item,
             start: sentenceRange.start,
             end: sentenceRange.end,
-            text: source.slice(sentenceRange.start, sentenceRange.end),
             matches: projectedMatches,
         });
     }
 
-    return { valid: true, items: materialized, failedItemId: '' };
+    // Program edits can join distinct targets. Rebase on the merged sentence
+    // while keeping each match's full-source coordinates for fallback.
+    const merged = coalesceOverlappingRewriteTargets(materialized);
+    for (const item of merged) {
+        item.text = source.slice(item.start, item.end);
+        for (const match of item.matches) match.relativeStart = match.projectedStart - item.start;
+    }
+    return { valid: true, items: merged, failedItemId: '' };
 }
 
 export function countMatchedAiRules(matches = []) {

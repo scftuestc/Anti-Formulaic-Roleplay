@@ -305,7 +305,7 @@ export function getEnabledScopeTags(settings) {
 // Pair literal tags by name before deciding which text is editable. Unmatched
 // delimiters stay intact but cannot hide a later, complete pair.
 export function resolveScopeRanges(text, settings, pairedNames) {
-    if (!text) return { editable: [], scopes: [] };
+    if (!text) return { editable: [], scopes: [], hasUnclosedScope: false };
     const insideOnly = settings?.scopeTagMode === 'cleanse-inside';
     const stacks = new Map(getEnabledScopeTags(settings).map(tag => [tag.startTag.slice(1, -1), []]));
     const markers = [];
@@ -346,5 +346,5 @@ export function resolveScopeRanges(text, settings, pairedNames) {
         cursor = marker.end;
     }
     addText(text.length);
-    return { editable, scopes };
+    return { editable, scopes, hasUnclosedScope: [...stacks.values()].some(stack => stack.length > 0) };
 }

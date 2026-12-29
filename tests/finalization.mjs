@@ -189,6 +189,103 @@ for (const layout of ['materialized', 'unallocated', 'pending']) {
     });
 }
 
+async function requestStreamingBody(t, text, { mode = 'protect', reply = '{"hit-1":"改写。"}' } = {}) {
+    const h = setupFinalization(t, {
+        text, ai: { xmlScopeTag: 'body', autoTriggerEnabled: true, protectXmlComments: true, promptTemplate: '{{annotatedSource}}' },
+    });
+    h.settings.scopeTags = [{ startTag: '<keep>', enabled: true }];
+    h.settings.scopeTagMode = mode;
+    h.msg.swipe_id = 0;
+    h.msg.swipes = [text];
+    const prompts = [];
+    t.after(installTavernHelper(async config => {
+        prompts.push(config.ordered_prompts[0].content);
+        return Array.isArray(reply) ? reply[prompts.length - 1] : reply;
+    }));
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    t.after(() => {
+        streamingRuntimeState.isStreamingGeneration = false;
+        resetAiRewriteRuntimeState();
+    });
+    streamingRuntimeState.isStreamingGeneration = true;
+    maybeNotifyAiRewriteReadyFromStreamingText(0, text, { ...h.payload, hostCommitted: true });
+    t.mock.timers.tick(1);
+    await settle();
+    streamingRuntimeState.isStreamingGeneration = false;
+    assert.equal(h.msg.mes, text);
+    assert.equal(getMessageDiffMeta(h.msg), null);
+    return { ...h, prompts };
+}
+
+for (const text of [
+    '<keep><body>极其保密。</body></keep>',
+    '<keep><body>极其保密。</body>',
+    '<keep><keep>内层</keep><body>极其保密。</body>',
+    '<!--<body>极其保密。</body>',
+    '<UpdateVariable><body>极其保密。</body>',
+]) {
+    test(`streaming waits for a safe body outside protected or unfinished wrappers: ${text}`, async t => {
+        const h = await requestStreamingBody(t, text);
+        assert.deepEqual(h.prompts, []);
+        assert.equal(h.session.requestState, 'idle');
+        assert.equal(h.session.contentIdentity, null);
+    });
+}
+
+test('streaming projects only XML bodies into the prompt and writes against the full final Swipe', async t => {
+    const text = '外部<keep><body>极其保密。</body></keep>夹层'
+        + '<body><UpdateVariable>变量</UpdateVariable>极其公开。</body>尾部';
+    const h = await requestStreamingBody(t, text);
+    assert.equal(h.prompts.length, 1);
+    assert.doesNotMatch(h.prompts[0], /外部|保密|夹层|变量|UpdateVariable|尾部/u);
+    assert.match(h.prompts[0], /<rewrite_target id="hit-1"[^>]*>极其公开。<\/rewrite_target>/u);
+    const final = text + '追加';
+    h.msg.mes = h.msg.swipes[0] = final;
+    assert.equal(markAiRewriteFinalCleanseReady(h.payload), true);
+    await flushIncrementalChatSave();
+    assert.equal(h.msg.mes, final.replace('极其公开。', '改写。'));
+    assert.equal(h.msg.swipes[0], h.msg.mes);
+    assert.equal(getMessageDiffMeta(h.msg).originalMes, final);
+});
+
+test('streaming respects an outer cleanse-inside tag without sending the surrounding text', async t => {
+    const h = await requestStreamingBody(t, '外部<keep><body>极其公开。</body></keep>', { mode: 'cleanse-inside' });
+    assert.equal(h.prompts.length, 1);
+    assert.doesNotMatch(h.prompts[0], /外部|keep/u);
+    assert.equal(markAiRewriteFinalCleanseReady(h.payload), true);
+    await flushIncrementalChatSave();
+    assert.equal(h.msg.mes, '外部<keep><body>改写。</body></keep>');
+});
+
+test('streaming boundary correction uses the same redacted XML projection as the first request', async t => {
+    const target = '面板上有一行极其精细的银色花体铭文，';
+    const text = '段外前缀<keep><body>保密。</body></keep><body>' + target + '“Archive”。</body>段外后缀';
+    const h = await requestStreamingBody(t, text, { reply: [
+        '{"hit-1":"面板上有一行银色花体铭文，“Archive”，字迹精细。"}',
+        '{"hit-1":"面板上有一行精细的银色花体铭文，"}',
+    ] });
+    assert.equal(h.prompts.length, 2);
+    assert.match(h.prompts[1], /替换边界纠正/u);
+    for (const prompt of h.prompts) assert.doesNotMatch(prompt, /保密|段外/u);
+    assert.equal(markAiRewriteFinalCleanseReady(h.payload), true);
+    await flushIncrementalChatSave();
+    assert.equal(h.msg.mes, text.replace('极其', ''));
+});
+
+for (const reply of ['{"hit-1":"改写。"}', 'invalid json']) {
+    test(`new protection at finalization blocks both AI and fallback writes: ${reply}`, async t => {
+        const text = '<body>极其公开。</body>';
+        const h = await requestStreamingBody(t, text, { reply });
+        assert.ok(h.prompts.length);
+        const final = `<keep>${text}</keep>`;
+        h.msg.mes = h.msg.swipes[0] = final;
+        assert.equal(markAiRewriteFinalCleanseReady(h.payload), false);
+        assert.equal(h.msg.mes, final);
+        assert.equal(h.msg.swipes[0], final);
+        assert.equal(getMessageDiffMeta(h.msg), null);
+    });
+}
+
 test('streaming XML readiness cannot reclaim an already edited message as a fresh source', async (t) => {
     t.mock.timers.enable({ apis: ['setTimeout'] });
     const h = setupReceipt(t);

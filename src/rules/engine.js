@@ -298,6 +298,8 @@ function projectTrackedRangesThroughReplacement(ranges, start, end, replacementL
     return ranges.map((range) => {
         if (range.end <= start) return range;
         if (range.start >= end) return { ...range, start: range.start + delta, end: range.end + delta };
+        // A later replacement spanning a deletion must not revive the deleted match.
+        if (range.start === range.end) return { ...range, start, end: start };
 
         return {
             ...range,

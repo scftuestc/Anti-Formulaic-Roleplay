@@ -79,27 +79,30 @@ function partitionResponseEntries(parsed, requestItems) {
     return entriesByItemIndex;
 }
 
-function getRewriteRange(requestItem, rewriteItem) {
-    const sourceSegment = requestItem.sourceSegments?.[rewriteItem.segmentIndex];
-    if (!sourceSegment) throw new Error(`Deep Clean AI target has no source segment: ${rewriteItem.id}`);
-    const start = sourceSegment.start + rewriteItem.relativeStart;
-    return { start, end: start + String(rewriteItem.text || '').length };
+// The planner emits disjoint targets in source order. Validate the entire
+// projection against the unchanged Program candidate before AI or fallback.
+function resolveItemTargets(source, requestItem) {
+    const ranges = [];
+    let previousEnd = 0;
+    for (const item of requestItem.rewriteItems) {
+        const segment = requestItem.sourceSegments?.[item.segmentIndex];
+        if (!segment || !item.text) return null;
+        const start = segment.start + item.relativeStart;
+        const end = start + item.text.length;
+        if (!Number.isInteger(start) || start < previousEnd || start < segment.start
+            || end > segment.end || source.slice(start, end) !== item.text) return null;
+        ranges.push({ start, end, id: item.id });
+        previousEnd = end;
+    }
+    return ranges;
 }
 
 function applyAcceptedItemRewrites(effectiveSource, requestItem, accepted) {
-    const replacements = requestItem.rewriteItems.map((rewriteItem) => {
-        const range = getRewriteRange(requestItem, rewriteItem);
-        if (effectiveSource.slice(range.start, range.end) !== String(rewriteItem.text || '')) {
-            throw new Error(`Deep Clean AI target no longer matches source: ${rewriteItem.id}`);
-        }
-        return { ...range, rewritten: accepted.get(rewriteItem.id) };
-    }).sort((left, right) => right.start - left.start);
-
+    const ranges = resolveItemTargets(effectiveSource, requestItem);
+    if (!ranges) throw new Error('Deep Clean AI target projection is invalid');
     let candidate = effectiveSource;
-    for (const replacement of replacements) {
-        candidate = candidate.slice(0, replacement.start)
-            + replacement.rewritten
-            + candidate.slice(replacement.end);
+    for (const { start, end, id } of ranges.reverse()) {
+        candidate = candidate.slice(0, start) + accepted.get(id) + candidate.slice(end);
     }
     return candidate;
 }
@@ -120,6 +123,7 @@ export function resolveDeepCleanFinalProposedText(run, itemIndex) {
 }
 
 function buildProgramFallback(programCandidate, requestItem) {
+    if (!resolveItemTargets(programCandidate, requestItem)) return programCandidate;
     const projectedMatches = requestItem.rewriteItems
         .flatMap((rewriteItem) => Array.isArray(rewriteItem.matches) ? rewriteItem.matches : [])
         .filter((match) => Number.isInteger(match?.projectedStart)
@@ -131,7 +135,7 @@ function buildProgramFallback(programCandidate, requestItem) {
     for (const match of projectedMatches) {
         const start = match.projectedStart;
         const end = match.projectedEnd;
-        if (start < 0 || end < start || end > fallbackCandidate.length
+        if (start < 0 || end <= start || end > fallbackCandidate.length
             || appliedRanges.some((range) => start < range.end && range.start < end)) continue;
         fallbackCandidate = fallbackCandidate.slice(0, start)
             + String(match.programFallbackText ?? '')

@@ -189,7 +189,8 @@ function buildAiRewriteCandidate(payload, options = {}) {
         return { task: null, reason: `未找到完整 <${tagName}>...</${tagName}>`, missingScope: true };
     }
 
-    const matches = collectAiMatches(sourceText, settings, taskSettings.aiSettings);
+    const streamingSnapshot = isAutomatic && payload.streamingSnapshot === true && !wholeMessage;
+    const matches = collectAiMatches(sourceText, settings, taskSettings.aiSettings, { streamingSnapshot });
     if (matches.length === 0) {
         return { task: null, reason: wholeMessage ? '整条消息内未命中 AI 改写规则' : `<${tagName}> 内未命中 AI 改写规则` };
     }
@@ -239,6 +240,7 @@ function buildAiRewriteCandidate(payload, options = {}) {
             branchKey,
             originalText: sourceText,
             snapshotText: sourceText,
+            streamingSnapshot,
             items: originalItems,
             rawAiMatchCount: matches.length,
             matchedAiRuleCount: countMatchedAiRules(matches),

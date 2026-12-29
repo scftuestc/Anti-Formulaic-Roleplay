@@ -3,6 +3,7 @@ import { resolveScopeRanges } from '../scope/model.js';
 import { collectXmlCommentRanges, maskXmlCommentRanges } from './commentProtection.js';
 import { recordAiRewriteDebug } from './debug.js';
 import { collectVariableUpdateRanges } from '../text/variableUpdates.js';
+import { collectAiXmlScopeSegments } from './matching.js';
 
 const responseGuard = `【最终输出格式】严格输出一个 JSON 对象，每个 rewrite_target 的 id 对应一个完整替换字符串，键不增不减。遵守保留例外，保留事实、意愿、数量、否定和动作。只改确定适用的部分，无需修改时返回本目标原文。仅在适用规则允许删除整个目标且不丢失事实或意愿时返回空字符串。完整替换只指标签内已有范围。目标可能是半句，在原位置与保留的前后文拼接通顺即可。locked_context 仅供理解，禁止复制或近义复述进结果，不补入标签外对白、主语或相邻动作。不得输出修改数组、代码块或解释。`;
 
@@ -178,13 +179,62 @@ function finishPromptRender(items, annotatedSource, promptTemplate, payload) {
     };
 }
 
-function buildSingleSourcePromptRender(originalText, items, settings, aiSettings, promptTemplate) {
+// Resolve protection before cropping. Only the prompt uses projected coordinates.
+export function projectBodyRequestSource(source, rewriteItems, aiSettings, scopeSettings) {
+    const segments = collectAiXmlScopeSegments(source, aiSettings);
+    if (segments.length === 0) return null;
+
+    let requestSource = '';
+    const projectedItems = [];
+    // A scope can start or end outside the XML bodies retained in the prompt.
+    const protectedRanges = collectPromptProtectedRanges(source, scopeSettings, aiSettings);
+    const projectedProtectedRanges = [];
+    let firstRange = 0;
+    segments.forEach((segment, segmentIndex) => {
+        if (segmentIndex > 0) requestSource += '\n';
+        const projectedOuterStart = requestSource.length;
+        requestSource += source.slice(segment.outerStart, segment.outerEnd);
+        const offset = projectedOuterStart - segment.outerStart;
+        while (firstRange < protectedRanges.length && protectedRanges[firstRange].bodyEnd <= segment.outerStart) firstRange++;
+        for (let i = firstRange; i < protectedRanges.length; i++) {
+            const range = protectedRanges[i];
+            if (range.bodyStart >= segment.outerEnd) break;
+            if (range.bodyEnd <= segment.outerStart) continue;
+            projectedProtectedRanges.push({
+                bodyStart: Math.max(range.bodyStart, segment.outerStart) + offset,
+                bodyEnd: Math.min(range.bodyEnd, segment.outerEnd) + offset,
+                omit: range.omit,
+            });
+        }
+        rewriteItems.forEach((item) => {
+            if (item.start < segment.start || item.end > segment.end) return;
+            projectedItems.push({
+                ...item,
+                segmentIndex,
+                relativeStart: item.start - segment.start,
+                start: item.start + offset,
+                end: item.end + offset,
+            });
+        });
+    });
+
+    if (projectedItems.length !== rewriteItems.length) return null;
+    return { requestSource, rewriteItems: projectedItems, sourceSegments: segments, projectedProtectedRanges };
+}
+
+function buildSingleSourcePromptRender(originalText, items, settings, aiSettings, promptTemplate, bodyOnly = false) {
     const payload = createPromptPayload();
+    const projection = bodyOnly ? projectBodyRequestSource(originalText, items, aiSettings, settings) : {
+        requestSource: originalText,
+        rewriteItems: items,
+        projectedProtectedRanges: collectPromptProtectedRanges(originalText, settings, aiSettings),
+    };
+    if (!projection) throw new Error('无法定位 AI 改写正文范围');
     const annotatedSource = buildAnnotatedSource(
-        originalText,
-        items,
+        projection.requestSource,
+        projection.rewriteItems,
         payload,
-        collectPromptProtectedRanges(originalText, settings, aiSettings),
+        projection.projectedProtectedRanges,
         { maxContextChars: aiSettings.maxContextChars },
     );
     return finishPromptRender(items, annotatedSource, promptTemplate, payload);
@@ -213,8 +263,10 @@ export function renderMultiItemPromptPure(requestItems, settings, aiSettings, pr
     return finishPromptRender(rewriteItems, annotatedSource, promptTemplate, payload).prompt;
 }
 
-export function renderPrompt(originalText, items, settings, aiSettings, promptTemplate = getGlobalPromptTemplate(aiSettings)) {
-    const result = buildSingleSourcePromptRender(originalText, items, settings, aiSettings, promptTemplate);
+export function renderPrompt(task, items, promptTemplate = getGlobalPromptTemplate(task.aiSettings)) {
+    const result = buildSingleSourcePromptRender(
+        task.snapshotText, items, task.settings, task.aiSettings, promptTemplate, task.streamingSnapshot,
+    );
     recordAiRewriteDebug('prompt-built', {
         promptLength: result.prompt.length,
         ...result.metrics,

@@ -1,5 +1,4 @@
-import { collectPromptProtectedRanges, renderMultiItemPromptPure } from '../aiRewrite/planning.js';
-import { collectAiXmlScopeSegments } from '../aiRewrite/matching.js';
+import { projectBodyRequestSource, renderMultiItemPromptPure } from '../aiRewrite/planning.js';
 import { buildAiRequestParameters } from '../aiRewrite/generation.js';
 import { getAiRequestLimits } from '../aiRewrite/requestOptions.js';
 import { defaultAiRewriteSettings } from '../settings/defaults.js';
@@ -59,48 +58,6 @@ function getItemAiSettings(input, item, promptSettings) {
         ...promptSettings,
         ...getDeepCleanItemAiScopeSettings(input, item),
     };
-}
-
-function projectBodyRequestSource(source, rewriteItems, aiSettings, scopeSettings) {
-    const segments = collectAiXmlScopeSegments(source, aiSettings);
-    if (segments.length === 0) return null;
-
-    let requestSource = '';
-    const projectedItems = [];
-    // A scope can start or end outside the XML bodies retained in the prompt.
-    const protectedRanges = collectPromptProtectedRanges(source, scopeSettings, aiSettings);
-    const projectedProtectedRanges = [];
-    let firstRange = 0;
-    segments.forEach((segment, segmentIndex) => {
-        if (segmentIndex > 0) requestSource += '\n';
-        const projectedOuterStart = requestSource.length;
-        requestSource += source.slice(segment.outerStart, segment.outerEnd);
-        const offset = projectedOuterStart - segment.outerStart;
-        while (firstRange < protectedRanges.length && protectedRanges[firstRange].bodyEnd <= segment.outerStart) firstRange++;
-        for (let i = firstRange; i < protectedRanges.length; i++) {
-            const range = protectedRanges[i];
-            if (range.bodyStart >= segment.outerEnd) break;
-            if (range.bodyEnd <= segment.outerStart) continue;
-            projectedProtectedRanges.push({
-                bodyStart: Math.max(range.bodyStart, segment.outerStart) + offset,
-                bodyEnd: Math.min(range.bodyEnd, segment.outerEnd) + offset,
-                omit: range.omit,
-            });
-        }
-        rewriteItems.forEach((item) => {
-            if (item.start < segment.start || item.end > segment.end) return;
-            projectedItems.push({
-                ...item,
-                segmentIndex,
-                relativeStart: item.start - segment.start,
-                start: item.start + offset,
-                end: item.end + offset,
-            });
-        });
-    });
-
-    if (projectedItems.length !== rewriteItems.length) return null;
-    return { requestSource, rewriteItems: projectedItems, sourceSegments: segments, projectedProtectedRanges };
 }
 
 function createPlanningContext(run) {

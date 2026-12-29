@@ -149,7 +149,7 @@ function applyRewritePlan(task, selectedReplacements, mode) {
     const selectedItems = mode === 'ai'
         ? task.items.filter((item) => selectedReplacements.has(item.id))
         : task.items;
-    const resolved = resolveRewriteTrackedRanges(originalText, task.items, task.aiSettings);
+    const resolved = resolveRewriteTrackedRanges(originalText, task.items, task.aiSettings, task.settings);
     if (!resolved.valid) return { appliedCount: 0, reason: 'item-locate-failed' };
     const replacements = resolved.ranges
         .filter((range) => mode === 'ai'
