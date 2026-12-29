@@ -299,12 +299,6 @@ test('the built-in preset is identified and cannot be deleted or renamed', () =>
     assert.equal(getPresetMutationBlockReason('自定义预设'), '');
 });
 
-test('preset mutation handlers consult the built-in guard', () => {
-    const eventsSource = readFileSync(new URL('../src/presets/events.js', import.meta.url), 'utf8');
-    assert.match(eventsSource, /getPresetMutationBlockReason\(oldName\)/u);
-    assert.match(eventsSource, /getPresetMutationBlockReason\(name\)/u);
-});
-
 test('ensureBuiltinPreset creates and activates the default for an empty install', () => {
     const settings = {
         presets: {},

@@ -1,5 +1,6 @@
 import { installAppContext } from './host.mjs';
 import { installGlobals } from './globals.mjs';
+import { attribute } from './markup.mjs';
 import { extensionName, defaultSettings } from '../../src/settings/defaults.js';
 import { deepCleanRuntimeState } from '../../src/deepClean/state.js';
 import { renderDeepCleanInitialSelection } from '../../src/deepClean/view.js';
@@ -108,12 +109,24 @@ export function installViewFixture(t) {
                 row.remove();
                 list.children.splice(next ? list.children.indexOf(next) : list.children.length, 0, row);
             };
-            function choice(index, key) {
+            function choices() {
+                // Initial render writes the workspace. Filtering replaces only the list.
+                const html = list.html ?? content.html;
+                list.children.length = 0;
+                return (html.match(/<input\b[^>]*>/giu) ?? [])
+                    .filter(tag => attribute(tag, 'type') === 'checkbox'
+                        && attribute(tag, 'data-deep-clean-resource') !== undefined
+                        && attribute(tag, 'disabled') === undefined)
+                    .map(choice);
+            }
+            function choice(tag) {
                 const row = element('label');
                 const input = element('input');
-                input.setAttribute('data-deep-clean-resource', kind);
-                input.setAttribute('data-deep-clean-value', encodeURIComponent(key));
-                input.setAttribute('data-deep-clean-index', index);
+                for (const name of ['data-deep-clean-resource', 'data-deep-clean-value', 'data-deep-clean-index']) {
+                    const value = attribute(tag, name);
+                    if (value !== undefined) input.setAttribute(name, value);
+                }
+                input.checked = attribute(tag, 'checked') !== undefined;
                 input.parentElement = row;
                 row.parentElement = list;
                 row.firstElementChild = input;
@@ -127,7 +140,7 @@ export function installViewFixture(t) {
                 list.children.push(row);
                 return input;
             }
-            return { content, panel, search, list, summary, total, choice };
+            return { content, panel, search, list, summary, total, choices };
         },
     };
 }

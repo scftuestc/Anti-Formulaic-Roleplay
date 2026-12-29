@@ -168,16 +168,16 @@ function installPresetActions(t, name) {
     restoreAfter(t, installGlobals({ prompt: () => name }));
     const projection$ = globalThis.$;
     const handlers = new Map();
+    function bind(event, selector, handler) {
+        handlers.set(event.split('.')[0] + ':' + selector, handler);
+    }
     const documentNode = { querySelector: () => null, getElementById: () => null };
     globalThis.document = documentNode;
     globalThis.window = { setTimeout: () => 1, clearTimeout() {} };
     const documentWrapper = {
         length: 1,
         off() { return this; },
-        on(events, selector, handler) {
-            if (events === 'click' || events === 'change') handlers.set(selector, handler);
-            return this;
-        },
+        on(event, selector, handler) { bind(event, selector, handler); return this; },
     };
     const generic = {
         length: 0,
@@ -208,16 +208,22 @@ function installPresetActions(t, name) {
     globalThis.$ = (selector) => {
         if (selector === documentNode) return documentWrapper;
         if (selector === '#blai-risk-confirm-discard' || selector === '#blai-risk-confirm-ok' || selector === '#blai-risk-confirm-cancel') {
-            return { prop() { return this; }, off() { return this; }, on(event, handler) { handlers.set(selector, handler); }, text() { return this; } };
+            return {
+                prop() { return this; },
+                off() { return this; },
+                on(event, handler) { bind(event, selector, handler); return this; },
+                text() { return this; },
+            };
         }
         const projected = projection$(selector);
         return projected.length ? projected : generic;
     };
 
     bindPresetEvents();
-    return (selector, target) => {
-        assert.equal(typeof handlers.get(selector), 'function', selector);
-        return handlers.get(selector).call(target, { preventDefault() {}, stopPropagation() {} });
+    return (selector, type = 'click') => {
+        const handler = handlers.get(type + ':' + selector);
+        assert.equal(typeof handler, 'function', type + ' ' + selector);
+        return handler.call(selector, { type, preventDefault() {}, stopPropagation() {} });
     };
 }
 
@@ -261,7 +267,7 @@ test('ruleset download keeps prompts and rules but excludes live, saved and nest
     assert.deepEqual(settings, before);
 });
 
-function installBindingActions(t, active) {
+function installBindingActions(t, active, saveSettingsDebounced) {
     const { settings, nodes } = makeProjectionFixture();
     settings.presets.Other = buildPresetEntry([{ name: 'Other group', subRules: [] }], { ...settings.aiRewrite, promptTemplate: 'Second prompt' });
     settings.presets[builtinPresetName] = structuredClone(settings.presets.Active);
@@ -271,6 +277,7 @@ function installBindingActions(t, active) {
     settings.rules = structuredClone(settings.presets[active].rules);
     Object.assign(settings.aiRewrite, settings.presets[active].aiRewrite);
     installFakeHost({ settings, context: { characters: [{ name: 'Fixture' }], characterId: 0 } });
+    if (saveSettingsDebounced) installAppContext(t, { saveSettingsDebounced });
     const trigger = installPresetActions(t);
     t.after(installGlobals({ HTMLSelectElement: class {} }));
     const completion = Object.assign(new HTMLSelectElement(), { selectedIndex: 0, options: [{ textContent: 'Completion' }] });
@@ -295,7 +302,7 @@ test('switching presets projects rule counts and save state once', t => {
     nodes.set('#blai-ai-rule-count', { set text(value) { counts++; } });
     Object.defineProperty(nodes.get('#blai-preset-save-state'), 'text', { set() { saves++; } });
     nodes.get(presetSelect).value = 'Other';
-    trigger(presetSelect, presetSelect);
+    trigger(presetSelect, 'change');
     assert.equal(counts, 1);
     assert.equal(saves, 1);
 });
@@ -472,9 +479,57 @@ test('switching from the built-in ruleset unlocks rename and delete on both cont
     assert.equal(nodes.get(mutationButtons).props.disabled, true);
     assert.equal(nodes.get(mutationButtons).attrs['aria-disabled'], 'true');
     nodes.get(presetSelect).value = 'Active';
-    trigger(presetSelect, presetSelect);
+    trigger(presetSelect, 'change');
     assert.equal(nodes.get(mutationButtons).props.disabled, false);
     assert.equal(nodes.get(mutationButtons).attrs['aria-disabled'], 'false');
+});
+
+for (const action of ['rename', 'delete']) {
+    test(`the ${action} handler protects the built-in ruleset even if invoked directly`, async t => {
+        const save = t.mock.fn();
+        const { settings, nodes, trigger } = installBindingActions(t, builtinPresetName, save);
+        settings.defaultPreset = builtinPresetName;
+        settings.characterBindings['chid:0'] = builtinPresetName;
+        settings.chatCompletionPresetBindings.Completion = builtinPresetName;
+        const before = structuredClone(settings);
+        const prompt = t.mock.fn(() => 'Renamed');
+        restoreAfter(t, installGlobals({ prompt }));
+        const pending = trigger('#blai-preset-' + action);
+        // Approve an unexpected confirmation so a broken guard cannot pass by leaving the dialog open.
+        const confirmation = nodes.get('#blai-risk-confirm-text').text;
+        if (confirmation) trigger('#blai-risk-confirm-ok');
+        await pending;
+        assert.deepEqual(settings, before);
+        assert.equal(prompt.mock.callCount(), 0);
+        assert.equal(confirmation, undefined);
+        assert.equal(save.mock.callCount(), 0);
+    });
+}
+
+test('a custom ruleset can be renamed and deleted with its bindings through the same controls', async t => {
+    const save = t.mock.fn();
+    const { settings, nodes, trigger } = installBindingActions(t, 'Active', save);
+    settings.defaultPreset = 'Active';
+    const original = structuredClone(settings.presets.Active);
+    restoreAfter(t, installGlobals({ prompt: () => 'Renamed' }));
+    await trigger('#blai-preset-rename');
+    assert.equal(settings.activePreset, 'Renamed');
+    assert.deepEqual(settings.presets.Renamed, original);
+    assert.equal(Object.hasOwn(settings.presets, 'Active'), false);
+    assert.equal(settings.defaultPreset, 'Renamed');
+    assert.equal(settings.characterBindings['chid:0'], 'Renamed');
+    assert.equal(save.mock.callCount(), 1);
+    const pending = trigger('#blai-preset-delete');
+    assert.match(nodes.get('#blai-risk-confirm-text').text, /Renamed/u);
+    assert.deepEqual(settings.presets.Renamed, original);
+    trigger('#blai-risk-confirm-ok');
+    await pending;
+    assert.equal(Object.hasOwn(settings.presets, 'Renamed'), false);
+    assert.equal(settings.activePreset, '');
+    assert.equal(settings.defaultPreset, '');
+    assert.deepEqual(settings.characterBindings, {});
+    assert.equal(settings.chatCompletionPresetBindings.Completion, 'Other');
+    assert.equal(save.mock.callCount(), 2);
 });
 
 test('local recommendations back up saved and draft content without replacing a namesake or changing bindings', async t => {
@@ -527,6 +582,8 @@ for (const reason of ['cancel', 'switch', 'edited', 'saved', 'confirmed']) {
 
 test('manual save stores the current snapshot and clears the visible dirty state', (t) => {
     const { settings, nodes } = makeProjectionFixture();
+    const save = t.mock.fn();
+    installAppContext(t, { saveSettingsDebounced: save });
     settings.rules[0].name = 'Manual save';
     settings.aiRewrite.promptTemplate = 'Edited prompt';
     presetView.syncPresetSaveStateUi();
@@ -535,6 +592,7 @@ test('manual save stores the current snapshot and clears the visible dirty state
     const click = installPresetActions(t);
     click('#blai-preset-save');
 
+    assert.equal(save.mock.callCount(), 1);
     assert.equal(settings.presets.Active.rules[0].name, 'Manual save');
     assert.equal(settings.presets.Active.aiRewrite.promptTemplate, 'Edited prompt');
     assert.equal(nodes.get('#blai-preset-save-state').text, '与规则集一致');
@@ -668,7 +726,7 @@ for (const choice of ['cancel', 'discard', 'ok', 'changed']) {
         settings.rules[0].name = 'draft';
         settings.aiRewrite.promptTemplate = 'draft prompt';
         nodes.get(presetSelect).value = 'Other';
-        const pending = trigger(presetSelect, presetSelect);
+        const pending = trigger(presetSelect, 'change');
         assert.equal(settings.activePreset, 'Active');
         assert.equal(nodes.get(presetSelect).value, 'Active');
         if (choice === 'changed') settings.rules[0].name = 'newer';
@@ -686,7 +744,7 @@ test('a temporary draft cannot be silently discarded by manual switching', async
     const { settings, nodes, trigger } = installBindingActions(t, 'Active');
     settings.activePreset = '';
     nodes.get(presetSelect).value = 'Other';
-    const pending = trigger(presetSelect, presetSelect);
+    const pending = trigger(presetSelect, 'change');
     trigger('#blai-risk-confirm-cancel');
     await pending;
     assert.equal(settings.activePreset, '');

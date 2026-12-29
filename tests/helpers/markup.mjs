@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 export const markup = readFileSync(new URL('../../templates/purifier.html', import.meta.url), 'utf8');
 export const readStyle = name => readFileSync(new URL('../../styles/' + name + '.css', import.meta.url), 'utf8');
 
-// Only the static purifier template. Attribute order and whitespace are not part of the UI contract.
+// Read one opening tag without depending on attribute order or whitespace.
 export function attribute(tag, name) {
     for (const [, key, value] of tag.matchAll(/\s+([\w:-]+)(?:\s*=\s*("[^"]*"|'[^']*'))?/gu)) {
         if (key === name) return value ? value.slice(1, -1) : '';

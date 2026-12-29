@@ -286,7 +286,8 @@ test('resource selection updates only the active list and preserves search', t =
     assert.equal(dom.content.htmlWrites, contentWrites);
     assert.equal($('#blai-deep-clean-character-search')[0], search);
     assert.equal(list.htmlWrites, 1);
-    assert.match(list.html, /data-deep-clean-value="char%26b" checked/u);
+    assert.deepEqual(dom.choices().map(input => [input.getAttribute('data-deep-clean-value'), input.checked]),
+        [['char%26b', true], ['char-a', false]]);
     assert.ok(list.html.indexOf('Beta') < list.html.indexOf('Alpha'), 'selected resources stay before unselected resources');
     assert.match(dom.summary.html, /已选择 <strong>1<\/strong>/u);
     assert.match(dom.total.html, /共选择 <strong>1<\/strong>/u);
@@ -324,12 +325,17 @@ test('manual chat selection preserves the filter without expanding the scope', t
     const fixture = installViewFixture(t);
     const selection = { ...makeSelection(), presetName: 'p' };
     getAppContext().extension_settings[extensionName].presets = { p: { rules: [] } };
-    const { content, list, search, total, choice: createChoice } = fixture.render(selection, 'chat');
+    const { content, list, search, total, choices } = fixture.render(selection, 'chat');
     const scan = fixture.register('#blai-deep-clean-scan', 'button');
     const writes = content.htmlWrites;
     search.value = 'Beta';
     updateDeepCleanSelectionProjection(selection, { kind: 'chat', searchOnly: true });
-    const choice = createChoice(1, 'char&b/chat&b');
+    const filtered = choices();
+    assert.equal(filtered.length, 1);
+    const [choice] = filtered;
+    assert.equal(choice.getAttribute('data-deep-clean-resource'), 'chat');
+    assert.equal(choice.getAttribute('data-deep-clean-index'), '1');
+    assert.equal(choice.getAttribute('data-deep-clean-value'), 'char%26b%2Fchat%26b');
     bindDeepCleanEvents();
     assert.equal(fixture.handlers.has('click:[data-deep-clean-quick]'), false);
     assert.equal(fixture.handlers.has('change:[data-deep-clean-specified]'), false);
@@ -340,7 +346,6 @@ test('manual chat selection preserves the filter without expanding the scope', t
     assert.deepEqual(input.chatKeys, ['char&b/chat&b']);
     assert.deepEqual(input.characterKeys, []);
     assert.equal(choice.checked, true);
-    assert.match(list.html, /data-deep-clean-index="1"/u);
     assert.equal(list.htmlWrites, 1);
     assert.doesNotMatch(list.html, /Alpha/u);
     assert.match(total.html, /共选择 <strong>1<\/strong>/u);
@@ -349,6 +354,7 @@ test('manual chat selection preserves the filter without expanding the scope', t
     assert.equal(scan.properties.disabled, false);
     choice.checked = false;
     change.call(choice);
+    assert.deepEqual(selection.chatKeys, []);
     assert.equal(scan.properties.disabled, true);
     assert.equal(choice.checked, false);
     assert.equal(list.htmlWrites, 1);
@@ -396,7 +402,8 @@ test('single selections keep existing nodes, focus, scroll and inventory order w
     const dom = fixture.render(selection);
     bindDeepCleanEvents();
     const handler = fixture.handlers.get('change:[data-deep-clean-resource]');
-    const inputs = selection.inventory.characters.map((item, i) => dom.choice(i, item.characterKey));
+    const inputs = dom.choices();
+    assert.equal(inputs.length, selection.inventory.characters.length);
     const contentWrites = dom.content.htmlWrites;
     for (const [index, expected] of [[3, '3012'], [1, '1302'], [0, '0132'], [3, '0123'], [0, '1023']]) {
         const input = inputs[index];

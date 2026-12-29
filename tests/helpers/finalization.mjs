@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { setImmediate as settle } from 'node:timers/promises';
-import { installGlobals } from './globals.mjs';
+import { installGlobals, restoreAfter } from './globals.mjs';
 import { getCurrentChatIdentity } from '../../src/host/context.js';
 import { generationLifecycle } from '../../src/host/generationLifecycle.js';
 import { streamingRuntimeState } from '../../src/host/streamingState.js';
@@ -14,7 +14,7 @@ import {
     makeRewriteSettings,
 } from './host.mjs';
 
-export function setupFinalization(t, { text = '他极其认真地检查桌面。', ai = {}, extra = [] } = {}) {
+export function installFinalizationHost(t, { text = '他极其认真地检查桌面。', ai = {}, extra = [] } = {}) {
     resetAiRewriteRuntimeState();
     generationLifecycle.cancelActive('test-reset');
     const wasStreaming = streamingRuntimeState.isStreamingGeneration;
@@ -25,8 +25,8 @@ export function setupFinalization(t, { text = '他极其认真地检查桌面。
         streamingRuntimeState.isStreamingGeneration = wasStreaming;
         await flushIncrementalChatSave();
     });
-    t.after(installDocumentStub());
-    t.after(installGlobals({ Luker: undefined, CultivationRuleRouter: undefined }));
+    restoreAfter(t, installDocumentStub());
+    restoreAfter(t, installGlobals({ Luker: undefined, CultivationRuleRouter: undefined }));
     const settings = makeRewriteSettings([{
         enabled: true,
         mode: 'text',
@@ -38,6 +38,11 @@ export function setupFinalization(t, { text = '他极其认真地检查桌面。
     const msg = makeAssistantMessage(text);
     const chat = [msg, ...extra];
     const { host } = installFakeHost({ t, chat, settings });
+    return { chat, host, msg, settings };
+}
+
+export function setupFinalization(t, options) {
+    const { chat, host, msg, settings } = installFinalizationHost(t, options);
     const chatId = getCurrentChatIdentity();
     const session = generationLifecycle.startGeneration({ chatId, chat, mode: 'normal' });
     generationLifecycle.bindMessage(0, { generationId: session.generationId, chatId, chat });
