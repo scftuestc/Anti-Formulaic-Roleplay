@@ -118,6 +118,10 @@ function isSupportedLateV1Isolation(chat, isolationKey) {
     return hasV1Evidence;
 }
 
+function ownedRowKey({ sheetKey, rowId }) {
+    return `${sheetKey}\u0000${rowId}`;
+}
+
 function deleteOwnedRowsForSheet(rows, sheetKey) {
     const prefix = `${sheetKey}\u0000`;
     for (const key of rows.keys()) {
@@ -164,7 +168,7 @@ function reduceFinalOwnedRowsFromEntries(entries, messageIndex, rows, trackedSql
         for (const operation of entry.operations) {
             if (trackedSql?.has(operation)) {
                 for (const change of trackedSql.get(operation)) {
-                    const key = `${change.sheetKey}\u0000${change.rowId}`;
+                    const key = ownedRowKey(change);
                     if (!change.cells) {
                         rows.delete(key);
                         continue;
@@ -181,7 +185,7 @@ function reduceFinalOwnedRowsFromEntries(entries, messageIndex, rows, trackedSql
                 && typeof operation.rowId === 'string'
                 && Array.isArray(operation.cells)
                 && operation.cells[0] === operation.rowId) {
-                rows.set(`${operation.sheetKey}\u0000${operation.rowId}`, operation);
+                rows.set(ownedRowKey(operation), operation);
                 continue;
             }
 
@@ -195,7 +199,7 @@ function reduceFinalOwnedRowsFromEntries(entries, messageIndex, rows, trackedSql
                 if (Array.isArray(entry.changedSheetKeys)
                     && entry.changedSheetKeys.includes(operation.sheetKey)) {
                     for (const row of replacementRows) {
-                        rows.set(`${row.sheetKey}\u0000${row.rowId}`, row);
+                        rows.set(ownedRowKey(row), row);
                     }
                 }
                 continue;
@@ -204,7 +208,7 @@ function reduceFinalOwnedRowsFromEntries(entries, messageIndex, rows, trackedSql
             if (operation?.kind === 'row_delete'
                 && typeof operation.sheetKey === 'string'
                 && typeof operation.rowId === 'string') {
-                rows.delete(`${operation.sheetKey}\u0000${operation.rowId}`);
+                rows.delete(ownedRowKey(operation));
                 continue;
             }
 
@@ -300,13 +304,14 @@ function captureShujukuFrameBoundaries(chat, isolationKey, lateV1MigrationExpect
     let latestHead = null;
     for (let messageIndex = 0; messageIndex < chat.length; messageIndex++) {
         const message = chat[messageIndex];
+        // The pinned slot can carry the isolation head even on a message owned by another slot.
+        const frame = readV2FrameFromIsolation(message, isolationKey);
+        const headRevision = readFrameHeadRevision(frame);
+        latestHead = headRevision ?? latestHead;
         if (!isTrackableDiffMessage(message)) continue;
         // Read the same slot on both sides of the callback, even if it has no frame yet.
         const messageIsolationKey = readMessageIsolationKey(message);
         if (!lateV1MigrationExpected && messageIsolationKey !== null && messageIsolationKey !== isolationKey) continue;
-        const frame = readV2FrameFromIsolation(message, isolationKey);
-        const headRevision = readFrameHeadRevision(frame);
-        latestHead = headRevision ?? latestHead;
         boundaries.push({
             messageRef: message,
             messageIndex,
@@ -318,14 +323,14 @@ function captureShujukuFrameBoundaries(chat, isolationKey, lateV1MigrationExpect
         });
     }
     for (const boundary of boundaries) {
-        if (boundary.hadV2Frame && !boundary.logEntryCount && !boundary.headRevision) {
+        if (!boundary.logEntryCount && !boundary.headRevision) {
             boundary.inheritedHead = latestHead;
         }
     }
     return boundaries;
 }
 
-function readPostArmShujukuEntries(boundary, frame) {
+function readPostArmShujukuEntries(boundary, frame, initialCheckpointHead, lateV1MigrationExpected) {
     const currentHeadRevision = readFrameHeadRevision(frame);
     if (boundary.hadV2Frame && currentHeadRevision === boundary.headRevision) return null;
 
@@ -347,11 +352,14 @@ function readPostArmShujukuEntries(boundary, frame) {
     const postArmEntries = entries.slice(startIndex);
     if (postArmEntries.length === 0) return [];
 
-    let expectedParentRevision = boundary.hadV2Frame
-        ? boundary.headRevision ?? boundary.inheritedHead ?? null
-        : postArmEntries[0]?.parentRevision;
-    if (expectedParentRevision !== null && typeof expectedParentRevision !== 'string') {
-        throw new Error(`Shujuku Program Rewrite 无法建立精确 revision 边界：message ${boundary.messageIndex} 的新增日志 parentRevision 无效`);
+    let expectedParentRevision = boundary.headRevision ?? boundary.inheritedHead ?? initialCheckpointHead;
+    // Only a new checkpoint or a confirmed Late-V1 source can introduce a previously unknown parent.
+    if (!boundary.hadV2Frame && expectedParentRevision === null
+        && (frame.checkpoint?.kind === 'full' || lateV1MigrationExpected)) {
+        expectedParentRevision = postArmEntries[0]?.parentRevision;
+        if (expectedParentRevision !== null && (typeof expectedParentRevision !== 'string' || !expectedParentRevision)) {
+            throw new Error(`Shujuku Program Rewrite 无法建立精确 revision 边界：message ${boundary.messageIndex} 的新增日志 parentRevision 无效`);
+        }
     }
 
     for (const entry of postArmEntries) {
@@ -396,6 +404,7 @@ async function replayNewSqlChanges(chat, isolationKey, sources) {
 
 async function collectPostArmShujukuCellTargets(pending, chat, api) {
     const sources = [];
+    let initialCheckpointHead = null;
     const diagnostics = {
         persistenceTargetCount: 0,
         newEntryCount: 0,
@@ -418,8 +427,12 @@ async function collectPostArmShujukuCellTargets(pending, chat, api) {
         if (hasPendingShujukuCatchUp(slot)) return null;
         const frame = slot?.storageFrame;
         if (frame?.version !== 2 || !Array.isArray(frame.logEntries)) continue;
-        const newEntries = readPostArmShujukuEntries(boundary, frame);
+        const newEntries = readPostArmShujukuEntries(boundary, frame, initialCheckpointHead, pending.lateV1MigrationExpected);
         if (!newEntries) continue;
+        // Initial creation can put the full checkpoint on an earlier message than the first fill.
+        if (!boundary.hadV2Frame && frame.checkpoint?.kind === 'full') {
+            initialCheckpointHead = readFrameHeadRevision(frame);
+        }
         diagnostics.persistenceTargetCount++;
 
         if (newEntries.length) sources.push({
@@ -446,6 +459,8 @@ async function collectPostArmShujukuCellTargets(pending, chat, api) {
     for (const source of sources) {
         reduceFinalOwnedRowsFromEntries(source.entries, source.index, rows, trackedSql);
     }
+    // skipNotify still appends native row_upsert records. Do not feed confirmed rows back into rules.
+    for (const key of pending.writtenRows) rows.delete(key);
     const operations = [...rows.values()];
     // Structural cells after final-operation reduction, before exported table/row/column/value validation.
     for (const operation of operations) {
@@ -522,6 +537,15 @@ async function rewriteEligibleShujukuCells(api, { targets, sources }, pending, m
         batch.changedCount++;
     }
 
+    // Recheck mutable slots on every dispatch. Reuse only identical serialized history within this run.
+    const checkedHistory = new WeakMap();
+    const hasCatchUp = message => {
+        const raw = message?.TavernDB_ACU_IsolatedData;
+        if (!raw || checkedHistory.get(message) === raw) return false;
+        if (hasPendingShujukuCatchUp(parseShujukuIsolatedData(raw)?.[pending.isolationKey])) return true;
+        if (typeof raw === 'string') checkedHistory.set(message, raw);
+        return false;
+    };
     progress.batchCount = rowBatches.length;
     let stoppedReason = '';
     for (const batch of rowBatches) {
@@ -551,6 +575,11 @@ async function rewriteEligibleShujukuCells(api, { targets, sources }, pending, m
             stoppedReason = 'row-validation-failed';
             break;
         }
+        // Catch-up can start on an earlier root during collection or the preceding updateRow.
+        if (chatRef.some(hasCatchUp)) {
+            stoppedReason = 'stale';
+            break;
+        }
         // No await separates live identity/value validation from dispatch. Upstream owns the call thereafter.
         progress.attemptedCount++;
         const saved = await api.updateRow({
@@ -560,6 +589,7 @@ async function rewriteEligibleShujukuCells(api, { targets, sources }, pending, m
             skipNotify: true,
         });
         if (saved !== true) throw new Error('shujuku updateRow 未能保存改写后的行');
+        pending.writtenRows.add(ownedRowKey(batch));
         progress.changedCount += batch.changedCount;
     }
     return stoppedReason;
@@ -588,6 +618,7 @@ export function markLatestMessageShujukuRewritePending(messageIndex, source = 'm
         historyContext,
         isolationKey,
         lateV1MigrationExpected,
+        writtenRows: new Set(),
         frameBoundaries: captureShujukuFrameBoundaries(chat, isolationKey, lateV1MigrationExpected),
     };
     recordAiRewriteDebug('shujuku-pending-armed', { source, messageId: messageIndex });
@@ -665,7 +696,8 @@ async function processPendingShujukuRewrite() {
     }
     details.stopped = Boolean(details.reason);
     if (details.stopped) {
-        recordAiRewriteDebug('shujuku-program-check', { ...details, result: 'partial' }, 'warn');
+        const result = details.changedCount ? 'partial' : 'no-changes';
+        recordAiRewriteDebug('shujuku-program-check', { ...details, result }, 'warn');
     } else if (details.changedCount > 0) {
         recordAiRewriteDebug('shujuku-program-commit', details);
     } else {

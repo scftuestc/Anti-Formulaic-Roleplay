@@ -4,6 +4,7 @@ import { setImmediate as settle } from 'node:timers/promises';
 import { clearAiRewriteDebugLog, getAiRewriteRuntimeLog, getShareableRuntimeEvents } from '../src/aiRewrite/debug.js';
 import { bindHostLifecycleEvents } from '../src/host/lifecycleEvents.js';
 import { getAppContext } from '../src/host/appContext.js';
+import { markProcessorsDirty } from '../src/rules/state.js';
 import { clearPendingShujukuRewrite, markLatestMessageShujukuRewritePending } from '../src/shujuku/realtime.js';
 import { installGlobals } from './helpers/globals.mjs';
 import { deferred } from './helpers/async.mjs';
@@ -69,12 +70,13 @@ function appendFrameEntry(frame, targetIndex, rowId, value, revision) {
     frame.headRevision = revision;
 }
 
-function setup({ rows, message, updateRow }) {
+function setup({ rows, message, updateRow, rule = programRule }) {
     clearPendingShujukuRewrite();
     clearAiRewriteDebugLog();
+    markProcessorsDirty();
     const settings = makeSettings({
         shujukuAutoProgramRewriteEnabled: true,
-        rules: [programRule],
+        rules: [rule],
     });
     const table = makeTable([...rows]);
     const chat = [message];
@@ -100,6 +102,7 @@ function setup({ rows, message, updateRow }) {
         calls,
         restore() {
             clearPendingShujukuRewrite();
+            markProcessorsDirty();
             restoreWindow();
             restoreHost();
         },
@@ -297,18 +300,108 @@ for (const latest of [true, false]) {
     });
 }
 
-for (const parent of ['r1', 'stale']) {
-    test(`a new entry in a headless empty frame checks the prior isolation head (${parent})`, async t => {
-        const ctx = setup({ rows: [['row1', '极其认真']], message: makeMessage('iso', initialFrame(0, 'other', 'prior')) });
+for (const [state, parent] of [
+    ['empty', 'r1'], ['empty', 'stale'], ['absent', 'r1'], ['absent', 'stale'], ['absent', null],
+    ['unbound', 'stale'], ['unbound', 'r1'],
+]) {
+    test(`a reply with an ${state} frame checks the prior isolation head (parent=${parent})`, async t => {
+        const prior = makeMessage('iso', initialFrame(0, 'other', 'prior'));
+        const ctx = setup({ rows: [['row1', '极其认真']], message: prior });
         t.after(ctx.restore);
+        useHistoryContext('iso');
         const frame = makeFrame(null);
-        ctx.chat.push(makeMessage('iso', frame));
+        const reply = makeMessage('iso', state === 'empty' ? frame : null);
+        if (state === 'unbound') {
+            prior.TavernDB_ACU_Identity = 'other';
+            delete reply.TavernDB_ACU_Identity;
+        }
+        ctx.chat.push(reply);
         assert.equal(markLatestMessageShujukuRewritePending(1), true);
         appendFrameEntry(frame, 1, 'row1', '极其认真', 'r2');
         frame.logEntries[0].parentRevision = parent;
+        reply.TavernDB_ACU_Identity = 'iso';
+        reply.TavernDB_ACU_IsolatedData.iso.storageFrame = frame;
         ctx.callbacks[0]();
         await settle();
         assert.equal(ctx.calls.length, parent === 'r1' ? 1 : 0);
+    });
+}
+
+for (const [checkpoint, parent, writes] of [
+    ['none', 'unknown', 0], ['same', 'checkpoint:init', 1],
+    ['earlier', 'checkpoint:init', 1], ['earlier', 'stale', 0],
+]) {
+    test(`first fill checks a newly created checkpoint (root=${checkpoint}, parent=${parent})`, async t => {
+        const root = makeMessage('iso', null);
+        const ctx = setup({ rows: [['a', '极其认真']], message: root });
+        t.after(ctx.restore);
+        const reply = makeMessage('iso', null);
+        ctx.chat.push(reply);
+        assert.equal(markLatestMessageShujukuRewritePending(1), true);
+        const frame = makeFrame('checkpoint:init');
+        frame.checkpoint = { kind: 'full', data: makeTable([]) };
+        if (checkpoint === 'earlier') root.TavernDB_ACU_IsolatedData.iso.storageFrame = frame;
+        const fill = checkpoint === 'same' ? frame : makeFrame(parent);
+        appendFrameEntry(fill, 1, 'a', '极其认真', 'r1');
+        reply.TavernDB_ACU_IsolatedData.iso.storageFrame = fill;
+        ctx.callbacks[0]();
+        await settle();
+        assert.equal(ctx.calls.length, writes);
+    });
+}
+
+for (const [when, expected] of [
+    ['before dispatch', []], ['after first write', [1]], ['after string replacement', [1]],
+    ['finalized', [1, 2]], ['other isolation', [1, 2]],
+]) {
+    test(`realtime checks catch-up on the earlier root before each write (${when})`, async t => {
+        const root = makeMessage('iso', makeFrame('r1'));
+        const slots = root.TavernDB_ACU_IsolatedData;
+        slots.other = { storageFrame: makeFrame('other') };
+        const serialized = when === 'after string replacement';
+        if (serialized) root.TavernDB_ACU_IsolatedData = JSON.stringify(slots);
+        const rows = [['a', '极其认真'], ['b', '极其安静']];
+        function beginCatchUp() {
+            const slot = when === 'other isolation' ? slots.other : slots.iso;
+            slot.manualCatchUpProvisionalBridge = {
+                version: 1, kind: 'manual_catch_up_provisional_bridge',
+                phase: when === 'finalized' ? 'finalized' : 'provisional_active',
+            };
+            if (serialized) root.TavernDB_ACU_IsolatedData = JSON.stringify(slots);
+        }
+        const betweenRows = when === 'after first write' || serialized;
+        const ctx = setup({
+            rows, message: root,
+            updateRow(_payload, count) {
+                if (count === 1 && betweenRows) beginCatchUp();
+                return true;
+            },
+        });
+        t.after(ctx.restore);
+        useHistoryContext('iso');
+        const frame = makeFrame('r1');
+        ctx.chat.push(makeMessage('iso', frame));
+        assert.equal(markLatestMessageShujukuRewritePending(1), true);
+        frame.logEntries.push(makeEntry(1, 'r1', 'r2', rows.map(row => makeRowUpsert('sheet1', row[0], row))));
+        frame.headRevision = 'r2';
+        ctx.callbacks[0](ctx.table, { persisted: true });
+        if (!betweenRows) beginCatchUp();
+        await settle();
+        assert.deepEqual(ctx.calls.map(call => call.rowIndex), expected);
+        const partial = findCheckEvent('partial');
+        if (betweenRows) {
+            assert.equal(partial.details.changedCount, 1);
+            assert.equal(partial.details.attemptedCount, 1);
+            assert.equal(partial.details.stopped, true);
+        } else {
+            assert.equal(partial, undefined);
+        }
+        if (when === 'before dispatch') {
+            const stopped = findCheckEvent('no-changes');
+            assert.equal(stopped.details.attemptedCount, 0);
+            assert.equal(stopped.details.stopped, true);
+        }
+        assert.equal(getAiRewriteRuntimeLog().some(event => event.stage === 'shujuku-program-commit'), expected.length === 2);
     });
 }
 
@@ -344,7 +437,7 @@ test('the first assignment to the pinned isolation uses its previous log boundar
     assert.deepEqual(ctx.calls.map(call => call.rowIndex), [2]);
 });
 
-test('a supported Late-V1 migration can still replace messages in the pinned isolation', async t => {
+test('a supported Late-V1 migration can replace messages and create a checkpoint in the pinned isolation', async t => {
     const message = makeMessage('iso-a', null);
     message.TavernDB_ACU_IsolatedData['iso-a'] = {
         _acu_storage_mode: 'checkpoint', _acu_storage_version: 1, independentData: { sheet_test: {} },
@@ -353,7 +446,9 @@ test('a supported Late-V1 migration can still replace messages in the pinned iso
     t.after(ctx.restore);
     pinIsolation('iso-a');
     assert.equal(markLatestMessageShujukuRewritePending(0), true);
-    ctx.chat[0] = makeMessage('iso-a', initialFrame(0, 'row1', '极其认真'));
+    const migrated = makeFrame('checkpoint:migration');
+    appendFrameEntry(migrated, 0, 'row1', '极其认真', 'r1');
+    ctx.chat[0] = makeMessage('iso-a', migrated);
     ctx.callbacks[0]();
     await settle();
     assert.equal(ctx.calls.length, 1);
@@ -485,6 +580,45 @@ test('a failed row update keeps the rewrite armed for the next callback', async 
     } finally {
         ctx.restore();
     }
+});
+
+test('a retry skips successful native rows even when updateRow appends a matching manual_crud revision', async t => {
+    const frame = makeFrame('r1');
+    const message = makeMessage('iso', frame);
+    const rows = [['a', 'X1'], ['b', 'X2'], ['c', 'X3']];
+    const rule = { ...programRule, subRules: [{ ...programRule.subRules[0], targets: ['X'], replacements: ['XX'] }] };
+    const ctx = setup({
+        rows, message, rule,
+        updateRow({ rowIndex, data }, count, table) {
+            if (count === 2) return false;
+            const row = table.sheet1.content[rowIndex];
+            row[1] = data.content;
+            // skipNotify still persists a row_upsert.
+            appendFrameEntry(frame, 0, row[0], row[1], 'saved-' + count);
+            frame.logEntries.at(-1).source = 'manual_crud';
+            return true;
+        },
+    });
+    t.after(ctx.restore);
+    useHistoryContext('iso');
+    assert.equal(markLatestMessageShujukuRewritePending(0), true);
+    frame.logEntries.push(makeEntry(0, 'r1', 'r2', rows.map(row => makeRowUpsert('sheet1', row[0], row))));
+    frame.headRevision = 'r2';
+    ctx.callbacks[0]();
+    await settle();
+    assert.equal(findCheckEvent('partial').details.changedCount, 1);
+    assert.equal(frame.headRevision, 'saved-1');
+    ctx.callbacks[0]();
+    await settle();
+    assert.deepEqual(ctx.calls.map(call => call.rowIndex), [1, 2, 2, 3]);
+    assert.deepEqual(ctx.table.sheet1.content.slice(1), [['a', 'XX1'], ['b', 'XX2'], ['c', 'XX3']]);
+
+    assert.equal(markLatestMessageShujukuRewritePending(0), true);
+    ctx.table.sheet1.content[1][1] = 'X4';
+    appendFrameEntry(frame, 0, 'a', 'X4', 'new-fill');
+    ctx.callbacks[0]();
+    await settle();
+    assert.equal(ctx.table.sheet1.content[1][1], 'XX4');
 });
 
 for (const failure of ['throws', 'returns false']) {
