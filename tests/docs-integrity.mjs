@@ -6,17 +6,9 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const docsDir = path.join(root, 'docs');
-const requiredDocs = [
-    'README.md',
-    'architecture.md',
-    'development.md',
-    'testing.md',
-    'pitfalls.md',
-    'history.md',
-    'decisions.md',
-];
 const manualDocs = ['README.md', 'architecture.md', 'development.md', 'testing.md', 'pitfalls.md'];
 const recordDocs = ['history.md', 'decisions.md'];
+const requiredDocs = [...manualDocs, ...recordDocs];
 const testFiles = readdirSync(path.join(root, 'tests')).filter((name) => name.endsWith('.mjs')).sort();
 
 function read(relativePath) {
@@ -106,6 +98,7 @@ test('link checks include local HTML images and navigation but ignore examples a
 });
 
 test('documentation links resolve and do not leak local absolute paths', () => {
+    const anchorsByFile = new Map();
     const files = [
         'AGENTS.md',
         'README.md',
@@ -123,9 +116,11 @@ test('documentation links resolve and do not leak local absolute paths', () => {
                 assert.equal(existsSync(resolved), true, `${relativeFile} links to missing ${target}`);
             }
             if (fragment && (resolved.endsWith('.md') || resolved.endsWith('.markdown'))) {
-                const targetContent = targetPath ? readFileSync(resolved, 'utf8') : content;
+                if (!anchorsByFile.has(resolved)) {
+                    anchorsByFile.set(resolved, headingAnchors(targetPath ? readFileSync(resolved, 'utf8') : content));
+                }
                 assert.ok(
-                    headingAnchors(targetContent).has(decodeURIComponent(fragment)),
+                    anchorsByFile.get(resolved).has(decodeURIComponent(fragment)),
                     `${relativeFile} links to missing heading ${target}`,
                 );
             }
@@ -162,21 +157,43 @@ test('owner checks distinguish declarations and methods from imports and calls',
     assert.equal(declaresEntry('    build({ id } = {}) {', 'build'), true);
 });
 
-test('module ownership tables point to existing sources and declared entries', () => {
+// The first path is repo-relative. Bare filenames inherit the last directory in this cell.
+function filesInCell(cell) {
+    let directory = '.';
+    return Array.from(cell.matchAll(/`([^`]+\.(?:m?js|css))`/g), ([, file]) => {
+        if (file.includes('/')) directory = path.posix.dirname(file);
+        return path.posix.join(directory, path.posix.basename(file));
+    });
+}
+
+test('module ownership lists each source once and names declared entries', () => {
     const section = readDoc('architecture.md').split('## 模块所有权')[1].split('\n## ')[0];
     const rows = section.split('\n').filter((line) => line.startsWith('| `'));
-    assert.ok(rows.length, 'missing module ownership rows');
+    const owned = new Set();
     for (const row of rows) {
         const [paths, , entries] = tableCells(row);
-        const files = Array.from(paths.matchAll(/`([^`]+)`/g), ([, file]) => file);
-        const directory = path.dirname(files[0]);
-        const sources = files[0].endsWith('/*')
-            ? readdirSync(path.join(root, directory)).filter((name) => name.endsWith('.js'))
-            : files;
-        assert.ok(sources.length, `missing sources for ${paths}`);
-        const source = sources.map((file) => read(file.includes('/') ? file : path.join(directory, file))).join('\n');
+        const files = filesInCell(paths);
+        assert.ok(files.length, `missing sources for ${paths}`);
+        for (const file of files) {
+            assert.ok(!owned.has(file), `duplicate owner for ${file}`);
+            owned.add(file);
+        }
+        const source = files.map(read).join('\n');
         for (const [, name] of entries.matchAll(/`(\w+)`/g)) {
             assert.ok(declaresEntry(source, name), `${paths} missing declaration for ${name}`);
+        }
+    }
+    const sources = readdirSync(path.join(root, 'src'), { recursive: true })
+        .filter((name) => name.endsWith('.js'))
+        .map((name) => `src/${name.replaceAll('\\', '/')}`);
+    assert.deepEqual([...owned].sort(), ['index.js', ...sources].sort(), 'check module ownership against index.js and src/');
+});
+
+test('task navigation resolves file names in their documented directories', () => {
+    const navigation = readDoc('architecture.md').split('## 修改导航')[1].split('\n## ')[0];
+    for (const row of navigation.split('\n').filter((line) => line.startsWith('| '))) {
+        for (const file of filesInCell(tableCells(row)[1])) {
+            assert.ok(existsSync(path.join(root, file)), `missing navigation target ${file} in ${row}`);
         }
     }
 });

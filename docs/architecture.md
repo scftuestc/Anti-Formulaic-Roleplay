@@ -6,62 +6,43 @@
 
 ## 修改导航
 
-| 要改什么 | owner / 就近说明 | 相关契约与陷阱 | 必跑测试（均在 `tests/`） |
+| 要改什么 | 主要入口 | 相关契约与陷阱 | 必跑测试（均在 `tests/`） |
 |---|---|---|---|
-| 规则语法/替换 | `rules/engine.js`、`regex.js`、`model.js`、`events.js` | C-12～C-13，P-13、P-18 | `rules-input`、`util-primitives`、`diff-related-rules` |
-| 规则卡片、批量操作、编辑与搜索 | `rules/state.js`、`view.js`、`inspection.js`、`batch.js`、`editorView.js`、`replacementEditor.js`、`events.js`、`subruleEvents.js`、`search.js`、主页见 `styles/home.css`，编辑、搜索、转移与导入弹窗见 `styles/ruleEditor.css`，最近回复检查见 `aiRewrite/targets.js` | C-12、C-13、C-19，P-24 | `rules-editor`、`rules-batch`、`rules-search`、`rules-focus`、`rules-input`、`preset-save-state`、`diff-related-rules` |
-| 范围标签/正文保护 | `scope/model.js`、`scope/inspection.js`、`rules/engine.js`、`aiRewrite/matching.js`、`commentProtection.js`、`aiRewrite/planning.js`、`deepClean/aiPlanning.js`、`scope/events.js`、`scope/view.js`、`styles/clean.css`、`dom/protection.js`、`ui/personaProtection.js` | P-29、P-30、[缺测区](testing.md#已知缺测区) | `finalization`、`scope-tags`、`scope-inspection`、`rules-input`、`rewrite-targets`、`deep-clean-planning`、`composer-input`、`diff-button-live` |
-| 句子切分/AI 目标 | `text/sentences.js`、`text/replacements.js`、`aiRewrite/matching.js`、`aiRewrite/targetRanges.js` | C-05；P-14 | `text-sentences`、`util-primitives`、`manual-*`、`rewrite-targets`、`boundary-*` |
-| AI Prompt/响应协议 | `aiRewrite/planning.js`、`response.js`、`requestOptions.js`，默认全局提示词在 `settings/defaults.js`，默认规则集附加约束在 `presets/builtinPrompt.js` | C-14、C-26 | `request-options`、`boundary-writeback`、`privacy`、`ai-prompt`、`builtin-preset`、`deep-clean-planning`、`deep-clean-execution`、`deep-clean-projection`、`deep-clean-recovery` |
-| 宿主识别、生成与模型列表 | `integrations/luker.js`、`tavernHelper.js`、`aiRewrite/generation.js`、`isolatedRequest.js`、`nativeResponse.js`、`modelList.js`、`connectionTest.js` | [硬边界](#硬边界) 6，C-25、C-28，P-21、P-23 | `luker-host`、`ai-model-list`、`tavern-helper-boundary`、`streaming`、`ai-transport*`、`sillytavern-lifecycle` |
-| 供应商、请求参数与 API 预设 | `aiRewrite/providers.js`、`providerOptions.js`、`requestOptions.js`、`apiPresets.js`、`settingsEvents.js`、`connectionEvents.js`、`connectionView.js`、`apiPresetEvents.js`、`samplingPreview.js` | [供应商与请求参数](#供应商与请求参数)，C-19、C-25 | `request-*`、`ai-settings`、`ai-provider-controls`、`ai-model-list`、`ai-markup`、`ai-transport` |
-| 输入框按钮/旧脚本维护 | `aiRewrite/composerButton.js`、`diff/tracking.js`、`integrations/legacyMaintenance.js`、`src/events.js` | [硬边界](#硬边界) 9，P-23 | `composer-button`、`legacy-maintenance`、`event-bindings`、`tavern-helper-boundary`、`boot-guard` |
-| AI 回抄/边界 | `aiRewrite/boundary*.js`、`narrationCopies.js`、`adjacentContinuation.js` | C-05、C-14；P-14 | `boundary-dialogue`、`boundary-writeback`、`manual-boundary`、`narration-copies`、`adjacent-continuation` |
-| 流式视觉预览 | `host/streaming.js`、`host/generationLifecycle.js`、`rules/engine.js`、`dom/streaming.js` | C-03、C-28，P-01 | `streaming-final-text`、`sillytavern-lifecycle`、`finalization` |
-| AI 终稿/取消/写回保存 | `aiRewrite/runtime.js`、`targets.js`、`execution.js`、`finalization.js`、`task.js`、`apply.js`、`host/lifecycleEvents.js`、`host/messageEvents.js`、`chat/cleanse.js` | C-03～C-06、C-10、C-28，P-01～P-04、P-07、P-23 | `finalization*`、`streaming-final-text`、`incremental-save-count`、`streaming`、`ai-transport-cancellation`、`manual-*`、`sillytavern-lifecycle` |
-| 消息/Swipe | `chat/messageBranch.js`、`chat/display.js`、`host/lifecycleEvents.js`、`host/messageEvents.js` | C-01、C-05、C-09、C-21、C-22，P-03、P-06 | `message-branch`、`host-order`、`finalization`、`manual-*`、`display-notification-identity`、`diff-button-live`、`event-bindings` |
-| 消息栏透视按钮 | `diff/view.js`、`tracking.js`、`bottomEntryPlacement.js`、`dom/observer.js`、`dom/message.js`、`host/lifecycleEvents.js`、`host/messageEvents.js`、`styles/diff.css` | P-22、P-25、P-27 | `diff-button-live`、`display-notification-identity` |
-| 聊天保存 | `host/context.js`、`chat/persistence.js`、`host/lifecycleEvents.js` | C-08～C-10；P-05～P-08 | `persistence`、`incremental-save-count`、`host-order` |
-| Difference/撤回 | `diff/events.js`、`viewer.js`、`navigation.js`、`relatedView.js`、`messageMeta.js`、`state.js`、`sourceFilter.js`、`compare.js`、`sentenceBlocks.js`、`search.js`、`ui/searchInput.js`、`background.js`、`renderCache.js`、`relatedRules.js`、`retention.js` | C-02、C-07、C-10、C-29，P-07、P-15 | `diff-*`、`finalization`、`unchanged-targets`、`manual-*`、`incremental-save-count` |
-| 深度清理 | `deepClean/lifecycle.js`、`batches.js`、`aiProcessing.js`、`aiRequest.js`、`summary.js`，资源选择见 `selectionEvents.js`、`selection.js`、`view.js` 和 `ui/searchInput.js`，工作区样式见 `styles/deepClean.css`，其他入口见[模块所有权](#深度清理与-shujuku) | C-11、C-15～C-18、C-25、C-28，P-09～P-12、P-21、P-23、P-28 | `deep-clean-*`、`world-info-editor`、`streaming`、`ai-transport*`、`diagnostics-deep-clean` |
-| Shujuku | `shujuku/storageEvidence.js`、`realtime.js`、`columnVisibility.js`、`shujuku/deepClean/replay.js`、`logReplay.js`、`sheetIdentity.js`、`v1Replay.js`、`v1.js`，SQL 与迁移见[模块所有权](#深度清理与-shujuku) | C-16、C-24，P-10、P-17 | `deep-clean-v1-retry`、`shujuku-realtime*`、`shujuku-replay*` |
-| 启动/设置迁移 | 根目录 `index.js`、`host/bootGuard.js`、`extensionIdentity.js`、`settings/defaults.js`、`migration.js` | C-23、C-26、C-27，[兼容规则](development.md#设置与持久数据兼容) | `boot-guard`、`settings-cleanup`、`request-options`、`ai-prompt`、`builtin-preset`、`theme` |
-| 世界书编辑器写后同步 | 根目录 `index.js`、`host/worldInfoEditor.js`、`deepClean/apply/worldBook.js` | C-15、P-09，[硬边界](#硬边界) 1、7 | `world-info-editor`、`deep-clean-write-safety`、`deep-clean-write-lifecycle` |
-| 规则集与自动绑定 | `presets/application.js`、`model.js`、`bindings.js`、`state.js`、`builtin.js`、`view.js`、`events.js`、`draft.js`、`importExport.js`、`aiRewrite/promptEditor.js` | C-19、C-27，P-20 | `presets`、`builtin-preset`、`preset-*`、`event-bindings`、`ai-settings` |
-| 诊断/隐私 | `src/log.js`、`aiRewrite/logTime.js`、`debug.js`、`communicationMonitor.js`、`chat/cleanse.js`、`deepClean/diagnostics.js`、`diagnostics/runtimeLogView.js`、`diagnostics/view.js`、`logView.js`、`requestView.js`、`records.js`、`events.js`、`styles/diagnostics.css`、`diagnostics/clipboard.js`、`diagnostics/export.js` | [硬边界](#硬边界) 6、10 | `privacy`、`log-time`、`luker-host`、`diagnostics-*` |
+| 规则语法/替换 | `src/rules/engine.js`、`regex.js`、`model.js`、`events.js` | C-12～C-13，P-13、P-18 | `rules-input`、`util-primitives`、`diff-related-rules` |
+| 规则卡片、批量操作、编辑与搜索 | `src/rules/events.js`、`subruleEvents.js`、`search.js`，其余见[规则与文本](#规则与文本)。最近回复检查见 `src/aiRewrite/targets.js`。主页与弹窗见 `styles/home.css`、`ruleEditor.css` | C-12、C-13、C-19，P-24 | `rules-editor`、`rules-batch`、`rules-search`、`rules-focus`、`rules-input`、`preset-save-state`、`diff-related-rules` |
+| 范围标签/正文保护 | `src/scope/model.js`、`inspection.js`、`src/aiRewrite/matching.js`、`commentProtection.js`、`src/deepClean/aiPlanning.js`。输入与人设见 `src/dom/protection.js`、`src/ui/personaProtection.js`、`styles/clean.css` | P-29、P-30、[缺测区](testing.md#已知缺测区) | `finalization`、`scope-tags`、`scope-inspection`、`rules-input`、`rewrite-targets`、`deep-clean-planning`、`composer-input`、`diff-button-live` |
+| 句子切分/AI 目标 | `src/text/sentences.js`、`replacements.js`、`src/aiRewrite/matching.js`、`targetRanges.js` | C-05；P-14 | `text-sentences`、`util-primitives`、`manual-*`、`rewrite-targets`、`boundary-*` |
+| AI 提示词与响应协议 | `src/aiRewrite/planning.js`、`response.js`、`requestOptions.js`。全局默认值见 `src/settings/defaults.js`，规则集约束见 `src/presets/builtinPrompt.js` | C-14、C-26 | `request-options`、`boundary-writeback`、`privacy`、`ai-prompt`、`builtin-preset`、`deep-clean-planning`、`deep-clean-execution`、`deep-clean-projection`、`deep-clean-recovery` |
+| 宿主识别、生成与模型列表 | `src/integrations/luker.js`、`tavernHelper.js`、`src/aiRewrite/generation.js`、`isolatedRequest.js`、`modelList.js`、`connectionTest.js` | [硬边界](#硬边界) 6，C-25、C-28，P-21、P-23 | `luker-host`、`ai-model-list`、`tavern-helper-boundary`、`streaming`、`ai-transport*`、`sillytavern-lifecycle` |
+| 供应商、请求参数与 API 预设 | `src/aiRewrite/providers.js`、`providerOptions.js`、`requestOptions.js`、`apiPresets.js`。表单见 [AI 改写](#ai-改写)及 `styles/ai.css` | [供应商与请求参数](#供应商与请求参数)，C-19、C-25 | `request-*`、`ai-settings`、`ai-provider-controls`、`ai-model-list`、`ai-markup`、`ai-transport` |
+| 输入框按钮/旧脚本维护 | `src/aiRewrite/composerButton.js`、`src/diff/tracking.js`、`src/integrations/legacyMaintenance.js`、`src/events.js` | [硬边界](#硬边界) 9，P-23 | `composer-button`、`legacy-maintenance`、`event-bindings`、`tavern-helper-boundary`、`boot-guard` |
+| AI 回抄/边界 | `src/aiRewrite/boundaryDialogue.js`、`boundaryCompletion.js`、`boundaryRepair.js`、`narrationCopies.js`、`adjacentContinuation.js` | C-05、C-14；P-14 | `boundary-dialogue`、`boundary-writeback`、`manual-boundary`、`narration-copies`、`adjacent-continuation` |
+| 流式视觉预览 | `src/host/streaming.js`、`generationLifecycle.js`、`src/rules/engine.js`、`src/dom/streaming.js` | C-03、C-28，P-01 | `streaming-final-text`、`sillytavern-lifecycle`、`finalization` |
+| AI 终稿/取消/写回保存 | `src/aiRewrite/runtime.js`、`finalization.js`、`apply.js`、`src/host/messageEvents.js`、`src/chat/cleanse.js` | C-03～C-06、C-10、C-28，P-01～P-04、P-07、P-23 | `finalization*`、`streaming-final-text`、`incremental-save-count`、`streaming`、`ai-transport-cancellation`、`manual-*`、`sillytavern-lifecycle` |
+| 消息/Swipe | `src/chat/messageBranch.js`、`display.js`、`src/host/lifecycleEvents.js`、`messageEvents.js` | C-01、C-05、C-09、C-21、C-22，P-03、P-06 | `message-branch`、`host-order`、`finalization`、`manual-*`、`display-notification-identity`、`diff-button-live`、`event-bindings` |
+| 消息栏改写明细按钮 | `src/diff/view.js`、`tracking.js`、`bottomEntryPlacement.js`、`src/dom/observer.js`、`message.js`、`styles/diff.css` | P-22、P-25、P-27 | `diff-button-live`、`display-notification-identity` |
+| 聊天保存 | `src/host/context.js`、`lifecycleEvents.js`、`src/chat/persistence.js` | C-08～C-10；P-05～P-08 | `persistence`、`incremental-save-count`、`host-order` |
+| [改写明细与撤回](#5-改写明细与撤回) | `src/diff/events.js`、`viewer.js`、`messageMeta.js`、`retention.js`、`background.js`、`renderCache.js`、`relatedRules.js`、`src/ui/searchInput.js` | C-02、C-07、C-10、C-29，P-07、P-15 | `diff-*`、`finalization`、`unchanged-targets`、`manual-*`、`incremental-save-count` |
+| 深度清理 | `src/deepClean/lifecycle.js`、`selectionEvents.js`、`batches.js`、`src/deepClean/apply/index.js`、`styles/deepClean.css`。分阶段查[模块所有权](#深度清理与-shujuku) | C-11、C-15～C-18、C-25、C-28，P-09～P-12、P-21、P-23、P-28 | `deep-clean-*`、`world-info-editor`、`streaming`、`ai-transport*`、`diagnostics-deep-clean` |
+| Shujuku | `src/shujuku/storageEvidence.js`、`realtime.js`、`columnVisibility.js`、`src/shujuku/deepClean/replay.js`。回放、锁与迁移见[模块所有权](#深度清理与-shujuku) | C-16、C-24，P-10、P-17 | `deep-clean-v1-retry`、`shujuku-realtime*`、`shujuku-replay*` |
+| 启动/设置迁移 | `index.js`、`src/host/bootGuard.js`、`extensionIdentity.js`、`src/settings/defaults.js`、`migration.js` | C-23、C-26、C-27，[兼容规则](development.md#设置与持久数据兼容) | `boot-guard`、`settings-cleanup`、`request-options`、`ai-prompt`、`builtin-preset`、`theme` |
+| 世界书编辑器写后同步 | `index.js`、`src/host/worldInfoEditor.js`、`src/deepClean/apply/worldBook.js` | C-15、P-09，[硬边界](#硬边界) 1、7 | `world-info-editor`、`deep-clean-write-safety`、`deep-clean-write-lifecycle` |
+| 规则集与自动绑定 | `src/presets/application.js`、`bindings.js`、`state.js`、`draft.js`、`importExport.js`、`src/aiRewrite/promptEditor.js` | C-19、C-27，P-20 | `presets`、`builtin-preset`、`preset-*`、`event-bindings`、`ai-settings` |
+| 诊断/隐私 | `src/log.js`、`src/aiRewrite/debug.js`、`communicationMonitor.js`、`src/deepClean/diagnostics.js`。显示与导出见[本地诊断](#本地诊断)和 `styles/diagnostics.css` | [硬边界](#硬边界) 6、10 | `privacy`、`log-time`、`luker-host`、`diagnostics-*` |
 | 已删除功能防回归 | [产品边界](development.md#产品边界与隐私) | C-20，P-16 | `removed-features`、`luker-host` |
-| 共享工具 | `util/primitives.js`、`regex.js`、`ui/html.js` | [共享入口](#共享工具与-canonical-入口) | `util-primitives` |
-| UI 弹窗/字号/主题 | `ui/modal.js`、`inlineHelp.js`、`shell.js`、`tools.js`、`notifications.js`、`theme.js`、`fontScale.js`、样式入口 `style.css`，共享层级、复选框定位、控件和预设栏见 `styles/foundation.css` | C-23、P-26，P-19（仅相关事件时） | `ui-markup`、`ai-markup`、`ui-layers`、`ui-flows`、`event-bindings`、`ui-contrast`、`ui-motion`、`font-scale`、`theme-surfaces`、`theme`、`rules-focus` |
-| 界面导览 | `ui/tour.js`、`ui/tourContent.js`、`ui/shell.js`、深度清理动态视图 | C-23；P-19（仅相关事件时） | `guided-tour`、`ui-flows`、`ui-layers`、`theme` |
+| 共享工具 | `src/util/primitives.js`、`regex.js`、`src/ui/html.js` | [共享入口](#共享工具与-canonical-入口) | `util-primitives` |
+| UI 弹窗/字号/主题 | `style.css`、`styles/foundation.css`、`shell.css`、`tools.css`、`src/ui/modal.js`、`shell.js`、`theme.js`、`fontScale.js` | C-23、P-26，P-19（仅相关事件时） | `ui-markup`、`ai-markup`、`ui-layers`、`ui-flows`、`event-bindings`、`ui-contrast`、`ui-motion`、`font-scale`、`theme-surfaces`、`theme`、`rules-focus` |
+| 界面导览 | `src/ui/tour.js`、`tourContent.js`、`shell.js`、`styles/tour.css` | C-23；P-19（仅相关事件时） | `guided-tour`、`ui-flows`、`ui-layers`、`theme` |
 | 测试宿主与异步工具 | `tests/helpers/host.mjs`、`globals.mjs`、`async.mjs` | [隔离与等待](testing.md#新增测试规范) | `host-fixtures`，再跑受影响的用例 |
 | 开发文档 | [文档地图](README.md#文档地图) | [校验范围](README.md#校验) | `docs-integrity` |
 
-模块默认相对 `src/`，同格省略目录的文件沿用前一个目录。测试名对应 `tests/<名称>.mjs`，末尾 `*` 表示同前缀全部文件。按编号查[陷阱索引](pitfalls.md#陷阱索引)和[领域契约](#不可破坏的领域契约)。
+导航与[模块所有权](#模块所有权)的路径从仓库根目录起算，同格裸文件名沿用前一个目录。测试名对应 `tests/<名称>.mjs`，末尾 `*` 匹配同前缀全部文件。按编号查[陷阱索引](pitfalls.md#陷阱索引)与[领域契约](#不可破坏的领域契约)。
 
 ## 系统分层
 
-```text
-SillyTavern / Luker
-        │
-        ▼
-index.js（唯一直接导入宿主模块的组合根）
-        │
-        ├── host/appContext、host/context（宿主对象与身份读取）
-        ├── host/generationLifecycle（一次生成的事务身份）
-        ├── host/lifecycleEvents（宿主事件路由）
-        └── host/streaming（宿主流式 processor 补丁）
-                │
-    ┌───────────┼────────────┬──────────────┬───────────────┐
-    ▼           ▼            ▼              ▼               ▼
- rules/*     aiRewrite/*    chat/*         diff/*        deepClean/*
- 规则执行     AI 编排/传输   改写/写入/保存  阶段记录/透视   扫描/Review/写入
-    │           │            │              │               │
-    └───────────┴────────────┴──────────────┴───────────────┘
-                                   │
-                    presets / scope / shujuku / diagnostics / ui
-```
-
-核心分层意图：宿主适配 → 纯规则/文本 → AI 编排 → 消息与保存 → 差异展示 → 批量资源处理 → UI 投影。功能层不直接导入宿主模块。
+- `index.js` 负责注入宿主和启动。功能层经 `host/appContext` 与 `host/context` 读取宿主，生成会话、事件路由与流式预览由 `host/` 管理。
+- `rules/`、`scope/`、`text/` 提供规则、范围与文本处理。`aiRewrite/` 编排请求，`chat/` 提交消息并调度保存，`diff/` 记录阶段、比较与撤回。
+- `deepClean/` 独立管理批量扫描、审核与写入，Shujuku 存档由 `shujuku/` 解释。资源写入和诊断隐私见[硬边界](#硬边界)。
 
 ## 模块所有权
 
@@ -154,10 +135,9 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/aiRewrite/response.js` | 严格 JSON 响应协议；识别宿主 `[API 错误]` 文本，不把错误当改写结果 | `parseAiResponse`、`validateAiRewriteResponse` |
 | `src/aiRewrite/finalization.js` | 终稿归属、延迟提交、失败与取消时的 Program 回退。需要新请求时交回调度层 | `resolveAiRewriteFinalCleanse`、`finishAiRewriteRequest`、`failAiRewriteRequest` |
 | `src/aiRewrite/apply.js` | 合成 AI/fallback 文本、重跑 Program、保留手写尾部、边界修剪、元数据与消息原子提交 | `applyAcceptedRewrites`、`applyProgramFallbackRewrites` |
-| `src/aiRewrite/boundaryDialogue.js`、`boundaryCompletion.js`、`narrationCopies.js`、`adjacentContinuation.js`、`boundaryRepair.js` | 回抄边界防护、锚定补全、二次纠正请求 | 各模块 `trim*` / `repair*` 入口 |
+| `src/aiRewrite/boundaryDialogue.js`、`boundaryCompletion.js`、`narrationCopies.js`、`adjacentContinuation.js`、`boundaryRepair.js` | 回抄边界防护、锚定补全、二次纠正请求 | `trimCopiedBoundaryDialogue`、`trimAnchoredCompletion`、`trimAddedNarrationCopies`、`trimAdjacentContinuation`、`repairBoundaryCopies` |
 | `src/aiRewrite/composerButton.js` | 两宿主共用原生按钮。`send_form` 出现后观察表单子树及各级祖先的直接子节点，兼容整个输入区重建。点击时用 `isRewriteEligibleMessage` 选择最近的助手回复，按标志和角色跳过用户和系统消息 | `syncComposerButton`、`updateComposerButtonSetting`、`requestLatestMessageRewrite` |
 | `src/aiRewrite/debug.js`、`communicationMonitor.js` | 最近 60 条日志与 160 条关键事件按时间和同毫秒序号去重，旧记录用时间、阶段和详情。可分享事件的阶段和来源使用独立允许列表。清除时作废待写日志，删除失败须报告并清空页面缓存。两类 AI 通信各留最近 10 条，按来源清除时拒绝迟到记录，不取消改写（硬边界 10） | `recordAiRewriteDebug`、`clearAiRewriteDebugLog`、`formatAiCommunicationRecords`、`getAiCommunicationExportRecords` |
-| `src/diagnostics/runtimeLogView.js` | 运行日志按任务展示，组内最新在前。保存事件独立显示，无法归属的事件不推断楼层。筛选只改变可见步骤，复制和导出的范围与顺序不变 | `groupDebugDisplayEvents`、`formatDebugDisplayEvents`、`renderRuntimeEvents`、`refreshMountedDebugDisplay` |
 | `src/aiRewrite/logTime.js` | 按设备时区展示时间，保留原始时间戳 | `formatLocalLogTime` |
 
 ### 聊天、差异与保存
@@ -177,7 +157,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/diff/sentenceBlocks.js` | 仅用于显示的逐句/段落切块与引号边界，不改变 AI 目标句语义 | `splitDisplayIntoSentenceUnits`、`splitDisplayIntoParagraphUnits` |
 | `src/diff/search.js` | 正文搜索、命中时还原 UTF-16 偏移。每次查询复用同一个 Range，逆序标记后按正文顺序导航 | `findSearchHitMarks`、`clearSearchMarks`、`clearSearchState` |
 | `src/diff/sourceFilter.js` | 按传入的来源集合归一程序、AI 和手改，`null` 表示未筛选，空数组表示不显示任何来源。查看器与后台比较共享判断 | `getVisibleDiffSections`、`isDiffSectionVisible`、`sameVisibleSections` |
-| `src/diff/background.js`、`worker.js` | Difference 文档渲染和深度清理审核共用的 Worker 调度与取消 | `renderDiffDocumentInBackground`、`compareTextPairsInBackground` |
+| `src/diff/background.js`、`worker.js` | 改写明细渲染和深度清理审核共用的 Worker 调度与取消 | `renderDiffDocumentInBackground`、`compareTextPairsInBackground` |
 | `src/diff/renderCache.js` | 按消息弱引用缓存有限份渲染结果（C-29） | `getCachedDiffRender`、`setCachedDiffRender`、`clearDiffRenderCache` |
 | `src/diff/relatedRules.js` | 根据选区和上下文查找相关规则 | `findRelatedRulesForDiffChange` |
 | `src/diff/tracking.js`、`retention.js` | 区分按钮窗口与裁剪范围。最新非用户消息为空或 `...` 时隐藏入口，不挤占前一条名额，保留该楼已有分支。调小前预览与实际裁剪共用同一窗口和分支筛选，确认后核对聊天和目标（P-15）。按 `is_user !== true` 追踪，AI 回退和 Shujuku 共用最新消息判定 | `isTrackableDiffMessage`、`isLatestTrackableDiffMessage`、`getLatestNonUserMessageIndices`、`getRetainedDiffIndices`、`shouldShowDiffEntry`、`previewDiffRetention`、`maintainDiffRetention` |
@@ -228,7 +208,9 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/shujuku/deepClean/nativeSwipe.js` | 深度清理的原生 Swipe 绑定和多候选归档校验、更新 | `planSwipeBodyChanges`、`prepareSwipeFrameChange` |
 | `src/shujuku/storageEvidence.js` | V1/V2/top-level legacy 证据分类、零层历史保护范围、追平状态与宿主指纹 | `hasShujukuV1TableEvidence`、`hasShujukuV2TableEvidence`、`protectedShujukuPrefix`、`hasPendingShujukuCatchUp`、`shujukuFingerprint` |
 
-### 预设、UI、诊断与其他
+<a name="预设ui诊断与其他"></a>
+
+### 预设与界面
 
 | 路径 | 职责 | 关键入口 |
 |---|---|---|
@@ -253,9 +235,18 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/ui/inlineHelp.js` | 规则配置、AI 配置、改写配置、设置和深度清理共用的行内问号。静态插槽和动态标题复用同一按钮，样式由 `styles/foundation.css` 提供，弹窗负责 Esc 和 Luker 返回优先级 | `renderInlineHelpButton`、`bindInlineHelp`、`bindInlineHelpSlots`、`dismissInlineHelp` |
 | `src/ui/tools.js` | 设置页绑定与保留数量说明、AI 配置和 Shujuku 接口就绪提示、旧版维护可见性。仅投影视图，不请求模型、探查脚本或读写数据库 | `bindToolsHelp`、`refreshToolsAvailability` |
 | `src/ui/personaProtection.js` | 同步宿主人设抽屉与插件内的人设保护开关 | `syncPersonaDescriptionProtectionControl` |
-| `src/diagnostics/deepCleanView.js` | 深度清理记录按结束时间倒序展示，分列 AI 处理和保存回执，由 `view.js` 将安全 JSON 按钮绑定到卡片对应的脱敏记录 | `deepCleanPanel` |
-| `src/diagnostics/*` | 本地诊断、复制和导出。三个面板不挂载行内问号，保留上限和导出范围就地展示，结果说明随对应记录展开。`records.js` 按记录复用展开行，正文和技术详情按需填入纯文本。`logView.js` 分组筛选，`requestView.js` 区分收到回复和校验结果，`advice.js` 共用异常建议。分区确认清除。复制和下载由宿主注入，非 Luker 缺复制时回退助手。本地版本缺失时省略 | `bindDiagnosticsEvents`、`renderDiagnostics`、`renderDiagnosticList`、`copyDiagnosticText`、`downloadDiagnosticReport` |
 | `src/util/primitives.js`、`regex.js` | 纯共享工具 | `isRecord`、`cloneJson`、`stableStringify`、`createId`、`upperBoundByEnd`、`escapeRegExp` |
+
+### 本地诊断
+
+| 路径 | 职责 | 关键入口 |
+|---|---|---|
+| `src/diagnostics/events.js`、`view.js` | 绑定面板、分区确认清除，将安全 JSON 按钮关联到对应脱敏记录 | `bindDiagnosticsEvents`、`renderDiagnostics`、`showDeepCleanDiagnosticJson` |
+| `src/diagnostics/runtimeLog.js`、`runtimeLogView.js`、`logView.js` | 转发日志接口，存储仍在 `aiRewrite/debug.js`。按任务分组，组内最新在前，保存事件单列，不推断楼层。筛选不改变复制和导出顺序 | `groupDebugDisplayEvents`、`formatDebugDisplayEvents`、`renderRuntimeEvents`、`refreshMountedDebugDisplay`、`renderLogGroups` |
+| `src/diagnostics/deepCleanView.js` | 按结束时间倒序，分列 AI 处理与保存回执 | `deepCleanPanel` |
+| `src/diagnostics/records.js`、`requestView.js` | 复用展开行，按需填入纯文本，区分收到回复与校验结果 | `renderDiagnosticList`、`describeRequest` |
+| `src/diagnostics/fields.js`、`advice.js` | 校验共享字段，按已知原因给出建议 | `projectAiRequestDiagnostics`、`aiAdvice`、`requestAdvice` |
+| `src/diagnostics/clipboard.js`、`export.js` | 宿主复制与下载，非 Luker 缺复制时回退助手，版本缺失时省略。导出范围见[硬边界](#硬边界) 10 | `copyDiagnosticText`、`downloadDiagnosticReport` |
 
 ## 硬边界
 
@@ -343,11 +334,13 @@ index.js（唯一直接导入宿主模块的组合根）
 
 ### 4. 手动 AI 改写
 
-输入框按钮或 Difference 弹窗 → `requestManualAiRewriteForMessage` → 根据保留阶段和当前正文决定使用原文还是 `rebaseFromCurrentText` → 请求/解析/边界防护 → `applyRewritePlan` 原子提交。
+输入框按钮或 「改写明细」弹窗 → `requestManualAiRewriteForMessage` → 根据保留阶段和当前正文决定使用原文还是 `rebaseFromCurrentText` → 请求/解析/边界防护 → `applyRewritePlan` 原子提交。
 
 用户编辑后的手动改写必须保留编辑后的正文事实和宿主追加尾部，不能把旧 `originalMes` 直接写回。
 
-### 5. Difference、撤回与保留
+<a name="5-difference撤回与保留"></a>
+
+### 5. 改写明细与撤回
 
 - **比较输入**　分支记录 `originalMes → aiMes → programMes`，无 AI 时跳过中间阶段。手改由 `programMes` 与当前正文派生，不推测相关规则。先按来源选阶段对，未筛选时全部可见，取消所有来源显示空态且不启动比较。新消息重置筛选。
 - **渲染**　逐句、片段、全文只改变显示。重复选中当前模式不比较。缓存未命中时按请求创建 Worker，完成、失败或取消即终止。返回后重建输入，按 C-29 复核。深度清理审核复用 Worker 调度获取差异操作。
