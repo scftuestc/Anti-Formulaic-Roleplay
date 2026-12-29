@@ -15,41 +15,41 @@ function subruleToggleTitle(enabled) {
     return enabled ? '停用此条规则' : '启用此条规则';
 }
 
-export function applySubruleEnabledStateToDom(toggle) {
+export function applySubRuleEnabledStateToDom(toggle) {
     toggle.closest('.blai-subrule-card').classList.toggle('blai-is-disabled', !toggle.checked);
     toggle.closest('label').title = subruleToggleTitle(toggle.checked);
 }
 
-export function renderSubrulesToModal() {
+export function renderSubRulesToModal() {
     const container = $('#blai-edit-subrules-container');
     if (!container.length) return;
-    if (rulesUiState.currentEditingSubrules.length === 0) {
+    if (rulesUiState.currentEditingSubRules.length === 0) {
         container.html('<div class="blai-subrule-empty">组内暂无规则，请点击下方“添加规则”</div>');
         return;
     }
 
-    const html = rulesUiState.currentEditingSubrules.map((sub, i) => {
+    const html = rulesUiState.currentEditingSubRules.map((sub, i) => {
         const mode = sub.mode || 'text';
         const remark = String(sub.remark || '').trim();
         const subEnabled = sub.enabled !== false;
         const checkedAttr = subEnabled ? 'checked' : '';
         const moveUpDisabled = i === 0 ? 'disabled' : '';
-        const moveDownDisabled = i === rulesUiState.currentEditingSubrules.length - 1 ? 'disabled' : '';
+        const moveDownDisabled = i === rulesUiState.currentEditingSubRules.length - 1 ? 'disabled' : '';
 
         const badgeText = getRulePreviewTagText(mode);
         const badgeHTML = `<span class="blai-mapping-badge blai-mode-${mode}">${badgeText}</span>`;
 
-        const tPreview = getRuleSourcePreviewText(sub);
-        const rPreview = getRuleReplacementPreviewText(sub);
+        const targetPreview = getRuleSourcePreviewText(sub);
+        const replacementPreview = getRuleReplacementPreviewText(sub);
         const rewriteBadge = getRewriteMode(sub) === 'ai'
             ? '<span class="blai-mapping-badge blai-mode-ai">AI 改写</span>'
             : '';
 
-        let remarkHTML = '';
+        let remarkHtml = '';
         if (remark) {
-            remarkHTML = `
-                <div class="blai-subrule-remark" style="margin-top: 8px; padding-top: 10px; border-top: 1px dotted color-mix(in srgb, var(--text-main) 35%, color-mix(in srgb, var(--bg-base) 12%, transparent)); font-size: calc(12px * var(--blai-ui-font-scale, 1)); color: var(--text-secondary); font-style: italic;">
-                    <i class="fas fa-info-circle" style="margin-right: 4px;"></i>${safeHtml(remark)}
+            remarkHtml = `
+                <div class="blai-subrule-remark">
+                    <i class="fas fa-info-circle"></i>${safeHtml(remark)}
                 </div>
             `;
         }
@@ -74,11 +74,11 @@ export function renderSubrulesToModal() {
                     </div>
                 </div>
                 <div class="blai-subrule-preview">
-                    <span class="blai-subrule-preview-source">${tPreview}</span>
-                    <i class="fas fa-arrow-right" style="color: var(--text-secondary); font-size: calc(12px * var(--blai-ui-font-scale, 1)); margin: 0 6px;"></i>
-                    <span class="blai-subrule-preview-replacement">${rPreview}</span>
+                    <span class="blai-subrule-preview-source">${targetPreview}</span>
+                    <i class="fas fa-arrow-right"></i>
+                    <span class="blai-subrule-preview-replacement">${replacementPreview}</span>
                 </div>
-                ${remarkHTML}
+                ${remarkHtml}
             </div>
         `;
     }).join('');
@@ -87,7 +87,7 @@ export function renderSubrulesToModal() {
 }
 
 export function groupSnapshot() {
-    return JSON.stringify([$('#blai-edit-name').val(), rulesUiState.currentEditingSubrules]);
+    return JSON.stringify([$('#blai-edit-name').val(), rulesUiState.currentEditingSubRules]);
 }
 
 export function ruleSnapshot() {
@@ -147,29 +147,29 @@ export async function closeSingleRuleModal() {
 }
 
 export function openSingleRuleModal(index, options = {}) {
-    rulesUiState.currentSubruleEditIndex = index;
+    rulesUiState.currentSubRuleEditIndex = index;
     let mode = 'simple';
-    let tStr = '';
+    let targetText = '';
     let replacements = [];
-    let remark = '';
+    let remarkText = '';
     let rewriteMode = 'program';
     let aiPromptTemplate = '';
 
-    if (index >= 0 && rulesUiState.currentEditingSubrules[index]) {
-        const sub = rulesUiState.currentEditingSubrules[index];
+    if (index >= 0 && rulesUiState.currentEditingSubRules[index]) {
+        const sub = rulesUiState.currentEditingSubRules[index];
         mode = sub.mode || 'simple';
-        tStr = (sub.targets || []).join(mode === 'text' ? ', ' : '\n');
+        targetText = (sub.targets || []).join(mode === 'text' ? ', ' : '\n');
         replacements = Array.isArray(sub.replacements) ? sub.replacements : [];
-        remark = sub.remark || '';
+        remarkText = sub.remark || '';
         rewriteMode = getRewriteMode(sub);
         aiPromptTemplate = String(sub.aiPromptTemplate || '');
     }
 
     $('#blai-modal-sub-mode').val(mode).data('current-mode', mode);
     $('#blai-modal-sub-rewrite-mode').val(rewriteMode);
-    $('#blai-modal-sub-target').val(tStr);
+    $('#blai-modal-sub-target').val(targetText);
     setSingleRuleReplacementEditor(mode, replacements);
-    $('#blai-modal-sub-remark').val(remark);
+    $('#blai-modal-sub-remark').val(remarkText);
     $('#blai-modal-sub-ai-prompt').val(aiPromptTemplate);
 
     $('#blai-modal-sub-mode').trigger('change');
@@ -221,19 +221,19 @@ export function openEditModal(index = -1, returnMode = '') {
     if (index === -1) {
         $('#blai-edit-modal-title').html('<i class="fas fa-folder-plus"></i> 新建规则组');
         $('#blai-edit-name').val('');
-        rulesUiState.currentEditingSubrules = [{ targets: [], replacements: [], mode: 'simple', enabled: true }];
+        rulesUiState.currentEditingSubRules = [{ targets: [], replacements: [], mode: 'simple', enabled: true }];
     } else {
         const rule = settings.rules[index];
         $('#blai-edit-modal-title').html('<i class="fas fa-pen"></i> 编辑规则组');
         $('#blai-edit-name').val(rule.name || '');
-        rulesUiState.currentEditingSubrules = cloneJson(rule.subRules || []);
-        rulesUiState.currentEditingSubrules.forEach((sub) => {
+        rulesUiState.currentEditingSubRules = cloneJson(rule.subRules || []);
+        rulesUiState.currentEditingSubRules.forEach((sub) => {
             if (sub.enabled === undefined) sub.enabled = true;
             delete sub.isEditing;
         });
     }
 
-    renderSubrulesToModal();
+    renderSubRulesToModal();
     rulesUiState.initialGroup = groupSnapshot();
     openModal(modal, { focusSelector: '#blai-edit-name', guardClose: true, onRequestClose: closeEditModal });
 }

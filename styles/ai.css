@@ -157,12 +157,14 @@ body #toast-container > .blai-ai-rewrite-toast.blai-ai-rewrite-progress-toast > 
     overflow: hidden !important;
 }
 
-@media (max-width: 600px) {#blai-ai-prompt-modal > .blai-ai-prompt-modal-card {
-    width: 100% !important;
-    max-width: 420px !important;
-    max-height: calc(100dvh - 40px) !important;
-    border-radius: 16px !important;
-}}
+@media (max-width: 600px) {
+    #blai-ai-prompt-modal > .blai-ai-prompt-modal-card {
+        width: 100% !important;
+        max-width: 420px !important;
+        max-height: calc(100dvh - 40px) !important;
+        border-radius: 16px !important;
+    }
+}
 
 #blai-ai-prompt-modal .blai-ai-prompt-modal-head {
     min-width: 0 !important;
@@ -751,22 +753,26 @@ body #toast-container > .blai-ai-rewrite-toast.blai-ai-rewrite-progress-toast > 
     line-height: 1.45 !important;
 }
 
-@media (max-width: 600px) {#blai-purifier-popup.blai-app-shell .blai-ai-helper-row {
-    display: grid !important;
-    justify-content: stretch !important;
-}}
+@media (max-width: 600px) {
+    #blai-purifier-popup.blai-app-shell .blai-ai-helper-row {
+        display: grid !important;
+        justify-content: stretch !important;
+    }
+}
 
-@media (min-width: 601px) {#blai-ai-prompt-modal {
-    padding: clamp(24px, 4vw, 44px) !important;
-    align-items: center !important;
-    justify-content: center !important;
-}}
+@media (min-width: 601px) {
+    #blai-ai-prompt-modal {
+        padding: clamp(24px, 4vw, 44px) !important;
+        align-items: center !important;
+        justify-content: center !important;
+    }
 
-@media (min-width: 601px) {#blai-ai-prompt-modal .blai-ai-prompt-modal-card {
-    width: min(760px, 100%) !important;
-    height: min(560px, calc(100dvh - clamp(48px, 8vw, 88px))) !important;
-    max-width: 760px !important;
-    max-height: calc(100dvh - clamp(48px, 8vw, 88px)) !important;
-    padding: 18px !important;
-    border-radius: 14px !important;
-}}
+    #blai-ai-prompt-modal .blai-ai-prompt-modal-card {
+        width: min(760px, 100%) !important;
+        height: min(560px, calc(100dvh - clamp(48px, 8vw, 88px))) !important;
+        max-width: 760px !important;
+        max-height: calc(100dvh - clamp(48px, 8vw, 88px)) !important;
+        padding: 18px !important;
+        border-radius: 14px !important;
+    }
+}

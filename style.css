@@ -2,8 +2,10 @@
 @import url('./styles/shell.css');
 @import url('./styles/tour.css');
 @import url('./styles/home.css');
+@import url('./styles/ruleEditor.css');
 @import url('./styles/diff.css');
 @import url('./styles/clean.css');
+@import url('./styles/deepClean.css');
 @import url('./styles/tools.css');
 @import url('./styles/diagnostics.css');
 @import url('./styles/ai.css');

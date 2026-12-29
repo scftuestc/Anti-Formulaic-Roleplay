@@ -84,14 +84,14 @@ test('ruleset save state follows both rule and preset-owned AI snapshot changes'
     const { settings, nodes } = makeProjectionFixture();
     const saveButton = nodes.get('#blai-preset-save');
     const saveState = nodes.get('#blai-preset-save-state');
-    assert.equal(typeof presetView.syncPresetSaveStateUI, 'function');
+    assert.equal(typeof presetView.syncPresetSaveStateUi, 'function');
 
-    presetView.syncPresetSaveStateUI();
+    presetView.syncPresetSaveStateUi();
     assert.equal(saveState.text, '与规则集一致');
     assert.equal(saveButton.attrs['aria-label'], '更新规则集');
 
     settings.rules[0].name = 'Dirty rule';
-    presetView.syncPresetSaveStateUI();
+    presetView.syncPresetSaveStateUi();
     assert.equal(saveState.text, '规则集有修改');
     assert.equal(saveState.attrs.role, 'status');
     assert.match(saveButton.attrs['aria-label'], /未保存/u);
@@ -99,14 +99,14 @@ test('ruleset save state follows both rule and preset-owned AI snapshot changes'
 
     settings.rules = structuredClone(settings.presets.Active.rules);
     settings.aiRewrite.temperature = 0.9;
-    presetView.syncPresetSaveStateUI();
+    presetView.syncPresetSaveStateUi();
     assert.equal(saveState.text, '与规则集一致');
     settings.aiRewrite.promptTemplate = 'New prompt';
-    presetView.syncPresetSaveStateUI();
+    presetView.syncPresetSaveStateUi();
     assert.equal(saveState.text, '规则集有修改', 'preset-owned AI edits must remain visible');
 
     settings.presets.Active = buildPresetEntry(settings.rules, settings.aiRewrite);
-    presetView.syncPresetSaveStateUI();
+    presetView.syncPresetSaveStateUi();
     assert.equal(saveState.text, '与规则集一致');
     assert.equal(saveButton.attrs['aria-label'], '更新规则集');
 });
@@ -119,22 +119,22 @@ test('AI edits reuse the rule comparison without weakening the check before a sw
         const name = rule.name;
         Object.defineProperty(rule, 'name', { get() { reads++; return name; } });
     }
-    presetView.syncPresetSaveStateUI();
+    presetView.syncPresetSaveStateUi();
     assert.ok(reads > 0);
     reads = 0;
     for (const prompt of ['new', 'other', 'First prompt']) {
         settings.aiRewrite.promptTemplate = prompt;
-        presetView.syncPresetSaveStateUI({ aiOnly: true });
+        presetView.syncPresetSaveStateUi({ aiOnly: true });
         assert.equal(state.text, prompt === 'First prompt' ? '与规则集一致' : '规则集有修改');
     }
     assert.equal(reads, 0);
     settings.rules[0].enabled = false;
     assert.equal(hasActivePresetUnsavedChanges(), true);
     markRulesDataDirty();
-    presetView.syncPresetSaveStateUI({ aiOnly: true });
+    presetView.syncPresetSaveStateUi({ aiOnly: true });
     assert.equal(state.text, '规则集有修改');
     settings.presets.Active = buildPresetEntry(settings.rules, settings.aiRewrite);
-    presetView.syncPresetSaveStateUI({ aiOnly: true });
+    presetView.syncPresetSaveStateUi({ aiOnly: true });
     assert.equal(state.text, '与规则集一致');
 });
 
@@ -283,7 +283,7 @@ function installBindingActions(t, active) {
         'chat-context', 'chat-action', 'chat-count', 'character-count', 'character-status', 'chat-status']) {
         register('#blai-tools-' + id);
     }
-    presetView.updateToolbarUI();
+    presetView.updateToolbarUi();
     const toggle = action => trigger('#blai-bind-current-' + action);
     return { settings, nodes, toggle, trigger };
 }
@@ -321,7 +321,7 @@ test('native binding controls reflect default changes and disable unavailable ac
     assert.equal(button.attrs['aria-pressed'], 'false');
     assert.equal(nodes.get('#blai-tools-default-action').text, '设为默认');
     settings.activePreset = '';
-    presetView.refreshCharacterBindingUI();
+    presetView.refreshCharacterBindingUi();
     assert.equal(nodes.get('#blai-tools-active-preset').text, '临时规则');
     for (const id of ['#blai-default-toggle', '#blai-bind-current-character', '#blai-bind-current-chat-preset']) {
         assert.equal(nodes.get(id).props.disabled, true);
@@ -334,7 +334,7 @@ test('binding rows distinguish an existing assignment from the active ruleset an
     const { settings, nodes, toggle } = installBindingActions(t, 'Active');
     const text = id => nodes.get('#blai-tools-' + id).text;
     settings.defaultPreset = 'Other';
-    presetView.refreshCharacterBindingUI();
+    presetView.refreshCharacterBindingUi();
     assert.equal(text('active-preset'), 'Active');
     assert.match(text('global-preset'), /Other/u);
     assert.equal(text('default-action'), '设为默认');
@@ -356,7 +356,7 @@ test('binding rows distinguish an existing assignment from the active ruleset an
     assert.equal(text('character-status'), '未绑定');
     assert.equal(text('chat-action'), '解除绑定');
     document.querySelector('#settings_preset_openai').selectedIndex = -1;
-    presetView.refreshCharacterBindingUI();
+    presetView.refreshCharacterBindingUi();
     assert.equal(nodes.get('#blai-bind-current-chat-preset').props.disabled, true);
     assert.match(text('chat-context'), /未选择|未检测到/u);
     assert.equal(text('chat-status'), '');
@@ -485,7 +485,7 @@ test('local recommendations back up saved and draft content without replacing a 
     settings.aiRewrite.promptTemplate = 'draft prompt';
     settings.aiRewrite.temperature = 0.85;
     settings.defaultPreset = 'Other';
-    presetView.syncPresetSaveStateUI();
+    presetView.syncPresetSaveStateUi();
     assert.equal(nodes.get('#blai-builtin-update').props.hidden, false);
     assert.match(nodes.get('#blai-builtin-summary').text, /推荐.*v2/u);
     const pending = trigger('#blai-builtin-backup-update');
@@ -520,7 +520,7 @@ for (const reason of ['cancel', 'switch', 'edited', 'saved', 'confirmed']) {
             assert.deepEqual(Object.keys(settings.presets), Object.keys(before.presets));
         } else assert.deepEqual(settings, before);
         settings.activePreset = 'Active';
-        presetView.syncPresetSaveStateUI();
+        presetView.syncPresetSaveStateUi();
         assert.equal(nodes.get('#blai-builtin-update').props.hidden, true);
     });
 }
@@ -529,7 +529,7 @@ test('manual save stores the current snapshot and clears the visible dirty state
     const { settings, nodes } = makeProjectionFixture();
     settings.rules[0].name = 'Manual save';
     settings.aiRewrite.promptTemplate = 'Edited prompt';
-    presetView.syncPresetSaveStateUI();
+    presetView.syncPresetSaveStateUi();
     assert.equal(nodes.get('#blai-preset-save-state').text, '规则集有修改');
 
     const click = installPresetActions(t);
@@ -589,7 +589,7 @@ test('creating an empty ruleset saves pending AI changes only after confirmation
 test('cancelling creation keeps pending rule edits and the saved snapshot unchanged', async (t) => {
     const { settings, nodes } = makeProjectionFixture();
     settings.rules[0].name = 'Dirty';
-    presetView.syncPresetSaveStateUI();
+    presetView.syncPresetSaveStateUi();
     const before = structuredClone(settings);
     const click = installPresetActions(t, 'New');
     const pending = click('#blai-preset-new');
@@ -618,7 +618,7 @@ test('temporary rules do not claim that a named ruleset is dirty', () => {
     const { settings, nodes } = makeProjectionFixture();
     settings.activePreset = '';
     settings.rules.push({ name: 'Temporary rule', subRules: [] });
-    presetView.syncPresetSaveStateUI();
+    presetView.syncPresetSaveStateUi();
     assert.equal(nodes.get('#blai-preset-save-state').text, '未关联规则集');
     assert.match(nodes.get('#blai-preset-save').attrs['aria-label'], /另存/u);
 });

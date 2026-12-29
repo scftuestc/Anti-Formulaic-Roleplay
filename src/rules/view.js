@@ -3,7 +3,7 @@ import { extensionName } from '../settings/defaults.js';
 import { getAppContext } from '../host/appContext.js';
 import { rulesUiState, markRulesUiDirty } from './state.js';
 import { countEnabledAiSubRules, isRuleActivationWarningEnabled, ruleRisk } from './model.js';
-import { syncPresetSaveStateUI } from '../presets/view.js';
+import { syncPresetSaveStateUi } from '../presets/view.js';
 import { safeHtml } from '../ui/html.js';
 
 export function formatReplacementCandidatePreview(value) {
@@ -143,7 +143,7 @@ export function focusLatestRuleCard() {
     }, 1600);
 }
 
-function syncRuleSummaryUI() {
+function syncRuleSummaryUi() {
     const rules = getAppContext().extension_settings[extensionName]?.rules || [];
     $('#blai-rule-group-count').text(String(rules.length));
     $('#blai-ai-rule-count').text(String(countEnabledAiSubRules(rules)));
@@ -165,7 +165,7 @@ function syncRuleSummaryUI() {
     $('#blai-show-risk-rules').prop('hidden', !deleting.length && !high);
     $('#blai-rule-risks').prop('hidden', !risks.length);
     $('#blai-no-ai-rules').prop('hidden', enabled.length !== program.length);
-    syncPresetSaveStateUI();
+    syncPresetSaveStateUi();
     return rules;
 }
 
@@ -184,7 +184,7 @@ export function applyRuleEnabledStateToDom(indexes, enabled) {
         if (body && group) body.innerHTML = renderRulePreviews(group.subRules, index,
             card.querySelector('.blai-home-card-count')?.getAttribute('aria-expanded') === 'true', enabled);
     });
-    syncRuleSummaryUI();
+    syncRuleSummaryUi();
 }
 
 function groupState(group) {
@@ -244,7 +244,7 @@ export function toggleRulePreview(button) {
     $('#blai-rule-preview-' + index).html(renderRulePreviews(subRules, index, expanded, group.enabled !== false));
 }
 
-export function syncBatchSelectionUI(count) {
+export function syncBatchSelectionUi(count) {
     $('#blai-batch-count').text(`已选 ${count} 组`);
     $('#blai-btn-batch-transfer').prop('disabled', count === 0);
     $('#blai-btn-batch-enable').prop('disabled', count === 0);
@@ -252,8 +252,8 @@ export function syncBatchSelectionUI(count) {
     $('#blai-btn-batch-delete').prop('disabled', count === 0);
 }
 
-export function renderTags() {
-    const rules = syncRuleSummaryUI();
+export function renderRuleGrid() {
+    const rules = syncRuleSummaryUi();
     const container = $('#blai-home-rule-grid');
     if (!container.length) return;
     if (!rulesUiState.rulesUiDirty && container.children().length > 0) return;
@@ -309,6 +309,6 @@ export function renderTags() {
 
     container.html(html || '<div class="blai-home-empty-state"><i class="fas fa-folder-open" aria-hidden="true"></i><strong>当前没有规则组</strong><span>点击“新建规则组”开始添加规则</span></div>');
     if ($('#blai-rule-display-sort').val?.()) applyRuleDisplaySort();
-    syncBatchSelectionUI(0);
+    syncBatchSelectionUi(0);
     markRulesUiDirty(false);
 }

@@ -66,14 +66,14 @@ export function showResponsivePage(pageId = 'overview') {
     $popup.find('[data-title], #blai-responsive-title').text(pageTitles[normalizedPage]);
 }
 
-export async function setupUI(renderTemplate, templateDirectory) {
+export async function setupUi(renderTemplate, templateDirectory) {
     if (typeof renderTemplate !== 'function') {
-        throw new TypeError('setupUI requires a SillyTavern template renderer');
+        throw new TypeError('setupUi requires a SillyTavern template renderer');
     }
     if (typeof templateDirectory !== 'string' || !templateDirectory) {
-        throw new TypeError('setupUI requires the current extension template directory');
+        throw new TypeError('setupUi requires the current extension template directory');
     }
-    logger.debug('[setupUI] 开始初始化 UI');
+    logger.debug('[setupUi] 开始初始化 UI');
     resetModalState();
     $('#blai-purifier-popup, #blai-rule-edit-modal, #blai-risk-confirm-modal, #blai-risk-info-modal, #blai-deep-clean-workspace, #blai-diagnostics-workspace, #blai-diff-related-modal, #blai-rule-transfer-modal, #blai-preset-import-choice-modal, #blai-rule-search-modal, #blai-scope-tag-editor-modal, #blai-diff-modal, #blai-subrule-edit-modal, #blai-ai-prompt-modal, .blai-toast').remove();
 

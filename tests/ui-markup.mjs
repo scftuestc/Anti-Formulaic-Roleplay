@@ -8,6 +8,7 @@ import { assertControl, attribute, contents, markup, page, readStyle, tagById } 
 const css = readStyle('foundation');
 const shellCss = readStyle('shell');
 const homeCss = readStyle('home');
+const editorCss = readStyle('ruleEditor');
 const toolsCss = readStyle('tools');
 
 test('short setting explanations balance their lines and omit terminal full stops', () => {
@@ -16,12 +17,24 @@ test('short setting explanations balance their lines and omit terminal full stop
         assert.doesNotMatch(panel, /。<\/(?:p|small)>/u, name);
     }
     assert.match(readStyle('ai'), /\.blai-ai-settings small\s*\{[^}]*text-wrap:\s*balance/u);
-    assert.match(readStyle('clean'), /\.blai-deep-clean-option small\s*\{[^}]*text-wrap:\s*balance/u);
-    for (const [style, id] of [['ai', 'ai'], ['clean', 'deep-clean']]) {
+    assert.match(readStyle('deepClean'), /\.blai-deep-clean-option small\s*\{[^}]*text-wrap:\s*balance/u);
+    for (const [style, id] of [['ai', 'ai'], ['deepClean', 'deep-clean']]) {
         const rule = readStyle(style).split('#blai-' + id + '-sampling-preview {')[1]?.split('}')[0];
         assert.match(rule, /word-break:\s*keep-all/u);
     }
     assert.match(toolsCss, /\.blai-tools-setting-copy p\s*\{[^}]*text-wrap:\s*balance/u);
+});
+
+test('rule draft fields share scaled editor styles and mobile actions remain reachable', () => {
+    for (const id of ['edit-name', 'modal-sub-remark', 'modal-sub-target', 'modal-sub-rep', 'modal-sub-ai-prompt']) {
+        assert.doesNotMatch(tagById('blai-' + id), /\sstyle=/u, id);
+    }
+    assert.match(editorCss, /#blai-subrule-edit-modal [^{]*\.blai-textarea[^{]*\{[^}]*font-size:\s*calc\(14px \* var\(--blai-ui-font-scale/u);
+    assert.match(editorCss, /\.blai-subrule-footer-save\s*\{[^}]*min-height:\s*46px/u);
+    assert.match(editorCss, /#blai-rule-edit-modal[^{}]*\{[^}]*max-height:\s*calc\(100dvh - 40px\)/u);
+    assert.match(tagById('blai-modal-sub-ai-prompt-field'), /\shidden\b/u);
+    assert.doesNotMatch(editorCss, /#blai-subrule-edit-modal \.blai-subrule-field\s*\{[^}]*display:\s*flex\s*!important/u);
+    assert.doesNotMatch(editorCss, /#blai-rule-search-modal[^{]*\{[^}]*width:\s*min\(680px/u);
 });
 
 test('the replacement field is labelled and linked to its mode-specific hint', () => {
@@ -74,7 +87,7 @@ test('the rules toolbar labels enabled counts separately from AI readiness and l
         assert.equal(markup.split('id="' + id + '"').length, 2, id);
     }
     assert.match(homeCss, /@container blai-home[^{}]+\{[^{}]*\.blai-rule-order\[open\]/u);
-    assert.match(homeCss, /\.blai-rule-filters\s*\{[^}]+minmax\(0, 1fr\)/u);
+    assert.match(editorCss, /\.blai-rule-filters\s*\{[^}]+minmax\(0, 1fr\)/u);
     assert.match(homeCss, /\.blai-rule-preview-row\s*\{[^}]+minmax\(0, 1fr\)/u);
 });
 
@@ -369,7 +382,7 @@ test('the rail can scroll and uses a smaller logo on short screens', () => {
 
 test('retired confirmation and batch checkbox styles do not shadow current controls', () => {
     assert.doesNotMatch(css, /\.blai-confirm-|\.blai-warning-callout|\.blai-icon-group|\.blai-square\b/u);
-    assert.doesNotMatch(homeCss, /\.blai-square-2px|\.edit-field\b/u);
+    assert.doesNotMatch(homeCss + editorCss, /\.blai-square-2px|\.edit-field\b/u);
     assert.match(css, /\.blai-checkbox-label input:checked \+ \.blai-custom-checkbox::after/u);
     assert.match(homeCss, /\.blai-home-selection-indicator/u);
 });

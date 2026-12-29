@@ -8,17 +8,17 @@ import { confirmAction, showRiskInfoModal, showToast } from '../ui/notifications
 import { closeModal } from '../ui/modal.js';
 import { bindRuleBatchEvents } from './batch.js';
 import { bindRuleSearchEvents, clearRuleSearchEditFlow, openRuleSearchModal, renderRuleSearchModal } from './search.js';
-import { focusLatestRuleCard, showRuleReport, applyRuleDisplaySort, renderTags, toggleRulePreview } from './view.js';
+import { focusLatestRuleCard, showRuleReport, applyRuleDisplaySort, renderRuleGrid, toggleRulePreview } from './view.js';
 import {
-    applySubruleEnabledStateToDom,
+    applySubRuleEnabledStateToDom,
     closeEditModal,
     groupSnapshot,
     openEditModal,
     openRuleEditTarget,
     openSingleRuleModal,
-    renderSubrulesToModal,
+    renderSubRulesToModal,
 } from './editorView.js';
-import { bindSubruleEvents } from './subruleEvents.js';
+import { bindSubRuleEvents } from './subruleEvents.js';
 
 function saveCurrentEditingRule(options = {}) {
     const {
@@ -36,9 +36,9 @@ function saveCurrentEditingRule(options = {}) {
     }
     const isCreatingNewRule = rulesUiState.currentEditingIndex === -1;
     const nameVal = String($('#blai-edit-name').val() || '').trim();
-    const validSubrules = rulesUiState.currentEditingSubrules.filter(sub => sub.targets && sub.targets.length > 0);
+    const validSubRules = rulesUiState.currentEditingSubRules.filter(sub => sub.targets && sub.targets.length > 0);
 
-    if (validSubrules.length === 0) {
+    if (validSubRules.length === 0) {
         showToast('请至少添加一条含查找内容的规则');
         return { ok: false };
     }
@@ -54,7 +54,7 @@ function saveCurrentEditingRule(options = {}) {
         : `规则组 ${rules.length + 1}`;
     const newRule = normalizeRuleActivationSafety({
         name: nameVal || fallbackName,
-        subRules: validSubrules,
+        subRules: validSubRules,
         activationWarning,
         activationWarningEnabled,
         enabled: activationWarningEnabled ? false : isEnabled,
@@ -65,7 +65,7 @@ function saveCurrentEditingRule(options = {}) {
 
     markRulesDataDirty();
     saveSettingsDebounced();
-    renderTags();
+    renderRuleGrid();
     if (isCreatingNewRule && focusLatest) {
         window.setTimeout(() => {
             focusLatestRuleCard();
@@ -81,7 +81,7 @@ export function bindRuleEvents() {
     const { extension_settings } = getAppContext();
     bindRuleBatchEvents();
     bindRuleSearchEvents(openRuleEditTarget);
-    bindSubruleEvents(saveCurrentEditingRule);
+    bindSubRuleEvents(saveCurrentEditingRule);
 
     $(document).off('change', '#blai-rule-display-sort').on('change', '#blai-rule-display-sort', applyRuleDisplaySort);
     $(document).off('click', '#blai-rule-report-close').on('click', '#blai-rule-report-close', () => {
@@ -128,31 +128,31 @@ export function bindRuleEvents() {
 
     $(document).off('change', '.blai-subrule-toggle').on('change', '.blai-subrule-toggle', function() {
         const index = Number($(this).data('index'));
-        if (!Number.isInteger(index) || index < 0 || index >= rulesUiState.currentEditingSubrules.length) return;
-        rulesUiState.currentEditingSubrules[index].enabled = this.checked;
-        applySubruleEnabledStateToDom(this);
+        if (!Number.isInteger(index) || index < 0 || index >= rulesUiState.currentEditingSubRules.length) return;
+        rulesUiState.currentEditingSubRules[index].enabled = this.checked;
+        applySubRuleEnabledStateToDom(this);
     });
 
     $(document).off('click', '.blai-move-subrule-up-btn').on('click', '.blai-move-subrule-up-btn', function() {
         const index = Number($(this).data('index'));
-        if (index <= 0 || index >= rulesUiState.currentEditingSubrules.length) return;
-        [rulesUiState.currentEditingSubrules[index - 1], rulesUiState.currentEditingSubrules[index]] = [rulesUiState.currentEditingSubrules[index], rulesUiState.currentEditingSubrules[index - 1]];
-        renderSubrulesToModal();
+        if (index <= 0 || index >= rulesUiState.currentEditingSubRules.length) return;
+        [rulesUiState.currentEditingSubRules[index - 1], rulesUiState.currentEditingSubRules[index]] = [rulesUiState.currentEditingSubRules[index], rulesUiState.currentEditingSubRules[index - 1]];
+        renderSubRulesToModal();
     });
 
     $(document).off('click', '.blai-move-subrule-down-btn').on('click', '.blai-move-subrule-down-btn', function() {
         const index = Number($(this).data('index'));
-        if (index < 0 || index >= rulesUiState.currentEditingSubrules.length - 1) return;
-        [rulesUiState.currentEditingSubrules[index], rulesUiState.currentEditingSubrules[index + 1]] = [rulesUiState.currentEditingSubrules[index + 1], rulesUiState.currentEditingSubrules[index]];
-        renderSubrulesToModal();
+        if (index < 0 || index >= rulesUiState.currentEditingSubRules.length - 1) return;
+        [rulesUiState.currentEditingSubRules[index], rulesUiState.currentEditingSubRules[index + 1]] = [rulesUiState.currentEditingSubRules[index + 1], rulesUiState.currentEditingSubRules[index]];
+        renderSubRulesToModal();
     });
 
     $(document).off('click', '.blai-del-subrule-btn').on('click', '.blai-del-subrule-btn', async function() {
         const index = Number($(this).data('index'));
-        if (!Number.isInteger(index) || index < 0 || index >= rulesUiState.currentEditingSubrules.length) return;
+        if (!Number.isInteger(index) || index < 0 || index >= rulesUiState.currentEditingSubRules.length) return;
         if (!await confirmAction('确定要从本组删除这条规则吗？')) return;
-        rulesUiState.currentEditingSubrules.splice(index, 1);
-        renderSubrulesToModal();
+        rulesUiState.currentEditingSubRules.splice(index, 1);
+        renderSubRulesToModal();
         showToast('词条删除成功');
     });
 
@@ -163,12 +163,12 @@ export function bindRuleEvents() {
     $(document).off('click', '.blai-remark-subrule-btn').on('click', '.blai-remark-subrule-btn', function(e) {
         e.preventDefault();
         const index = $(this).data('index');
-        const sub = rulesUiState.currentEditingSubrules[index];
+        const sub = rulesUiState.currentEditingSubRules[index];
         const newRemark = prompt("📝 快捷修改规则备注：\n(若不需要备注，请直接清空并点击确定)", sub.remark || '');
 
         if (newRemark !== null) {
             sub.remark = newRemark.trim();
-            renderSubrulesToModal();
+            renderSubRulesToModal();
         }
     });
 

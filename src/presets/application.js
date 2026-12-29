@@ -9,11 +9,11 @@ import { markRulesDataDirty } from '../rules/state.js';
 import { markPresetsUiDirty, presetsRuntimeState } from './state.js';
 import { logger } from '../log.js';
 import { getCurrentCharacterContext, getCurrentChatCompletionPresetName } from '../host/context.js';
-import { renderTags } from '../rules/view.js';
+import { renderRuleGrid } from '../rules/view.js';
 import { applyPresetAiSettings, buildPresetEntry, deepClone, getCurrentPresetAiRewriteSettings, getPresetAiRewriteSettings, getPresetRules, hasPresetContentChanges } from './model.js';
 import { ensureBuiltinPreset } from './builtin.js';
 import { getPresetForCharacter } from './bindings.js';
-import { refreshCharacterBindingUI, syncPresetPromptUI, updateToolbarUI } from './view.js';
+import { refreshCharacterBindingUi, syncPresetPromptUi, updateToolbarUi } from './view.js';
 import { showRiskConfirmModal } from '../ui/notifications.js';
 
 export function hasActivePresetUnsavedChanges() {
@@ -28,12 +28,12 @@ function applyPresetAiRewriteSettings(settings, presetEntry) {
     const presetAiRewrite = getPresetAiRewriteSettings(presetEntry);
     if (!presetAiRewrite) return;
     applyPresetAiSettings(settings, presetAiRewrite);
-    syncPresetPromptUI(settings);
+    syncPresetPromptUi(settings);
 }
 
-export function refreshPresetUI() {
-    updateToolbarUI();
-    renderTags();
+export function refreshPresetUi() {
+    updateToolbarUi();
+    renderRuleGrid();
 }
 
 export function applyPresetByName(name, options = {}) {
@@ -50,7 +50,7 @@ export function applyPresetByName(name, options = {}) {
     markRulesDataDirty();
     saveSettingsDebounced();
     logger.info(`切换规则集: ${presetName || '(临时规则)'}, 存在=${presetExists}`);
-    if (!options.skipRender) refreshPresetUI();
+    if (!options.skipRender) refreshPresetUi();
 }
 
 export function hasTemporaryDraft(settings) {
@@ -90,7 +90,7 @@ async function applyCharacterPresetBindingNow(force, options) {
             if (!confirmed) {
                 presetsRuntimeState.skippedBinding = { activePreset, presetName, characterKey: context.key, chatCompletionPresetName };
                 logger.info('自动绑定跳过：已保留当前规则和提示词');
-                refreshCharacterBindingUI();
+                refreshCharacterBindingUi();
                 return;
             }
             const currentContext = getCurrentCharacterContext();
@@ -102,7 +102,7 @@ async function applyCharacterPresetBindingNow(force, options) {
                 || extension_settings[extensionName] !== settings || String(settings.activePreset || '') !== activePreset
                 || currentTargetPreset !== presetName || hasPresetContentChanges(settings.rules, draft, settings.aiRewrite)) {
                 logger.info('自动绑定跳过：确认期间绑定上下文、规则集或草稿已变化');
-                refreshCharacterBindingUI();
+                refreshCharacterBindingUi();
                 return;
             }
             if (activePreset) {
@@ -114,7 +114,7 @@ async function applyCharacterPresetBindingNow(force, options) {
         applyPresetByName(presetName);
         return;
     }
-    refreshCharacterBindingUI();
+    refreshCharacterBindingUi();
 }
 
 let pendingCharacterPresetBinding = Promise.resolve();

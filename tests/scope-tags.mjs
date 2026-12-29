@@ -8,7 +8,7 @@ import { scanDeepCleanContentItems } from '../src/deepClean/scan.js';
 import { applyScopedCompiledReplacementsWithTrackedRanges, compileProcessors } from '../src/rules/engine.js';
 import { initAppContext } from '../src/host/appContext.js';
 import { bindScopeEvents } from '../src/scope/events.js';
-import { closeScopeTagsModal, renderScopeTagsModal } from '../src/scope/view.js';
+import { closeScopeTagsModal, renderScopePage } from '../src/scope/view.js';
 import { installDocumentStub, installFakeHost, makeSettings } from './helpers/host.mjs';
 import { installGlobals } from './helpers/globals.mjs';
 
@@ -142,7 +142,7 @@ test('scope mode confirmation counts visible rows and partial groups offer both 
     const { fire, saves } = installScopeEditor(t);
     const list = () => $('#blai-scope-tags-list').html();
     const hint = () => $('#blai-scope-tags-hint').text();
-    renderScopeTagsModal();
+    renderScopePage();
     assert.equal($('#blai-scope-tag-total-count').text(), '0 / 5 已启用');
     assert.match(list(), /0 \/ 5 已启用/u);
     assert.match(list(), /AI 思考内容[\s\S]*&lt;think&gt;[\s\S]*&lt;thinking&gt;/u);
@@ -193,7 +193,7 @@ test('the shared COT control toggles both built-ins and deletion keeps both dism
 
 test('cancelled and stale mode requests never reverse the meaning of another selection', async t => {
     const { settings, fire, saves } = installScopeEditor(t, { scopeTags: [{ startTag: '<content>' }] });
-    renderScopeTagsModal();
+    renderScopePage();
     assert.match($('#blai-scope-conflict-message').text(), /<content>/u);
     assert.match($('#blai-scope-ai-range').text(), /<content>/u);
     assert.equal($('#blai-scope-conflict').prop('hidden'), false);
@@ -208,7 +208,7 @@ test('cancelled and stale mode requests never reverse the meaning of another sel
     }
     assert.equal($('#blai-scope-conflict').prop('hidden'), true);
     settings.aiRewrite.xmlScopeTag = '';
-    renderScopeTagsModal();
+    renderScopePage();
     assert.match($('#blai-scope-ai-range').text(), /整条消息/u);
 });
 
@@ -267,7 +267,7 @@ test('restoration counts only genuinely missing built-ins even when an old dismi
         scopeTagBuiltinDismissed: ['<think>', '<horae>'],
         scopeTags: [{ id: 'renamed', startTag: '<inner>', builtinKey: '<think>', label: 'Custom' }],
     });
-    renderScopeTagsModal();
+    renderScopePage();
     assert.match($('#blai-scope-tags-list').html(), /Custom/u);
     const pending = fire('#blai-scope-restore');
     assert.match($('#blai-risk-confirm-text').text(), /补回 1 种/u);
@@ -277,7 +277,7 @@ test('restoration counts only genuinely missing built-ins even when an old dismi
     assert.equal(settings.scopeTags.find(tag => tag.builtinKey === '<think>').startTag, '<inner>');
     assert.equal(settings.scopeTags.find(tag => tag.builtinKey === '<horae>').enabled, false);
     settings.scopeTagBuiltinDismissed = ['<think>'];
-    renderScopeTagsModal();
+    renderScopePage();
     assert.equal($('#blai-scope-restore').prop('disabled'), true);
     assert.equal(saves(), 1);
 });
@@ -296,7 +296,7 @@ test('inspection action escapes labels and dismisses the snapshot when scope cha
     assert.match($('#blai-scope-inspect-label').text(), /检查最近回复/u);
     fire('#blai-scope-inspect');
     assert.equal(saves(), 0);
-    renderScopeTagsModal();
+    renderScopePage();
     assert.equal(snapshot.prop('hidden'), true);
 });
 

@@ -19,7 +19,7 @@ import {
     syncSamplingPreview,
     syncEnabledState,
     syncProviderOptions,
-    syncConnectionUI,
+    syncConnectionUi,
     syncRequestOptionsValidation,
     isLocalHttpUrl,
 } from './connectionView.js';
@@ -126,7 +126,7 @@ export function bindConnectionEvents(settings, updateAiRewriteSetting, resetTest
             ...connection,
             streamingEnabled: next.id !== 'deepseek' && aiSettings.streamingEnabled,
         }), { activeApiPreset: '', modelOptions: [] });
-        syncConnectionUI(aiSettings, resetTest);
+        syncConnectionUi(aiSettings, resetTest);
         syncAiApiPresetSelect(aiSettings);
         syncSamplingPreview(aiSettings);
         saveSettingsDebounced();

@@ -121,10 +121,10 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 | [ui-contrast.mjs](../tests/ui-contrast.mjs) | 明暗主题及模拟宿主下的强调色、辅助文字、状态色和危险按钮对比度 |
 | [theme-surfaces.mjs](../tests/theme-surfaces.mjs) | 自动主题背景与弹窗不透明、`[hidden]` 优先级、人设按钮配色回退 |
 | [theme.mjs](../tests/theme.mjs) | 主题非法值归一、现有 surface 投影、切换循环与保存次数、迁移确认前的启动主题应用 |
-| [rules-focus.mjs](../tests/rules-focus.mjs) | 新增规则的滚动与高亮、复选框定位与键盘焦点、批量选择框显隐 |
-| [ui-markup.mjs](../tests/ui-markup.mjs) | 行内问号与说明配对、导览区分、窄屏和触摸尺寸、移除的绑定页回到规则配置、导航与设置页阅读顺序、自动保存范围、保留数量和隐私文案、替换提示、诊断中心和改写配置页、ARIA 和键盘焦点、弹窗滚动锁、风险提示、Difference 控件、移动布局和旧控件移除 |
+| [rules-focus.mjs](../tests/rules-focus.mjs) | 新增规则的滚动与高亮、编辑列表滚动条与长组名换行、复选框定位与键盘焦点、批量选择框显隐 |
+| [ui-markup.mjs](../tests/ui-markup.mjs) | 行内问号与说明配对、导览区分、窄屏和触摸尺寸、规则编辑框字号与移动端按钮、移除的绑定页回到规则配置、导航与设置页阅读顺序、自动保存范围、保留数量和隐私文案、替换提示、诊断中心和改写配置页、ARIA 和键盘焦点、弹窗滚动锁、风险提示、Difference 控件、移动布局和旧控件移除 |
 | [ai-markup.mjs](../tests/ai-markup.mjs) | API 预设栏、改写配置与 AI 配置的控件归属、规则集提示词、供应商与返回格式说明、参数控件唯一性、默认收放、移动布局及键盘提示 |
-| [ui-layers.mjs](../tests/ui-layers.mjs) | 弹窗、风险确认、导览与 toast 层级，功能和响应式样式不得覆盖根层级 |
+| [ui-layers.mjs](../tests/ui-layers.mjs) | 样式入口完整性与加载顺序，弹窗、风险确认、导览与 toast 层级，功能和响应式样式不得覆盖根层级 |
 | [rules-editor.mjs](../tests/rules-editor.mjs) | 开启计数、备注与原编号、风险提示、嵌套草稿与重复 Escape、来源变化、搜索与明细返回路径、候选删除后索引、切换语法与候选时保护输入、原样应用不写入、样例转义、捕获组、占位保护与退出清空 |
 | [rules-batch.mjs](../tests/rules-batch.mjs) | 普通启停跳过规则快照，风险确认后复核组和子规则，批选与单独启停、展示排序与实际反转、选中对象、复制和移动顺序、删除及确认期间的目标变化 |
 | [rules-search.mjs](../tests/rules-search.mjs) | 最近回复的 Swipe、程序与 AI 联合命中、缺失 XML、跨组重叠与只读定位、组名去重与空组、中文选词、组合筛选及编辑返回 |

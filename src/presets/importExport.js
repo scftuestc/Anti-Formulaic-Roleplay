@@ -14,8 +14,8 @@ import {
 } from './model.js';
 import { normalizeRuleActivationSafety } from '../rules/model.js';
 import { buildBuiltinPresetPrompt, isBundledPresetPayload } from './builtin.js';
-import { refreshPresetUI } from './application.js';
-import { syncPresetPromptUI, updateToolbarUI } from './view.js';
+import { refreshPresetUi } from './application.js';
+import { syncPresetPromptUi, updateToolbarUi } from './view.js';
 import { showRiskConfirmModal, showToast } from '../ui/notifications.js';
 import { closeModal, openModal } from '../ui/modal.js';
 import { makeUniquePresetName, guardDraft, needsProtection, protectDraft } from './draft.js';
@@ -166,7 +166,7 @@ function applyImportDraftAiRewriteSettings() {
     const { extension_settings } = getAppContext();
     const currentSettings = extension_settings[extensionName];
     applyPresetAiSettings(currentSettings, aiRewriteSettings);
-    syncPresetPromptUI(currentSettings);
+    syncPresetPromptUi(currentSettings);
     return true;
 }
 
@@ -181,7 +181,7 @@ function importPresetOnly() {
     settings.presets[name] = buildImportedPresetEntry(rules, getImportDraftAiRewriteSettings(), settings.aiRewrite);
     markPresetsUiDirty(true);
     saveSettingsDebounced();
-    updateToolbarUI();
+    updateToolbarUi();
     closeImportChoiceModal();
     showToast(`已导入规则集：${name}`);
 }
@@ -203,7 +203,7 @@ async function importPresetAndSwitch() {
     applyImportDraftAiRewriteSettings();
     markRulesDataDirty({ presetsUi: true });
     saveSettingsDebounced();
-    refreshPresetUI();
+    refreshPresetUi();
     closeImportChoiceModal();
     showToast(`已导入并切换：${name}`);
 }
@@ -227,7 +227,7 @@ async function importPresetAsTemporaryPreview() {
     applyImportDraftAiRewriteSettings();
     markRulesDataDirty();
     saveSettingsDebounced();
-    refreshPresetUI();
+    refreshPresetUi();
     closeImportChoiceModal();
 }
 

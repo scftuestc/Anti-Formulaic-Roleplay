@@ -148,7 +148,7 @@ export function renderDailySettings(settings) {
     $('#blai-clean-old-list').text(legacy.map(([name, tag]) => name + ' · ' + (tag ? '<' + tag + '>' : '整条消息')).join('\n'));
 }
 
-export function renderScopeTagsModal() {
+export function renderScopePage() {
     const $list = $('#blai-scope-tags-list');
     if (!$list.length) return;
 
@@ -275,7 +275,7 @@ export function resetScopeTagEditor() {
     $('#blai-scope-tag-group-select').val(DEFAULT_SCOPE_TAG_GROUP_ID);
     setScopeTagError();
     closeModal('#blai-scope-tag-editor-modal');
-    renderScopeTagsModal();
+    renderScopePage();
 }
 
 export function openScopeTagEditor(tag, groups) {
@@ -286,7 +286,7 @@ export function openScopeTagEditor(tag, groups) {
     $('#blai-scope-tag-second').val(second ? second.startTag.slice(1, -1) : '');
     $('#blai-scope-tag-label-input').val(tag.label);
     setScopeTagError();
-    renderScopeTagsModal();
+    renderScopePage();
     openModal('#blai-scope-tag-editor-modal', {
         focusSelector: '#blai-scope-tag-input',
         onClose: resetScopeTagEditor,

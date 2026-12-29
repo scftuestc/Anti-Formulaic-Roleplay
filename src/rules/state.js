@@ -19,8 +19,8 @@ export const rulesUiState = {
     initialGroup: '',
     initialRule: '',
     currentEditingIndex: -1,
-    currentEditingSubrules: [],
-    currentSubruleEditIndex: -1,
+    currentEditingSubRules: [],
+    currentSubRuleEditIndex: -1,
     currentTransferRuleIndexes: [],
 };
 

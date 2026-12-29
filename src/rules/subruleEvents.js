@@ -8,7 +8,7 @@ import { closeModal } from '../ui/modal.js';
 import { clearRuleSearchEditFlow, openRuleSearchModal } from './search.js';
 import { safeHtml } from '../ui/html.js';
 import { testRuleSample } from './inspection.js';
-import { clearSample, refreshReplacementRisk, closeSingleRuleModal, renderSubrulesToModal, ruleSnapshot } from './editorView.js';
+import { clearSample, refreshReplacementRisk, closeSingleRuleModal, renderSubRulesToModal, ruleSnapshot } from './editorView.js';
 import {
     getSingleRuleReplacementValues,
     hasPendingRegexReplacementInput,
@@ -93,7 +93,7 @@ function focusPendingRegexReplacement() {
     return true;
 }
 
-function applySubruleModeUI(rawMode) {
+function applySubRuleModeUi(rawMode) {
     const mode = subruleModeUIMap[rawMode] ? rawMode : 'simple';
     const config = subruleModeUIMap[mode];
     const previousMode = String($('#blai-modal-sub-mode').data('current-mode') || '');
@@ -126,7 +126,7 @@ function applySubruleModeUI(rawMode) {
     validateRegexTargetField();
 }
 
-function applySubruleRewriteModeUI() {
+function applySubRuleRewriteModeUi() {
     const rewriteMode = $('#blai-modal-sub-rewrite-mode').val() === 'ai' ? 'ai' : 'program';
     const isAiMode = rewriteMode === 'ai';
     $('#blai-modal-sub-rep-label').text(isAiMode ? '本地替换候选' : '替换为');
@@ -172,17 +172,17 @@ function previewSample() {
     }
 }
 
-export function bindSubruleEvents(saveCurrentEditingRule) {
+export function bindSubRuleEvents(saveCurrentEditingRule) {
     $(document).off('click', '#blai-test-rule').on('click', '#blai-test-rule', previewSample);
     $(document).off('input', '#blai-match-sample').on('input', '#blai-match-sample', () => clearSample());
     $(document).off('input', '#blai-modal-sub-rep').on('input', '#blai-modal-sub-rep', refreshReplacementRisk);
     $(document).off('change', '#blai-modal-sub-mode').on('change', '#blai-modal-sub-mode', function() {
-        applySubruleModeUI(String($(this).val() || 'simple'));
+        applySubRuleModeUi(String($(this).val() || 'simple'));
         refreshReplacementRisk();
     });
 
     $(document).off('change', '#blai-modal-sub-rewrite-mode').on('change', '#blai-modal-sub-rewrite-mode', function() {
-        applySubruleRewriteModeUI();
+        applySubRuleRewriteModeUi();
         refreshReplacementRisk();
     });
 
@@ -217,8 +217,8 @@ export function bindSubruleEvents(saveCurrentEditingRule) {
     $(document).off('click', '#blai-modal-sub-save').on('click', '#blai-modal-sub-save', function() {
         const mode = String($('#blai-modal-sub-mode').val() || 'simple');
         const rewriteMode = $('#blai-modal-sub-rewrite-mode').val() === 'ai' ? 'ai' : 'program';
-        const tStr = String($('#blai-modal-sub-target').val() || '');
-        const remarkStr = String($('#blai-modal-sub-remark').val() || '').trim();
+        const targetText = String($('#blai-modal-sub-target').val() || '');
+        const remarkText = String($('#blai-modal-sub-remark').val() || '').trim();
         const aiPromptTemplate = String($('#blai-modal-sub-ai-prompt').val() || '').trim();
         const isDirectSearchFlow = rulesUiState.editorReturnMode === 'subrule';
         const isRelatedFlow = rulesUiState.editorReturnMode === 'related';
@@ -243,7 +243,7 @@ export function bindSubruleEvents(saveCurrentEditingRule) {
 
         if (mode === 'regex' && focusPendingRegexReplacement()) return;
 
-        const targets = parseInputToWords(tStr, mode, { isTarget: true });
+        const targets = parseInputToWords(targetText, mode, { isTarget: true });
         const replacements = getSingleRuleReplacementValues(mode);
 
         if (targets.length === 0) {
@@ -252,23 +252,23 @@ export function bindSubruleEvents(saveCurrentEditingRule) {
             return;
         }
 
-        const previousSubRule = rulesUiState.currentSubruleEditIndex >= 0
-            ? rulesUiState.currentEditingSubrules[rulesUiState.currentSubruleEditIndex]
+        const previousSubRule = rulesUiState.currentSubRuleEditIndex >= 0
+            ? rulesUiState.currentEditingSubRules[rulesUiState.currentSubRuleEditIndex]
             : null;
         const subRule = {
             targets,
             replacements,
             mode,
             rewriteMode,
-            remark: remarkStr,
+            remark: remarkText,
             aiPromptTemplate: rewriteMode === 'ai' ? aiPromptTemplate : '',
             enabled: previousSubRule?.enabled !== false,
         };
 
-        if (rulesUiState.currentSubruleEditIndex === -1) {
-            rulesUiState.currentEditingSubrules.push(subRule);
+        if (rulesUiState.currentSubRuleEditIndex === -1) {
+            rulesUiState.currentEditingSubRules.push(subRule);
         } else if (ruleSnapshot() !== rulesUiState.initialRule) {
-            rulesUiState.currentEditingSubrules[rulesUiState.currentSubruleEditIndex] = subRule;
+            rulesUiState.currentEditingSubRules[rulesUiState.currentSubRuleEditIndex] = subRule;
         }
 
         clearRegexTargetValidationState();
@@ -285,9 +285,9 @@ export function bindSubruleEvents(saveCurrentEditingRule) {
         }
 
         closeModal('#blai-subrule-edit-modal');
-        renderSubrulesToModal();
+        renderSubRulesToModal();
 
-        if (rulesUiState.currentSubruleEditIndex === -1) {
+        if (rulesUiState.currentSubRuleEditIndex === -1) {
             const container = $('#blai-edit-subrules-container');
             container.scrollTop(container[0].scrollHeight);
         }

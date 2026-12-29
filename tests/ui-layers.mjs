@@ -1,9 +1,22 @@
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { markup, readStyle } from './helpers/markup.mjs';
 
-const sources = Object.fromEntries(['foundation', 'home', 'diff', 'ai', 'clean'].map(name => [name, readStyle(name)]));
-const tourCss = readStyle('tour');
+const entry = readFileSync(new URL('../style.css', import.meta.url), 'utf8');
+const imports = [...entry.matchAll(/@import\s+url\(['"]\.\/styles\/([\w-]+)\.css['"]\)/gu)].map(match => match[1]);
+const sources = Object.fromEntries(imports.map(name => [name, readStyle(name)]));
+const tourCss = sources.tour;
+
+test('the extension loads every feature stylesheet once after the shared controls', () => {
+    const files = readdirSync(new URL('../styles/', import.meta.url)).filter(name => name.endsWith('.css'));
+    assert.deepEqual(imports.map(name => name + '.css').sort(), files.sort());
+    assert.equal(imports[0], 'foundation');
+    assert.match(sources.ruleEditor, /#blai-edit-subrules-container\s*\{/u);
+    assert.match(sources.deepClean, /#blai-deep-clean-workspace\s*\{/u);
+    assert.doesNotMatch(sources.home, /#blai-(?:subrule-edit-modal|rule-search-modal|edit-subrules-container)\b/u);
+    assert.doesNotMatch(sources.clean, /#blai-deep-clean-workspace\b/u);
+});
 
 // Index the innermost rule blocks, including those inside responsive media queries.
 function collectLayers(css) {
@@ -73,5 +86,5 @@ test('obsolete inline, tour and workspace layer overrides stay removed', () => {
     assert.doesNotMatch(subrule[0], /z-index|style=/u);
     assert.match(tourCss, /#blai-tour-layer\s*\{/u);
     assert.equal(collectLayers(tourCss).has('#blai-tour-layer'), false);
-    assert.doesNotMatch(sources.clean, /#blai-deep-clean-workspace\.blai-is-open/u);
+    assert.doesNotMatch(sources.deepClean, /#blai-deep-clean-workspace\.blai-is-open/u);
 });

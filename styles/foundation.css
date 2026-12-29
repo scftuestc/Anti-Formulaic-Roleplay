@@ -228,17 +228,19 @@
     100% { box-shadow: 0 0 0 0 transparent; }
 }
 
-@media (max-width: 600px) {.blai-legacy-warning {
-    align-items: flex-start !important;
-    flex-wrap: wrap !important;
-}}
+@media (max-width: 600px) {
+    .blai-legacy-warning {
+        align-items: flex-start !important;
+        flex-wrap: wrap !important;
+    }
 
-@media (max-width: 600px) {.blai-legacy-warning-action {
-    width: 100% !important;
-    display: inline-flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-}}
+    .blai-legacy-warning-action {
+        width: 100% !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+    }
+}
 
 .blai-input, .blai-textarea {
     width: 100% !important;
@@ -323,6 +325,22 @@
 .blai-highlight-flash {
     animation: blaiHighlightFlash 0.8s ease-in-out 2;
     will-change: filter;
+}
+
+.blai-field-label {
+    font-size: calc(13px * var(--blai-ui-font-scale, 1)) !important;
+    color: var(--text-secondary) !important;
+}
+
+/* Keep focus on the visible row instead of scrolling the entire popup (P-24). */
+.blai-subrule-enable-label, #blai-purifier-popup .blai-home-selection-control, #blai-purifier-popup .blai-home-enabled-control {
+    position: relative;
+}
+
+.blai-subrule-enable-label input, #blai-purifier-popup .blai-home-selection-control input, #blai-purifier-popup .blai-home-enabled-control input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
 }
 
 .blai-checkbox-label {
@@ -558,39 +576,41 @@ body.blai-modal-open {
     transform: translateY(-1px);
 }
 
-@media screen and (max-width: 600px) {.blai-select-box {
-    flex: 1 1 0% !important;
-    width: 100% !important;
-    min-width: 0 !important;
-    max-width: calc(100vw - 160px) !important;
-    text-overflow: ellipsis !important;
-    white-space: nowrap !important;
-    overflow: hidden !important;
-    display: block !important;
-    height: 32px !important;
-    font-size: calc(13px * var(--blai-ui-font-scale, 1)) !important;
-    padding: 3px 8px !important;
-}}
+@media screen and (max-width: 600px) {
+    .blai-select-box {
+        flex: 1 1 0% !important;
+        width: 100% !important;
+        min-width: 0 !important;
+        max-width: calc(100vw - 160px) !important;
+        text-overflow: ellipsis !important;
+        white-space: nowrap !important;
+        overflow: hidden !important;
+        display: block !important;
+        height: 32px !important;
+        font-size: calc(13px * var(--blai-ui-font-scale, 1)) !important;
+        padding: 3px 8px !important;
+    }
 
-@media screen and (max-width: 600px) {.blai-icon-btn {
-    min-height: 36px !important;
-}}
+    .blai-icon-btn {
+        min-height: 36px !important;
+    }
 
-@media screen and (max-width: 600px) {.blai-input, .blai-textarea {
-    font-size: calc(14px * var(--blai-ui-font-scale, 1)) !important;
-    padding: 10px 12px !important;
-}}
+    .blai-input, .blai-textarea {
+        font-size: calc(14px * var(--blai-ui-font-scale, 1)) !important;
+        padding: 10px 12px !important;
+    }
 
-@media screen and (max-width: 600px) {.blai-modal-actions {
-    flex-shrink: 0 !important;
-    flex-grow: 0 !important;
-}}
+    .blai-modal-actions {
+        flex-shrink: 0 !important;
+        flex-grow: 0 !important;
+    }
 
-@media screen and (max-width: 600px) {.blai-secondary-btn, .blai-primary-btn {
-    height: auto !important;
-    min-height: 40px !important;
-    max-height: 48px !important;
-}}
+    .blai-secondary-btn, .blai-primary-btn {
+        height: auto !important;
+        min-height: 40px !important;
+        max-height: 48px !important;
+    }
+}
 
 
 .blai-toast {
@@ -682,7 +702,9 @@ body.blai-modal-open {
     box-shadow: none !important;
 }
 
-.blai-modal-shell .blai-primary-btn, .blai-modal-shell .blai-primary-btn:hover {
+.blai-modal-shell .blai-primary-btn,
+.blai-modal-shell .blai-primary-btn:hover,
+#blai-modal-sub-save {
     background: var(--accent-color) !important;
     border-color: var(--accent-color) !important;
     color: var(--bg-base) !important;
@@ -708,11 +730,9 @@ body.blai-modal-open {
     margin-top: 16px !important;
 }
 
-#blai-modal-sub-save {
-    background: var(--accent-color) !important;
-    border-color: var(--accent-color) !important;
-    color: var(--bg-base) !important;
-}
+#blai-risk-confirm-modal [hidden] { display: none !important; }
+#blai-risk-confirm-modal .blai-modal-actions { flex-wrap: wrap; }
+#blai-risk-confirm-modal #blai-risk-confirm-discard { color: var(--status-danger); }
 
 #blai-add-subrule-btn {
     background: transparent !important;
@@ -746,81 +766,91 @@ body.blai-modal-open {
     outline-offset: 2px;
 }
 
-@media (prefers-reduced-motion: reduce) {#blai-purifier-popup .blai-global-icon-button, #blai-purifier-popup .blai-preset-actions button, #blai-purifier-popup .blai-home-toolbar-button, #blai-purifier-popup .blai-home-batch-actions button, #blai-purifier-popup .blai-home-card-menu {
-    transition: none;
-}}
+@media (prefers-reduced-motion: reduce) {
+    #blai-purifier-popup .blai-global-icon-button, #blai-purifier-popup .blai-preset-actions button, #blai-purifier-popup .blai-home-toolbar-button, #blai-purifier-popup .blai-home-batch-actions button, #blai-purifier-popup .blai-home-card-menu {
+        transition: none;
+    }
+}
 
 #blai-purifier-popup.blai-app-shell .page-panel:not([data-page="overview"]) input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(#blai-scope-quick-input), #blai-purifier-popup.blai-app-shell .page-panel:not([data-page="overview"]) select, #blai-purifier-popup.blai-app-shell .page-panel:not([data-page="overview"]) textarea {
     background: var(--bg-surface) !important;
 }
 
-@media (max-width: 600px) {.blai-modal-shell {
-    inset: 0 !important;
-    width: 100vw !important;
-    height: 100dvh !important;
-    padding: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)) !important;
-    align-items: center !important;
-    justify-content: center !important;
-    box-sizing: border-box !important;
-}}
+@media (max-width: 600px) {
+    .blai-modal-shell {
+        inset: 0 !important;
+        width: 100vw !important;
+        height: 100dvh !important;
+        padding: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)) !important;
+        align-items: center !important;
+        justify-content: center !important;
+        box-sizing: border-box !important;
+    }
 
-@media (max-width: 600px) {.blai-modal-shell:not(#blai-tour-layer) {
-    background: color-mix(in srgb, var(--text-main) 38%, transparent) !important;
-}}
+    .blai-modal-shell:not(#blai-tour-layer) {
+        background: color-mix(in srgb, var(--text-main) 38%, transparent) !important;
+    }
 
-@media (max-width: 600px) {.blai-modal-shell > .blai-modal-card {
-    width: 100% !important;
-    max-width: 420px !important;
-    max-height: calc(100dvh - 40px) !important;
-    padding: 18px !important;
-    border: 1px solid var(--border-color) !important;
-    border-radius: 16px !important;
-    background: var(--bg-surface) !important;
-    color: var(--text-main) !important;
-    box-shadow: 0 12px 32px color-mix(in srgb, var(--text-main) 16%, transparent) !important;
-    box-sizing: border-box !important;
-}}
+    .blai-modal-shell > .blai-modal-card {
+        width: 100% !important;
+        max-width: 420px !important;
+        max-height: calc(100dvh - 40px) !important;
+        padding: 18px !important;
+        border: 1px solid var(--border-color) !important;
+        border-radius: 16px !important;
+        background: var(--bg-surface) !important;
+        color: var(--text-main) !important;
+        box-shadow: 0 12px 32px color-mix(in srgb, var(--text-main) 16%, transparent) !important;
+        box-sizing: border-box !important;
+    }
 
-@media (max-width: 600px) {.blai-modal-shell .blai-edit-modal-title, .blai-modal-shell h3 {
-    font-size: calc(16px * var(--blai-ui-font-scale, 1)) !important;
-    line-height: 1.2 !important;
-    font-weight: 800 !important;
-}}
+    .blai-modal-shell .blai-edit-modal-title, .blai-modal-shell h3 {
+        font-size: calc(16px * var(--blai-ui-font-scale, 1)) !important;
+        line-height: 1.2 !important;
+        font-weight: 800 !important;
+    }
 
-@media (max-width: 600px) {.blai-modal-shell input, .blai-modal-shell select, .blai-modal-shell textarea {
-    font-size: calc(12px * var(--blai-ui-font-scale, 1)) !important;
-}}
+    .blai-modal-shell input, .blai-modal-shell select, .blai-modal-shell textarea {
+        font-size: calc(12px * var(--blai-ui-font-scale, 1)) !important;
+    }
 
-@media (max-width: 600px) {.blai-modal-shell input, .blai-modal-shell select {
-    min-height: 38px !important;
-    border-radius: 8px !important;
-}}
+    .blai-modal-shell input, .blai-modal-shell select {
+        min-height: 38px !important;
+        border-radius: 8px !important;
+    }
 
-@media (max-width: 600px) {.blai-modal-shell small, .blai-modal-shell p, .blai-modal-shell .blai-subrule-mode-hint, .blai-modal-shell .blai-field-error {
-    font-size: calc(12px * var(--blai-ui-font-scale, 1)) !important;
-    line-height: 1.4 !important;
-}}
+    .blai-modal-shell small, .blai-modal-shell p, .blai-modal-shell .blai-subrule-mode-hint, .blai-modal-shell .blai-field-error {
+        font-size: calc(12px * var(--blai-ui-font-scale, 1)) !important;
+        line-height: 1.4 !important;
+    }
 
-@media (max-width: 600px) {.blai-modal-shell .blai-modal-actions, .blai-modal-shell .blai-subrule-footer {
-    gap: 8px !important;
-    margin-top: 16px !important;
-    padding-top: 0 !important;
-}}
+    .blai-modal-shell .blai-modal-actions, .blai-modal-shell .blai-subrule-footer {
+        gap: 8px !important;
+        margin-top: 16px !important;
+        padding-top: 0 !important;
+    }
 
-@media (max-width: 600px) {.blai-modal-shell .blai-primary-btn, .blai-modal-shell .blai-secondary-btn, .blai-modal-shell .blai-modal-actions button, .blai-modal-shell .blai-subrule-footer button {
-    min-height: 36px !important;
-    padding: 0 12px !important;
-    border-radius: 8px !important;
-    font-size: calc(12px * var(--blai-ui-font-scale, 1)) !important;
-    font-weight: 800 !important;
-}}
+    .blai-modal-shell .blai-primary-btn, .blai-modal-shell .blai-secondary-btn, .blai-modal-shell .blai-modal-actions button, .blai-modal-shell .blai-subrule-footer button {
+        min-height: 36px !important;
+        padding: 0 12px !important;
+        border-radius: 8px !important;
+        font-size: calc(12px * var(--blai-ui-font-scale, 1)) !important;
+        font-weight: 800 !important;
+    }
 
-@media (max-width: 600px) {#blai-risk-confirm-modal > .blai-risk-confirm-card, #blai-risk-info-modal > .blai-risk-info-card {
-    width: 100% !important;
-    max-width: 420px !important;
-    max-height: calc(100dvh - 40px) !important;
-    border-radius: 16px !important;
-}}
+    #blai-risk-confirm-modal > .blai-risk-confirm-card, #blai-risk-info-modal > .blai-risk-info-card {
+        width: 100% !important;
+        max-width: 420px !important;
+        max-height: calc(100dvh - 40px) !important;
+        border-radius: 16px !important;
+    }
+
+    .blai-modal-shell .blai-field-label, .blai-modal-shell .blai-edit-field > label, .blai-modal-shell .blai-subrule-field > label {
+        font-size: calc(14px * var(--blai-ui-font-scale, 1)) !important;
+        line-height: 1.35 !important;
+        font-weight: 600 !important;
+    }
+}
 
 /* Shared page surfaces, switches and preset bars. */
 #blai-purifier-popup :is(.blai-tools-page, .blai-clean-page, .blai-ai-settings, .blai-home-content),
@@ -948,11 +978,13 @@ body.blai-modal-open {
     white-space: nowrap;
 }
 
-@media (min-width: 601px) {.blai-modal-shell {
-    padding: clamp(24px, 4vw, 44px) !important;
-    align-items: center !important;
-    justify-content: center !important;
-}}
+@media (min-width: 601px) {
+    .blai-modal-shell {
+        padding: clamp(24px, 4vw, 44px) !important;
+        align-items: center !important;
+        justify-content: center !important;
+    }
+}
 
 @media (prefers-reduced-motion: reduce) {
     #blai-purifier-popup *,

@@ -6,6 +6,7 @@ import { focusLatestRuleCard } from '../src/rules/view.js';
 
 const foundationCss = readFileSync(new URL('../styles/foundation.css', import.meta.url), 'utf8');
 const homeCss = readFileSync(new URL('../styles/home.css', import.meta.url), 'utf8');
+const editorCss = readFileSync(new URL('../styles/ruleEditor.css', import.meta.url), 'utf8');
 
 function makeCard({ top, bottom, height }) {
     const added = [];
@@ -100,8 +101,8 @@ test('rule focus does nothing without an active page panel', () => {
 });
 
 test('long group names can wrap next to the search editor action on narrow screens', () => {
-    assert.match(homeCss, /\.blai-rule-search-result-group\s*\{[^}]*overflow-wrap:\s*anywhere/u);
-    assert.match(homeCss, /button\.blai-rule-search-result-head\s*\{[^}]*min-height:\s*44px/u);
+    assert.match(editorCss, /\.blai-rule-search-result-group\s*\{[^}]*overflow-wrap:\s*anywhere/u);
+    assert.match(editorCss, /button\.blai-rule-search-result-head\s*\{[^}]*min-height:\s*44px/u);
 });
 
 test('rule mapping list exposes its own scrollbar instead of hiding it', () => {
@@ -109,12 +110,12 @@ test('rule mapping list exposes its own scrollbar instead of hiding it', () => {
         foundationCss,
         /#blai-edit-subrules-container::-webkit-scrollbar\s*\{[^}]*display:\s*none/u,
     );
-    assert.match(homeCss, /#blai-edit-subrules-container\s*\{[\s\S]*?scrollbar-width:\s*thin/u);
-    assert.match(homeCss, /#blai-edit-subrules-container::-webkit-scrollbar\s*\{[\s\S]*?display:\s*block/u);
+    assert.match(editorCss, /#blai-edit-subrules-container\s*\{[\s\S]*?scrollbar-width:\s*thin/u);
+    assert.match(editorCss, /#blai-edit-subrules-container::-webkit-scrollbar\s*\{[\s\S]*?display:\s*block/u);
 });
 
 test('rule labels contain their absolutely positioned checkboxes in scrolling lists', () => {
-    const blocks = [...homeCss.replace(/\/\*[\s\S]*?\*\//gu, '').matchAll(/([^{}]+)\{([^{}]*)\}/gu)];
+    const blocks = [...foundationCss.replace(/\/\*[\s\S]*?\*\//gu, '').matchAll(/([^{}]+)\{([^{}]*)\}/gu)];
     for (const label of [
         '#blai-purifier-popup .blai-home-enabled-control',
         '#blai-purifier-popup .blai-home-selection-control',
@@ -127,7 +128,7 @@ test('rule labels contain their absolutely positioned checkboxes in scrolling li
 });
 
 test('rule checkboxes stay focusable with a visible focus ring and selection only appears in batch mode', () => {
-    const css = foundationCss + homeCss;
+    const css = foundationCss + homeCss + editorCss;
     const styles = selector => css.split(selector)[1]?.match(/^[^{]*\{([^}]*)\}/u)?.[1] ?? '';
     assert.doesNotMatch(css, /\.blai-(?:batch-)?checkbox-label input[^{]*\{[^}]*display:\s*none/u);
     assert.match(homeCss, /\.blai-home-selection-control\s*\{[^}]*display:\s*none/u);

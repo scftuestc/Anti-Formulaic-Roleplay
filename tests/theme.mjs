@@ -123,7 +123,7 @@ test('theme toggle preserves the auto light dark cycle and saves each user choic
 
 test('startup applies the persisted theme before migration confirmation and event binding', () => {
     const source = readFileSync(new URL('../index.js', import.meta.url), 'utf8');
-    const setup = source.indexOf('await setupUI(');
+    const setup = source.indexOf('await setupUi(');
     const apply = source.indexOf("applyThemeMode(extension_settings[extensionName].themeMode || 'auto');");
     const migration = source.indexOf('needsCustomGlobalPromptMigrationConfirmation(aiRewrite)');
     const bind = source.indexOf('bindEvents();');

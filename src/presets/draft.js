@@ -2,7 +2,7 @@ import { extensionName } from '../settings/defaults.js';
 import { getAppContext } from '../host/appContext.js';
 import { buildPresetEntry, getCurrentPresetAiRewriteSettings } from './model.js';
 import { hasActivePresetUnsavedChanges, hasTemporaryDraft } from './application.js';
-import { syncPresetSaveStateUI } from './view.js';
+import { syncPresetSaveStateUi } from './view.js';
 import { showRiskConfirmModal, showToast } from '../ui/notifications.js';
 
 export function buildCurrentPresetEntry(rules) {
@@ -48,7 +48,7 @@ export async function protectDraft(settings, destination, target = '') {
     if (active && choice === true) {
         settings.presets[active] = buildCurrentPresetEntry(settings.rules);
         getAppContext().saveSettingsDebounced();
-        syncPresetSaveStateUI();
+        syncPresetSaveStateUi();
     }
     return true;
 }

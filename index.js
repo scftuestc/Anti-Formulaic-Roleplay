@@ -12,10 +12,10 @@ import { initAppContext } from './src/host/appContext.js';
 import { logger } from './src/log.js';
 import { bindEvents } from './src/events.js';
 import { initRealtimeInterceptor } from './src/host/lifecycleEvents.js';
-import { setupUI } from './src/ui/shell.js';
+import { setupUi } from './src/ui/shell.js';
 import { applyThemeMode } from './src/ui/theme.js';
 import { bindUiFontScaleEvents } from './src/ui/fontScale.js';
-import { updateToolbarUI } from './src/presets/view.js';
+import { updateToolbarUi } from './src/presets/view.js';
 import { applyCharacterPresetBinding } from './src/presets/application.js';
 import { showRiskConfirmModal, showToast } from './src/ui/notifications.js';
 import { performGlobalChatMaintenance } from './src/chat/cleanse.js';
@@ -73,7 +73,7 @@ jQuery(() => {
                 logger.info('[AI八股智能替换] 启动初始化开始...');
                 if (isBaiBaiToolkitInstalled()) logger.info('[AI八股智能替换] 已启用柏宝箱兼容层');
                 if (isLoreFrameInstalled()) logger.info('[AI八股智能替换] 已启用 LoreFrame 兼容层');
-                await setupUI(extensionsModule.renderExtensionTemplateAsync, templateDirectory);
+                await setupUi(extensionsModule.renderExtensionTemplateAsync, templateDirectory);
                 applyThemeMode(extension_settings[extensionName].themeMode || 'auto');
                 const aiRewrite = extension_settings[extensionName].aiRewrite;
                 if (needsCustomGlobalPromptMigrationConfirmation(aiRewrite)) {
@@ -88,7 +88,7 @@ jQuery(() => {
                     logger.warn('初始化输入框 AI 改写按钮失败，可在「设置」重新切换开关重试', error);
                 }
                 initRealtimeInterceptor();
-                updateToolbarUI();
+                updateToolbarUi();
                 await applyCharacterPresetBinding(true);
                 performGlobalChatMaintenance();
                 logger.info('[AI八股智能替换] 启动初始化完成');

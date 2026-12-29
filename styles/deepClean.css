@@ -1,0 +1,1575 @@
+/* Deep Clean workspace, from resource selection through the final summary. */
+
+#blai-deep-clean-workspace {
+    position: absolute;
+    inset: 0;
+    z-index: 30;
+    min-width: 0;
+    min-height: 0;
+    display: none;
+    grid-template-rows: auto minmax(0, 1fr);
+    overflow: hidden;
+    background: var(--bg-surface);
+    color: var(--text-main);
+    box-sizing: border-box;
+}
+
+#blai-deep-clean-workspace *, #blai-deep-clean-workspace *::before, #blai-deep-clean-workspace *::after {
+    box-sizing: border-box;
+}
+
+#blai-deep-clean-workspace .blai-global-header {
+    grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(0, 1fr);
+    padding-top: max(6px, env(safe-area-inset-top, 0px));
+}
+
+#blai-deep-clean-workspace .blai-global-actions {
+    justify-self: end;
+}
+
+#blai-deep-clean-workspace :is(h2, h3, h4, p, fieldset, legend) {
+    margin: 0;
+}
+
+#blai-deep-clean-title {
+    font: inherit;
+    color: var(--text-main);
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-eyebrow {
+    display: none;
+}
+
+#blai-deep-clean-description {
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
+    line-height: 1.4;
+    color: var(--text-secondary);
+    font-weight: 400;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-header-stop {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 4px;
+    min-height: 36px;
+    border: 0;
+    background: transparent;
+    color: var(--text-main);
+    font-size: calc(13px * var(--blai-ui-font-scale, 1));
+    overflow-wrap: anywhere;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-header-stop:hover {
+    color: var(--accent-color);
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-content {
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    background: var(--bg-surface);
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-empty {
+    text-wrap: balance;
+    color: var(--text-secondary);
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
+    line-height: 1.55;
+    text-align: center;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-primary-action, #blai-deep-clean-workspace .blai-deep-clean-secondary-action, #blai-deep-clean-workspace .blai-deep-clean-actions button, #blai-deep-clean-workspace .blai-deep-clean-review-apply button {
+    min-height: 36px;
+    padding: 6px 14px;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    background: var(--bg-surface);
+    color: var(--text-main);
+    font: inherit;
+    font-size: calc(13px * var(--blai-ui-font-scale, 1));
+    font-weight: 650;
+    box-shadow: none;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-primary-action, #blai-deep-clean-workspace .blai-deep-clean-actions .blai-deep-clean-primary-action, #blai-deep-clean-workspace .blai-deep-clean-review-apply button:not(:disabled) {
+    border-color: var(--accent-color);
+    background: var(--accent-color);
+    color: var(--bg-surface);
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-primary-action {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+#blai-deep-clean-workspace button:disabled {
+    cursor: not-allowed;
+    opacity: .48;
+}
+
+#blai-deep-clean-content {
+    container: deep-clean / inline-size;
+    font-size: calc(14px * var(--blai-ui-font-scale, 1));
+}
+
+#blai-deep-clean-workspace :is(.blai-deep-clean-page, .blai-deep-clean-result) {
+    --dc-subtle: color-mix(in srgb, var(--accent-color) 10%, var(--bg-surface));
+    --dc-secondary: color-mix(in srgb, var(--text-main) 76%, var(--bg-surface));
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-page {
+    --dc-gap: 16px;
+    --dc-aside: clamp(275px, 31cqi, 334px);
+    width: calc(100% - 40px);
+    max-height: 100%;
+    display: flex;
+    flex-direction: column;
+    padding-top: 18px;
+    overflow-y: auto;
+    font-variant-numeric: tabular-nums;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-panel {
+    padding-block: 0;
+    min-height: 0;
+    overflow-y: auto;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-panel-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+    padding-block: 14px;
+    border-bottom: 1px solid var(--blai-panel-line);
+    font-weight: 700;
+    font-size: 1.14em;
+}
+
+#blai-deep-clean-workspace :is(.blai-deep-clean-panel-head, .blai-deep-clean-note, .blai-deep-clean-selection-actions p) i {
+    color: var(--accent-color);
+    margin-right: 8px;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-panel-head p {
+    font-size: .8em;
+    color: var(--dc-secondary);
+    font-weight: 450;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-note {
+    display: flex;
+    align-items: baseline;
+    padding: 10px 12px;
+    margin-block: 12px 16px;
+    background: var(--bg-surface);
+    border-radius: 8px;
+    font-size: .9em;
+    color: var(--dc-secondary);
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-selection-body {
+    display: grid;
+    grid-template-columns: var(--dc-aside) minmax(0, 1fr);
+    gap: var(--dc-gap);
+    min-height: min(18em, 50dvh);
+    grid-template-rows: minmax(0, 1fr);
+}
+
+#blai-deep-clean-workspace summary {
+    cursor: pointer;
+    list-style: none;
+}
+
+#blai-deep-clean-workspace summary::-webkit-details-marker {
+    display: none;
+}
+
+#blai-deep-clean-workspace summary small {
+    display: block;
+    opacity: 1;
+    padding-bottom: 12px;
+    color: var(--dc-secondary);
+    font-size: .9em;
+}
+
+#blai-deep-clean-workspace details:not([open]) > summary .blai-deep-clean-panel-head {
+    border-bottom: 0;
+    padding-bottom: 6px;
+}
+
+#blai-deep-clean-workspace details[open] > summary small {
+    display: none;
+}
+
+#blai-deep-clean-workspace summary .fa-chevron-down {
+    font-size: .82em;
+    margin-right: 0;
+}
+
+#blai-deep-clean-workspace details[open] > summary .fa-chevron-down {
+    transform: rotate(180deg);
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-options {
+    display: grid;
+    padding-block: 12px 16px;
+    gap: 16px;
+    grid-template-columns: minmax(0, 1fr);
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-option {
+    display: block;
+    min-width: 0;
+    font-size: .96em;
+    padding: 0;
+    border: 0;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-settings-note {
+    display: flex;
+    gap: .45em;
+    align-items: baseline;
+    color: var(--dc-secondary);
+    font-size: .9em;
+    line-height: 1.5;
+    text-wrap: balance;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-settings-note span span {
+    display: inline-block;
+    max-width: 100%;
+}
+
+#blai-deep-clean-workspace :is(.blai-deep-clean-option > span, .blai-deep-clean-option-heading, legend) {
+    display: block;
+    padding: 0;
+    margin-bottom: 7px;
+    font-weight: 650;
+}
+
+#blai-deep-clean-workspace div.blai-deep-clean-option-heading {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    margin-block: -4px 3px;
+}
+
+#blai-deep-clean-workspace :is(.blai-deep-clean-select, .blai-deep-clean-input) {
+    display: block;
+    margin: 0;
+    width: 100%;
+    min-height: 39px;
+    padding: 7px 10px;
+    font: inherit;
+    color: var(--text-main);
+    background: var(--bg-surface);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    box-shadow: none;
+    appearance: auto;
+}
+
+/* The adjacent hint repeats the full limits when a large font shortens the native select. */
+#blai-deep-clean-workspace [data-deep-clean-option="aiBatchMode"] {
+    text-overflow: ellipsis;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-option small {
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+    margin-top: 6px;
+    font-size: .91em;
+    color: var(--dc-secondary);
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-option small:not([hidden], .blai-inline-help) {
+    display: block;
+}
+
+#blai-deep-clean-sampling-preview {
+    word-break: keep-all;
+}
+
+#blai-deep-clean-workspace :is(.blai-deep-clean-policy, .blai-deep-clean-note, .blai-deep-clean-selection-actions p, .blai-deep-clean-review-hint) {
+    text-wrap: balance;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-policy {
+    color: var(--dc-secondary);
+    font-size: .9em;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-option-choices {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    background: var(--bg-surface);
+    border-radius: 9px;
+    gap: 3px;
+    padding: 4px;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-option-choices label {
+    position: relative;
+    display: flex;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-option-choices input {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-option-choices :is(span, button) {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    min-height: 32px;
+    padding: 4px;
+    border: 0;
+    border-radius: 6px;
+    cursor: pointer;
+    text-align: center;
+    text-wrap: balance;
+    color: var(--text-main);
+    background: transparent;
+    font: inherit;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-option-choices :is(input:checked + span, [aria-pressed="true"]) {
+    background: var(--accent-color);
+    color: var(--bg-surface);
+    font-weight: 650;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-option-choices input:focus-visible + span,
+#blai-deep-clean-workspace .blai-deep-clean-option-choices button:focus-visible {
+    outline: 2px solid var(--accent-color);
+    outline-offset: 2px;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-main,
+#blai-deep-clean-workspace .blai-deep-clean-resource-panel {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-main > header {
+    padding-bottom: 9px;
+    border: 0;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-resource-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px clamp(10px, 2.4cqi, 30px);
+    border-bottom: 1px solid var(--blai-panel-line);
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-resource-tabs button {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 6px 0 10px;
+    border: 0;
+    border-bottom: 3px solid transparent;
+    background: transparent;
+    color: var(--dc-secondary);
+    font-size: .95em;
+    white-space: nowrap;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-resource-tabs button[aria-selected="true"] {
+    color: var(--accent-color);
+    border-color: currentColor;
+    font-weight: 700;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-resource-tabs button span {
+    padding: 2px 5px;
+    border-radius: 6px;
+    background: var(--bg-surface);
+    font-size: .86em;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-resource-panel {
+    flex: 1 1 auto;
+    min-height: 11em;
+    padding-bottom: 12px;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-resource-toolbar,
+#blai-deep-clean-workspace .blai-deep-clean-resource-summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 10px;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-resource-toolbar {
+    padding-block: 12px;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-resource-summary {
+    font-size: .9em;
+    color: var(--dc-secondary);
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-search-selection-actions button {
+    padding: 6px 4px;
+    color: var(--accent-color);
+    background: transparent;
+    border: 0;
+    font: inherit;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-search-field {
+    position: relative;
+    flex: 1 1 11em;
+    max-width: 300px;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-search-field i {
+    position: absolute;
+    left: 11px;
+    top: 50%;
+    transform: translateY(-50%);
+    pointer-events: none;
+    color: var(--dc-secondary);
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-input {
+    padding-left: 34px;
+    min-height: 36px;
+    font-size: .95em;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-resource-list {
+    overflow-y: auto;
+    min-height: 5em;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-choice {
+    min-height: 46px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 9px;
+    border-top: 1px solid var(--blai-panel-line);
+    cursor: pointer;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-choice:hover,
+#blai-deep-clean-workspace .blai-deep-clean-choice:has(:checked) {
+    background: var(--dc-subtle);
+    border-radius: 8px;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-choice input {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    accent-color: var(--accent-color);
+    appearance: auto;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-choice-copy {
+    display: flex;
+    flex: 1;
+    justify-content: space-between;
+    align-items: center;
+    gap: 4px 14px;
+    min-width: 0;
+    font-size: .96em;
+    font-weight: 550;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-choice-meta {
+    flex: 0 0 auto;
+    max-width: 48%;
+    color: var(--dc-secondary);
+    font-size: .92em;
+    font-weight: 400;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-selection-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    border-top: 1px solid var(--blai-panel-line);
+    margin-top: var(--dc-gap);
+    padding: 14px 0 max(16px, env(safe-area-inset-bottom, 0px));
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-selection-actions p {
+    flex: 1 1 14em;
+    font-size: .92em;
+    color: var(--dc-secondary);
+}
+
+@container deep-clean (max-width: 51em) {
+    #blai-deep-clean-workspace .blai-deep-clean-page {
+        --dc-gap: 12px;
+        width: calc(100% - 24px);
+        padding-top: 12px;
+    }
+
+    #blai-deep-clean-workspace .blai-deep-clean-selection-body {
+        display: flex;
+        flex-direction: column;
+        overflow-y: auto;
+    }
+
+    #blai-deep-clean-workspace .blai-deep-clean-selection-body > .blai-deep-clean-panel {
+        flex: none;
+        overflow: visible;
+    }
+
+    #blai-deep-clean-workspace .blai-deep-clean-resource-list {
+        max-height: 55dvh;
+    }
+
+    #blai-deep-clean-workspace .blai-deep-clean-choice-meta {
+        max-width: 100%;
+    }
+
+    #blai-deep-clean-workspace .blai-deep-clean-resource-tabs {
+        gap: 3px;
+        justify-content: space-between;
+        font-size: .93em;
+    }
+
+    #blai-deep-clean-workspace .blai-deep-clean-choice-copy {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    #blai-deep-clean-workspace .blai-deep-clean-selection-actions p {
+        flex-basis: 100%;
+    }
+
+    #blai-deep-clean-workspace .blai-deep-clean-selection-actions button {
+        flex: auto;
+        justify-content: center;
+        padding-inline: 8px;
+    }
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-processing,
+#blai-deep-clean-workspace .blai-deep-clean-review-main {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--dc-aside);
+    grid-template-rows: minmax(0, 1fr);
+    gap: var(--dc-gap);
+    min-height: 0;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-processing {
+    padding-bottom: 18px;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-processing-main,
+#blai-deep-clean-workspace .blai-deep-clean-review-area {
+    display: flex;
+    flex-direction: column;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-pipeline {
+    list-style: none;
+    margin: auto 0;
+    padding: 7px 1% 0;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-pipeline li {
+    --marker: 2.25em;
+    position: relative;
+    display: grid;
+    grid-template-columns: var(--marker) minmax(0, 1fr);
+    gap: .95em;
+    --step-space: clamp(8px, 2.6dvh, 1.42em);
+    padding-block: var(--step-space);
+    color: var(--dc-secondary);
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-pipeline li:not(:last-child)::before {
+    content: "";
+    position: absolute;
+    inset: calc(var(--step-space) + var(--marker)) auto calc(-1 * var(--step-space)) calc(var(--marker) / 2 - 1px);
+    width: 2px;
+    background: var(--blai-panel-line);
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-pipeline li.is-complete::before {
+    background: color-mix(in srgb, var(--accent-color) 55%, transparent);
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-pipeline-marker {
+    display: grid;
+    place-items: center;
+    height: var(--marker);
+    border-radius: 50%;
+    border: 1px solid var(--border-color);
+}
+
+#blai-deep-clean-workspace .is-complete .blai-deep-clean-pipeline-marker {
+    background: var(--accent-color);
+    border-color: var(--accent-color);
+    color: var(--bg-surface);
+}
+
+#blai-deep-clean-workspace .is-active .blai-deep-clean-pipeline-marker {
+    background: var(--dc-subtle);
+    border: 2px solid var(--accent-color);
+}
+
+#blai-deep-clean-workspace .is-active .blai-deep-clean-pipeline-marker::after {
+    content: "";
+    width: .7em;
+    height: .7em;
+    border-radius: 50%;
+    background: var(--accent-color);
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-pipeline li > div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    min-height: var(--marker);
+    gap: 8px;
+    min-width: 0;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-pipeline strong {
+    font-size: 1.06em;
+    color: var(--text-main);
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-pipeline li > div > span {
+    font-size: .92em;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-pipeline .is-active :is(strong, [data-deep-clean-progress-stage]) {
+    color: var(--accent-color);
+    font-size: 1.16em;
+    font-weight: 700;
+}
+
+#blai-deep-clean-workspace [data-deep-clean-progress-detail] {
+    flex-basis: 100%;
+}
+
+#blai-deep-clean-workspace [data-deep-clean-progress-detail]:empty {
+    display: none;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-pipeline progress {
+    appearance: none;
+    width: 100%;
+    height: 7px;
+    border: 0;
+    border-radius: 8px;
+    background: var(--border-color);
+    overflow: hidden;
+    accent-color: var(--accent-color);
+}
+
+#blai-deep-clean-workspace progress::-webkit-progress-bar {
+    background: var(--border-color);
+}
+
+#blai-deep-clean-workspace progress::-webkit-progress-value {
+    background: var(--accent-color);
+    border-radius: 8px;
+}
+
+#blai-deep-clean-workspace progress::-moz-progress-bar {
+    background: var(--accent-color);
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-batch-status {
+    margin-left: auto;
+    font-size: .8em;
+    color: var(--dc-secondary);
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-batch-status.is-ready,
+#blai-deep-clean-workspace .blai-deep-clean-batch-status.is-ready i {
+    color: color-mix(in srgb, var(--status-success) 62%, var(--text-main));
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-batch-metrics {
+    display: grid;
+    grid-template-columns: 1fr 1.15fr;
+    padding-block: 14px;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-batch-metrics span {
+    font-size: .9em;
+    color: var(--dc-secondary);
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-batch-metrics span + span {
+    padding-left: 14px;
+    border-left: 1px solid var(--blai-panel-line);
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-batch-metrics strong {
+    display: block;
+    font-size: 1.65em;
+    color: var(--text-main);
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-batch-group {
+    border-top: 1px solid var(--blai-panel-line);
+    padding: 7px 0;
+    font-size: .94em;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-batch-group h3 {
+    display: flex;
+    align-items: baseline;
+    gap: 7px;
+    padding: 6px 0;
+    color: var(--text-main);
+    font-size: 1em;
+    font-weight: 650;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-batch-group h3 i {
+    color: var(--accent-color);
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-batch-group h3 small {
+    flex: none;
+    margin-left: auto;
+    color: var(--dc-secondary);
+    font-size: .95em;
+    font-weight: 400;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-batch-group ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-batch-group li {
+    padding: 9px 0;
+    color: var(--dc-secondary);
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-batch-group h3 ~ ul li,
+#blai-deep-clean-workspace .blai-deep-clean-batch-group h3 ~ details li {
+    padding-left: 22px;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-batch-group li + li {
+    border-top: 1px solid var(--blai-panel-line);
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-more summary {
+    text-align: center;
+    color: var(--dc-secondary);
+    padding-block: 9px;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-more i {
+    margin-left: 6px;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-more[open] summary span:first-child,
+#blai-deep-clean-workspace .blai-deep-clean-more:not([open]) summary span + span {
+    display: none;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-panel .blai-deep-clean-empty {
+    padding: 24px 4px;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-result {
+    --blai-panel-line: color-mix(in srgb, var(--text-main) 11%, transparent);
+    width: min(920px, 100%);
+    height: 100%;
+    margin: 0 auto;
+    padding: clamp(16px, 4cqi, 40px);
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+    line-height: 1.5;
+    font-variant-numeric: tabular-nums;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-result .blai-deep-clean-option-heading {
+    flex-wrap: wrap;
+    margin: 0;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-result > header h3 {
+    font-size: 1.4em;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-result .blai-deep-clean-option-heading > span {
+    margin-left: auto;
+    padding: 4px 9px;
+    border-radius: 6px;
+    background: var(--dc-subtle);
+    font-size: .9em;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-result :is(p, small) {
+    font-size: .95em;
+    color: var(--dc-secondary);
+    line-height: 1.55;
+    text-wrap: balance;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-result p span {
+    display: inline-block;
+    max-width: 100%;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-result > header p {
+    margin: 6px 0 16px;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-result .blai-deep-clean-metrics {
+    padding-inline: 16px;
+    border-radius: 10px;
+    background: var(--dc-subtle);
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-scan-categories {
+    padding-block: 20px;
+}
+
+#blai-deep-clean-workspace :is(.blai-deep-clean-scan-categories h3, .blai-deep-clean-scan-rules summary) {
+    font-size: 1.05em;
+    font-weight: 650;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-scan-counts {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 8px 16px;
+    margin: 12px 0 0;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-scan-counts dt {
+    font-size: .95em;
+    color: var(--dc-secondary);
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-scan-counts dd {
+    margin: 0;
+    font-weight: 650;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-scan-rules {
+    border-block: 1px solid var(--blai-panel-line);
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-scan-rules summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-block: 13px;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-scan-rules dl {
+    margin: 0;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-scan-rules p {
+    margin: 8px 0 14px;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-scan-warning {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px 16px;
+    margin-top: 16px;
+    padding: 12px 14px;
+    border-left: 3px solid var(--status-warning);
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--status-warning) 10%, var(--bg-surface));
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-scan-warning p {
+    flex: 1 1 24em;
+    color: var(--text-main);
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-scan-warning strong {
+    display: block;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-actions {
+    margin-top: 20px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-actions p {
+    margin-right: auto;
+}
+
+@container deep-clean (max-width: 38em) {
+    #blai-deep-clean-workspace .blai-deep-clean-scan-counts {
+        grid-auto-flow: row;
+    }
+
+    #blai-deep-clean-workspace .blai-deep-clean-scan-counts > div,
+    #blai-deep-clean-workspace .blai-deep-clean-result .blai-deep-clean-metrics > div {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 0 8px;
+    }
+
+    #blai-deep-clean-workspace .blai-deep-clean-result dd {
+        max-width: 100%;
+        margin-inline-start: auto;
+    }
+
+    #blai-deep-clean-workspace .blai-deep-clean-actions p {
+        flex-basis: 100%;
+    }
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-state {
+    width: min(540px, calc(100% - 40px));
+    height: 100%;
+    margin: 0 auto;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 11px;
+    text-align: center;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-state > i {
+    color: var(--accent-color);
+    font-size: calc(20px * var(--blai-ui-font-scale, 1));
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-state h3 {
+    font-size: calc(16px * var(--blai-ui-font-scale, 1));
+    font-weight: 720;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-state p {
+    color: var(--text-secondary);
+    font-size: calc(12px * var(--blai-ui-font-scale, 1));
+    line-height: 1.55;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-page.blai-deep-clean-finish {
+    max-width: 840px;
+    gap: var(--dc-gap);
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-finish > * {
+    flex: none;
+    overflow: visible;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-finish .blai-deep-clean-selection-actions {
+    margin-top: 0;
+    justify-content: flex-end;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-finish .blai-deep-clean-primary-action {
+    min-width: 6em;
+    justify-content: center;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-outcome header {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding-block: 18px;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-outcome:not(.is-error, .is-warning) {
+    --dc-result-color: var(--status-success);
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-outcome.is-error {
+    --dc-result-color: var(--status-danger);
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-outcome.is-warning {
+    --dc-result-color: var(--status-warning);
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-outcome header > i {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 2.25em;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    font-size: 1.35em;
+    color: var(--dc-result-color, var(--accent-color));
+    background: color-mix(in srgb, currentColor 10%, transparent);
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-outcome h3 {
+    font-size: 1.32em;
+    font-weight: 700;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-outcome p,
+#blai-deep-clean-workspace .blai-deep-clean-metrics dt {
+    color: var(--dc-secondary);
+    font-size: .95em;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-metrics {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    margin: 0;
+    padding-block: 14px;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-metrics > div {
+    display: flex;
+    flex-direction: column-reverse;
+    justify-content: flex-end;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-metrics > div + div {
+    border-inline-start: 1px solid var(--blai-panel-line);
+    padding-inline-start: clamp(10px, 2cqi, 20px);
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-metrics dd {
+    margin: 0;
+    color: var(--text-main);
+    font-size: 1.35em;
+    font-weight: 700;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-outcome dd {
+    font-size: 1.7em;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-metrics + :is(dl, h4),
+#blai-deep-clean-workspace .blai-deep-clean-outcome > :is(dl, .blai-deep-clean-receipts) {
+    border-top: 1px solid var(--blai-panel-line);
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-finish h4 {
+    padding-top: 12px;
+    font-size: 1em;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-receipts,
+#blai-deep-clean-workspace .blai-deep-clean-failures ul {
+    display: grid;
+    gap: 6px;
+    padding: 12px 0;
+    margin: 0;
+    list-style: none;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-failures .blai-deep-clean-panel-head i {
+    color: var(--status-warning);
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-finish :is(h3, p, small) {
+    text-wrap: pretty;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-finish .blai-deep-clean-request-details p {
+    display: block;
+    margin-bottom: 14px;
+    color: var(--dc-secondary);
+    font-size: .93em;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-ai-result .blai-deep-clean-option-heading {
+    margin-block: 10px 0;
+    font-size: .95em;
+    font-weight: 450;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-finish .is-saved,
+#blai-deep-clean-workspace .blai-deep-clean-outcome .is-saved dd {
+    color: color-mix(in srgb, var(--status-success) 82%, var(--text-main));
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-finish .is-review,
+#blai-deep-clean-workspace .blai-deep-clean-outcome .is-review dd {
+    color: color-mix(in srgb, var(--status-warning) 80%, var(--text-main));
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-finish .is-unsaved {
+    color: var(--status-danger);
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-failures li + li,
+#blai-deep-clean-workspace .blai-deep-clean-save-group + .blai-deep-clean-save-group,
+#blai-deep-clean-workspace .blai-deep-clean-request-details,
+#blai-deep-clean-workspace .blai-deep-clean-finish .blai-deep-clean-scan-categories {
+    border-top: 1px solid var(--blai-panel-line);
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-failures li {
+    display: grid;
+    gap: 4px;
+    padding-top: 6px;
+    font-size: .95em;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-failures details {
+    color: var(--dc-secondary);
+    font-size: .93em;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-failures summary {
+    padding-block: 6px;
+    width: fit-content;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-failures summary i {
+    margin-left: 6px;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-receipt-row,
+#blai-deep-clean-workspace .blai-deep-clean-receipt-counts,
+#blai-deep-clean-workspace .blai-deep-clean-save-group nav {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 12px;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-receipt-row > :first-child {
+    flex: 1 1 9em;
+    overflow-wrap: anywhere;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-receipt-counts {
+    justify-content: start;
+    margin-top: 4px;
+    font-size: .92em;
+    color: var(--dc-secondary);
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-save-group summary {
+    padding-block: 12px;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-save-group ul {
+    padding: 4px 10px;
+    margin: 0 0 12px;
+    background: var(--dc-subtle);
+    border-radius: 8px;
+    font-size: .93em;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-save-group li {
+    padding-block: 6px;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-save-group nav {
+    padding-bottom: 12px;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-save-group button {
+    background: var(--bg-surface);
+    color: var(--text-main);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    font: inherit;
+    padding: 6px 10px;
+    min-height: 38px;
+}
+
+@container deep-clean (max-width: 38em) {
+    #blai-deep-clean-workspace .blai-deep-clean-metrics {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+    }
+
+    #blai-deep-clean-workspace .blai-deep-clean-metrics > div {
+        flex-direction: row;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 8px;
+    }
+
+    #blai-deep-clean-workspace .blai-deep-clean-metrics > div + div {
+        border: 0;
+        padding: 0;
+    }
+
+    #blai-deep-clean-workspace .blai-deep-clean-metrics dd {
+        font-size: 1.1em;
+        text-align: end;
+    }
+
+    #blai-deep-clean-workspace .blai-deep-clean-finish .blai-deep-clean-metrics > div {
+        flex-wrap: wrap;
+        column-gap: 8px;
+    }
+
+    #blai-deep-clean-workspace .blai-deep-clean-finish dd {
+        margin-inline-start: auto;
+        font-size: 1.08em;
+    }
+
+    #blai-deep-clean-workspace .blai-deep-clean-outcome header {
+        align-items: flex-start;
+        gap: 8px;
+        padding-block: 12px;
+    }
+
+    #blai-deep-clean-workspace .blai-deep-clean-outcome header > i {
+        width: 1.9em;
+        font-size: 1em;
+    }
+
+    #blai-deep-clean-workspace .blai-deep-clean-outcome h3 {
+        font-size: 1.12em;
+        text-wrap: balance;
+    }
+}
+
+@container deep-clean (max-width: 21em) {
+    #blai-deep-clean-workspace .blai-deep-clean-outcome header > i {
+        display: none;
+    }
+
+    #blai-deep-clean-workspace .blai-deep-clean-outcome h3 {
+        color: var(--dc-result-color);
+        font-size: 1em;
+    }
+
+    #blai-deep-clean-workspace .blai-deep-clean-save-group nav {
+        justify-content: center;
+        gap: 4px 8px;
+    }
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-review-area {
+    --dc-old: color-mix(in srgb, var(--status-danger) 86%, var(--text-main));
+    --dc-new: color-mix(in srgb, var(--status-success) 86%, var(--text-main));
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-review-area header {
+    padding-block: 12px;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-review-area .blai-deep-clean-option-heading {
+    margin: 0;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-review-views {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    width: min(100%, 24em);
+    font-size: .82em;
+}
+
+#blai-deep-clean-review-help:not([hidden]) + .blai-deep-clean-review-hint {
+    display: none;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-review-identity {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding-top: 12px;
+    font-size: .94em;
+    color: var(--dc-secondary);
+    justify-content: space-between;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-source {
+    flex: 1 1 10em;
+    min-width: 0;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-source summary {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 600;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-source:not([open]) summary span {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-review-identity h3 {
+    color: var(--dc-secondary);
+    font-size: inherit;
+    line-height: 1.5;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-review-protection {
+    color: var(--status-warning);
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-review-scroll {
+    flex: 1 1 auto;
+    min-height: 7em;
+    padding: 14px 6px;
+    overflow-y: auto;
+    font-size: calc(15px * var(--blai-ui-font-scale, 1));
+    line-height: 2;
+    user-select: text;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-review-scroll > div {
+    max-width: 52em;
+    margin: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-review-fragment,
+#blai-deep-clean-workspace .blai-deep-clean-review-manual {
+    display: inline;
+    padding: 2px;
+    border-radius: 4px;
+    text-decoration: none;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-review-area :is(.blai-deep-clean-review-fragment, .blai-deep-clean-review-legend .is-old, .blai-deep-clean-review-legend .is-new) {
+    color: var(--branch-color, var(--dc-new));
+    background: color-mix(in srgb, currentColor 13%, transparent);
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-review-area .is-old {
+    --branch-color: var(--dc-old);
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-review-fragment.is-inactive {
+    cursor: pointer;
+    text-decoration: line-through;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-review-fragment.is-inactive:hover {
+    background: var(--dc-subtle);
+    color: var(--text-main);
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-review-scroll [contenteditable="plaintext-only"] {
+    cursor: text;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-review-manual {
+    color: var(--accent-color);
+    border-bottom: 1px dashed;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-review-empty-branch {
+    margin: 0 4px;
+    padding: 2px 5px;
+    vertical-align: baseline;
+    border: 1px dashed var(--dc-secondary);
+    border-radius: 4px;
+    background: transparent;
+    color: var(--dc-secondary);
+    font-size: .83em;
+    line-height: 1.45;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-review-empty-branch.is-active {
+    background: var(--dc-subtle);
+    color: var(--accent-color);
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-review-hint {
+    padding-top: 10px;
+    font-size: .94em;
+    color: var(--dc-secondary);
+    line-height: 1.55;
+}
+
+#blai-deep-clean-workspace :is(.blai-deep-clean-review-tools, .blai-deep-clean-review-legend, .blai-deep-clean-review-apply p),
+#blai-deep-clean-workspace #blai-deep-clean-review-shortcuts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-review-tools {
+    justify-content: space-between;
+    margin-top: 8px;
+    font-size: .9em;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-review-legend :is(.is-old, .is-new) {
+    padding: 2px 5px;
+    border-radius: 4px;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-review-tools button,
+#blai-deep-clean-workspace #blai-deep-clean-review-more {
+    padding: 5px 9px;
+    min-height: 32px;
+    background: var(--bg-surface);
+    color: var(--text-main);
+    border: 1px solid var(--border-color);
+    border-radius: 7px;
+    font: inherit;
+    cursor: pointer;
+    text-wrap: balance;
+}
+
+#blai-deep-clean-workspace :is(.blai-deep-clean-review-tools button, #blai-deep-clean-review-more):is(:hover, :focus-visible, [aria-expanded="true"]) {
+    border-color: var(--accent-color);
+}
+
+#blai-deep-clean-review-more {
+    display: none;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-review-apply p {
+    gap: 4px 1em;
+    font-variant-numeric: tabular-nums;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-review-apply p span {
+    white-space: nowrap;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-review-navigation {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 4px;
+    padding: 9px 0;
+    border-top: 1px solid var(--blai-panel-line);
+    font-size: .95em;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-review-navigation button {
+    display: inline-flex;
+    justify-self: start;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 0;
+    border: 0;
+    color: var(--text-main);
+    background: transparent;
+    font: inherit;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-review-navigation button:last-child {
+    justify-self: end;
+}
+
+#blai-deep-clean-workspace .blai-deep-clean-review-navigation button:hover:not(:disabled) {
+    color: var(--accent-color);
+}
+
+@container deep-clean (max-width: 51em) {
+    #blai-deep-clean-workspace .blai-deep-clean-processing,
+    #blai-deep-clean-workspace .blai-deep-clean-review-main {
+        display: flex;
+        flex-direction: column;
+        overflow-y: auto;
+    }
+
+    #blai-deep-clean-workspace :is(.blai-deep-clean-review-main, .blai-deep-clean-processing) > .blai-deep-clean-panel {
+        flex: none;
+        overflow: visible;
+    }
+
+    #blai-deep-clean-workspace .blai-deep-clean-review-scroll {
+        max-height: max(9em, 40dvh);
+    }
+
+    #blai-deep-clean-workspace .blai-deep-clean-review-views {
+        width: 100%;
+    }
+
+    #blai-deep-clean-workspace #blai-deep-clean-review-more {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: .8em;
+        font-weight: 500;
+    }
+
+    #blai-deep-clean-workspace #blai-deep-clean-review-more i {
+        font-size: .8em;
+        margin-right: 0;
+        color: inherit;
+    }
+
+    #blai-deep-clean-workspace #blai-deep-clean-review-more[aria-expanded="true"] i {
+        transform: rotate(180deg);
+    }
+
+    #blai-deep-clean-workspace .blai-deep-clean-review-area:has(#blai-deep-clean-review-more[aria-expanded="false"]) #blai-deep-clean-review-shortcuts {
+        display: none;
+    }
+
+    #blai-deep-clean-review-shortcuts {
+        width: 100%;
+    }
+
+    #blai-deep-clean-review-shortcuts button {
+        flex: 1 1 auto;
+    }
+
+    #blai-deep-clean-workspace .blai-deep-clean-review-apply p {
+        justify-content: center;
+    }
+}
+
+@container deep-clean (max-width: 34em) {
+    #blai-deep-clean-workspace .blai-deep-clean-review-views {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    #blai-deep-clean-workspace .blai-deep-clean-review-apply {
+        margin-top: 8px;
+        padding-top: 8px;
+    }
+
+    #blai-deep-clean-workspace .blai-deep-clean-review-shell button:not(.blai-inline-help-toggle, .blai-deep-clean-review-empty-branch) {
+        min-height: 38px;
+    }
+}
+
+@container deep-clean (max-width: 20em) {
+    #blai-deep-clean-workspace .blai-deep-clean-review-tools .blai-deep-clean-review-legend {
+        display: grid;
+        grid-template-columns: repeat(2, auto);
+        justify-items: start;
+    }
+
+    #blai-deep-clean-workspace .blai-deep-clean-review-apply p span:first-child {
+        flex-basis: 100%;
+        text-align: center;
+    }
+}

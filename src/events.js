@@ -4,7 +4,7 @@ import { getAppContext } from './host/appContext.js';
 import { clearPendingShujukuRewrite } from './shujuku/realtime.js';
 import { openPurifierWindow, showResponsivePage, updateLegacyPurifierWarning } from './ui/shell.js';
 import { closeAllModals } from './ui/modal.js';
-import { hasActivePresetUnsavedChanges, refreshPresetUI } from './presets/application.js';
+import { hasActivePresetUnsavedChanges, refreshPresetUi } from './presets/application.js';
 import { bindPresetEvents, confirmPresetClose } from './presets/events.js';
 import { bindRuleEvents } from './rules/events.js';
 import { closeRuleSearchModal } from './rules/search.js';
@@ -13,7 +13,7 @@ import { bindHostLifecycleEvents } from './host/lifecycleEvents.js';
 import { bindAiSettingsEvents } from './aiRewrite/settingsEvents.js';
 import { bindThemeEvents } from './ui/theme.js';
 import { bindScopeEvents } from './scope/events.js';
-import { closeScopeTagsModal, renderScopeTagsModal } from './scope/view.js';
+import { closeScopeTagsModal, renderScopePage } from './scope/view.js';
 import { bindDiffEvents } from './diff/events.js';
 import { bindDeepCleanEvents } from './deepClean/events.js';
 import { updateComposerButtonSetting } from './aiRewrite/composerButton.js';
@@ -28,10 +28,10 @@ import { bindTourEvents, offerMainTourFirstUse } from './ui/tour.js';
 export function bindEvents() {
     const { extension_settings, saveSettingsDebounced } = getAppContext();
     const openPurifier = () => {
-        refreshPresetUI();
+        refreshPresetUi();
         updateLegacyPurifierWarning();
         showResponsivePage('overview');
-        renderScopeTagsModal();
+        renderScopePage();
         openPurifierWindow(closePurifier);
         offerMainTourFirstUse();
     };
@@ -45,7 +45,7 @@ export function bindEvents() {
         e.preventDefault();
         const pageId = String($(this).attr('data-page-target') || 'overview');
         showResponsivePage(pageId);
-        if (pageId === 'clean') renderScopeTagsModal();
+        if (pageId === 'clean') renderScopePage();
         if (pageId === 'tools') refreshToolsAvailability();
     });
 

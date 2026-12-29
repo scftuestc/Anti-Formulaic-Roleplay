@@ -12,7 +12,7 @@ import { builtinDefaultRules } from './builtinRules.js';
 import { describeRuleChanges, hasPresetAiRewriteChanges, hasPresetRuleChanges } from './model.js';
 import { safeHtml } from '../ui/html.js';
 
-export function syncPresetPromptUI(settings) {
+export function syncPresetPromptUi(settings) {
     const prompt = settings.aiRewrite?.promptTemplate || defaultAiRewriteSettings.promptTemplate;
     for (const selector of ['#blai-ai-prompt', '#blai-ai-prompt-expanded']) {
         const field = $(selector);
@@ -32,7 +32,7 @@ function syncBindingButton($button, active, disabled, title) {
         .attr('title', title);
 }
 
-export function refreshCharacterBindingUI() {
+export function refreshCharacterBindingUi() {
     const $defaultBtn = $('#blai-default-toggle');
     if (!$defaultBtn.length) return;
     const { extension_settings } = getAppContext();
@@ -114,7 +114,7 @@ export function refreshCharacterBindingUI() {
                     : isChatPresetBound ? `取消对话补全预设绑定：${activePreset}` : `跟随对话预设：${chatCompletionPresetName}`);
 }
 
-function syncBuiltinUpdateUI(settings, hasUnsavedChanges) {
+function syncBuiltinUpdateUi(settings, hasUnsavedChanges) {
     const panel = $('#blai-builtin-update');
     if (!panel.length) return;
     const active = isBuiltinPreset(settings.activePreset);
@@ -131,7 +131,7 @@ function syncBuiltinUpdateUI(settings, hasUnsavedChanges) {
     $('#blai-builtin-actions').prop('hidden', recommended);
 }
 
-export function syncPresetSaveStateUI({ aiOnly = false } = {}) {
+export function syncPresetSaveStateUi({ aiOnly = false } = {}) {
     const { extension_settings } = getAppContext();
     const settings = extension_settings[extensionName];
     const { activePreset, rules, aiRewrite } = settings;
@@ -158,7 +158,7 @@ export function syncPresetSaveStateUI({ aiOnly = false } = {}) {
         const standard = prompt === defaultAiRewriteSettings.promptTemplate || prompt === buildBuiltinPresetPrompt();
         $('#blai-home-prompt-state').text(standard ? '使用内置提示词' : '已自定义');
     }
-    syncBuiltinUpdateUI(settings, hasUnsavedChanges);
+    syncBuiltinUpdateUi(settings, hasUnsavedChanges);
     const state = !activePreset ? 'temporary' : hasUnsavedChanges ? 'dirty' : 'saved';
     const actionLabel = !activePreset ? '另存为规则集' : hasUnsavedChanges ? '更新规则集（有未保存改动）' : '更新规则集';
     $('#blai-preset-save-state')
@@ -171,7 +171,7 @@ export function syncPresetSaveStateUI({ aiOnly = false } = {}) {
         .attr('aria-label', actionLabel);
 }
 
-export function updateToolbarUI() {
+export function updateToolbarUi() {
     const { extension_settings } = getAppContext();
     const settings = extension_settings[extensionName];
     const $select = $('#blai-preset-select');
@@ -195,5 +195,5 @@ export function updateToolbarUI() {
     $('#blai-preset-delete').attr('title', builtinActionTitle || '删除规则集');
     $('#blai-preset-rename').attr('title', builtinActionTitle || '重命名规则集');
 
-    refreshCharacterBindingUI();
+    refreshCharacterBindingUi();
 }

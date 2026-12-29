@@ -7,7 +7,7 @@ import { buildPresetEntry, getCurrentPresetAiRewriteSettings, getPresetAiRewrite
 import { confirmAction, showRiskConfirmModal, showToast } from '../ui/notifications.js';
 import { safeHtml } from '../ui/html.js';
 import { closeModal, openModal } from '../ui/modal.js';
-import { applyRuleEnabledStateToDom, renderTags, syncBatchSelectionUI } from './view.js';
+import { applyRuleEnabledStateToDom, renderRuleGrid, syncBatchSelectionUi } from './view.js';
 
 function batchCheckboxes() {
     return document.querySelectorAll('#blai-home-rule-grid .batch-item-checkbox');
@@ -24,7 +24,7 @@ function selectedRuleIndexes(rules) {
 function renderGroupChanges() {
     const panel = document.querySelector('#blai-purifier-popup .page-panel.active');
     const previousScrollTop = panel?.scrollTop;
-    renderTags();
+    renderRuleGrid();
     if (panel?.isConnected) panel.scrollTop = previousScrollTop;
 }
 
@@ -119,14 +119,14 @@ async function runRuleTransfer(isMove) {
 
     closeTransferModal();
     saveSettingsDebounced();
-    if (isMove) renderTags();
+    if (isMove) renderRuleGrid();
     showToast('已' + action + '到「' + targetPreset + '」' + (isMove && sourcePreset ? '，请更新来源规则集' : ''));
 }
 
 export function bindRuleBatchEvents() {
     const { extension_settings, saveSettingsDebounced } = getAppContext();
 
-    const syncSelection = () => syncBatchSelectionUI(selectedRuleIndexes(extension_settings[extensionName].rules || []).length);
+    const syncSelection = () => syncBatchSelectionUi(selectedRuleIndexes(extension_settings[extensionName].rules || []).length);
     $(document).off('change', '.batch-item-checkbox').on('change', '.batch-item-checkbox', syncSelection);
 
     $(document).off('click', '#blai-rule-sort-toggle').on('click', '#blai-rule-sort-toggle', async function(e) {
@@ -157,14 +157,14 @@ export function bindRuleBatchEvents() {
         $('#blai-batch-toggle span').text(isBatchMode ? '退出批量管理' : '批量管理');
         if (!isBatchMode) {
             for (const box of batchCheckboxes()) box.checked = false;
-            syncBatchSelectionUI(0);
+            syncBatchSelectionUi(0);
         }
     });
 
     $(document).off('click', '#blai-btn-select-all').on('click', '#blai-btn-select-all', () => {
         const boxes = batchCheckboxes();
         for (const box of boxes) box.checked = true;
-        syncBatchSelectionUI(boxes.length);
+        syncBatchSelectionUi(boxes.length);
     });
 
     $(document).off('click', '#blai-btn-select-invert').on('click', '#blai-btn-select-invert', () => {

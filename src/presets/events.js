@@ -12,9 +12,9 @@ import {
     applyPresetByName,
     hasActivePresetUnsavedChanges,
     hasTemporaryDraft,
-    refreshPresetUI,
+    refreshPresetUi,
 } from './application.js';
-import { refreshCharacterBindingUI, syncPresetSaveStateUI, updateToolbarUI } from './view.js';
+import { refreshCharacterBindingUi, syncPresetSaveStateUi, updateToolbarUi } from './view.js';
 import { confirmAction, showRiskConfirmModal, showToast } from '../ui/notifications.js';
 import { bindInlineHelpSlots } from '../ui/inlineHelp.js';
 import { logger } from '../log.js';
@@ -39,7 +39,7 @@ export function saveCurrentPreset() {
     if (!settings.activePreset) return;
     settings.presets[settings.activePreset] = buildCurrentPresetEntry(settings.rules);
     saveSettingsDebounced();
-    syncPresetSaveStateUI();
+    syncPresetSaveStateUi();
     showToast('规则集已更新');
 }
 
@@ -115,7 +115,7 @@ export function bindPresetEvents() {
     $(document).off('click', '#blai-default-toggle').on('click', '#blai-default-toggle', async function() {
         const settings = extension_settings[extensionName];
         const activePreset = String(settings.activePreset || '');
-        if (!activePreset) return refreshCharacterBindingUI();
+        if (!activePreset) return refreshCharacterBindingUi();
         const previous = settings.defaultPreset;
         if (previous && previous !== activePreset) {
             const confirmed = await showRiskConfirmModal(
@@ -123,13 +123,13 @@ export function bindPresetEvents() {
                 { confirmLabel: '更换默认' });
             if (!confirmed || getAppContext().extension_settings[extensionName] !== settings
                 || settings.activePreset !== activePreset || settings.defaultPreset !== previous) {
-                return refreshCharacterBindingUI();
+                return refreshCharacterBindingUi();
             }
         }
         settings.defaultPreset = previous === activePreset ? '' : activePreset;
         presetsRuntimeState.skippedBinding = null;
         saveSettingsDebounced();
-        refreshCharacterBindingUI();
+        refreshCharacterBindingUi();
     });
 
     async function toggleBinding(isCharacter) {
@@ -143,7 +143,7 @@ export function bindPresetEvents() {
         };
         const { key, name } = getTarget();
         const activePreset = settings.activePreset;
-        if (!activePreset || !key) return refreshCharacterBindingUI();
+        if (!activePreset || !key) return refreshCharacterBindingUi();
         const previous = settings[bindingField]?.[key];
         if (previous === activePreset) {
             delete settings[bindingField][key];
@@ -151,7 +151,7 @@ export function bindPresetEvents() {
                 await applyCharacterPresetBinding(true);
             } catch (error) {
                 logger.warn('取消绑定后应用规则集失败', error);
-                refreshCharacterBindingUI();
+                refreshCharacterBindingUi();
             }
         } else {
             const oppositeKeys = () => {
@@ -171,7 +171,7 @@ export function bindPresetEvents() {
                 if (!confirmed || getAppContext().extension_settings[extensionName] !== settings
                     || settings.activePreset !== activePreset || current.key !== key || current.name !== name
                     || settings[bindingField]?.[key] !== previous || JSON.stringify(oppositeKeys()) !== JSON.stringify(removed)) {
-                    return refreshCharacterBindingUI();
+                    return refreshCharacterBindingUi();
                 }
                 if (removed.length) removeBindingEntriesForPreset(settings[oppositeField], activePreset);
             }
@@ -179,7 +179,7 @@ export function bindPresetEvents() {
             settings[bindingField][key] = activePreset;
             presetsRuntimeState.lastPresetBindingSignature = '';
             presetsRuntimeState.skippedBinding = null;
-            refreshCharacterBindingUI();
+            refreshCharacterBindingUi();
         }
         saveSettingsDebounced();
     }
@@ -208,7 +208,7 @@ export function bindPresetEvents() {
         settings.activePreset = newName;
         markPresetsUiDirty(true);
         saveSettingsDebounced();
-        updateToolbarUI();
+        updateToolbarUi();
         showToast(`已重命名为：${newName}`);
     });
 
@@ -240,7 +240,7 @@ export function bindPresetEvents() {
             settings.rules = [];
             markRulesDataDirty({ presetsUi: true });
             saveSettingsDebounced();
-            refreshPresetUI();
+            refreshPresetUi();
             showToast('删除成功');
         }
     });
@@ -269,7 +269,7 @@ export function bindPresetEvents() {
             markRulesDataDirty({ presetsUi: true });
         }
         saveSettingsDebounced();
-        refreshPresetUI();
+        refreshPresetUi();
         showToast(saveTemporary ? `已另存为规则集：${name}` : `已新建规则集：${name}`);
     }
 

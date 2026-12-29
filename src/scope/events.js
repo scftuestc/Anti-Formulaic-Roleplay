@@ -3,7 +3,7 @@ import { extensionName } from '../settings/defaults.js';
 import { getAppContext } from '../host/appContext.js';
 import { confirmAction, showRiskConfirmModal, showToast } from '../ui/notifications.js';
 import {
-    openScopeTagEditor, renderScopeTagGroupOptions, renderScopeTagsModal,
+    openScopeTagEditor, renderScopeTagGroupOptions, renderScopePage,
     bindScopeHelp, hideScopeInspection, showScopeInspection,
     resetScopeTagEditor, setScopeTagError,
 } from './view.js';
@@ -40,7 +40,7 @@ export function bindScopeEvents() {
     function saveAndRender(closeEditor = false) {
         saveSettingsDebounced();
         if (closeEditor) resetScopeTagEditor();
-        else renderScopeTagsModal();
+        else renderScopePage();
     }
 
     function persistScopeTags(tags, { dismissed = settings.scopeTagBuiltinDismissed, closeEditor = false } = {}) {
@@ -256,7 +256,7 @@ export function bindScopeEvents() {
                 const accepted = await showRiskConfirmModal(`当前已启用 ${before.length} 项标签。\n${consequence}`,
                     { confirmLabel: '确认切换' });
                 if (!accepted || !isCurrent() || previous !== settings.scopeTagMode
-                    || JSON.stringify(before) !== JSON.stringify(selected())) return renderScopeTagsModal();
+                    || JSON.stringify(before) !== JSON.stringify(selected())) return renderScopePage();
             } finally {
                 confirming = false;
             }
@@ -278,7 +278,7 @@ export function bindScopeEvents() {
     });
     bind('click', '#blai-scope-group-manage-open', () => {
         $('#blai-scope-tags-list').toggleClass('blai-is-group-manage-mode');
-        renderScopeTagsModal();
+        renderScopePage();
     });
     bind('click', '.blai-clean-tag-group-header', toggleGroupCollapsed);
     bind('click', '.blai-clean-group-action', toggleGroupTags);

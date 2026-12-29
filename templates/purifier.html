@@ -838,8 +838,8 @@
 
         <div id="blai-rule-edit-modal" class="blai-modal-shell">
             <div class="blai-modal-card blai-edit-modal-card" role="dialog" aria-modal="true" aria-labelledby="blai-edit-modal-title">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; flex-shrink: 0;">
-                    <h3 id="blai-edit-modal-title" class="blai-edit-modal-title" style="margin: 0; display: flex; align-items: center; gap: 8px;">
+                <div class="blai-edit-modal-header">
+                    <h3 id="blai-edit-modal-title" class="blai-edit-modal-title">
                         <i class="fas fa-pen"></i> 编辑规则组
                     </h3>
                     <button id="blai-edit-cancel-x" class="blai-icon-btn blai-modal-close-icon" aria-label="关闭编辑弹窗" title="关闭">
@@ -848,9 +848,9 @@
                 </div>
                 <div class="blai-edit-field">
                     <label class="blai-field-label">规则组名称</label>
-                    <input type="text" id="blai-edit-name" class="blai-input" placeholder="例如：程度副词改写" style="background: var(--bg-surface) !important; border: 1px solid var(--border-color) !important; color: var(--text-main) !important;">
+                    <input type="text" id="blai-edit-name" class="blai-input" placeholder="例如：程度副词改写">
                 </div>
-                <label class="blai-field-label" style="margin-bottom:6px; flex-shrink:0;">组内规则</label>
+                <label class="blai-field-label">组内规则</label>
                 <div id="blai-edit-subrules-container"></div>
 
                 <div class="blai-modal-actions">
@@ -1098,7 +1098,7 @@
 
 
         <div id="blai-subrule-edit-modal" class="blai-modal-shell">
-            <div class="blai-modal-card blai-edit-modal-card blai-subrule-modal-card" style="padding: 20px !important;" role="dialog" aria-modal="true" aria-labelledby="blai-subrule-modal-title">
+            <div class="blai-modal-card blai-edit-modal-card blai-subrule-modal-card" role="dialog" aria-modal="true" aria-labelledby="blai-subrule-modal-title">
                 <h3 id="blai-subrule-modal-title" class="blai-visually-hidden">编辑规则条目</h3>
                 <div class="blai-subrule-modal-header">
                     <div class="blai-subrule-mode-block">
@@ -1116,13 +1116,13 @@
                 </div>
 
                 <div class="blai-subrule-modal-body">
-                    <div class="blai-subrule-field" style="margin-bottom: 12px;">
-                        <label class="blai-field-label" style="margin-bottom: 6px; font-weight: 600;">规则备注（可选）</label>
-                        <input type="text" id="blai-modal-sub-remark" class="blai-input" placeholder="例如：处理特定角色的口头禅" style="background: var(--bg-surface) !important; border: none !important; border-radius: 8px !important; font-size: calc(14px * var(--blai-ui-font-scale, 1)) !important; padding: 10px 14px !important;">
+                    <div class="blai-subrule-field">
+                        <label class="blai-field-label">规则备注（可选）</label>
+                        <input type="text" id="blai-modal-sub-remark" class="blai-input" placeholder="例如：处理特定角色的口头禅">
                     </div>
 
-                    <div class="blai-subrule-field" style="margin-bottom: 12px;">
-                        <label class="blai-field-label" style="margin-bottom: 6px; font-weight: 600;">处理方式</label>
+                    <div class="blai-subrule-field">
+                        <label class="blai-field-label">处理方式</label>
                         <select id="blai-modal-sub-rewrite-mode" class="blai-input">
                             <option value="program">程序替换</option>
                             <option value="ai">AI 改写</option>
@@ -1130,26 +1130,26 @@
                         <div id="blai-modal-sub-rewrite-hint" class="blai-subrule-mode-hint" aria-live="polite"></div>
                     </div>
 
-                    <div id="blai-modal-sub-ai-prompt-field" class="blai-subrule-field" style="margin-bottom: 12px;" hidden>
-                        <label for="blai-modal-sub-ai-prompt" class="blai-field-label" style="margin-bottom: 6px; font-weight: 600;">单条改写要求 (可选)</label>
-                        <textarea id="blai-modal-sub-ai-prompt" class="blai-textarea" rows="4" aria-describedby="blai-modal-sub-ai-prompt-hint" placeholder="说明何时改、何时保留，以及怎么改。例如只删重复的情绪渲染，保留真实的生理反应。" style="background: var(--bg-surface) !important; border: none !important; border-radius: 8px !important; font-size: calc(14px * var(--blai-ui-font-scale, 1)) !important; padding: 10px 14px !important;"></textarea>
+                    <div id="blai-modal-sub-ai-prompt-field" class="blai-subrule-field" hidden>
+                        <label for="blai-modal-sub-ai-prompt" class="blai-field-label">单条改写要求 (可选)</label>
+                        <textarea id="blai-modal-sub-ai-prompt" class="blai-textarea" rows="4" aria-describedby="blai-modal-sub-ai-prompt-hint" placeholder="说明何时改、何时保留，以及怎么改。例如只删重复的情绪渲染，保留真实的生理反应。"></textarea>
                         <div id="blai-modal-sub-ai-prompt-hint" class="blai-subrule-mode-hint" aria-live="polite"></div>
                     </div>
 
-                    <div class="blai-subrule-field" style="margin-bottom: 12px;">
-                        <label class="blai-field-label" style="margin-bottom: 6px; font-weight: 600;">查找内容</label>
+                    <div class="blai-subrule-field">
+                        <label class="blai-field-label">查找内容</label>
                         <div id="blai-modal-sub-target-error" class="blai-field-error" aria-live="polite"></div>
-                        <textarea id="blai-modal-sub-target" class="blai-textarea" rows="4" style="background: var(--bg-surface) !important; border: none !important; border-radius: 8px !important; font-size: calc(14px * var(--blai-ui-font-scale, 1)) !important; padding: 10px 14px !important;"></textarea>
+                        <textarea id="blai-modal-sub-target" class="blai-textarea" rows="4"></textarea>
                     </div>
 
-                    <div class="blai-subrule-field" style="margin-bottom: 15px;">
+                    <div class="blai-subrule-field">
                         <div class="blai-subrule-replacement-head">
-                            <label id="blai-modal-sub-rep-label" for="blai-modal-sub-rep" class="blai-field-label" style="margin-bottom: 0; font-weight: 600;">替换为</label>
+                            <label id="blai-modal-sub-rep-label" for="blai-modal-sub-rep" class="blai-field-label">替换为</label>
                             <div id="blai-modal-sub-regex-actions" class="blai-regex-replacement-actions" hidden>
                                 <button id="blai-modal-sub-regex-recognize" type="button" class="blai-subrule-mini-btn">按行识别</button>
                             </div>
                         </div>
-                        <textarea id="blai-modal-sub-rep" class="blai-textarea" rows="4" aria-describedby="blai-modal-sub-rep-hint" style="background: var(--bg-surface) !important; border: none !important; border-radius: 8px !important; font-size: calc(14px * var(--blai-ui-font-scale, 1)) !important; padding: 10px 14px !important;"></textarea>
+                        <textarea id="blai-modal-sub-rep" class="blai-textarea" rows="4" aria-describedby="blai-modal-sub-rep-hint"></textarea>
                         <div id="blai-modal-sub-rep-hint" class="blai-subrule-mode-hint" aria-live="polite"></div>
                         <div id="blai-modal-sub-regex-list" class="blai-regex-replacement-list" hidden></div>
                         <div id="blai-modal-sub-risk" role="status" hidden></div>

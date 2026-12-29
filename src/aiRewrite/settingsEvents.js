@@ -9,13 +9,13 @@ import { parseScopeTagInput } from '../scope/model.js';
 import { confirmAction, showToast } from '../ui/notifications.js';
 import { closeModal, openModal } from '../ui/modal.js';
 import { injectDiffButtons } from '../diff/view.js';
-import { syncPresetPromptUI, syncPresetSaveStateUI } from '../presets/view.js';
+import { syncPresetPromptUi, syncPresetSaveStateUi } from '../presets/view.js';
 import { normalizeAiApiPresetEntry, syncAiApiPresetLabel } from './apiPresets.js';
 import { bindAiApiPresetEvents, syncAiApiPresetSelect } from './apiPresetEvents.js';
 import { bindConnectionTest } from './connectionTest.js';
 import { bindPromptEditor } from './promptEditor.js';
 import { bindConnectionEvents, applyConnectionChange } from './connectionEvents.js';
-import { syncSamplingPreview, syncEnabledState, syncConnectionUI, populateProviderOptions } from './connectionView.js';
+import { syncSamplingPreview, syncEnabledState, syncConnectionUi, populateProviderOptions } from './connectionView.js';
 
 const apiPresetKeys = new Set(Object.keys(normalizeAiApiPresetEntry(defaultAiRewriteSettings)));
 const numericFields = {
@@ -52,11 +52,11 @@ export function bindAiSettingsEvents() {
         renderDailySettings(settings);
     };
 
-    const syncAiRewriteSettingsUI = ({ aiOnly = false } = {}) => {
+    const syncAiRewriteSettingsUi = ({ aiOnly = false } = {}) => {
         const aiSettings = settings.aiRewrite;
         $('#blai-ai-enabled').prop('checked', aiSettings.enabled);
         $('#blai-ai-auto-trigger-enabled').prop('checked', aiSettings.autoTriggerEnabled);
-        syncConnectionUI(aiSettings, resetTest);
+        syncConnectionUi(aiSettings, resetTest);
         syncXmlScope();
         syncAiApiPresetSelect(aiSettings);
         syncCommentProtection();
@@ -65,8 +65,8 @@ export function bindAiSettingsEvents() {
             if (!field.is(':focus')) field.val(key === 'timeoutMs' ? Math.round(aiSettings[key] / 1000) : aiSettings[key]);
         }
         syncSamplingPreview(aiSettings);
-        syncPresetPromptUI(settings);
-        syncPresetSaveStateUI({ aiOnly });
+        syncPresetPromptUi(settings);
+        syncPresetSaveStateUi({ aiOnly });
     };
 
     const updateAiRewriteSetting = (key, value) => {
@@ -85,7 +85,7 @@ export function bindAiSettingsEvents() {
             hideScopeInspection();
             if (key !== 'xmlScopeTag') renderDailySettings(settings);
         }
-        if (key === 'promptTemplate') syncPresetSaveStateUI({ aiOnly: true });
+        if (key === 'promptTemplate') syncPresetSaveStateUi({ aiOnly: true });
         saveSettingsDebounced();
     };
 
@@ -103,8 +103,8 @@ export function bindAiSettingsEvents() {
     };
 
     populateProviderOptions();
-    syncAiRewriteSettingsUI();
-    bindAiApiPresetEvents(() => syncAiRewriteSettingsUI({ aiOnly: true }));
+    syncAiRewriteSettingsUi();
+    bindAiApiPresetEvents(() => syncAiRewriteSettingsUi({ aiOnly: true }));
     bindConnectionEvents(settings, updateAiRewriteSetting, resetTest);
     bindPromptEditor(settings, updateAiRewriteSetting);
 

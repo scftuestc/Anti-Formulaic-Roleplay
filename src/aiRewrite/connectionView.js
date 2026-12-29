@@ -95,7 +95,7 @@ export function syncProviderOptions(aiSettings) {
     setHelpText('#blai-ai-thinking-help', help);
 }
 
-export function syncConnectionUI(aiSettings, resetTest) {
+export function syncConnectionUi(aiSettings, resetTest) {
     const provider = getAiProvider(aiSettings.providerId);
     $('#blai-ai-provider').val(provider.id);
     $('.blai-ai-endpoint-option').prop('hidden', !provider.endpoints);

@@ -4,7 +4,7 @@ import { bindRuleEvents } from '../src/rules/events.js';
 import { rulesUiState } from '../src/rules/state.js';
 import { isModalOpen, openModal } from '../src/ui/modal.js';
 import { closeEditModal, closeSingleRuleModal, openEditModal, openRuleEditTarget, openSingleRuleModal } from '../src/rules/editorView.js';
-import { renderTags } from '../src/rules/view.js';
+import { renderRuleGrid } from '../src/rules/view.js';
 import { testRuleSample } from '../src/rules/inspection.js';
 import { installGlobals } from './helpers/globals.mjs';
 import { FakeElement, getElement, installFixture } from './helpers/ui-flows.mjs';
@@ -81,7 +81,7 @@ test('rule cards identify random program choices and distinguish AI fallback can
     const { rules } = fixture.settings;
     rules[0].subRules[0].replacements = ['<first>', 'second'];
     rules.push({ name: 'AI', subRules: [{ rewriteMode: 'ai', targets: ['old'], replacements: ['fallback', ''] }] });
-    renderTags();
+    renderRuleGrid();
     const cards = $('#blai-home-rule-grid').html();
     assert.match(cards, /随机替换 · 2 项.*&lt;first&gt;/u);
     assert.match(cards, /AI 改写 · 程序回退随机 2 项/u);
@@ -98,7 +98,7 @@ test('group counts load escaped previews on demand and never toggle the group or
         { targets: ['last'], rewriteMode: 'ai' });
     rules.push({ name: 'Empty', subRules: [] });
     bindRuleEvents();
-    renderTags();
+    renderRuleGrid();
     const initial = $('#blai-home-rule-grid').html();
     assert.equal(initial.match(/class="blai-home-rule-item/gu)?.length, 1);
     assert.match(initial, /class="blai-rule-toggle"[^>]*>\s*<span class="blai-switch-track"/u);
@@ -295,7 +295,7 @@ test('toggling a named subrule keeps its focused checkbox in place and only edit
         fixture.change('.blai-subrule-toggle');
         assert.equal(list.html(), markup);
         assert.equal(document.activeElement, toggle);
-        assert.equal(rulesUiState.currentEditingSubrules[0].enabled, enabled);
+        assert.equal(rulesUiState.currentEditingSubRules[0].enabled, enabled);
         assert.equal(card.classList.contains('blai-is-disabled'), !enabled);
         assert.equal(label.title, enabled ? '停用此条规则' : '启用此条规则');
     }
@@ -305,7 +305,7 @@ test('toggling a named subrule keeps its focused checkbox in place and only edit
     await Promise.resolve();
     assert.equal(isModalOpen('#blai-rule-edit-modal'), false);
     openEditModal(0);
-    assert.notEqual(rulesUiState.currentEditingSubrules[0].enabled, false);
+    assert.notEqual(rulesUiState.currentEditingSubRules[0].enabled, false);
     assert.equal(fixture.saves.length, 0);
 });
 
@@ -332,7 +332,7 @@ test('an enabled rule warning renders a named keyboard focus target', t => {
     const [rule] = fixture.settings.rules;
     rule.activationWarning = 'warning';
     rule.activationWarningEnabled = true;
-    renderTags();
+    renderRuleGrid();
     const grid = $('#blai-home-rule-grid');
     const icon = grid.html().match(/<[^>]*\bblai-home-card-risk\b[^>]*>/u)?.[0];
     assert.ok(icon);
@@ -340,7 +340,7 @@ test('an enabled rule warning renders a named keyboard focus target', t => {
     assert.match(icon, /tabindex="0"/u);
     assert.match(icon, /aria-label="[^"]+"/u);
     rule.activationWarningEnabled = false;
-    renderTags();
+    renderRuleGrid();
     assert.doesNotMatch(grid.html(), /blai-home-card-risk/u);
 });
 
@@ -351,7 +351,7 @@ test('collapsed cards choose the first enabled remark, keep source index and cou
         { remark: '<active>', targets: ['complex'], rewriteMode: 'ai', replacements: [] },
         { targets: ['third'], replacements: ['x'] },
     ] }];
-    renderTags();
+    renderRuleGrid();
     const html = $('#blai-home-rule-grid').html();
     assert.match(html, /2 \/ 3 已开启/u);
     assert.match(html, /混合规则/u);

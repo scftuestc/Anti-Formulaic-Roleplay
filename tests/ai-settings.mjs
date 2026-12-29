@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { syncPresetPromptUI } from '../src/presets/view.js';
+import { syncPresetPromptUi } from '../src/presets/view.js';
 import { showResponsivePage } from '../src/ui/shell.js';
 import { installGlobals } from './helpers/globals.mjs';
 import { ensureSettingsShape } from '../src/settings/migration.js';
@@ -75,7 +75,7 @@ test('prompt, timeout and sampling edits update their own save indicators withou
     assert.equal(apiSelect.selectedOptions[0], api);
     settings.aiRewrite.promptTemplate = 'changed rule prompt';
     document.activeElement = null;
-    syncPresetPromptUI(settings);
+    syncPresetPromptUi(settings);
     assert.equal(ui.field('#blai-ai-prompt').value, 'changed rule prompt');
     assert.equal(api.text, 'test');
 });
