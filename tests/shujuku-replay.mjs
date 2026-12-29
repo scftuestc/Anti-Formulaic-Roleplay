@@ -135,6 +135,62 @@ test('V2 SQL replay resolves historical table and display names and preserves qu
     ]);
 });
 
+test('V2 hydrates numeric-looking TEXT by the snapshot mode, including validation after an edit', async () => {
+    for (const preserve of [true, false]) {
+        const snapshot = sheet('001');
+        snapshot.content[1][2] = '1.20';
+        const root = frame(snapshot, entry(1, {
+            kind: 'sql_sheet_batch', sheetKey, statements: ['UPDATE notes SET memo = memo || ?'], params: [["'"]],
+        }));
+        if (preserve) root.checkpoint.data.mate = { sqliteTextHydrationMode: 'preserve_text' };
+        const chat = archive(root);
+        const expected = [cell('label', preserve ? '001' : '1'), cell('memo', preserve ? "1.20'" : "1.2'")];
+        assert.deepEqual(await readCurrentShujukuV2Cells(chat), expected);
+        await applyCurrentShujukuV2CellChanges(chat, [change('memo', expected[1].originalText, 'B')]);
+        assert.deepEqual(await readCurrentShujukuV2Cells(chat), [expected[0], cell('memo', 'B')]);
+    }
+    const snapshot = sheet('001');
+    snapshot.content.push(['2', '2', 'B']);
+    snapshot.sourceData.ddl = ddl.replace('label TEXT', 'label TEXT UNIQUE');
+    const root = frame(snapshot);
+    root.checkpoint.data.mate = { sqliteTextHydrationMode: 'preserve_text' };
+    const chat = archive(root);
+    const edit = change('label', '2', '1');
+    edit.locator.rowId = '2';
+    await applyCurrentShujukuV2CellChanges(chat, [edit]);
+    assert.equal((await readCurrentShujukuV2Cells(chat))[2].originalText, '1');
+});
+
+test('native sheets without DDL use unique physical names without persisting a synthesized schema', async () => {
+    const snapshot = sheet('A');
+    snapshot.sourceData = { hiddenPhysicalColumns: ['col_order'] };
+    snapshot.content = [['row_id', 'Order', 'First Name', 'First-Name'], ['1', 'hidden', 'A', 'B']];
+    const root = frame(snapshot, entry(1, {
+        kind: 'sql_sheet_batch', sheetKey, statements: ['UPDATE log SET "First Name" = ?'], params: [['C']],
+    }));
+    const chat = archive(root);
+    assert.deepEqual(await readCurrentShujukuV2Cells(chat), [cell('first_name', 'C'), cell('first_name_2', 'B')]);
+    await applyCurrentShujukuV2CellChanges(chat, [change('first_name_2', 'B', 'D')]);
+    const saved = chat[1].TavernDB_ACU_IsolatedData.a.storageFrame;
+    assert.deepEqual(saved.logEntries.at(-1).operations[0].cells, ['1', 'hidden', 'C', 'D']);
+    assert.equal(saved.logEntries.at(-1).writeSet[0].columnKey, 'First-Name');
+    assert.equal(saved.checkpoint.data[sheetKey].sourceData.ddl, undefined);
+    snapshot.content[0][3] = ' FIRST NAME ';
+    await assert.rejects(readCurrentShujukuV2Cells(archive(frame(snapshot))), /header/);
+    await assert.rejects(readCurrentShujukuV2Cells(archive(frame({ ...sheet(), sourceData: { ddl: 'broken' } }))));
+});
+
+test('V2 SQL accepts declared column aliases and rejects ambiguous old names', async () => {
+    const snapshot = sheet();
+    snapshot.sourceData.columnAliases = { LABEL: ['OldTitle', 'memo'] };
+    const root = frame(snapshot, entry(1, {
+        kind: 'sql_sheet_batch', sheetKey, statements: ["UPDATE notes SET OldTitle = 'memo', memo = 'OldTitle'"],
+    }));
+    assert.deepEqual(await readCurrentShujukuV2Cells(archive(root)), [cell('label', 'memo'), cell('memo', 'OldTitle')]);
+    snapshot.sourceData.columnAliases.memo = ['OldTitle'];
+    await assert.rejects(readCurrentShujukuV2Cells(archive(root)), /ambiguous/);
+});
+
 test('V2 appends one ordered row per isolation, links revisions and round-trips all changes', async () => {
     const target = message(frame(null, entry(4)));
     target.TavernDB_ACU_IsolatedData.b = { storageFrame: frame(sheet('X')) };

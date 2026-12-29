@@ -181,6 +181,27 @@ test('V2 schema timeline retains prior rows by header and merges checkpoint rows
     await assert.rejects(readCurrentShujukuV2Cells(chat), /column reuse/);
 });
 
+test('schema rebase reserves exact headers before matching declared former names and carries them into SQL', async () => {
+    const previous = sheet('A');
+    previous.sourceData.columnAliases = { label: ['older'] };
+    const next = sheet();
+    next.content = [['row_id', 'title', 'memo']];
+    next.sourceData = {
+        ddl: 'CREATE TABLE notes (row_id INTEGER PRIMARY KEY, title TEXT, memo TEXT);',
+        columnAliases: { title: ['memo', 'label'] },
+    };
+    const root = frame(previous, entry(1, {
+        kind: 'sql_sheet_batch', sheetKey, statements: ["UPDATE notes SET older = older || '!'"],
+    }));
+    root.sheetTimelineEvents = [timelineEvent(0, 'sheet_rebase', 0, next)];
+    const chat = archive(root);
+    assert.deepEqual(await readCurrentShujukuV2Cells(chat), [cell('title', 'A!'), cell('memo', 'B')]);
+    await applyCurrentShujukuV2CellChanges(chat, [change('title', 'A!', 'D')]);
+    assert.deepEqual(await readCurrentShujukuV2Cells(chat), [cell('title', 'D'), cell('memo', 'B')]);
+    next.content[0][2] = 'other';
+    await assert.rejects(readCurrentShujukuV2Cells(archive(root)), /column reuse/);
+});
+
 test('V2 rejects malformed frame events before scanning or appending to a stale snapshot', async () => {
     const valid = timelineEvent(0, 'sheet_hide', 0);
     for (const badEvents of [

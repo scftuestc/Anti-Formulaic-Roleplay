@@ -79,6 +79,40 @@ export function toAsciiSlug(value, maxLength = 48) {
         .replace(/_+$/g, '');
 }
 
+const SQL_RESERVED_IDENTIFIERS = new Set([
+    'abort', 'action', 'add', 'after', 'all', 'alter', 'analyze', 'and', 'as', 'asc', 'attach',
+    'autoincrement', 'before', 'begin', 'between', 'by', 'cascade', 'case', 'cast', 'check',
+    'collate', 'column', 'commit', 'conflict', 'constraint', 'create', 'cross', 'current_date',
+    'current', 'current_time', 'current_timestamp', 'database', 'default', 'deferrable', 'deferred', 'delete',
+    'desc', 'detach', 'distinct', 'drop', 'each', 'else', 'end', 'escape', 'except', 'exclude',
+    'exclusive', 'exists', 'explain', 'fail', 'filter', 'first', 'following', 'for', 'foreign',
+    'from', 'full', 'generated', 'glob', 'group', 'groups', 'having', 'if', 'ignore', 'immediate', 'in',
+    'index', 'indexed', 'initially', 'inner', 'insert', 'instead', 'intersect', 'into', 'is',
+    'isnull', 'join', 'key', 'last', 'left', 'like', 'limit', 'match', 'materialized', 'natural', 'no', 'not',
+    'nothing', 'notnull', 'null', 'nulls', 'of', 'offset', 'on', 'or', 'order', 'others', 'outer',
+    'over', 'partition', 'plan', 'pragma', 'preceding', 'primary', 'query', 'raise', 'range',
+    'recursive', 'references', 'regexp', 'reindex', 'release', 'rename', 'replace', 'restrict',
+    'returning', 'right', 'rollback', 'row', 'rowid', 'rows', 'savepoint', 'select', 'set', 'table', 'temp',
+    'temporary', 'then', 'ties', 'to', 'transaction', 'trigger', 'unbounded', 'union', 'unique',
+    'update', 'using', 'vacuum', 'values', 'view', 'virtual', 'when', 'where', 'window', 'with', 'without',
+]);
+
+export function mapSqlColumnIdentifiers(headers) {
+    const used = new Set();
+    return headers.map((header, index) => {
+        const canonical = canonicalizeDisplayName(header);
+        const isRowId = index === 0 && (canonical === 'row_id' || header == null);
+        let base = isRowId ? 'row_id' : toAsciiSlug(String(header ?? '').normalize('NFKC').trim());
+        base = base.replace(/^\d+/, (value) => `col_${value}`) || `col_${index + 1}`;
+        if (!isRowId && (base === 'row_id' || SQL_RESERVED_IDENTIFIERS.has(base))) base = `col_${base}`;
+        let sqlName = base;
+        let suffix = 2;
+        while (used.has(sqlName.toLowerCase())) sqlName = `${base}_${suffix++}`;
+        used.add(sqlName.toLowerCase());
+        return { index, sqlName, isRowId };
+    });
+}
+
 function physicalTableName(sheet, sheetKey) {
     const displaySlug = toAsciiSlug(sheet?.name).replace(/_/g, '');
     const keySlug = toAsciiSlug(String(sheetKey).replace(/^sheet_/, '')).replace(/_/g, '');
@@ -124,6 +158,13 @@ function tableInfo(db, tableName) {
 
 export function createInsertPlan(sheet, schema, comments) {
     const headers = sheet.content[0].map((header) => String(header ?? '').trim());
+    if (!sheet.sourceData?.ddl?.trim()) {
+        const names = headers.map(canonicalizeDisplayName);
+        if (names.some(name => !name) || new Set(names).size !== names.length || schema.length !== names.length) {
+            throw new Error('Deep Clean Shujuku native sheet has invalid headers');
+        }
+        return schema.map((column, sourceIndex) => ({ column, sourceIndex }));
+    }
     const nonEmptyHeaders = headers.filter(Boolean);
     if (new Set(nonEmptyHeaders).size !== nonEmptyHeaders.length) {
         throw new Error('Deep Clean Shujuku snapshot contains duplicate headers');
@@ -152,17 +193,29 @@ export function createInsertPlan(sheet, schema, comments) {
     return mappings;
 }
 
-function sqlLiteral(value, columnName) {
-    if (value === null || value === undefined) return 'NULL';
-    let text = String(value);
-    if (columnName.toLowerCase() === 'code_index') text = text.trim().normalize('NFKC').toUpperCase();
+function normalizeCell(value, columnName) {
+    if (value == null) return null;
+    const text = String(value);
+    return columnName.toLowerCase() === 'code_index' ? text.trim().normalize('NFKC').toUpperCase() : text;
+}
+
+function sqlLiteral(text) {
+    if (text === null) return 'NULL';
     if (/^-?\d+(\.\d+)?$/.test(text)) return text;
     return `'${text.replace(/'/g, "''")}'`;
+}
+
+// Native snapshots may omit DDL. Only generated identifiers enter the temporary schema.
+function nativeSheetDdl(sheet, tableName) {
+    const fields = mapSqlColumnIdentifiers(sheet.content[0]).map(({ isRowId, sqlName }) =>
+        isRowId ? 'row_id INTEGER PRIMARY KEY' : `${quoteIdentifier(sqlName)} TEXT`);
+    return `CREATE TABLE ${quoteIdentifier(tableName)} (${fields.join(', ')})`;
 }
 
 function hydrateState(SQL, state) {
     assertCanonicalState(state);
     const physicalNames = resolvePhysicalTableNames(state);
+    const preserveText = state.mate?.sqliteTextHydrationMode === 'preserve_text';
     const sheets = new Map();
     const db = new SQL.Database();
     try {
@@ -171,20 +224,24 @@ function hydrateState(SQL, state) {
         Object.keys(state).filter((sheetKey) => sheetKey.startsWith('sheet_')).forEach((sheetKey) => {
             const sheet = state[sheetKey];
             const tableName = physicalNames.get(sheetKey);
-            const ddl = rebindCreateTableName(sheet?.sourceData?.ddl, tableName);
+            const sourceDdl = sheet.sourceData?.ddl ?? '';
+            const ddl = sourceDdl.trim() ? rebindCreateTableName(sourceDdl, tableName) : nativeSheetDdl(sheet, tableName);
             db.run(ddl);
             const schema = tableInfo(db, tableName);
             if (schema.length === 0 || schema[0].name !== 'row_id'
                 || schema[0].declaredType.toUpperCase() !== 'INTEGER' || !schema[0].primaryKey) {
                 throw new Error(`Deep Clean Shujuku DDL has no row_id primary key: ${sheetKey}`);
             }
-            const comments = parseDdlColumnComments(normalizeSqlStructure(String(sheet.sourceData.ddl || '')));
+            const comments = parseDdlColumnComments(normalizeSqlStructure(sourceDdl));
             const insertPlan = createInsertPlan(sheet, schema, comments);
+            const columns = insertPlan.map(({ column }) => quoteIdentifier(column.name)).join(', ');
+            const insert = `INSERT OR ABORT INTO ${quoteIdentifier(tableName)} (${columns}) VALUES`;
+            const boundInsert = `${insert} (${insertPlan.map(() => '?').join(', ')});`;
             for (const row of sheet.content.slice(1)) {
-                const columns = insertPlan.map(({ column }) => quoteIdentifier(column.name)).join(', ');
-                const values = insertPlan.map(({ column, sourceIndex }) => sqlLiteral(row[sourceIndex], column.name)).join(', ');
+                const values = insertPlan.map(({ column, sourceIndex }) => normalizeCell(row[sourceIndex], column.name));
                 // Hydrating a snapshot must never silently ignore or replace a conflicting row.
-                db.run(`INSERT OR ABORT INTO ${quoteIdentifier(tableName)} (${columns}) VALUES (${values});`);
+                if (preserveText) db.run(boundInsert, values);
+                else db.run(`${insert} (${values.map(sqlLiteral).join(', ')});`);
             }
             db.run(
                 `INSERT OR REPLACE INTO ${META_TABLE_NAME} (
@@ -281,13 +338,15 @@ export function materializeRuntime(runtime, state) {
                 throw new Error(`Deep Clean Shujuku SQL created an unowned table: ${tableName}`);
             }
             const result = query(runtime.db, `SELECT * FROM ${quoteIdentifier(tableName)};`);
-            const ddlResult = query(runtime.db, `SELECT sql FROM sqlite_master WHERE type='table' AND name=${sqlLiteral(tableName, 'name')};`);
+            const ddlResult = query(runtime.db, `SELECT sql FROM sqlite_master WHERE type='table' AND name=${sqlLiteral(tableName)};`);
             const ddl = String(ddlResult.values[0]?.[0] || '');
             const comments = parseDdlColumnComments(ddl);
             const columns = result.columns.length > 0
                 ? result.columns
                 : tableInfo(runtime.db, tableName).map((column) => column.name);
-            const header = columns.map((column) => column === 'row_id' ? 'row_id' : (comments.get(column) || column));
+            const header = metadata.sourceData.ddl?.trim()
+                ? columns.map((column) => column === 'row_id' ? 'row_id' : (comments.get(column) || column))
+                : [...state[metadata.sheetKey].content[0]];
             next[metadata.sheetKey] = {
                 uid: metadata.uid,
                 name: metadata.name,

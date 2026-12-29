@@ -1,6 +1,6 @@
 // Owns persisted SQL statement normalization, alias rebinding and transactional execution.
-import { matchesHeader, normalizeSqlStructure, parseDdlColumnInfos, parseDdlTableName } from './ddl.js';
-import { canonicalizeDisplayName, resolvePhysicalTableNames, toAsciiSlug } from './sqlRuntime.js';
+import { normalizeSqlStructure, parseDdlTableName } from './ddl.js';
+import { canonicalizeDisplayName, mapSqlColumnIdentifiers, resolvePhysicalTableNames } from './sqlRuntime.js';
 
 function splitSqlValueList(value) {
     const values = [];
@@ -317,40 +317,6 @@ function rebindMutationTables(statements, aliases, ambiguousAliases) {
     });
 }
 
-const SQL_RESERVED_IDENTIFIERS = new Set([
-    'abort', 'action', 'add', 'after', 'all', 'alter', 'analyze', 'and', 'as', 'asc', 'attach',
-    'autoincrement', 'before', 'begin', 'between', 'by', 'cascade', 'case', 'cast', 'check',
-    'collate', 'column', 'commit', 'conflict', 'constraint', 'create', 'cross', 'current_date',
-    'current', 'current_time', 'current_timestamp', 'database', 'default', 'deferrable', 'deferred', 'delete',
-    'desc', 'detach', 'distinct', 'drop', 'each', 'else', 'end', 'escape', 'except', 'exclude',
-    'exclusive', 'exists', 'explain', 'fail', 'filter', 'first', 'following', 'for', 'foreign',
-    'from', 'full', 'generated', 'glob', 'group', 'groups', 'having', 'if', 'ignore', 'immediate', 'in',
-    'index', 'indexed', 'initially', 'inner', 'insert', 'instead', 'intersect', 'into', 'is',
-    'isnull', 'join', 'key', 'last', 'left', 'like', 'limit', 'match', 'materialized', 'natural', 'no', 'not',
-    'nothing', 'notnull', 'null', 'nulls', 'of', 'offset', 'on', 'or', 'order', 'others', 'outer',
-    'over', 'partition', 'plan', 'pragma', 'preceding', 'primary', 'query', 'raise', 'range',
-    'recursive', 'references', 'regexp', 'reindex', 'release', 'rename', 'replace', 'restrict',
-    'returning', 'right', 'rollback', 'row', 'rowid', 'rows', 'savepoint', 'select', 'set', 'table', 'temp',
-    'temporary', 'then', 'ties', 'to', 'transaction', 'trigger', 'unbounded', 'union', 'unique',
-    'update', 'using', 'vacuum', 'values', 'view', 'virtual', 'when', 'where', 'window', 'with', 'without',
-]);
-
-function mapSqlColumnIdentifiers(headers) {
-    const used = new Set();
-    return headers.map((header, index) => {
-        const canonical = canonicalizeDisplayName(header);
-        const isRowId = index === 0 && (canonical === 'row_id' || header == null);
-        let base = isRowId ? 'row_id' : toAsciiSlug(String(header ?? '').normalize('NFKC').trim());
-        base = base.replace(/^\d+/, (value) => `col_${value}`) || `col_${index + 1}`;
-        if (!isRowId && (base === 'row_id' || SQL_RESERVED_IDENTIFIERS.has(base))) base = `col_${base}`;
-        let sqlName = base;
-        let suffix = 2;
-        while (used.has(sqlName.toLowerCase())) sqlName = `${base}_${suffix++}`;
-        used.add(sqlName.toLowerCase());
-        return { index, sqlName, isRowId };
-    });
-}
-
 function buildReplayTableAliases(state, operation) {
     const physicalNames = resolvePhysicalTableNames(state);
     const aliases = new Map();
@@ -391,7 +357,7 @@ function buildReplayTableAliases(state, operation) {
     return { aliases, conflicts, physicalNames };
 }
 
-function buildReplayColumnAliases(state, sheetKey, physicalNames) {
+function buildReplayColumnAliases(state, sheetKey, physicalNames, insertPlan) {
     const sheet = state[sheetKey];
     const physicalName = physicalNames.get(sheetKey);
     const columns = new Map();
@@ -402,7 +368,6 @@ function buildReplayColumnAliases(state, sheetKey, physicalNames) {
         if (!sourceKey || sourceKey === targetKey || conflicts.has(sourceKey)) return;
         const existing = columns.get(sourceKey);
         if (existing && existing.toLowerCase() !== targetKey) {
-            if (columns.get(existing.toLowerCase()) === existing) columns.delete(existing.toLowerCase());
             columns.delete(sourceKey);
             conflicts.add(sourceKey);
         } else if (!existing) {
@@ -410,16 +375,20 @@ function buildReplayColumnAliases(state, sheetKey, physicalNames) {
         }
     };
     const headers = sheet.content[0].map((header) => String(header ?? ''));
-    const ddlColumns = parseDdlColumnInfos(String(sheet.sourceData?.ddl || ''));
-    if (ddlColumns.length !== headers.length) throw new Error(`Deep Clean sql_sheet_batch DDL/header mismatch: ${sheetKey}`);
-    ddlColumns.forEach((column, index) => {
-        if (!matchesHeader(column.sqlName, column.comment, headers[index].trim())) {
-            throw new Error(`Deep Clean sql_sheet_batch column mapping mismatch: ${column.sqlName}`);
+    const targetByIndex = new Map(insertPlan.map(({ column, sourceIndex }) => [sourceIndex, column.name]));
+    for (const target of targetByIndex.values()) columns.set(target.toLowerCase(), target);
+    for (const [index, target] of targetByIndex) add(headers[index], target);
+    const currentNames = new Set(columns.keys());
+    for (const [name, aliases] of Object.entries(sheet.sourceData?.columnAliases || {})) {
+        const physical = insertPlan.find(({ column }) => column.name.toLowerCase() === name.toLowerCase());
+        const display = insertPlan.filter(({ sourceIndex }) =>
+            canonicalizeDisplayName(headers[sourceIndex]) === canonicalizeDisplayName(name));
+        const target = physical ?? (display.length === 1 ? display[0] : null);
+        if (!target || !Array.isArray(aliases)) continue;
+        for (const alias of aliases) {
+            if (typeof alias === 'string' && !currentNames.has(alias.trim().toLowerCase())) add(alias.trim(), target.column.name);
         }
-        columns.set(column.sqlName.toLowerCase(), column.sqlName);
-        add(headers[index], column.sqlName);
-    });
-    const targetByIndex = new Map(ddlColumns.map((column, index) => [index, column.sqlName]));
+    }
     mapSqlColumnIdentifiers(headers).forEach((mapping) => {
         const target = targetByIndex.get(mapping.index);
         if (target) add(mapping.sqlName, target);
@@ -477,15 +446,14 @@ function collectMutationColumnReplacements(sql, tokens, aliases, ambiguous) {
             for (let index = setIndex + 1; index < tokens.length; index += 1) {
                 const token = tokens[index];
                 if (token.depth !== actionDepth) continue;
-                if (['WHERE', 'GROUP', 'ORDER', 'LIMIT', 'RETURNING'].includes(token.value.toUpperCase())) break;
-                const next = tokens[index + 1];
-                if (next && next.depth === token.depth && /=/.test(sql.slice(token.end, next.start))) add(token);
+                if (token.quote === null && ['WHERE', 'GROUP', 'ORDER', 'LIMIT', 'RETURNING'].includes(token.value.toUpperCase())) break;
+                if ((index === setIndex + 1 || token.commaBefore) && /^\s*=/.test(sql.slice(token.end))) add(token);
             }
         }
     } else if (actionValue === 'INSERT' || actionValue === 'REPLACE') {
         const openIndex = tokens.findIndex((token) => token.depth === actionDepth + 1 && token.start > action.start);
         if (openIndex >= 0) {
-            let cursor = openIndex + 1;
+            let cursor = openIndex;
             while (cursor < tokens.length && tokens[cursor].depth >= actionDepth + 1) {
                 if (tokens[cursor].depth === actionDepth + 1) add(tokens[cursor]);
                 cursor += 1;
@@ -525,14 +493,14 @@ function rebindMutationColumns(statements, columnAliases, targetPhysicalName, am
     });
 }
 
-function prepareSqlStatements(state, operation) {
+function prepareSqlStatements(runtime, state, operation) {
     const statements = operation.statements.flatMap(splitSqlStatements);
     if (statements.length === 0) return statements;
     const { aliases, conflicts, physicalNames } = buildReplayTableAliases(state, operation);
     const tableRebound = rebindMutationTables(statements, aliases, conflicts);
     if (operation.kind !== 'sql_sheet_batch' || !state[operation.sheetKey]) return tableRebound;
     const targetPhysicalName = physicalNames.get(operation.sheetKey);
-    const columnRegistry = buildReplayColumnAliases(state, operation.sheetKey, physicalNames);
+    const columnRegistry = buildReplayColumnAliases(state, operation.sheetKey, physicalNames, runtime.sheets.get(operation.sheetKey).insertPlan);
     const normalizedAliases = new Map([...columnRegistry.aliases].map(([tableName, columns]) => [tableName.toLowerCase(), columns]));
     return rebindMutationColumns(
         tableRebound,
@@ -543,7 +511,7 @@ function prepareSqlStatements(state, operation) {
 }
 
 export function runSqlOperation(runtime, state, operation) {
-    const statements = prepareSqlStatements(state, operation);
+    const statements = prepareSqlStatements(runtime, state, operation);
     if (statements.length === 0) return;
     const params = Array.isArray(operation.params) ? operation.params : [];
     runtime.db.run('BEGIN TRANSACTION;');

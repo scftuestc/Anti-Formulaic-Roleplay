@@ -109,8 +109,8 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 | [deep-clean-write-chat.mjs](../tests/deep-clean-write-chat.mjs) | 聊天整档重读与写回，跨角色同名聊天隔离、并发编辑与切换、Swipe 形态与无效槽、两种宿主的版本回执、写后上下文失效与本地同步失败 |
 | [deep-clean-write-lifecycle.mjs](../tests/deep-clean-write-lifecycle.mjs) | 审核和直接应用共用变更收集，缺项时写前失败、未改项跳过。停止、运行隔离、部分写入与跨批回执、预处理异常、存储受限 |
 | [deep-clean-v1-retry.mjs](../tests/deep-clean-v1-retry.mjs) | V1 迁移整档复核、无表记录楼层与跳层、密集检查点的楼层计数、混合版本与 V2 约束、拒写不重试、同版本临时失败仅重试一次、迁移和修改回执后同步失败不重试、停止与部分写入、本地 WASM |
-| [shujuku-replay.mjs](../tests/shujuku-replay.mjs) | Late-V1 种子行、V2 分区回放、SQL、Schema 迁移与列映射、批量定位、唯一和 CHECK 约束、追加 revision 后重读 |
-| [shujuku-replay-timeline.mjs](../tests/shujuku-replay-timeline.mjs) | 表身份与别名、时间线结构事件、损坏检查点与私有切换拒写、revision 继承 |
+| [shujuku-replay.mjs](../tests/shujuku-replay.mjs) | Late-V1 种子行、V2 分区回放、SQLite 新旧文本模式、原生表无 DDL、SQL 列别名、Schema 迁移与列映射、批量定位、唯一和 CHECK 约束、追加 revision 后重读 |
+| [shujuku-replay-timeline.mjs](../tests/shujuku-replay-timeline.mjs) | 表身份与别名、结构事件按表头和历史列名继承数据、损坏检查点与私有切换拒写、revision 继承 |
 | [shujuku-realtime.mjs](../tests/shujuku-realtime.mjs) | 空日志首次写入、已有日志缺失版本号时拒写、新增日志与回调排队、跨聊天与跨隔离区保护、首次绑定和 Late-V1 消息替换、隐藏列重排与逐行复核、首行失败重试、后续行拒写或抛错报告 `partial` 并复核原值、外部修改中止 |
 
 ### UI、启动与产品边界

@@ -1,6 +1,7 @@
 // Owns V2 frame selection, checkpoint ordering and operation replay. Cell projection and appends stay in replay.js.
 import { hasShujukuV2TableEvidence, parseShujukuIsolatedData } from '../storageEvidence.js';
 import { cloneJson, isRecord } from '../../util/primitives.js';
+import { parseDdlColumnInfos } from './ddl.js';
 import { applySchemaMigration } from './schemaMigration.js';
 import { assertDistinctSheetIdentities, resolveReplaySheetKey, resolveSnapshotKeys, retainSheetAliases } from './sheetIdentity.js';
 import { runSqlOperation } from './sqlMutations.js';
@@ -217,20 +218,55 @@ function canonicalLogEntries(frame) {
     });
 }
 
+function columnIdentities(sheet) {
+    const headers = sheet.content[0];
+    const columns = parseDdlColumnInfos(sheet.sourceData?.ddl || '');
+    const aliases = Object.entries(sheet.sourceData?.columnAliases || {});
+    return headers.map((header, index) => {
+        const physical = columns.length === headers.length ? columns[index].sqlName : String(header);
+        const formerNames = aliases.filter(([name]) => name.toLowerCase() === physical.toLowerCase())
+            .flatMap(([, names]) => Array.isArray(names) ? names : []);
+        return { header, physical, name: canonicalizeDisplayName(header), formerNames };
+    });
+}
+
+function matchSnapshotColumns(previous, sheet, key) {
+    const source = columnIdentities(previous);
+    const target = columnIdentities(sheet);
+    const indexes = target.map(column => source.findIndex(old => old.name === column.name));
+    // Reserve all exact matches first. A declared former name must uniquely identify a remaining column.
+    const reserved = new Set(indexes);
+    const aliases = {};
+    for (const [index, column] of target.entries()) {
+        if (indexes[index] < 0) {
+            const oldNames = source.find(old => old.physical.toLowerCase() === column.physical.toLowerCase())?.formerNames ?? [];
+            const names = [...column.formerNames, ...oldNames].map(canonicalizeDisplayName);
+            const matches = source.flatMap((old, i) => !reserved.has(i) && (names.includes(old.name)
+                || old.formerNames.map(canonicalizeDisplayName).includes(column.name)) ? [i] : []);
+            if (matches.length === 1) indexes[index] = matches[0];
+        }
+        const old = source[indexes[index]];
+        const names = new Set([...column.formerNames, ...(old?.formerNames ?? [])]);
+        if (old && old.header !== column.header) names.add(old.header);
+        if (old && old.physical !== column.physical) names.add(old.physical);
+        if (names.size) aliases[column.physical] = [...names];
+    }
+    const reused = indexes.filter(index => index >= 0);
+    if (new Set(target.map(column => column.name)).size !== target.length
+        || reused.length !== source.length || new Set(reused).size !== source.length) {
+        throw new Error(`Deep Clean Shujuku schema event requires unsupported column reuse: ${key}`);
+    }
+    if (Object.keys(aliases).length) sheet.sourceData = { ...sheet.sourceData, columnAliases: aliases };
+    return indexes;
+}
+
 function replaySheetSnapshot(previous, checkpoint, key) {
     const sheet = cloneJson(checkpoint.data);
     const reuse = previous && (key !== checkpoint.sheetKey || (checkpoint.timeline && checkpoint.reason === 'schema_change'));
     retainSheetAliases(sheet, checkpoint.sheetKey, key, reuse ? previous : null);
     if (!reuse) return sheet;
 
-    // A schema event can contain only headers or a subset of rows. Do not
-    // guess how to retain dropped columns or match renamed columns by alias.
-    const oldHeaders = previous.content[0].map(canonicalizeDisplayName);
-    const newHeaders = sheet.content[0].map(canonicalizeDisplayName);
-    const indexes = newHeaders.map(header => oldHeaders.indexOf(header));
-    if (new Set(newHeaders).size !== newHeaders.length || oldHeaders.some((_, i) => !indexes.includes(i))) {
-        throw new Error(`Deep Clean Shujuku schema event requires unsupported column reuse: ${checkpoint.sheetKey}`);
-    }
+    const indexes = matchSnapshotColumns(previous, sheet, checkpoint.sheetKey);
     const rows = new Map();
     for (const row of previous.content.slice(1)) {
         rows.set(String(row[0]).trim(), indexes.map(index => row[index] ?? null));
