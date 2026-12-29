@@ -15,17 +15,17 @@ function filters() {
     return ['kind', 'state', 'risk'].map(key => $('#blai-rule-filter-' + key).val() || '');
 }
 
-function matchSource(group, sub, keyword) {
+function matchSource(sub, keyword) {
     if (!keyword) return '';
-    const fields = [['规则组', group.name], ['规则备注', sub.remark], ['查找内容', sub.targets?.join('\n')],
+    const fields = [['规则备注', sub.remark], ['查找内容', sub.targets?.join('\n')],
         [sub.rewriteMode === 'ai' ? '本地替换候选' : '替换内容', sub.replacements?.join('\n')],
-        ['改写要求', sub.aiPromptTemplate]];
+        ['改写要求', sub.rewriteMode === 'ai' ? sub.aiPromptTemplate : '']];
     return fields.find(([, text]) => String(text || '').toLowerCase().includes(keyword))?.[0];
 }
 
-function buildRuleSearchResults(keyword) {
-    const normalizedKeyword = String(keyword || '').trim().toLowerCase();
-    const [kind, state, risk] = filters();
+function buildRuleSearchResults(keyword, [kind, state, risk]) {
+    const normalizedKeyword = keyword.toLowerCase();
+    const filtered = kind || state || risk;
 
     const { extension_settings } = getAppContext();
     const rules = extension_settings?.[extensionName]?.rules || [];
@@ -33,22 +33,32 @@ function buildRuleSearchResults(keyword) {
     const repeated = risk === 'repeat' ? repeatedTargets(rules) : null;
 
     rules.forEach((rule, ruleIndex) => {
-        (rule.subRules || []).forEach((sub, subRuleIndex) => {
+        const subRules = rule.subRules || [];
+        const name = String(rule.name || `规则组 ${ruleIndex + 1}`);
+        const groupMatch = normalizedKeyword && name.toLowerCase().includes(normalizedKeyword);
+        // Filters describe individual rules. Without filters a matching name needs only one group entry.
+        if (groupMatch && !filtered) {
+            results.push({
+                ruleIndex, subRuleIndex: -1, groupName: safeHtml(name), isEnabled: rule.enabled !== false,
+                count: subRules.length, firstRemark: safeHtml(subRules[0]?.remark),
+            });
+        }
+        subRules.forEach((sub, subRuleIndex) => {
             const ai = sub.rewriteMode === 'ai';
             const enabled = rule.enabled !== false && sub.enabled !== false;
             if (kind && kind !== (ai ? 'ai' : 'program')) return;
             if (state && (state === 'enabled') !== enabled) return;
+            const source = groupMatch && filtered ? '规则组' : matchSource(sub, normalizedKeyword);
+            if (normalizedKeyword && !source) return;
             const warning = ruleRisk(rule, sub);
             if ((risk === 'risk' && !warning) || (repeated && !repeated.has(sub))) return;
-            const source = matchSource(rule, sub, normalizedKeyword);
-            if (normalizedKeyword && !source) return;
             const mode = sub.mode || 'text';
             results.push({
                 key: getRuleSearchMenuKey(ruleIndex, subRuleIndex),
                 ruleIndex,
                 subRuleIndex,
                 source, warning, remark: safeHtml(sub.remark || ''), kind: ai ? 'AI 改写' : '程序替换',
-                groupName: safeHtml(rule.name || `规则组 ${ruleIndex + 1}`),
+                groupName: safeHtml(name),
                 tagText: getRulePreviewTagText(mode),
                 sourcePreview: getRuleSourcePreviewText(sub),
                 replacementPreview: getRuleReplacementPreviewText(sub),
@@ -93,9 +103,10 @@ export function renderRuleSearchModal() {
     if (!$body.length) return;
 
     const keyword = String(rulesUiState.ruleSearchKeyword || '').trim();
+    const selectedFilters = filters();
     syncRuleSearchInputUi();
 
-    if (!keyword && !filters().some(Boolean)) {
+    if (!keyword && !selectedFilters.some(Boolean)) {
         $body.html(`
             <div class="blai-rule-search-empty">
                 <div class="blai-rule-search-empty-icon"><i class="fas fa-magnifying-glass"></i></div>
@@ -106,7 +117,7 @@ export function renderRuleSearchModal() {
         return;
     }
 
-    const results = buildRuleSearchResults(keyword);
+    const results = buildRuleSearchResults(keyword, selectedFilters);
     if (results.length === 0) {
         $body.html(`
             <div class="blai-rule-search-empty">
@@ -119,6 +130,19 @@ export function renderRuleSearchModal() {
     }
 
     const html = results.map((item) => {
+        if (item.subRuleIndex === -1) {
+            return `
+                <div class="blai-rule-search-result-card ${item.isEnabled ? '' : 'blai-is-disabled'}">
+                    <button type="button" class="blai-rule-search-menu-item blai-rule-search-result-head"
+                            data-action="group" data-rule-index="${item.ruleIndex}" data-subrule-index="-1">
+                        <span class="blai-rule-search-result-group"><i class="fas fa-folder-open" aria-hidden="true"></i>${item.groupName}</span>
+                        <span>编辑规则组</span>
+                    </button>
+                    <div class="blai-rule-result-meta">
+                        ${item.count} 条规则 · ${item.isEnabled ? '已开启' : '已停用'}${item.firstRemark ? ' · 首条备注 ' + item.firstRemark : ''}
+                    </div>
+                </div>`;
+        }
         const menuHtml = rulesUiState.ruleSearchExpandedMenuKey === item.key
             ? `
                 <div class="blai-rule-search-menu">
@@ -160,8 +184,8 @@ export function renderRuleSearchModal() {
         `;
     }).join('');
 
-    const hint = filters()[2] === 'repeat' ? ' · 已开启规则中相同语法与查找内容重复，请核对意图' : '';
-    $body.html(`<div class="blai-rule-search-results"><small>共 ${results.length} 条${hint}</small>${html}</div>`);
+    const hint = selectedFilters[2] === 'repeat' ? ' · 已开启规则中相同语法与查找内容重复，请核对意图' : '';
+    $body.html(`<div class="blai-rule-search-results"><small>共 ${results.length} 项${hint}</small>${html}</div>`);
 }
 
 export function openRuleSearchModal() {
@@ -217,7 +241,8 @@ export function bindRuleSearchEvents(openRuleEditTarget) {
         closeRuleSearchModal({ reset: true });
     });
 
-    $(document).off('input', '#blai-rule-search-input').on('input', '#blai-rule-search-input', function() {
+    $(document).off('input compositionend', '#blai-rule-search-input').on('input compositionend', '#blai-rule-search-input', function(e) {
+        if (e.isComposing || e.originalEvent?.isComposing) return;
         rulesUiState.ruleSearchDraftKeyword = String($(this).val() || '');
         syncRuleSearchInputUi();
         if (rulesUiState.ruleSearchDraftKeyword.trim() !== '') return;
@@ -228,7 +253,7 @@ export function bindRuleSearchEvents(openRuleEditTarget) {
     });
 
     $(document).off('keydown', '#blai-rule-search-input').on('keydown', '#blai-rule-search-input', function(e) {
-        if (e.isComposing || e.originalEvent?.isComposing || e.key !== 'Enter') return;
+        if (e.key !== 'Enter' || e.isComposing || e.originalEvent?.isComposing || e.keyCode === 229) return;
         e.preventDefault();
         submitRuleSearch();
     });
@@ -259,19 +284,14 @@ export function bindRuleSearchEvents(openRuleEditTarget) {
         const subRuleIndex = Number($(this).attr('data-subrule-index'));
         const rules = extension_settings[extensionName].rules || [];
         if (!Number.isInteger(ruleIndex) || ruleIndex < 0 || ruleIndex >= rules.length) return;
-        if (!Number.isInteger(subRuleIndex) || subRuleIndex < 0 || subRuleIndex >= (rules[ruleIndex]?.subRules || []).length) return;
+        if (action !== 'group' && action !== 'subrule') return;
+        if (!Number.isInteger(subRuleIndex) || subRuleIndex < (action === 'group' ? -1 : 0)
+            || subRuleIndex >= (rules[ruleIndex]?.subRules || []).length) return;
 
         rulesUiState.ruleSearchExpandedMenuKey = '';
         closeRuleSearchModal();
 
-        if (action === 'group') {
-            openRuleEditTarget(ruleIndex, subRuleIndex, 'group');
-            return;
-        }
-
-        if (action === 'subrule') {
-            openRuleEditTarget(ruleIndex, subRuleIndex, 'subrule');
-        }
+        openRuleEditTarget(ruleIndex, subRuleIndex, action);
     });
 
     $(document).off('click', '#blai-rule-search-modal').on('click', '#blai-rule-search-modal', function(e) {

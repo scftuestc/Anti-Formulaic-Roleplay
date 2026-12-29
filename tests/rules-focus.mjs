@@ -99,6 +99,11 @@ test('rule focus does nothing without an active page panel', () => {
     }
 });
 
+test('long group names can wrap next to the search editor action on narrow screens', () => {
+    assert.match(homeCss, /\.blai-rule-search-result-group\s*\{[^}]*overflow-wrap:\s*anywhere/u);
+    assert.match(homeCss, /button\.blai-rule-search-result-head\s*\{[^}]*min-height:\s*44px/u);
+});
+
 test('rule mapping list exposes its own scrollbar instead of hiding it', () => {
     assert.doesNotMatch(
         foundationCss,

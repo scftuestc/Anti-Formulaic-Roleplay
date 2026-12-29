@@ -109,6 +109,80 @@ test('rule search submits replacement text, clears the query and closes without 
     assert.equal(fixture.saves.length, 0);
 });
 
+test('group names yield one editor shortcut, independent field hits keep original indices and filters show matching rules', t => {
+    const f = installFixture(t);
+    f.settings.rules = [
+        { name: '<雨巷>', enabled: false, subRules: [
+            { targets: ['first'], replacements: ['second'], aiPromptTemplate: '雨巷' },
+            { targets: ['other'], replacements: ['hidden'] },
+            { targets: ['light'], rewriteMode: 'ai', aiPromptTemplate: '雨巷 private' },
+        ] },
+        { name: '雨巷空组', subRules: [] },
+    ];
+    bindRuleEvents();
+    f.click('#blai-preset-search');
+    f.click('#blai-rule-filter-reset');
+    $('#blai-rule-search-input').val('雨巷');
+    f.click('#blai-rule-search-submit');
+    const results = () => $('#blai-rule-search-body').html();
+    assert.equal(results().match(/blai-rule-search-result-card/g)?.length, 3);
+    assert.equal(results().match(/data-action="group"/g)?.length, 2);
+    assert.match(results(), /&lt;雨巷&gt;.*3 条.*已停用/su);
+    assert.match(results(), /第 3 条.*匹配改写要求/su);
+    assert.match(results(), /雨巷空组.*0 条/su);
+    assert.doesNotMatch(results(), /<雨巷>|private|first|other|第 0 条/u);
+    const action = '#blai-rule-search-modal .blai-rule-search-menu-item';
+    $(action).data('action', 'group').attr('data-rule-index', 1).attr('data-subrule-index', -1);
+    f.click(action);
+    assert.equal(isModalOpen('#blai-rule-edit-modal'), true);
+    assert.equal($('#blai-edit-name').val(), '雨巷空组');
+    f.escape();
+    assert.equal(isModalOpen('#blai-rule-search-modal'), true);
+    assert.equal($('#blai-rule-search-input').val(), '雨巷');
+    $('#blai-rule-filter-kind').val('program');
+    f.change('#blai-rule-filter-kind');
+    assert.match(results(), /第 1 条.*第 2 条/su);
+    assert.doesNotMatch(results(), /第 3 条|雨巷空组|data-action="group"/u);
+    $('#blai-rule-filter-state').val('enabled');
+    f.change('#blai-rule-filter-state');
+    assert.match(results(), /未找到匹配规则/u);
+    f.click('#blai-rule-search-back');
+    assert.deepEqual(f.saves, []);
+});
+
+test('IME confirmation and transient empty input do not submit pinyin or clear the previous results', t => {
+    const f = installFixture(t);
+    const bindings = t.mock.method($(document), 'on');
+    bindRuleEvents();
+    f.click('#blai-preset-search');
+    const input = $('#blai-rule-search-input');
+    const emit = (type, event) => {
+        const handler = bindings.mock.calls.find(({ arguments: [events, selector] }) =>
+            selector === '#blai-rule-search-input' && events.split(' ').includes(type)).arguments[2];
+        handler.call(input[0], event);
+    };
+    input.val('old');
+    f.click('#blai-rule-search-submit');
+    input.val('');
+    emit('input', { originalEvent: { isComposing: true } });
+    assert.equal(rulesUiState.ruleSearchKeyword, 'old');
+    input.val('pin');
+    const preventDefault = t.mock.fn();
+    emit('keydown', { key: 'Enter', keyCode: 229, preventDefault });
+    emit('keydown', { key: 'Enter', originalEvent: { isComposing: true }, preventDefault });
+    assert.equal(preventDefault.mock.callCount(), 0);
+    assert.equal(rulesUiState.ruleSearchKeyword, 'old');
+    input.val('拼');
+    emit('compositionend', {});
+    assert.equal(rulesUiState.ruleSearchDraftKeyword, '拼');
+    assert.equal(rulesUiState.ruleSearchKeyword, 'old');
+    emit('keydown', { key: 'Enter', preventDefault });
+    assert.equal(preventDefault.mock.callCount(), 1);
+    assert.equal(rulesUiState.ruleSearchKeyword, '拼');
+    f.click('#blai-rule-search-back');
+    assert.deepEqual(f.saves, []);
+});
+
 for (const returnMode of ['subrule', 'group']) {
     test(`saving a search edit queues the changed mapping once and returns to search (${returnMode})`, t => {
         const fixture = installFixture(t);

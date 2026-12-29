@@ -599,6 +599,8 @@
     align-items: center !important;
     gap: 6px !important;
     min-width: 0 !important;
+    overflow-wrap: anywhere;
+    white-space: normal;
     color: var(--text-secondary) !important;
     font-size: calc(12px * var(--blai-ui-font-scale, 1)) !important;
     font-weight: 600 !important;
@@ -649,6 +651,16 @@
 
 .blai-rule-search-menu-item:hover {
     background: var(--bg-surface) !important;
+}
+
+#blai-rule-search-modal button.blai-rule-search-result-head {
+    min-height: 44px;
+    padding: 0 !important;
+    align-items: center !important;
+}
+
+#blai-rule-search-modal button.blai-rule-search-result-head > span:last-child {
+    flex-shrink: 0;
 }
 
 .blai-rule-search-result-preview {
