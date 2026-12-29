@@ -111,7 +111,7 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 | [deep-clean-v1-retry.mjs](../tests/deep-clean-v1-retry.mjs) | V1 迁移整档复核、无表记录楼层与跳层、密集检查点的楼层计数、混合版本与 V2 约束、拒写不重试、同版本临时失败仅重试一次、迁移和修改回执后同步失败不重试、停止与部分写入、本地 WASM |
 | [shujuku-replay.mjs](../tests/shujuku-replay.mjs) | Late-V1 种子行、V2 分区回放、SQLite 新旧文本模式、原生表无 DDL、SQL 列别名、Schema 迁移与列映射、批量定位、唯一和 CHECK 约束、追平临时根拒写、多候选 Swipe 归档、追加 revision 后重读 |
 | [shujuku-replay-timeline.mjs](../tests/shujuku-replay-timeline.mjs) | 表身份与别名、结构事件按表头和历史列名继承数据、损坏检查点与私有切换拒写、revision 继承 |
-| [shujuku-realtime.mjs](../tests/shujuku-realtime.mjs) | 历史上下文与默认区、未保存回调、单表 SQL 新增和修改、锁与 Swipe、新帧继承版本与首次建档、回调排队、跨聊天与跨隔离区保护、首次绑定和 Late-V1 消息替换、隐藏列重排与逐行复核、写前与行间追平、首行失败重试、部分写入报告 `partial`、原生表重试跳过已保存行、外部修改中止 |
+| [shujuku-realtime.mjs](../tests/shujuku-realtime.mjs) | 历史上下文与默认区、未保存回调、单表 SQL 新增和修改、锁与 Swipe、新帧继承版本与首次建档、回调排队、跨聊天与跨隔离区保护、首次绑定和 Late-V1 消息替换、候选收集和整表替换判重的读取次数、跨表分组、同名表与重复行 ID、行移动和隐藏列重排后的逐行复核、写前与行间追平、首行失败重试、部分写入报告 `partial`、原生表重试跳过已保存行、外部修改中止 |
 
 ### UI、启动与产品边界
 
@@ -167,6 +167,8 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 测试名写可观察行为，同时断言结果与副作用。优先触发真实监听器。边界裁剪覆盖证据不足、幂等和原文偏移，保存与分支覆盖流式、非流式、字符串和对象 Swipe、待创建的槽位。仅用合成数据，默认套件不引入浏览器自动化、YAML 依赖或真实凭据。
 
 高密度样本用读取次数检查重复扫描，不把墙钟耗时作为通过条件。手工复测可将 `aX。` 重复 1,000、2,000、4,000 次，程序规则将 `a` 换成 `aa`，AI 规则匹配 `X` 并配置两个候选。分别计时目标构建、区间投影和目标重建。流式预览再测 8,000、16,000 次命中，分别用空候选记录和上一帧记录。预热后取多次中位数。
+
+Shujuku 实时改写分别测无命中、全命中和整表替换。首次导出内的行 ID 读取次数应随行数线性增长。每次写入前须重新导出并核对行 ID 唯一性，单独统计这部分开销。不能为了降低总读取次数而跨写入复用行号。
 
 **隔离与等待**
 

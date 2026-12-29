@@ -266,6 +266,109 @@ test('row, column and cell locks use zero-based data positions, skip locked targ
     assert.equal(findCheckEvent('partial').details.changedCount, 1);
 });
 
+async function submitTableChanges(ctx, operations) {
+    assert.equal(markLatestMessageShujukuRewritePending(0), true);
+    const entry = makeEntry(0, null, 'r1', operations);
+    entry.changedSheetKeys = [...new Set(operations.map(operation => operation.sheetKey))];
+    ctx.chat[0].TavernDB_ACU_IsolatedData.iso.storageFrame = makeFrame('r1', [entry]);
+    ctx.callbacks[0]();
+    await settle();
+}
+
+function observeRowIds(rows, onRead) {
+    for (const row of rows) {
+        const id = row[0];
+        Object.defineProperty(row, '0', { get() { onRead(); return id; } });
+    }
+}
+
+for (const scenario of ['no matches', 'all matches', 'sheet_replace']) {
+    test(`dense realtime collection reads row IDs linearly within one export (${scenario})`, async t => {
+        const size = 256;
+        const matches = scenario === 'all matches';
+        const rows = Array.from({ length: size }, (_, i) => [String(i), matches ? '极其认真' : 'unchanged']);
+        const ctx = setup({ rows, message: makeMessage('iso', null) });
+        t.after(ctx.restore);
+        let exports = 0, collectionReads = 0, replacementReads = 0, nameReads = 0;
+        window.AutoCardUpdaterAPI.exportTableAsJson = () => { exports++; return ctx.table; };
+        // Only the first export belongs to collection. Every dispatch needs a separate live check.
+        observeRowIds(ctx.table.sheet1.content.slice(1), () => { if (exports === 1) collectionReads++; });
+        const name = ctx.table.sheet1.name;
+        Object.defineProperty(ctx.table.sheet1, 'name', { get() { if (exports === 1) nameReads++; return name; } });
+        if (scenario === 'sheet_replace') {
+            const sheet = makeTable(rows).sheet1;
+            observeRowIds(sheet.content.slice(1), () => replacementReads++);
+            await submitTableChanges(ctx, [{ kind: 'sheet_replace', sheetKey: 'sheet1', sheet }]);
+            assert.ok(replacementReads > 0 && replacementReads <= 4 * size, 'replacement ID reads: ' + replacementReads);
+        } else {
+            await submitTableChanges(ctx, rows.map(row => makeRowUpsert('sheet1', row[0], row)));
+        }
+        const event = matches ? getAiRewriteRuntimeLog().find(event => event.stage === 'shujuku-program-commit')
+            : findCheckEvent('no-changes');
+        assert.equal(event.details.targetCount, size);
+        assert.equal(ctx.calls.length, matches ? size : 0);
+        assert.equal(exports, 1 + ctx.calls.length);
+        assert.ok(collectionReads > 0 && collectionReads <= 2 * size, 'exported ID reads: ' + collectionReads);
+        assert.ok(nameReads > 0 && nameReads <= 4, 'collection table name reads: ' + nameReads);
+    });
+}
+
+for (const conflict of ['duplicate export ID', 'duplicate replacement ID', 'duplicate table name']) {
+    test(`realtime collection rejects ambiguous targets (${conflict})`, async t => {
+        const rows = [['a', '极其认真'], ['b', '极其安静']];
+        const ctx = setup({ rows, message: makeMessage('iso', null) });
+        t.after(ctx.restore);
+        const sheet = makeTable(rows).sheet1;
+        if (conflict === 'duplicate export ID') ctx.table.sheet1.content.push([...rows[0]], [...rows[0]]);
+        if (conflict === 'duplicate replacement ID') sheet.content.push([...rows[0]]);
+        if (conflict === 'duplicate table name') ctx.table.sheet2 = makeTable(rows).sheet1;
+        await submitTableChanges(ctx, [{ kind: 'sheet_replace', sheetKey: 'sheet1', sheet }]);
+        assert.deepEqual(ctx.calls.map(call => call.rowIndex), conflict === 'duplicate export ID' ? [2] : []);
+    });
+}
+
+test('one write per sheet and row preserves first-seen order and batches all changed columns', async t => {
+    const rows = [['a', '极其认真', '极其安静'], ['b', '极其冷静', 'unchanged']];
+    const ctx = setup({ rows, message: makeMessage('iso', null) });
+    t.after(ctx.restore);
+    ctx.table.sheet1.content[0].push('note');
+    ctx.table.sheet2 = { ...makeTable([['a', '极其专注']]).sheet1, name: 'Sheet Two' };
+    await submitTableChanges(ctx, [
+        makeRowUpsert('sheet1', 'b', rows[1]),
+        makeRowUpsert('sheet2', 'a', ['a', '极其专注']),
+        makeRowUpsert('sheet1', 'a', rows[0]),
+    ]);
+    assert.deepEqual(ctx.calls, [
+        { tableName: 'Sheet One', rowIndex: 2, data: { content: '严肃冷静' }, skipNotify: true },
+        { tableName: 'Sheet Two', rowIndex: 1, data: { content: '严肃专注' }, skipNotify: true },
+        { tableName: 'Sheet One', rowIndex: 1, data: { content: '严肃认真', note: '严肃安静' }, skipNotify: true },
+    ]);
+    const { details } = getAiRewriteRuntimeLog().find(event => event.stage === 'shujuku-program-commit');
+    assert.equal(details.batchCount, 3);
+    assert.equal(details.changedCount, 4);
+});
+
+for (const change of ['row moved', 'duplicate ID', 'duplicate table name']) {
+    test(`each dispatch rechecks an export mutated in place (${change})`, async t => {
+        const rows = [['a', '极其认真'], ['b', '极其安静']];
+        const ctx = setup({
+            rows, message: makeMessage('iso', null),
+            updateRow(_payload, count, table) {
+                if (count === 1) {
+                    if (change === 'row moved') table.sheet1.content.splice(2, 0, ['c', '极其安静']);
+                    if (change === 'duplicate ID') table.sheet1.content.push([...rows[1]]);
+                    if (change === 'duplicate table name') table.sheet2 = makeTable(rows).sheet1;
+                }
+                return true;
+            },
+        });
+        t.after(ctx.restore);
+        await submitTableChanges(ctx, rows.map(row => makeRowUpsert('sheet1', row[0], row)));
+        assert.deepEqual(ctx.calls.map(call => call.rowIndex), change === 'row moved' ? [1, 3] : [1]);
+        if (change !== 'row moved') assert.equal(findCheckEvent('partial').details.changedCount, 1);
+    });
+}
+
 for (const hasHistory of [true, false]) {
     test(`a null revision can start a new log only when the registered frame was empty (history=${hasHistory})`, async t => {
         const frame = makeFrame(null, hasHistory ? [makeEntry(0, null, null, [])] : []);

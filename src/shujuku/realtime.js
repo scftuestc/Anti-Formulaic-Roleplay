@@ -141,19 +141,14 @@ function readSheetReplaceOwnedRows(operation) {
     if (headers[0] !== 'row_id') return null;
 
     const ownedRows = [];
+    const seen = new Set();
     for (let index = 1; index < operation.sheet.content.length; index++) {
         const cells = operation.sheet.content[index];
-        if (!Array.isArray(cells)
-            || cells.length !== headers.length
-            || typeof cells[0] !== 'string'
-            || !cells[0]
-            || ownedRows.some(row => row.rowId === cells[0])) return null;
-        ownedRows.push({
-            sheetKey: operation.sheetKey,
-            rowId: cells[0],
-            cells,
-            headers,
-        });
+        if (!Array.isArray(cells) || cells.length !== headers.length) return null;
+        const rowId = cells[0];
+        if (typeof rowId !== 'string' || !rowId || seen.has(rowId)) return null;
+        seen.add(rowId);
+        ownedRows.push({ sheetKey: operation.sheetKey, rowId, cells, headers });
     }
     return ownedRows;
 }
@@ -217,23 +212,44 @@ function reduceFinalOwnedRowsFromEntries(entries, messageIndex, rows, trackedSql
     }
 }
 
+function indexRowsById(content) {
+    const indexes = new Map();
+    for (let index = 1; index < content.length; index++) {
+        const row = content[index];
+        if (!Array.isArray(row)) continue;
+        const id = row[0];
+        if (typeof id === 'string') indexes.set(id, indexes.has(id) ? -1 : index);
+    }
+    return indexes;
+}
+
+// A fresh export is required for each write. Scan for just that ID without rebuilding a full index.
 function findUniqueRowIndex(content, rowId) {
     let match = -1;
     for (let index = 1; index < content.length; index++) {
-        if (!Array.isArray(content[index]) || content[index][0] !== rowId) continue;
+        const row = content[index];
+        if (!Array.isArray(row) || row[0] !== rowId) continue;
         if (match >= 0) return -1;
         match = index;
     }
     return match;
 }
 
-function hasUniqueTableName(tableData, tableName) {
-    let matches = 0;
+function indexTableNames(tableData) {
+    const keys = new Map();
     for (const [sheetKey, sheet] of Object.entries(tableData)) {
         if (sheetKey === 'mate' || !sheet || typeof sheet !== 'object') continue;
-        if (sheet.name === tableName) matches++;
+        const name = sheet.name;
+        keys.set(name, keys.has(name) ? null : sheetKey);
     }
-    return matches === 1;
+    return keys;
+}
+
+function indexExportedSheet(sheet, sheetKey, tableNames) {
+    const tableName = sheet?.name;
+    if (typeof tableName !== 'string' || !tableName || tableNames.get(tableName) !== sheetKey) return null;
+    if (!Array.isArray(sheet.content) || !Array.isArray(sheet.content[0])) return null;
+    return { sheet, tableName, rowIndexes: indexRowsById(sheet.content) };
 }
 
 function readTableLocks(api, sheetKey) {
@@ -248,17 +264,19 @@ function readTableLocks(api, sheetKey) {
 }
 
 function collectShujukuCellTargetsFromOperations(operations, tableData, api) {
-    if (!tableData || typeof tableData !== 'object' || Array.isArray(tableData)) return [];
+    if (!operations.length || !tableData || typeof tableData !== 'object' || Array.isArray(tableData)) return [];
 
     const targets = [];
-    const visibility = new Map();
+    // Index only this collection export, even if the host later reuses its objects in place.
+    const tableNames = indexTableNames(tableData);
+    const sheets = new Map();
     for (const operation of operations) {
-        const sheet = tableData[operation.sheetKey];
-        if (!sheet || typeof sheet !== 'object' || typeof sheet.name !== 'string' || !sheet.name) continue;
-        if (!Array.isArray(sheet.content) || !Array.isArray(sheet.content[0])) continue;
-        if (!hasUniqueTableName(tableData, sheet.name)) continue;
-
-        const rowIndex = findUniqueRowIndex(sheet.content, operation.rowId);
+        const { sheetKey, rowId } = operation;
+        if (!sheets.has(sheetKey)) sheets.set(sheetKey, indexExportedSheet(tableData[sheetKey], sheetKey, tableNames));
+        const indexed = sheets.get(sheetKey);
+        if (!indexed) continue;
+        const { sheet, tableName, rowIndexes } = indexed;
+        const rowIndex = rowIndexes.get(rowId) ?? -1;
         if (rowIndex < 1) continue;
         const row = sheet.content[rowIndex];
         const headers = sheet.content[0];
@@ -267,11 +285,11 @@ function collectShujukuCellTargetsFromOperations(operations, tableData, api) {
             && (!Array.isArray(operation.headers)
                 || operation.headers.length !== headers.length)) continue;
 
-        if (!visibility.has(sheet)) visibility.set(sheet, {
+        indexed.visibility ??= {
             hiddenColumns: resolveHiddenColumnIndexes(sheet),
-            locked: readTableLocks(api, operation.sheetKey),
-        });
-        const { hiddenColumns, locked } = visibility.get(sheet);
+            locked: readTableLocks(api, sheetKey),
+        };
+        const { hiddenColumns, locked } = indexed.visibility;
         if (!hiddenColumns || !locked) continue;
         for (let columnIndex = 1; columnIndex < row.length; columnIndex++) {
             const header = headers[columnIndex];
@@ -281,10 +299,9 @@ function collectShujukuCellTargetsFromOperations(operations, tableData, api) {
             if (operation.headers !== undefined && operation.headers[columnIndex] !== header) continue;
             if (typeof currentValue !== 'string' || operation.cells[columnIndex] !== currentValue) continue;
             targets.push({
-                sheetKey: operation.sheetKey,
-                rowId: operation.rowId,
-                tableName: sheet.name,
-                rowIndex,
+                sheetKey,
+                rowId,
+                tableName,
                 columnIndex,
                 canonicalHeader: header,
                 value: currentValue,
@@ -513,14 +530,13 @@ async function rewriteEligibleShujukuCells(api, { targets, sources }, pending, m
             && (source.message.swipe_id ?? 0) === source.swipeId
             && readMessageIsolationKey(source.message) === source.messageIsolationKey)
         && getLatestShujukuTarget(messageIndex, messageRef, chatIdentity) === messageRef;
-    const rowBatches = [];
+    const rowBatches = new Map();
     for (const target of targets) {
         const rewritten = applyScopedReplacements(target.value);
         if (rewritten === target.value) continue;
 
-        let batch = rowBatches.find(candidate => (
-            candidate.sheetKey === target.sheetKey && candidate.rowId === target.rowId
-        ));
+        const key = ownedRowKey(target);
+        let batch = rowBatches.get(key);
         if (!batch) {
             batch = {
                 sheetKey: target.sheetKey,
@@ -528,13 +544,11 @@ async function rewriteEligibleShujukuCells(api, { targets, sources }, pending, m
                 tableName: target.tableName,
                 data: {},
                 targets: [],
-                changedCount: 0,
             };
-            rowBatches.push(batch);
+            rowBatches.set(key, batch);
         }
         batch.data[target.canonicalHeader] = rewritten;
         batch.targets.push(target);
-        batch.changedCount++;
     }
 
     // Recheck mutable slots on every dispatch. Reuse only identical serialized history within this run.
@@ -546,16 +560,16 @@ async function rewriteEligibleShujukuCells(api, { targets, sources }, pending, m
         if (typeof raw === 'string') checkedHistory.set(message, raw);
         return false;
     };
-    progress.batchCount = rowBatches.length;
+    progress.batchCount = rowBatches.size;
     let stoppedReason = '';
-    for (const batch of rowBatches) {
+    for (const [key, batch] of rowBatches) {
         if (!isCurrent()) {
             stoppedReason = 'stale';
             break;
         }
         const tableData = api.exportTableAsJson();
         const sheet = tableData?.[batch.sheetKey];
-        if (!sheet || sheet.name !== batch.tableName || !hasUniqueTableName(tableData, batch.tableName)
+        if (!sheet || sheet.name !== batch.tableName || indexTableNames(tableData).get(batch.tableName) !== batch.sheetKey
             || !Array.isArray(sheet.content) || !Array.isArray(sheet.content[0])) {
             stoppedReason = 'table-shape-changed';
             break;
@@ -589,8 +603,8 @@ async function rewriteEligibleShujukuCells(api, { targets, sources }, pending, m
             skipNotify: true,
         });
         if (saved !== true) throw new Error('shujuku updateRow 未能保存改写后的行');
-        pending.writtenRows.add(ownedRowKey(batch));
-        progress.changedCount += batch.changedCount;
+        pending.writtenRows.add(key);
+        progress.changedCount += batch.targets.length;
     }
     return stoppedReason;
 }

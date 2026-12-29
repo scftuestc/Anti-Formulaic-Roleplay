@@ -1,6 +1,6 @@
 # 当前架构与领域契约
 
-> 类型：手册 | 状态：current | 最后核对：2026-12-29 | 适用：本文所在分支
+> 类型：手册 | 状态：current | 最后核对：2026-12-30 | 适用：本文所在分支
 
 按[修改导航](#修改导航)查 owner、陷阱、契约和测试。以源码与可执行测试为准。
 
@@ -213,7 +213,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/deepClean/apply/chat.js`、`worldBook.js`、`persona.js`、`character.js` | 各资源的实际写入、重读与并发校验 | `applyBranchUnit`、`applyWorldBookUnit`、`applyPersonaUnit`、`applyCharacterUnit` |
 | `src/deepClean/writeErrors.js` | 按错误类型或 HTTP 状态区分失败、部分写入及停止 | `DeepCleanWriteError`、`getDeepCleanWriteFailure` |
 | `src/deepClean/apply/io.js` | 共享请求、写前停止检查、Luker 条件补丁、回执校验与写后同步异常分类 | `assertDeepCleanWriteAllowed`、`postLukerPatch`、`syncAfterConfirmedWrite` |
-| `src/shujuku/realtime.js` | 最新回复的 Shujuku 实时单元格改写。只从登记后 revision 连续的新增日志推导目标，逐行复核 | `markLatestMessageShujukuRewritePending`、`registerShujukuTableUpdateCallback` |
+| `src/shujuku/realtime.js` | 最新回复的 Shujuku 实时单元格改写。只从登记后 revision 连续的新增日志推导目标。表名与行 ID 索引仅在一次候选收集内复用，按表和行合并改写，逐行重新导出复核 | `markLatestMessageShujukuRewritePending`、`registerShujukuTableUpdateCallback` |
 | `src/shujuku/columnVisibility.js` | 实时导出与离线回放共用隐藏列判断，结合表头、DDL 位置和物理列映射 | `resolveHiddenColumnIndexes` |
 | `src/shujuku/deepClean/logReplay.js` | 每次读写按隔离区一次收集日志帧、选择完整检查点、按序回放操作 | `collectIsolationFrames`、`replayIsolationSlot` |
 | `src/shujuku/deepClean/sheetIdentity.js` | 显示名与显式表别名匹配、回放期间的表键重定向和歧义检查 | `resolveSnapshotKeys`、`resolveReplaySheetKey`、`assertDistinctSheetIdentities` |
