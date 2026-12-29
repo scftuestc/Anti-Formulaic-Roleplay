@@ -5,9 +5,10 @@ import { applyScopedReplacements } from '../rules/engine.js';
 import { extensionName } from '../settings/defaults.js';
 import { getAppContext } from '../host/appContext.js';
 import { recordAiRewriteDebug } from '../diagnostics/runtimeLog.js';
-import { getCurrentChatIdentity } from '../host/context.js';
-import { isRecord } from '../util/primitives.js';
+import { getCurrentChatIdentity, getSillyTavernContextSnapshot } from '../host/context.js';
+import { cloneJson, isRecord } from '../util/primitives.js';
 import { resolveHiddenColumnIndexes } from './columnVisibility.js';
+import { collectIsolationFrames, replayIsolationSlot } from './deepClean/logReplay.js';
 import {
     hasShujukuTopLevelLegacyTableEvidence,
     hasShujukuV1TableEvidence,
@@ -42,7 +43,7 @@ function readIsolatedData(message) {
     return parseShujukuIsolatedData(message?.TavernDB_ACU_IsolatedData);
 }
 
-function readPinnedShujukuActiveIsolationKey() {
+function readLegacyIsolationKey() {
     const userscripts = getAppContext().extension_settings?.__userscripts;
     const namespace = userscripts?.[SHUJUKU_SETTINGS_NAMESPACE];
     if (!isRecord(namespace)) return null;
@@ -57,6 +58,33 @@ function readPinnedShujukuActiveIsolationKey() {
     } catch {
         return '';
     }
+}
+
+function readHistoryContext() {
+    const api = globalThis.window?.AutoCardUpdaterAPI;
+    if (typeof api?.getTableHistoryContext !== 'function') {
+        return { isolationKey: readLegacyIsolationKey(), identity: null };
+    }
+    try {
+        const source = api.getTableHistoryContext();
+        if (source?.version !== 1 || typeof source.isolationKey !== 'string'
+            || !['string', 'number'].includes(typeof source.chatId) || !String(source.chatId).trim()) return null;
+        const host = getSillyTavernContextSnapshot();
+        for (const key of ['chatId', 'characterId', 'groupId']) {
+            if (host[key] != null && String(host[key]) !== String(source[key] ?? '')) return null;
+        }
+        return {
+            isolationKey: source.isolationKey,
+            identity: JSON.stringify([source.chatId, source.characterId, source.groupId]),
+        };
+    } catch {
+        return null;
+    }
+}
+
+function matchesHistoryContext(expected) {
+    const current = readHistoryContext();
+    return current && current.isolationKey === expected.isolationKey && current.identity === expected.identity;
 }
 
 function hasMatchingTopLevelLegacy(chat, isolationKey) {
@@ -124,7 +152,7 @@ function readSheetReplaceOwnedRows(operation) {
     return ownedRows;
 }
 
-function reduceFinalOwnedRowsFromEntries(entries, messageIndex, rows) {
+function reduceFinalOwnedRowsFromEntries(entries, messageIndex, rows, trackedSql) {
     for (const entry of entries) {
         if (!entry || entry.targetMessageIndex !== messageIndex || !Array.isArray(entry.operations)) {
             rows.clear();
@@ -132,6 +160,20 @@ function reduceFinalOwnedRowsFromEntries(entries, messageIndex, rows) {
         }
 
         for (const operation of entry.operations) {
+            if (trackedSql?.has(operation)) {
+                for (const change of trackedSql.get(operation)) {
+                    const key = `${change.sheetKey}\u0000${change.rowId}`;
+                    if (!change.cells) {
+                        rows.delete(key);
+                        continue;
+                    }
+                    const prior = rows.get(key);
+                    const cells = change.cells.map((value, index) =>
+                        value !== change.previous?.[index] || prior?.cells[index] === value ? value : null);
+                    rows.set(key, { ...change, cells });
+                }
+                continue;
+            }
             if (operation?.kind === 'row_upsert'
                 && typeof operation.sheetKey === 'string'
                 && typeof operation.rowId === 'string'
@@ -188,7 +230,18 @@ function hasUniqueTableName(tableData, tableName) {
     return matches === 1;
 }
 
-function collectShujukuCellTargetsFromOperations(operations, tableData) {
+function readTableLocks(api, sheetKey) {
+    if (typeof api.getTableLockState !== 'function') return () => false;
+    const locks = api.getTableLockState(sheetKey);
+    if (!Array.isArray(locks?.rows) || !Array.isArray(locks.cols) || !Array.isArray(locks.cells)) return null;
+    const rows = new Set(locks.rows);
+    const cols = new Set(locks.cols);
+    const cells = new Set(locks.cells);
+    // The public lock view omits both the header row and row_id column.
+    return (row, column) => rows.has(row - 1) || cols.has(column - 1) || cells.has(`${row - 1}:${column - 1}`);
+}
+
+function collectShujukuCellTargetsFromOperations(operations, tableData, api) {
     if (!tableData || typeof tableData !== 'object' || Array.isArray(tableData)) return [];
 
     const targets = [];
@@ -208,13 +261,17 @@ function collectShujukuCellTargetsFromOperations(operations, tableData) {
             && (!Array.isArray(operation.headers)
                 || operation.headers.length !== headers.length)) continue;
 
-        if (!visibility.has(sheet)) visibility.set(sheet, resolveHiddenColumnIndexes(sheet));
-        const hiddenColumns = visibility.get(sheet);
-        if (!hiddenColumns) continue;
+        if (!visibility.has(sheet)) visibility.set(sheet, {
+            hiddenColumns: resolveHiddenColumnIndexes(sheet),
+            locked: readTableLocks(api, operation.sheetKey),
+        });
+        const { hiddenColumns, locked } = visibility.get(sheet);
+        if (!hiddenColumns || !locked) continue;
         for (let columnIndex = 1; columnIndex < row.length; columnIndex++) {
             const header = headers[columnIndex];
             const currentValue = row[columnIndex];
-            if (typeof header !== 'string' || !header || hiddenColumns.has(columnIndex)) continue;
+            if (typeof header !== 'string' || !header || header === 'isImportMode' || header === '__proto__'
+                || header === 'row_id' || hiddenColumns.has(columnIndex) || locked(rowIndex, columnIndex)) continue;
             if (operation.headers !== undefined && operation.headers[columnIndex] !== header) continue;
             if (typeof currentValue !== 'string' || operation.cells[columnIndex] !== currentValue) continue;
             targets.push({
@@ -248,6 +305,7 @@ function captureShujukuFrameBoundaries(chat, isolationKey, lateV1MigrationExpect
         boundaries.push({
             messageRef: message,
             messageIndex,
+            swipeId: message.swipe_id ?? 0,
             messageIsolationKey,
             hadV2Frame: Boolean(frame),
             headRevision: readFrameHeadRevision(frame),
@@ -300,8 +358,33 @@ function readPostArmShujukuEntries(boundary, frame) {
     return postArmEntries;
 }
 
-function collectPostArmShujukuCellTargets(pending, chat, tableData) {
-    const rows = new Map();
+async function replayNewSqlChanges(chat, isolationKey, sources) {
+    const group = collectIsolationFrames(chat).get(isolationKey);
+    const tracked = new Map();
+    if (!group?.frames.length) return tracked;
+    // Snapshot the selected replay segment before loading SQLite. String-backed slots
+    // are parsed anew, so bind operations to the copy by their verified log suffix.
+    const snapshot = cloneJson(group);
+    const byIndex = new Map(snapshot.frames.map(({ messageIndex, frame }) => [messageIndex, frame]));
+    for (const source of sources) {
+        const frame = byIndex.get(source.index);
+        if (!frame) continue;
+        const entries = frame.logEntries.slice(-source.entries.length);
+        if (entries.length !== source.entries.length || entries.some((entry, i) =>
+            entry.commitRevision !== source.entries[i].commitRevision)) throw new Error('Shujuku SQL revision changed');
+        source.entries = entries;
+        for (const entry of entries) {
+            if (entry.targetMessageIndex !== source.index) continue;
+            for (const operation of entry.operations) {
+                if (operation.kind === 'sql_sheet_batch') tracked.set(operation, []);
+            }
+        }
+    }
+    if (tracked.size) await replayIsolationSlot(snapshot, undefined, tracked);
+    return tracked;
+}
+
+async function collectPostArmShujukuCellTargets(pending, chat, api) {
     const sources = [];
     const diagnostics = {
         persistenceTargetCount: 0,
@@ -315,6 +398,7 @@ function collectPostArmShujukuCellTargets(pending, chat, tableData) {
         const message = chat[boundary.messageIndex];
         if (!isTrackableDiffMessage(message)
             || (message !== boundary.messageRef && !pending.lateV1MigrationExpected)) continue;
+        if ((message.swipe_id ?? 0) !== boundary.swipeId) return null;
         const messageIsolationKey = readMessageIsolationKey(message);
         // A new reply may receive its first identity after registration. Only
         // the already captured slot is eligible, never a newly selected one.
@@ -326,7 +410,10 @@ function collectPostArmShujukuCellTargets(pending, chat, tableData) {
         if (!newEntries) continue;
         diagnostics.persistenceTargetCount++;
 
-        if (newEntries.length) sources.push({ message, index: boundary.messageIndex, messageIsolationKey });
+        if (newEntries.length) sources.push({
+            message, index: boundary.messageIndex, messageIsolationKey, swipeId: boundary.swipeId,
+            entries: newEntries, revision: readFrameHeadRevision(frame),
+        });
         diagnostics.newEntryCount += newEntries.length;
         for (const entry of newEntries) {
             if (!Array.isArray(entry?.operations)) continue;
@@ -337,15 +424,23 @@ function collectPostArmShujukuCellTargets(pending, chat, tableData) {
                 if (operation.kind === 'row_upsert') diagnostics.rowUpsertCount++;
             }
         }
-        reduceFinalOwnedRowsFromEntries(newEntries, boundary.messageIndex, rows);
     }
 
+    const rows = new Map();
+    const trackedSql = diagnostics.operationKindCounts.sql_sheet_batch
+        ? await replayNewSqlChanges(chat, pending.isolationKey, sources) : null;
+    for (const source of sources) {
+        if (trackedSql && readFrameHeadRevision(readV2FrameFromIsolation(source.message, pending.isolationKey)) !== source.revision) {
+            return null;
+        }
+        reduceFinalOwnedRowsFromEntries(source.entries, source.index, rows, trackedSql);
+    }
     const operations = [...rows.values()];
     // Structural cells after final-operation reduction, before exported table/row/column/value validation.
     for (const operation of operations) {
         diagnostics.candidateCellCount += Math.max(0, operation.cells.length - 1);
     }
-    const targets = collectShujukuCellTargetsFromOperations(operations, tableData);
+    const targets = collectShujukuCellTargetsFromOperations(operations, api.exportTableAsJson(), api);
 
     return { targets, sources, diagnostics, hasPostArmEntries: diagnostics.newEntryCount > 0 };
 }
@@ -378,14 +473,17 @@ function isAutomaticShujukuRewriteEnabled() {
 
 async function rewriteEligibleShujukuCells(api, { targets, sources }, pending, messageRef, progress) {
     const chatRef = getAppContext().chat;
-    const { messageIndex, chatIdentity, pinnedIsolationKey } = pending;
+    const { messageIndex, chatIdentity, historyContext } = pending;
     const messageIsolationKey = readMessageIsolationKey(messageRef);
     const epoch = shujukuRewriteEpoch;
     const isCurrent = () => epoch === shujukuRewriteEpoch
         && getAppContext().chat === chatRef
-        && readPinnedShujukuActiveIsolationKey() === pinnedIsolationKey
+        && getShujukuApi() === api && isAutomaticShujukuRewriteEnabled()
+        && matchesHistoryContext(historyContext)
+        && (messageRef.swipe_id ?? 0) === pending.swipeId
         && readMessageIsolationKey(messageRef) === messageIsolationKey
         && sources.every(source => chatRef[source.index] === source.message
+            && (source.message.swipe_id ?? 0) === source.swipeId
             && readMessageIsolationKey(source.message) === source.messageIsolationKey)
         && getLatestShujukuTarget(messageIndex, messageRef, chatIdentity) === messageRef;
     const rowBatches = [];
@@ -429,9 +527,12 @@ async function rewriteEligibleShujukuCells(api, { targets, sources }, pending, m
         const rowIndex = findUniqueRowIndex(sheet.content, batch.rowId);
         const row = sheet.content[rowIndex];
         const hiddenColumns = resolveHiddenColumnIndexes(sheet);
-        if (!hiddenColumns || rowIndex < 1 || batch.targets.some(target => (
+        const locked = readTableLocks(api, batch.sheetKey);
+        if (!hiddenColumns || !locked || rowIndex < 1 || batch.targets.some(target => (
             sheet.content[0][target.columnIndex] !== target.canonicalHeader
             || sheet.content[0].indexOf(target.canonicalHeader) !== target.columnIndex
+            || sheet.content[0].lastIndexOf(target.canonicalHeader) !== target.columnIndex
+            || locked(rowIndex, target.columnIndex)
             || hiddenColumns.has(target.columnIndex)
             || row[target.columnIndex] !== target.value
         ))) {
@@ -457,18 +558,21 @@ export function markLatestMessageShujukuRewritePending(messageIndex, source = 'm
     const { chat } = getAppContext();
     if (!isLatestTrackableDiffMessage(chat, messageIndex)) return false;
     const message = chat[messageIndex];
-    const pinnedIsolationKey = readPinnedShujukuActiveIsolationKey();
+    clearPendingShujukuRewrite();
+    const historyContext = readHistoryContext();
+    if (!historyContext) return false;
+    const pinnedIsolationKey = historyContext.isolationKey;
     const messageIsolationKey = readMessageIsolationKey(message);
     const isolationKey = pinnedIsolationKey ?? messageIsolationKey ?? '';
     const lateV1MigrationExpected = pinnedIsolationKey !== null && isSupportedLateV1Isolation(chat, isolationKey);
     registerShujukuTableUpdateCallback();
-    clearPendingShujukuRewrite();
     if (!lateV1MigrationExpected && messageIsolationKey !== null && messageIsolationKey !== isolationKey) return false;
     pendingShujukuRewrite = {
         messageRef: message,
         messageIndex,
         chatIdentity: getCurrentChatIdentity(),
-        pinnedIsolationKey,
+        swipeId: message.swipe_id ?? 0,
+        historyContext,
         isolationKey,
         lateV1MigrationExpected,
         frameBoundaries: captureShujukuFrameBoundaries(chat, isolationKey, lateV1MigrationExpected),
@@ -487,7 +591,7 @@ async function processPendingShujukuRewrite() {
         pending.chatIdentity,
         pending.lateV1MigrationExpected,
     );
-    if (!message || readPinnedShujukuActiveIsolationKey() !== pending.pinnedIsolationKey) {
+    if (!message || !matchesHistoryContext(pending.historyContext)) {
         if (pendingShujukuRewrite === pending) pendingShujukuRewrite = null;
         return null;
     }
@@ -498,12 +602,12 @@ async function processPendingShujukuRewrite() {
     const { chat } = getAppContext();
     let collection;
     try {
-        collection = collectPostArmShujukuCellTargets(pending, chat, api.exportTableAsJson());
+        collection = await collectPostArmShujukuCellTargets(pending, chat, api);
     } catch (error) {
         if (pendingShujukuRewrite === pending) pendingShujukuRewrite = null;
         throw error;
     }
-    if (!collection) {
+    if (!collection || pendingShujukuRewrite !== pending || getAppContext().chat !== chat) {
         if (pendingShujukuRewrite === pending) pendingShujukuRewrite = null;
         return null;
     }
@@ -578,8 +682,8 @@ function startShujukuRewriteDrain() {
         });
 }
 
-function onShujukuTableUpdate() {
-    if (!isAutomaticShujukuRewriteEnabled()) return;
+function onShujukuTableUpdate(_tableData, meta) {
+    if (meta?.persisted === false || !isAutomaticShujukuRewriteEnabled()) return;
     const callbackDetails = {
         hasPending: Boolean(pendingShujukuRewrite),
         active: Boolean(activeShujukuRewritePromise),

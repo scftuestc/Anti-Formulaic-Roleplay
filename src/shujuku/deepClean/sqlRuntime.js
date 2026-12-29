@@ -274,6 +274,25 @@ function sqliteValueToCell(value) {
     return String(value);
 }
 
+// Compare with the hydrated table on both sides so SQLite affinity alone never creates a target.
+export function snapshotSqlRows(runtime, state, sheetKey) {
+    const metadata = runtime.sheets.get(sheetKey);
+    const sheet = state[sheetKey];
+    if (!metadata || !sheet) throw new Error('Missing Shujuku SQL target');
+    const name = resolvePhysicalTableNames(state).get(sheetKey);
+    const result = query(runtime.db, `SELECT * FROM ${quoteIdentifier(name)};`);
+    const headers = sheet.content[0];
+    const positions = metadata.insertPlan.map(({ column, sourceIndex }) => [sourceIndex, result.columns.indexOf(column.name)]);
+    const rows = new Map();
+    for (const values of result.values) {
+        const cells = Array(headers.length).fill(null);
+        for (const [index, position] of positions) cells[index] = sqliteValueToCell(values[position]);
+        if (!cells[0] || rows.has(cells[0])) throw new Error('Invalid Shujuku SQL row identity');
+        rows.set(cells[0], cells);
+    }
+    return rows;
+}
+
 function parseMetadataJson(value, fieldName) {
     try {
         const parsed = JSON.parse(String(value ?? '{}'));

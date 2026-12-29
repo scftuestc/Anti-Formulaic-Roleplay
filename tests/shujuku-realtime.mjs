@@ -8,6 +8,7 @@ import { clearPendingShujukuRewrite, markLatestMessageShujukuRewritePending } fr
 import { installGlobals } from './helpers/globals.mjs';
 import { deferred } from './helpers/async.mjs';
 import { installChatChangeEvents, installFakeHost, makeSettings } from './helpers/host.mjs';
+import { loadReplaySql, sheet, sheetKey } from './helpers/shujuku.mjs';
 
 const programRule = {
     name: 'Fixture',
@@ -118,6 +119,123 @@ function pinIsolation(key) {
         },
     };
 }
+
+function useHistoryContext(isolationKey = '') {
+    const context = { version: 1, chatId: 'fixture-chat', characterId: 0, groupId: null, isolationKey };
+    window.AutoCardUpdaterAPI.getTableHistoryContext = () => ({ ...context });
+    return context;
+}
+
+test('2.2.2 uses the public default slot and ignores runtime-only notifications without consuming the pending reply', async t => {
+    const message = makeMessage('', null);
+    delete message.TavernDB_ACU_Identity;
+    const ctx = setup({ rows: [['row1', '极其认真']], message });
+    t.after(ctx.restore);
+    pinIsolation('stale');
+    useHistoryContext();
+    assert.equal(markLatestMessageShujukuRewritePending(0), true);
+    message.TavernDB_ACU_IsolatedData[''].storageFrame = initialFrame(0, 'row1', '极其认真');
+    ctx.callbacks[0](ctx.table, { persisted: false });
+    await settle();
+    assert.deepEqual(ctx.calls, []);
+    ctx.callbacks[0](ctx.table, { persisted: true });
+    await settle();
+    assert.deepEqual(ctx.calls.map(call => call.data), [{ content: '严肃认真' }]);
+});
+
+test('persisted SQL fill rewrites only changed visible cells verified against the live export', async t => {
+    await loadReplaySql();
+    const data = sheet('极其旧');
+    data.content.push(['2', '极其不变', '极其旧'], ['3', '极其旧', '旧']);
+    const frame = makeFrame('r0');
+    frame.checkpoint = { kind: 'full', data: { [sheetKey]: data } };
+    const message = makeMessage('', frame);
+    const ctx = setup({ rows: [], message });
+    t.after(ctx.restore);
+    useHistoryContext();
+    const live = structuredClone(data);
+    ctx.table[sheetKey] = live;
+    assert.equal(markLatestMessageShujukuRewritePending(0), true);
+    const sql = (statements, params) => ({ kind: 'sql_sheet_batch', sheetKey, tableName: 'log', statements, params });
+    frame.logEntries.push({ seq: 1, changedSheetKeys: [sheetKey], ...makeEntry(0, 'r0', 'r1', [
+        sql(['UPDATE notes SET memo = ? WHERE row_id IN (1, 2, 3)'], [['极其新']]),
+        sql(["INSERT INTO notes VALUES (4, '极其新增', '极其隐藏')", 'DELETE FROM notes WHERE row_id = 3']),
+    ]) });
+    frame.headRevision = 'r1';
+    message.TavernDB_ACU_IsolatedData = JSON.stringify(message.TavernDB_ACU_IsolatedData);
+    live.content = [live.content[0], ['2', '极其不变', '极其新'], ['1', '极其旧', '外部改动'], ['4', '极其新增', '极其隐藏']];
+    const history = message.TavernDB_ACU_IsolatedData;
+    window.AutoCardUpdaterAPI.getTableLockState = () => ({ rows: [], cols: [], cells: ['2:1'] });
+    ctx.callbacks[0](ctx.table, { persisted: true });
+    await settle();
+    assert.deepEqual(ctx.calls, [
+        { tableName: 'Log', rowIndex: 1, data: { memo: '严肃新' }, skipNotify: true },
+        { tableName: 'Log', rowIndex: 3, data: { label: '严肃新增' }, skipNotify: true },
+    ]);
+    assert.equal(message.TavernDB_ACU_IsolatedData, history);
+});
+
+test('a newer revision arriving during SQL replay cannot inherit the older write', async t => {
+    await loadReplaySql();
+    const frame = makeFrame('r0');
+    frame.checkpoint = { kind: 'full', data: { [sheetKey]: sheet() } };
+    const ctx = setup({ rows: [], message: makeMessage('', frame) });
+    t.after(ctx.restore);
+    ctx.table[sheetKey] = sheet('极其新');
+    assert.equal(markLatestMessageShujukuRewritePending(0), true);
+    frame.logEntries.push({ seq: 1, changedSheetKeys: [sheetKey], ...makeEntry(0, 'r0', 'r1', [
+        { kind: 'sql_sheet_batch', sheetKey, statements: ["UPDATE notes SET label = '极其新'"] },
+    ]) });
+    frame.headRevision = 'r1';
+    ctx.callbacks[0]();
+    frame.headRevision = 'newer';
+    await settle();
+    assert.deepEqual(ctx.calls, []);
+});
+
+test('an unavailable or invalid history API cannot fall back to a guessed isolation', t => {
+    const ctx = setup({ rows: [], message: makeMessage('iso', null) });
+    t.after(ctx.restore);
+    for (const value of [null, {}, { version: 1, chatId: 'other', isolationKey: 'iso' }, { version: 2, chatId: 'fixture-chat', isolationKey: '' }]) {
+        window.AutoCardUpdaterAPI.getTableHistoryContext = () => value;
+        assert.equal(markLatestMessageShujukuRewritePending(0), false);
+    }
+    window.AutoCardUpdaterAPI.getTableHistoryContext = () => { throw new Error('loading'); };
+    assert.equal(markLatestMessageShujukuRewritePending(0), false);
+});
+
+for (const changed of ['chatId', 'characterId', 'groupId', 'isolationKey', 'swipe_id']) {
+    test(`a change to ${changed} invalidates the pending source even if the same message object is reused`, async t => {
+        const message = { ...makeMessage('iso', null), swipe_id: 0 };
+        const ctx = setup({ rows: [['row1', '极其认真']], message });
+        t.after(ctx.restore);
+        const context = useHistoryContext('iso');
+        assert.equal(markLatestMessageShujukuRewritePending(0), true);
+        if (changed === 'swipe_id') message.swipe_id = 1;
+        else context[changed] = 'different';
+        message.TavernDB_ACU_IsolatedData.iso.storageFrame = initialFrame(0, 'row1', '极其认真');
+        ctx.callbacks[0](ctx.table, { persisted: true });
+        await settle();
+        assert.deepEqual(ctx.calls, []);
+    });
+}
+
+test('row, column and cell locks use zero-based data positions, skip locked targets and stop on a new lock', async t => {
+    const message = makeMessage('iso', null);
+    const rows = ['a', 'b', 'c'].map(id => [id, '极其认真', '极其安静', '极其冷静']);
+    const locks = { rows: [0], cols: [1], cells: ['1:2'] };
+    const ctx = setup({ rows, message, updateRow() { locks.cells.push('2:0'); return true; } });
+    t.after(ctx.restore);
+    ctx.table.sheet1.content[0].push('level', 'note');
+    window.AutoCardUpdaterAPI.getTableLockState = key => key === 'sheet1' ? locks : null;
+    assert.equal(markLatestMessageShujukuRewritePending(0), true);
+    const entry = makeEntry(0, null, 'r1', rows.map(row => makeRowUpsert('sheet1', row[0], row)));
+    message.TavernDB_ACU_IsolatedData.iso.storageFrame = makeFrame('r1', [entry]);
+    ctx.callbacks[0]();
+    await settle();
+    assert.deepEqual(ctx.calls, [{ tableName: 'Sheet One', rowIndex: 2, data: { content: '严肃认真' }, skipNotify: true }]);
+    assert.equal(findCheckEvent('partial').details.changedCount, 1);
+});
 
 for (const hasHistory of [true, false]) {
     test(`a null revision can start a new log only when the registered frame was empty (history=${hasHistory})`, async t => {

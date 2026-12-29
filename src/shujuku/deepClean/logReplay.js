@@ -6,7 +6,7 @@ import { applySchemaMigration } from './schemaMigration.js';
 import { assertDistinctSheetIdentities, resolveReplaySheetKey, resolveSnapshotKeys, retainSheetAliases } from './sheetIdentity.js';
 import { runSqlOperation } from './sqlMutations.js';
 import {
-    assertCanonicalSheet, assertCanonicalState, canonicalizeDisplayName, createSqlRuntime, indexCanonicalRows, materializeRuntime,
+    assertCanonicalSheet, assertCanonicalState, canonicalizeDisplayName, createSqlRuntime, indexCanonicalRows, materializeRuntime, snapshotSqlRows,
 } from './sqlRuntime.js';
 
 const SUPPORTED_OPERATION_KINDS = new Set([
@@ -299,7 +299,7 @@ function applySheetCheckpoints(state, checkpoints, { lifecycle, redirects, appen
     return candidate;
 }
 
-export async function replayIsolationSlot(group, appendSheetKeys) {
+export async function replayIsolationSlot(group, appendSheetKeys, trackedSql) {
     if (!group?.frames.length) return null;
     const { frames, headRevision, transitionThrough } = group;
     const targetMessageIndex = frames.at(-1).messageIndex;
@@ -363,7 +363,22 @@ export async function replayIsolationSlot(group, appendSheetKeys) {
                         if (!Array.isArray(operation.statements)) throw new Error(`Deep Clean Shujuku ${operation.kind} has no statements`);
                         if (!runtime) assertDistinctSheetIdentities(state, redirects);
                         runtime ??= await createSqlRuntime(state);
+                        const changes = trackedSql?.get(source);
+                        const before = changes && snapshotSqlRows(runtime, state, sheetKey);
                         runSqlOperation(runtime, state, operation);
+                        if (changes) {
+                            const after = snapshotSqlRows(runtime, state, sheetKey);
+                            const headers = state[sheetKey].content[0];
+                            for (const rowId of before.keys()) {
+                                if (!after.has(rowId)) changes.push({ sheetKey, rowId });
+                            }
+                            for (const [rowId, cells] of after) {
+                                const previous = before.get(rowId);
+                                if (!previous || cells.some((cell, i) => cell !== previous[i])) {
+                                    changes.push({ sheetKey, rowId, cells, headers, previous });
+                                }
+                            }
+                        }
                     } else {
                         flushSql();
                         if (['data_replace', 'meta_update', 'sheet_schema_migrate'].includes(operation.kind)) {

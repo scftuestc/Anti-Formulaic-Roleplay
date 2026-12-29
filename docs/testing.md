@@ -111,7 +111,7 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 | [deep-clean-v1-retry.mjs](../tests/deep-clean-v1-retry.mjs) | V1 迁移整档复核、无表记录楼层与跳层、密集检查点的楼层计数、混合版本与 V2 约束、拒写不重试、同版本临时失败仅重试一次、迁移和修改回执后同步失败不重试、停止与部分写入、本地 WASM |
 | [shujuku-replay.mjs](../tests/shujuku-replay.mjs) | Late-V1 种子行、V2 分区回放、SQLite 新旧文本模式、原生表无 DDL、SQL 列别名、Schema 迁移与列映射、批量定位、唯一和 CHECK 约束、追加 revision 后重读 |
 | [shujuku-replay-timeline.mjs](../tests/shujuku-replay-timeline.mjs) | 表身份与别名、结构事件按表头和历史列名继承数据、损坏检查点与私有切换拒写、revision 继承 |
-| [shujuku-realtime.mjs](../tests/shujuku-realtime.mjs) | 空日志首次写入、已有日志缺失版本号时拒写、新增日志与回调排队、跨聊天与跨隔离区保护、首次绑定和 Late-V1 消息替换、隐藏列重排与逐行复核、首行失败重试、后续行拒写或抛错报告 `partial` 并复核原值、外部修改中止 |
+| [shujuku-realtime.mjs](../tests/shujuku-realtime.mjs) | 历史上下文与默认区、未保存回调、单表 SQL 新增和修改、锁与 Swipe、版本连续性、回调排队、跨聊天与跨隔离区保护、首次绑定和 Late-V1 消息替换、隐藏列重排与逐行复核、首行失败重试、后续行拒写或抛错报告 `partial` 并复核原值、外部修改中止 |
 
 ### UI、启动与产品边界
 
@@ -243,6 +243,7 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 | 深度清理结束页 | 对照无命中、保持原文、正常保存、冲突拒写和已接受但同步失败。核对三项之和、资源位置和建议。首批保存前停止及中途出错时，无回执项应为未确认。仅程序隐藏 AI 明细。AI 失败但回退保存成功时核对标题、三类去向及请求重试统计 |
 | 保存明细与处理范围 | 320px 大字号及桌面端核对长名称、同名聊天、消息版本、角色字段、内嵌及外部世界书、用户人设和 Shujuku 单元格。超过 50 项翻页后从新页首项开始，收起后重开回第一页。核对四类所选资源与五类命中内容、两种关闭入口，确认诊断导出不含定位信息 |
 | Shujuku V1 迁移 | 迁移后重读前、后续保存时分别并发追加。冲突提示部分写入，不采用对方版本或重试。保留本地编辑，重载后新增消息仍在，临时故障重试不重复迁移 |
+| Shujuku 2.2.2 | 在原生表和 SQLite 表分别试填，检查未保存通知、空隔离区、行列和单元格锁、切换 Swipe、同一行未更新的列和多语句 SQL。旧档及保留文本格式的存档分别检查前导零、尾随零和改名列的回放与读回 |
 | Shujuku | V1 样本、V2 同楼隐藏再恢复、跨键隐藏后检查旧表不可见、列重排后的隐藏状态、唯一值冲突拒写与同批交换、追加后用宿主重读、行/列/原值变化、登记后首次绑定、切换来源隔离区、两行间隐藏列变化，首行写入后模拟次行失败，核对部分写入和后续回调的重试范围 |
 
 ### 界面与规则集
