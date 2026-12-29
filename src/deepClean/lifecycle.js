@@ -38,6 +38,7 @@ export {
     getDeepCleanInitialSelection,
     cancelDeepCleanInitialSelection,
     setDeepCleanFinalSelection,
+    setDeepCleanResourceChecked,
     setDeepCleanLocalOption,
 } from './selection.js';
 

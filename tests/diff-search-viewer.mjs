@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { bindDiffEvents } from '../src/diff/events.js';
+import { closeAllModals, isModalOpen } from '../src/ui/modal.js';
 import { DiffElement, installDiffViewer, installMessage } from './helpers/diff-viewer.mjs';
 import { diffRuntimeState } from '../src/diff/state.js';
 import { getAppContext } from '../src/host/appContext.js';
@@ -88,6 +89,7 @@ class Element extends DiffElement {
 }
 
 function installViewer(t) {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
     const viewer = installDiffViewer(t, { Element });
     t.after(installGlobals({ NodeFilter: { SHOW_TEXT: 4, FILTER_ACCEPT: 1, FILTER_REJECT: 2 } }));
     Object.assign(document, {
@@ -136,7 +138,13 @@ function installViewer(t) {
         assert.deepEqual(getAppContext().chat, [before]);
         assert.equal(saveChat.mock.callCount(), 0);
     }
-    return { ...viewer, assertReadOnly };
+    function search(value) {
+        const input = viewer.elements.get('blai-diff-search-input');
+        input.value = value;
+        viewer.handlers.get('#blai-diff-search-input').call(input, { type: 'input' });
+        t.mock.timers.tick(150);
+    }
+    return { ...viewer, search, assertReadOnly };
 }
 
 const readText = node => node instanceof TextNode ? node.nodeValue : node.children.map(readText).join('');
@@ -170,7 +178,9 @@ test('Difference navigation cycles change items and keeps source coordinates', t
     const viewer = installViewer(t);
     const first = changeEntry(viewer.content, 0, 'DEL', 'old');
     const second = changeEntry(viewer.content, 1, 'INS', 'new');
+    const scans = t.mock.method(viewer.content, 'querySelectorAll');
     viewer.handlers.get('#blai-diff-nav-next')();
+    assert.equal(scans.mock.calls.filter(call => call.arguments[0].includes('del.blai-diff-change')).length, 1);
     assert.equal(diffRuntimeState.diffNavIndex, 0);
     assert.equal(viewer.elements.get('blai-diff-nav-count').textContent, '1 / 2');
     viewer.handlers.get('#blai-diff-nav-next')();
@@ -190,8 +200,60 @@ test('Difference navigation cycles change items and keeps source coordinates', t
     viewer.assertReadOnly();
 });
 
-test('Difference search cycles hits in document order and exits with a live query', t => {
+test('Difference coalesces search input, defers composition and drops pending work on exit', t => {
     const { content, elements, handlers, assertReadOnly } = installViewer(t);
+    const entry = changeEntry(content, 0, 'DEL', '新旧');
+    entry.change.setAttribute('data-blai-diff-section', 'program');
+    handlers.get('#blai-diff-search-toggle')();
+    const scans = t.mock.method(content, 'querySelectorAll');
+    const walks = t.mock.method(document, 'createTreeWalker');
+    const input = elements.get('blai-diff-search-input');
+    const type = (value, event = {}) => {
+        input.value = value;
+        handlers.get('#blai-diff-search-input').call(input, { type: 'input', ...event });
+    };
+    type('x');
+    type('xin', { originalEvent: { isComposing: true } });
+    t.mock.timers.tick(200);
+    assert.equal(walks.mock.callCount(), 0);
+    type('新', { type: 'compositionend' });
+    type('新');
+    type('新旧');
+    t.mock.timers.tick(150);
+    assert.equal(walks.mock.callCount(), 1);
+    assert.equal(diffRuntimeState.diffSearchQuery, '新旧');
+    assert.equal(scans.mock.calls.filter(call => call.arguments[0].includes('del.blai-diff-change')).length, 1);
+    assert.equal(elements.get('blai-diff-stat-program').textContent, '1');
+    type('stale');
+    handlers.get('#blai-diff-search-back')();
+    t.mock.timers.tick(150);
+    assert.equal(walks.mock.callCount(), 1);
+    assert.equal(diffRuntimeState.diffSearchQuery, '');
+    assert.equal(entry.entry.hidden, false);
+    assertReadOnly();
+});
+
+test('disposing the viewer cancels a pending text search', async t => {
+    const { content, elements, handlers, waitForComparison } = installViewer(t);
+    const selector = document.querySelector;
+    document.querySelector = key => key === '#blai-diff-modal' ? document.getElementById('blai-diff-modal') : selector(key);
+    document.removeEventListener = () => {};
+    content.setAttribute('data-index', '0');
+    handlers.get('.blai-diff-btn').call([content]);
+    await waitForComparison(1);
+    assert.equal(isModalOpen('#blai-diff-modal'), true);
+    handlers.get('#blai-diff-search-toggle')();
+    const input = elements.get('blai-diff-search-input');
+    input.value = 'stale';
+    handlers.get('#blai-diff-search-input').call(input, { type: 'input' });
+    closeAllModals();
+    assert.equal(isModalOpen('#blai-diff-modal'), false);
+    t.mock.timers.tick(150);
+    assert.equal(diffRuntimeState.diffSearchQuery, '');
+});
+
+test('Difference search cycles hits in document order and exits with a live query', t => {
+    const { content, elements, handlers, search, assertReadOnly } = installViewer(t);
     const deletion = changeEntry(content, 0, 'DEL', 'old OLD').change;
     const insertion = changeEntry(content, 1, 'INS', 'Old').change;
     const other = changeEntry(content, 2, 'INS', 'other').entry;
@@ -199,8 +261,7 @@ test('Difference search cycles hits in document order and exits with a live quer
     handlers.get('#blai-diff-search-toggle')();
     const input = elements.get('blai-diff-search-input');
     const ranges = t.mock.method(document, 'createRange');
-    input.value = 'old';
-    handlers.get('#blai-diff-search-input').call(input);
+    search('old');
     const hits = content.querySelectorAll('mark.blai-diff-search-hit');
     assert.deepEqual(hits.map(readText), ['old', 'OLD', 'Old']);
     assert.equal(ranges.mock.callCount(), 1);
@@ -229,7 +290,7 @@ test('Difference search cycles hits in document order and exits with a live quer
 });
 
 test('Difference search highlights original UTF-16 spans even when lowercasing expands a character', t => {
-    const { content, handlers, assertReadOnly } = installViewer(t);
+    const { content, handlers, search, assertReadOnly } = installViewer(t);
     const source = 'İİİ İx😀İX.İx';
     const { change } = changeEntry(content, 0, 'INS', source);
     handlers.get('#blai-diff-search-toggle')();
@@ -242,7 +303,7 @@ test('Difference search highlights original UTF-16 spans even when lowercasing e
         ['😀İx.', ['😀İX.']],
         ['.', ['.']],
     ]) {
-        handlers.get('#blai-diff-search-input').call({ value });
+        search(value);
         assert.deepEqual(change.querySelectorAll('mark.blai-diff-search-hit').map(readText), expected);
         assert.equal(readText(change), source);
     }
@@ -253,13 +314,13 @@ test('Difference search highlights original UTF-16 spans even when lowercasing e
 });
 
 test('Difference clears live search on source and display changes while retaining the selected source', async t => {
-    const { content, elements, handlers, waitForComparison, assertReadOnly } = installViewer(t);
+    const { content, elements, handlers, search, waitForComparison, assertReadOnly } = installViewer(t);
     const changes = [['filter-source', 'program', 'snippet'], ['mode', 'full', 'full']];
     for (const [index, [attribute, value, mode]] of changes.entries()) {
         const { entry } = changeEntry(content, 0, 'DEL', 'old');
         const other = changeEntry(content, 1, 'INS', 'new').entry;
         handlers.get('#blai-diff-search-toggle')();
-        handlers.get('#blai-diff-search-input').call({ value: 'old' });
+        search('old');
         assert.equal(other.hidden, true);
         assert.equal(entry.querySelectorAll('mark.blai-diff-search-hit').length, 1);
         const button = new Element('button');
@@ -290,8 +351,7 @@ test('Difference search filters body text and ignores metadata and previous sear
     assert.equal(readText(changed), 'old AI 改写old');
 
     viewer.handlers.get('#blai-diff-search-toggle')();
-    viewer.elements.get('blai-diff-search-input').value = 'old';
-    viewer.handlers.get('#blai-diff-search-input').call({ value: 'old' });
+    viewer.search('old');
     assert.equal(viewer.content.querySelectorAll('mark.blai-diff-search-hit').length, 1);
     assert.equal(metadata.querySelectorAll('mark.blai-diff-search-hit').length, 0);
     assert.equal(other.hidden, true);
@@ -300,32 +360,32 @@ test('Difference search filters body text and ignores metadata and previous sear
     assert.equal(readText(changed), 'old AI 改写old');
 
     for (const blank of ['', '   ']) {
-        viewer.handlers.get('#blai-diff-search-input').call({ value: blank });
+        viewer.search(blank);
         assert.equal(changed.hidden, false);
         assert.equal(other.hidden, false);
         assert.equal(viewer.content.querySelectorAll('.blai-diff-search-empty').length, 0);
         assert.equal(viewer.elements.get('blai-diff-search-count').textContent, '0 / 0');
     }
-    viewer.handlers.get('#blai-diff-search-input').call({ value: 'missing' });
+    viewer.search('missing');
     const previousHint = viewer.content.querySelector('.blai-diff-search-empty');
     // The fake DOM does not create a Text node when textContent is assigned.
     previousHint.appendChild(new TextNode(previousHint.textContent));
-    viewer.handlers.get('#blai-diff-search-input').call({ value: 'miss' });
+    viewer.search('miss');
     assert.equal(viewer.elements.get('blai-diff-search-count').textContent, '0 / 0');
     assert.equal(viewer.content.querySelectorAll('.blai-diff-search-empty').length, 1);
-    viewer.handlers.get('#blai-diff-search-input').call({ value: '' });
+    viewer.search('');
     assert.equal(viewer.content.querySelectorAll('.blai-diff-search-empty').length, 0);
     assert.equal(changed.hidden, false);
     assert.equal(other.hidden, false);
     const notice = block('unmatched text', 'blai-diff-empty');
     viewer.content.appendChild(notice);
-    viewer.handlers.get('#blai-diff-search-input').call({ value: 'unmatched' });
+    viewer.search('unmatched');
     assert.equal(viewer.elements.get('blai-diff-search-count').textContent, '0 / 0');
-    viewer.handlers.get('#blai-diff-search-input').call({ value: 'old' });
+    viewer.search('old');
     viewer.elements.get('blai-diff-only-matches').checked = false;
     viewer.handlers.get('#blai-diff-only-matches').call({ checked: false });
     assert.equal(other.hidden, false);
-    viewer.handlers.get('#blai-diff-search-input').call({ value: '' });
+    viewer.search('');
     assert.equal(viewer.content.querySelectorAll('mark.blai-diff-search-hit').length, 0);
     assert.equal(other.hidden, false);
     assert.equal(readText(changed), 'old AI 改写old');

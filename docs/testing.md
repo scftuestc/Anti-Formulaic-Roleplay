@@ -36,10 +36,10 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 | [diff-compare.mjs](../tests/diff-compare.mjs) | Myers 操作、随机文本重建、片段投影、无共同字符快速路径 |
 | [diff-document.mjs](../tests/diff-document.mjs) | 全文阶段展示、未变化阶段省略 |
 | [diff-display-blocks.mjs](../tests/diff-display-blocks.mjs) | 逐句/段落显示切块、引号、首尾及纯换行增删的原始坐标、三档渲染与输入不变性 |
-| [diff-search-viewer.mjs](../tests/diff-search-viewer.mjs) | 跨节点和条目定位、大小写转换扩长后的 UTF-16 偏移、仅匹配与空查询、排除提示。切换时清理搜索，正文、元数据和保存次数不变 |
+| [diff-search-viewer.mjs](../tests/diff-search-viewer.mjs) | 跨节点和条目定位、大小写转换扩长后的 UTF-16 偏移、仅匹配与空查询、排除提示。单次导航和搜索只收集一次可见改动，连续输入合并，输入法组词时不检索。切换和关闭时取消待执行搜索，正文、元数据和保存次数不变 |
 | [diff-source-filter.mjs](../tests/diff-source-filter.mjs) | 手改阶段派生、来源集合归一、空筛选、不可变输入和手改来源标注 |
 | [diff-render-cache.mjs](../tests/diff-render-cache.mjs) | 按消息、分支、模式和输入签名隔离缓存。容量、阶段失效、旧记录按需迁移与重复迁移 |
-| [diff-modal-cache-integration.mjs](../tests/diff-modal-cache-integration.mjs) | 按 Swipe 撤回和手改保护，模式切换、来源计数及空筛选。撤回、加载、缺记录和比较失败时清空统计与导航。区分命中缓存、中断重算和过期 Worker，手改不查规则，程序改动仍可查 |
+| [diff-modal-cache-integration.mjs](../tests/diff-modal-cache-integration.mjs) | 按 Swipe 撤回和手改保护，模式切换、首次渲染与缓存命中时导航和来源计数共用一次扫描、空筛选。撤回、加载、缺记录和比较失败时清空统计与导航。区分命中缓存、中断重算和过期 Worker，手改不查规则，程序改动仍可查 |
 | [diff-related-rules.mjs](../tests/diff-related-rules.mjs) | 相关规则评分、简易规则管道字面量 |
 | [unchanged-targets.mjs](../tests/unchanged-targets.mjs) | `aiUnchanged` 区间、琥珀标记、重载/撤回/裁剪 |
 | [util-primitives.mjs](../tests/util-primitives.mjs) | 共享 record/JSON/ID/正则/HTML 工具 |
@@ -95,12 +95,12 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 
 | 文件 | 覆盖重点 |
 |---|---|
-| [deep-clean-inventory.mjs](../tests/deep-clean-inventory.mjs) | 角色与聊天去重、实时补录、人设读取、缺键拒绝冻结、目录并发和乱序、失败或取消时中止同批请求 |
+| [deep-clean-inventory.mjs](../tests/deep-clean-inventory.mjs) | 角色与聊天去重、实时补录、人设读取、单项勾选只读取对应目录键、拒绝过期行、缺键拒绝冻结、目录并发和乱序、失败或取消时中止同批请求 |
 | [deep-clean-selection.mjs](../tests/deep-clean-selection.mjs) | 选择与保护、冻结前预检、过期任务隔离、仅程序范围、命中项去重与完整原文长度、空回退计数且不抽取随机候选、缺标签计数与返回后重读。模拟 Luker 世界书从扫描、审核编辑和保留原文到条件写入、重读与汇总 |
 | [deep-clean-planning.mjs](../tests/deep-clean-planning.mjs) | 审核与直接应用分批、V1 同归属不跨批、四档请求规模、跨供应商默认稳定、旧连接兼容、示例 ID、提示词与输出预算、自定义上限字段切换与省略、超长回退 |
 | [deep-clean-execution.mjs](../tests/deep-clean-execution.mjs) | 空候选命中后同批成功、失败和超限的实际结果。冻结参数、响应分类与通信记录、部分恢复与跨批预算、截断二分、拒答和仅推理不重试、401/403 拦截、429 退避、超时、停止立即释放等待和校验前取消、稀疏审核 |
 | [deep-clean-summary.mjs](../tests/deep-clean-summary.mjs) | 空目录与取消、审核替换、EJS、跨批去重、资源位置与首批保存前停止、AI 改动与写入分计、恢复次数、旧诊断兼容及隐私 |
-| [deep-clean-view.mjs](../tests/deep-clean-view.mjs) | 运行设置始终展开、批次摘要随布局折叠、资源选择与搜索、按角色显示名和文件名查找聊天分支、人设保护、请求规模与消息范围提示、五处问号交互、扫描取消与阶段隔离、缺标签提醒与返回焦点、切换规则集与冻结 |
+| [deep-clean-view.mjs](../tests/deep-clean-view.mjs) | 运行设置始终展开、批次摘要随布局折叠、单项移动保序与焦点、滚动位置、输入法与连续搜索、按最新搜索词批选、按角色显示名和文件名查找聊天分支、人设保护、请求规模与消息范围提示、五处问号交互、扫描取消与阶段隔离、缺标签提醒与返回焦点、切换规则集与冻结 |
 | [deep-clean-review-view.mjs](../tests/deep-clean-review-view.mjs) | 四个视图、差异图例、整项重选和手改保护、按批查看计数、未查看确认与过期操作、比较任务取消、切换与应用前刷新、锁定、停止时的待写入状态和已有回执 |
 | [deep-clean-progress-view.mjs](../tests/deep-clean-progress-view.mjs) | 扫描检查点、分组和长标题转义、直接应用的成功与失败播报、进度节点复用、预取和跨批次隔离 |
 | [deep-clean-result-view.mjs](../tests/deep-clean-result-view.mjs) | 扫描三项统计、折叠明细、模式与空回退删除提醒。完成与中断回执、按资源分页与收起、明确拒写和待确认、AI 回退与重试、思考耗尽提示。诊断跨位置排序、旧记录、异常建议、面板无问号、保留上限、安全 JSON 隐私提示与记录轮换后卡片和详情一致 |
@@ -126,7 +126,7 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 | [ai-markup.mjs](../tests/ai-markup.mjs) | API 预设栏、改写配置与 AI 配置的控件归属、规则集提示词、供应商与返回格式说明、参数控件唯一性、默认收放、移动布局及键盘提示 |
 | [ui-layers.mjs](../tests/ui-layers.mjs) | 弹窗、风险确认、导览与 toast 层级，功能和响应式样式不得覆盖根层级 |
 | [rules-editor.mjs](../tests/rules-editor.mjs) | 开启计数、备注与原编号、风险提示、嵌套草稿与重复 Escape、来源变化、候选删除后索引、切换语法与候选时保护输入、原样应用不写入、样例转义、捕获组、占位保护与退出清空 |
-| [rules-batch.mjs](../tests/rules-batch.mjs) | 批选与单独启停、展示排序与实际反转、选中对象、复制和移动顺序、删除及确认期间的目标变化 |
+| [rules-batch.mjs](../tests/rules-batch.mjs) | 普通启停跳过规则快照，风险确认后复核组和子规则，批选与单独启停、展示排序与实际反转、选中对象、复制和移动顺序、删除及确认期间的目标变化 |
 | [rules-search.mjs](../tests/rules-search.mjs) | 最近回复的 Swipe、程序与 AI 联合命中、缺失 XML、跨组重叠与只读定位、组名去重与空组、中文选词、组合筛选及编辑返回 |
 | [ui-flows.mjs](../tests/ui-flows.mjs) | 弹窗确认队列、单次按钮文案、关闭清理与密钥遮挡、焦点恢复、折叠标题的 Tab 顺序、快捷键隔离、工作区 Escape 和 Luker 返回先收起行内帮助 |
 | [guided-tour.mjs](../tests/guided-tour.mjs) | 完整及四条按页路线、首次与手动重看、动态开关和三种清理路径、审核示例与保存回执、窄屏定位、Esc 与 Luker 返回协调、已读隔离和焦点恢复 |
@@ -213,7 +213,7 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 | 手机端改写明细（P-26） | 在 Luker 和 SillyTavern 中分别从最新层和旧层打开长明细，检查遮罩覆盖全屏，标题、关闭按钮和工具栏可见。滚动正文、旋转屏幕、展开搜索再收起键盘，检查弹窗仍在安全区内，能正常关闭并返回原楼层 |
 | 手机端明细排版 | 在 320、390、440 px 宽度下检查默认字号和 160% 字号。标题右侧保留更多和关闭，撤回与 AI 改写等宽。“全部来源”与“按来源查看”同排，三种来源等宽，计数增至三位数时不截断。多选后清空，核对标记颜色与正文来源一致。图例按可用宽度换行，定位与搜索保持成组。打开键盘后仍可滚动到正文及关闭按钮 |
 | 手机端尾部时钟（P-27） | 保留三层，在末两行接近满宽的回复上检查时钟不遮字，Swipe 箭头和计数可点击。切换全部楼层的 Swipe、关闭尾部按钮再恢复，确认独立行下不重复留白，正文宽度不变 |
-| 来源与搜索 | 程序、AI、手改按替换计数，核对空筛选、恢复全部和新消息重置。用 `İx` 搜 `x` 只高亮末字。标题不匹配，定位跳过隐藏块。检查逐条定位、仅匹配、空查询和关闭清理。切来源或模式清空搜索，切模式保留来源。正文与 `del/ins` 坐标不变，不保存聊天 |
+| 来源与搜索 | 程序、AI、手改按替换计数，核对空筛选、恢复全部和新消息重置。用 `İx` 搜 `x` 只高亮末字。标题不匹配，定位跳过隐藏块。连续输入和中文选词后核对最终命中。检查逐条定位、仅匹配、空查询和输入后立即关闭。切来源或模式清空搜索，切模式保留来源。正文与 `del/ins` 坐标不变，不保存聊天 |
 
 ### 深度清理与 Shujuku
 
@@ -224,6 +224,7 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 | 深度清理审核与整项重选 | 「对照编辑」中改选划线文字、编辑未变化段、删空并切换候选。分别输入带首尾空格的多行文本和带换行元素的内容，立即翻页再返回，核对空格、换行和末次输入。核对图例和新增、删除提示。切到「原始内容」「改写结果」「保存预览」分别核对原文、初始结果和待存文本。两个整项操作取消后保留手改，确认只重置当前项，不重新调用 AI |
 | 深度清理查看与保存 | 隐藏工作区时不计查看，打开首项、反复翻页和切换视图不重复计数，新批重新计数。有未查看项时点「继续审核」或 Esc 保留当前编辑，确认保存应含未查看项。全部查看后直接保存。连点或切换批次不能重复保存或误改新项 |
 | 深度清理审查与聊天 | 连续编辑立即切换或应用，保留末次输入，应用中禁止编辑。对象 Swipe 和 `swipes: null` 保留格式与扩展字段。保存中编辑或切分支，核对正文、显示缓存与复核提示 |
+| 深度清理资源选择 | 在长列表中滚动后逐项勾选和取消，核对已选置顶、组内顺序、键盘焦点、滚动位置和计数。中文选词后立即批选或切换页签，确认未选中旧结果，其他选择不变 |
 | 深度清理内容保护 | 分别启用人设保护、跳过用户消息，选择角色和聊天分支。核对排除项和写回位置，冻结后沿用扫描设置 |
 | 深度清理 AI 请求规模 | 用新旧 DeepSeek 和自定义连接打开「程序 + AI」，每次新建运行默认「稳定（推荐）」。按[四档上限](../README.md#单次-ai-请求规模)核对内容条数与目标数。改「单次改写目标上限」仅影响「跟随 AI 配置」，核对提示路径和实际数值。切换档位时保留搜索与勾选，切换规则集保留档位与生成参数。核对诊断记录的实际档位 |
 | 运行设置与问号 | 双栏、单栏和大字号下运行设置均展开。仅程序模式没有行内问号，程序 + AI 仅保留请求规模说明。切换聊天消息改写范围，核对当前标签、缺失标签、上下文提示和整条消息说明。检查请求规模、扫描统计、审核、保存结果及 AI 处理帮助，展开和收起不改变选项、审核和明细状态 |

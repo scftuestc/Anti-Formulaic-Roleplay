@@ -4,7 +4,7 @@ import { setImmediate as settle } from 'node:timers/promises';
 import { loadDeepCleanResourceInventory } from '../src/deepClean/inventory.js';
 import {
     cancelDeepCleanInitialSelection, freezeDeepCleanInput,
-    setDeepCleanFinalSelection,
+    setDeepCleanFinalSelection, setDeepCleanResourceChecked,
 } from '../src/deepClean/selection.js';
 import { deepCleanRuntimeState } from '../src/deepClean/state.js';
 import { deferred } from './helpers/async.mjs';
@@ -18,6 +18,20 @@ function beginSelection(t, inventory) {
     deepCleanRuntimeState.deepCleanSelection = { inventory, presetName: 'p', characterKeys: [], chatKeys: [], personaKeys: [], worldBookKeys: [] };
     t.after(cancelDeepCleanInitialSelection);
 }
+
+test('a single selection checks only the indexed key and rejects stale rows and runs', t => {
+    let reads = 0;
+    const chats = Array.from({ length: 5000 }, (_, i) => ({ get key() { reads++; return String(i); } }));
+    beginSelection(t, { chats });
+    const selection = setDeepCleanResourceChecked('chat', 4000, '4000', true);
+    assert.equal(reads, 1);
+    assert.deepEqual(selection.chatKeys, ['4000']);
+    assert.equal(setDeepCleanResourceChecked('chat', 4001, '4000', false), null);
+    assert.deepEqual(selection.chatKeys, ['4000']);
+    cancelDeepCleanInitialSelection();
+    assert.equal(setDeepCleanResourceChecked('chat', 4000, '4000', false), null);
+    assert.deepEqual(selection.chatKeys, ['4000']);
+});
 
 test('bulk selection and freeze read the chat directory linearly and keep the first match in user order', t => {
     let reads = 0;

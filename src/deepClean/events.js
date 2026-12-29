@@ -5,6 +5,7 @@ import { deepCleanRuntimeState } from './state.js';
 import { logger } from '../log.js';
 import { showToast, showRiskConfirmModal } from '../ui/notifications.js';
 import { bindInlineHelp } from '../ui/inlineHelp.js';
+import { bindSearchInput } from '../ui/searchInput.js';
 import { formatDeepCleanError } from './workspaceView.js';
 import {
     cancelDeepCleanInitialSelection,
@@ -14,6 +15,7 @@ import {
     requestDeepCleanStop,
     returnToDeepCleanSelection,
     setDeepCleanFinalSelection,
+    setDeepCleanResourceChecked,
     setDeepCleanLocalOption,
     runDeepCleanProgramProcessing,
     runDeepCleanScan,
@@ -37,6 +39,7 @@ import {
     openDeepCleanInitialSelection,
     formatDeepCleanBatchHint,
     renderDeepCleanInitialSelection,
+    getDeepCleanResourceResults,
     updateDeepCleanMessageScope,
     updateDeepCleanSelectionProjection,
     renderDeepCleanScanProgress,
@@ -85,21 +88,6 @@ const withReadyReview = async (action) => {
 };
 const renderDeepCleanSelection = (selection = getDeepCleanInitialSelection()) => {
     renderDeepCleanInitialSelection(selection, getAppContext().extension_settings[extensionName]);
-};
-const updateDeepCleanFinalSelection = (kind, value, checked) => {
-    const selection = getDeepCleanInitialSelection();
-    if (!selection) return;
-    const propertyByKind = {
-        character: 'characterKeys',
-        chat: 'chatKeys',
-        persona: 'personaKeys',
-        'world-book': 'worldBookKeys',
-    };
-    const current = selection[propertyByKind[kind]] || [];
-    const next = checked
-        ? (current.includes(value) ? current : [...current, value])
-        : current.filter((item) => item !== value);
-    updateDeepCleanSelectionProjection(setDeepCleanFinalSelection(kind, next), { kind });
 };
 
 $(document).off('click', '#blai-deep-clean-btn').on('click', '#blai-deep-clean-btn', async () => {
@@ -312,28 +300,33 @@ $(document).off('click', '[data-deep-clean-resource-tab]').on('click', '[data-de
 $(document).off('change', '[data-deep-clean-resource]').on('change', '[data-deep-clean-resource]', function() {
     const kind = String($(this).attr('data-deep-clean-resource') || '');
     const value = decodeURIComponent(String($(this).attr('data-deep-clean-value') || ''));
-    updateDeepCleanFinalSelection(kind, value, this.checked);
+    const index = Number(this.getAttribute('data-deep-clean-index'));
+    const selection = setDeepCleanResourceChecked(kind, index, value, this.checked);
+    updateDeepCleanSelectionProjection(selection, { kind, input: this });
+});
+
+const cancelResourceSearch = bindSearchInput('[data-deep-clean-search]', input => {
+    if (!input.isConnected) return;
+    const kind = $(input).closest('[data-deep-clean-resource-panel]').attr('data-deep-clean-resource-panel');
+    updateDeepCleanSelectionProjection(getDeepCleanInitialSelection(), { kind, searchOnly: true });
 });
 
 $(document).off('click', '[data-deep-clean-search-selection]').on('click', '[data-deep-clean-search-selection]', function() {
     const kind = String($(this).attr('data-deep-clean-search-selection') || '');
     const action = String($(this).attr('data-deep-clean-search-selection-action') || '');
     const selection = getDeepCleanInitialSelection();
-    const propertyByKind = {
-        chat: 'chatKeys',
-        persona: 'personaKeys',
-        'world-book': 'worldBookKeys',
-    };
-    const property = propertyByKind[kind];
-    if (!selection || !property || (action !== 'select' && action !== 'deselect')) return;
-    const currentSearchKeys = $(`[data-deep-clean-resource="${kind}"]`).map((_, input) => (
-        decodeURIComponent(String($(input).attr('data-deep-clean-value') || ''))
-    )).get();
-    const searchKeys = new Set(currentSearchKeys);
-    const next = action === 'select'
-        ? [...new Set([...selection[property], ...currentSearchKeys])]
-        : selection[property].filter((key) => !searchKeys.has(key));
-    updateDeepCleanSelectionProjection(setDeepCleanFinalSelection(kind, next), { kind });
+    if (!selection || (action !== 'select' && action !== 'deselect')) return;
+    // The input can be newer than the rendered rows while a search is pending.
+    const results = getDeepCleanResourceResults(selection, kind);
+    if (!results.hasCurrentSearchSelectionActions || !results.query.trim() || !results.indexes.length) return;
+    cancelResourceSearch();
+    const next = new Set(selection[results.selected]);
+    for (const index of results.indexes) {
+        const key = results.items[index][results.keyName];
+        if (action === 'select') next.add(key);
+        else next.delete(key);
+    }
+    updateDeepCleanSelectionProjection(setDeepCleanFinalSelection(kind, [...next]), { kind, results });
 });
 
 for (const option of ['batch', 'scan', 'review', 'outcome', 'ai-result']) {
@@ -361,13 +354,6 @@ $(document).off('click', '[data-deep-clean-option-choice]').on('click', '[data-d
     );
     if (!selection) return;
     updateDeepCleanMessageScope(selection, getAppContext().extension_settings[extensionName].aiRewrite);
-});
-
-$(document).off('input', '[data-deep-clean-search]').on('input', '[data-deep-clean-search]', function() {
-    const searchName = String($(this).attr('data-deep-clean-search') || '');
-    const selection = getDeepCleanInitialSelection();
-    const kind = String($(this).closest('[data-deep-clean-resource-panel]').attr('data-deep-clean-resource-panel') || '');
-    updateDeepCleanSelectionProjection(selection, { kind, searchName });
 });
 
 }

@@ -95,6 +95,22 @@ test('loading, failed comparisons and missing metadata do not retain the previou
     assert.equal(save.mock.callCount(), 0);
 });
 
+test('fresh and cached Difference renders collect visible changes once for both count and sources', async t => {
+    const viewer = installDiffViewer(t);
+    const msg = installMessage();
+    bindDiffEvents();
+    diffRuntimeState.currentMessage = msg;
+    const queries = t.mock.method(viewer.content, 'querySelectorAll');
+    const scans = () => queries.mock.calls.filter(call => call.arguments[0].includes('del.blai-diff-change')).length;
+    diffRuntimeState.diffModalRefresh(0);
+    await viewer.waitForComparison(1);
+    assert.equal(scans(), 1);
+    diffRuntimeState.diffModalRefresh(0);
+    assert.equal(scans(), 2);
+    assert.equal(viewer.elements.get('blai-diff-stat-program').textContent, '1');
+    assert.equal(viewer.elements.get('blai-diff-nav-count').textContent, '0 / 1');
+});
+
 test('Difference modal reuses a cached render without another Worker', async t => {
     const viewer = installDiffViewer(t);
     const msg = installMessage();

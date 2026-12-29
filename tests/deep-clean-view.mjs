@@ -292,7 +292,7 @@ test('resource selection updates only the active list and preserves search', t =
     assert.match(dom.total.html, /共选择 <strong>1<\/strong>/u);
     assert.equal($('#blai-deep-clean-character-tab span').text(), '1');
     search.value = 'Beta';
-    updateDeepCleanSelectionProjection(selection, { kind: 'character', searchName: 'characters' });
+    updateDeepCleanSelectionProjection(selection, { kind: 'character', searchOnly: true });
     assert.equal($('#blai-deep-clean-character-search')[0], search);
     assert.doesNotMatch(list.html, /Alpha/u);
     assert.match(list.html, /Beta/u);
@@ -300,6 +300,7 @@ test('resource selection updates only the active list and preserves search', t =
 });
 
 test('chat search matches the displayed character name as well as the underlying filename and chat ID', t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
     const fixture = installViewFixture(t);
     const selection = makeSelection();
     for (const chat of selection.inventory.chats) chat.displayLabel = chat.chatId;
@@ -307,7 +308,8 @@ test('chat search matches the displayed character name as well as the underlying
     bindDeepCleanEvents();
     for (const term of ['char&b', 'chat&b', '  BeTA  ']) {
         search.value = term;
-        fixture.handlers.get('input:[data-deep-clean-search]').call(search);
+        fixture.handlers.get('input:[data-deep-clean-search]').call(search, { type: 'input' });
+        t.mock.timers.tick(150);
         assert.match(list.html, /chat&amp;b/u);
         assert.doesNotMatch(list.html, /chat-a/u);
     }
@@ -322,13 +324,12 @@ test('manual chat selection preserves the filter without expanding the scope', t
     const fixture = installViewFixture(t);
     const selection = { ...makeSelection(), presetName: 'p' };
     getAppContext().extension_settings[extensionName].presets = { p: { rules: [] } };
-    const { content, list, search, total } = fixture.render(selection, 'chat');
+    const { content, list, search, total, choice: createChoice } = fixture.render(selection, 'chat');
     const scan = fixture.register('#blai-deep-clean-scan', 'button');
     const writes = content.htmlWrites;
     search.value = 'Beta';
-    const choice = fixture.register('#choice', 'input');
-    choice.setAttribute('data-deep-clean-resource', 'chat');
-    choice.setAttribute('data-deep-clean-value', 'char%26b%2Fchat%26b');
+    updateDeepCleanSelectionProjection(selection, { kind: 'chat', searchOnly: true });
+    const choice = createChoice(1, 'char&b/chat&b');
     bindDeepCleanEvents();
     assert.equal(fixture.handlers.has('click:[data-deep-clean-quick]'), false);
     assert.equal(fixture.handlers.has('change:[data-deep-clean-specified]'), false);
@@ -338,7 +339,9 @@ test('manual chat selection preserves the filter without expanding the scope', t
     const input = freezeDeepCleanInput(selection);
     assert.deepEqual(input.chatKeys, ['char&b/chat&b']);
     assert.deepEqual(input.characterKeys, []);
-    assert.match(list.html, /data-deep-clean-value="char%26b%2Fchat%26b" checked/u);
+    assert.equal(choice.checked, true);
+    assert.match(list.html, /data-deep-clean-index="1"/u);
+    assert.equal(list.htmlWrites, 1);
     assert.doesNotMatch(list.html, /Alpha/u);
     assert.match(total.html, /共选择 <strong>1<\/strong>/u);
     assert.equal($('#blai-deep-clean-chat-tab span').text(), '1');
@@ -347,7 +350,8 @@ test('manual chat selection preserves the filter without expanding the scope', t
     choice.checked = false;
     change.call(choice);
     assert.equal(scan.properties.disabled, true);
-    assert.doesNotMatch(list.html, / checked/u);
+    assert.equal(choice.checked, false);
+    assert.equal(list.htmlWrites, 1);
     assert.match(total.html, /共选择 <strong>0<\/strong>/u);
     assert.equal(content.htmlWrites, writes);
 });
@@ -373,38 +377,46 @@ test('refreshing the resource count preserves both search selection actions', t 
     assert.equal(actions.htmlWrites, 0);
     assert.equal(actions.properties.hidden, true);
     $('#blai-deep-clean-chat-search').val('Beta');
-    updateDeepCleanSelectionProjection(selection, { kind: 'chat', searchName: 'chats' });
+    updateDeepCleanSelectionProjection(selection, { kind: 'chat', searchOnly: true });
     assert.equal(actions.properties.hidden, false);
     assert.match(summary.html, /匹配 1 项/u);
     $('#blai-deep-clean-chat-search').val('nothing');
-    updateDeepCleanSelectionProjection(selection, { kind: 'chat', searchName: 'chats' });
+    updateDeepCleanSelectionProjection(selection, { kind: 'chat', searchOnly: true });
     assert.equal(actions.properties.hidden, true);
     $('#blai-deep-clean-chat-search').val('');
-    updateDeepCleanSelectionProjection(selection, { kind: 'chat', searchName: 'chats' });
+    updateDeepCleanSelectionProjection(selection, { kind: 'chat', searchOnly: true });
     assert.match(content.html, /<span data-deep-clean-resource-count>/u);
     assert.match(summary.html, /已选择 <strong>1<\/strong>/u);
 });
 
-test('bound checkbox updates the selected set without replacing the page', t => {
+test('single selections keep existing nodes, focus, scroll and inventory order within each group', t => {
     const fixture = installViewFixture(t);
     const selection = makeSelection();
+    selection.inventory.characters.push({ characterKey: 'c', displayLabel: 'Gamma' }, { characterKey: 'd', displayLabel: 'Delta' });
     const dom = fixture.render(selection);
     bindDeepCleanEvents();
     const handler = fixture.handlers.get('change:[data-deep-clean-resource]');
-    const input = fixture.register('resource-checkbox', 'input');
-    input.setAttribute('data-deep-clean-resource', 'character');
-    input.setAttribute('data-deep-clean-value', 'char%26b');
-    input.checked = true;
+    const inputs = selection.inventory.characters.map((item, i) => dom.choice(i, item.characterKey));
     const contentWrites = dom.content.htmlWrites;
-    handler.call(input);
+    for (const [index, expected] of [[3, '3012'], [1, '1302'], [0, '0132'], [3, '0123'], [0, '1023']]) {
+        const input = inputs[index];
+        input.focus();
+        dom.list.scrollTop = 60;
+        input.checked = !input.checked;
+        handler.call(input);
+        assert.equal(dom.list.htmlWrites, 0);
+        assert.equal(dom.list.children.map(row => inputs.indexOf(row.firstElementChild)).join(''), expected);
+        assert.equal(document.activeElement, input);
+        assert.equal(dom.list.scrollTop, 60);
+    }
     assert.deepEqual(selection.characterKeys, ['char&b']);
     assert.equal(dom.content.htmlWrites, contentWrites);
     assert.equal($('#blai-deep-clean-character-search')[0], dom.search);
-    assert.match(dom.list.html, /data-deep-clean-value="char%26b" checked/u);
     assert.match(dom.summary.html, /已选择 <strong>1<\/strong>/u);
 });
 
-test('bound search input uses the scoped list projection', t => {
+test('search coalesces input and skips composition and detached resource panels', t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
     const fixture = installViewFixture(t);
     const selection = makeSelection();
     const dom = fixture.render(selection);
@@ -412,9 +424,50 @@ test('bound search input uses the scoped list projection', t => {
     const handler = fixture.handlers.get('input:[data-deep-clean-search]');
     assert.equal(typeof handler, 'function');
     const input = dom.search;
+    input.value = 'A';
+    handler.call(input, { type: 'input' });
+    handler.call(input, { type: 'input', originalEvent: { isComposing: true } });
+    t.mock.timers.tick(150);
+    assert.equal(dom.list.htmlWrites, 0);
+    input.value = 'Be';
+    fixture.handlers.get('compositionend:[data-deep-clean-search]').call(input, { type: 'compositionend' });
     input.value = 'Beta';
-    handler.call(input);
+    handler.call(input, { type: 'input' });
+    t.mock.timers.tick(150);
+    assert.equal(dom.list.htmlWrites, 1);
     assert.equal($('#blai-deep-clean-character-search')[0], input);
     assert.match(dom.list.html, /Beta/u);
     assert.doesNotMatch(dom.list.html, /Alpha/u);
+    input.value = '';
+    handler.call(input, { type: 'input' });
+    input.isConnected = false;
+    t.mock.timers.tick(150);
+    assert.equal(dom.list.htmlWrites, 1);
+});
+
+test('bulk actions use the latest query once and preserve selections outside the results', t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const fixture = installViewFixture(t);
+    const selection = makeSelection();
+    const { search, list, total } = fixture.render(selection, 'chat');
+    bindDeepCleanEvents();
+    const button = fixture.register('#select-results', 'button');
+    button.setAttribute('data-deep-clean-search-selection', 'chat');
+    const apply = (value, action) => {
+        search.value = value;
+        fixture.handlers.get('input:[data-deep-clean-search]').call(search, { type: 'input' });
+        button.setAttribute('data-deep-clean-search-selection-action', action);
+        fixture.handlers.get('click:[data-deep-clean-search-selection]').call(button);
+        t.mock.timers.tick(150);
+    };
+    apply('Beta', 'select');
+    assert.deepEqual(selection.chatKeys, ['char&b/chat&b']);
+    apply('Alpha', 'select');
+    assert.deepEqual(selection.chatKeys, ['char&b/chat&b', 'char-a/chat-a']);
+    apply('Beta', 'deselect');
+    assert.deepEqual(selection.chatKeys, ['char-a/chat-a']);
+    assert.match(total.html, /共选择 <strong>1<\/strong>/u);
+    assert.equal(list.htmlWrites, 3);
+    apply('', 'select');
+    assert.deepEqual(selection.chatKeys, ['char-a/chat-a']);
 });

@@ -65,24 +65,29 @@ export function cancelDeepCleanInitialSelection() {
     return true;
 }
 
+export const deepCleanResourceFields = {
+    character: { source: 'characters', keyName: 'characterKey', selected: 'characterKeys' },
+    chat: { source: 'chats', keyName: 'key', selected: 'chatKeys' },
+    persona: { source: 'personas', keyName: 'personaKey', selected: 'personaKeys' },
+    'world-book': { source: 'worldBooks', keyName: 'worldBookKey', selected: 'worldBookKeys' },
+};
+
+export function setDeepCleanResourceChecked(kind, index, key, checked) {
+    const selection = getDeepCleanInitialSelection();
+    const fields = deepCleanResourceFields[kind];
+    if (!selection || !fields || selection.inventory[fields.source][index]?.[fields.keyName] !== key) return null;
+    const keys = selection[fields.selected];
+    const position = keys.indexOf(key);
+    if (checked && position < 0) keys.push(key);
+    if (!checked && position >= 0) keys.splice(position, 1);
+    return selection;
+}
+
 export function setDeepCleanFinalSelection(kind, keys) {
     const selection = getDeepCleanInitialSelection();
-    const propertyByKind = {
-        character: 'characterKeys',
-        chat: 'chatKeys',
-        persona: 'personaKeys',
-        'world-book': 'worldBookKeys',
-    };
-    const sourceByKind = {
-        character: ['characters', 'characterKey'],
-        chat: ['chats', 'key'],
-        persona: ['personas', 'personaKey'],
-        'world-book': ['worldBooks', 'worldBookKey'],
-    };
-    const property = propertyByKind[kind];
-    const source = sourceByKind[kind];
-    if (!selection || !property || !source) return null;
-    selection[property] = validKeys(keys, selection.inventory[source[0]], source[1]);
+    const fields = deepCleanResourceFields[kind];
+    if (!selection || !fields) return null;
+    selection[fields.selected] = validKeys(keys, selection.inventory[fields.source], fields.keyName);
     return selection;
 }
 

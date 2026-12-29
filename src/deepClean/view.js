@@ -4,6 +4,7 @@ import { formatAiSamplingPreview } from '../aiRewrite/samplingPreview.js';
 import { getAiXmlScopeTag } from '../aiRewrite/matching.js';
 import { deepCleanAiBatchLimits, resolveDeepCleanAiBatchMode } from './aiPlanning.js';
 import { deepCleanBodyTag } from './scan.js';
+import { deepCleanResourceFields } from './selection.js';
 import { offerDeepCleanTourFirstUse } from '../ui/tour.js';
 import { deepCleanSafeHtml, renderOptionHelpButton, setDeepCleanClosableHeader } from './workspaceView.js';
 
@@ -20,20 +21,11 @@ function deepCleanSearchValue(name) {
     return String($(`[data-deep-clean-search="${name}"]`).val() || '');
 }
 
-function filterDeepCleanResources({ items, searchName, detailFor }, query) {
-    const term = query.trim().toLocaleLowerCase();
-    if (!term) return items;
-    const matches = value => String(value || '').toLocaleLowerCase().includes(term);
-    return items.filter(item => matches(item.displayLabel)
-        || matches(item.characterKey || item.personaKey || item.worldBookKey)
-        || (searchName === 'chats' && (matches(item.chatId) || matches(detailFor(item)))));
-}
-
-function renderDeepCleanChoice({ value, checked, title, detail, kind }) {
+function renderDeepCleanChoice({ value, checked, title, detail, kind, index }) {
     const encodedValue = encodeURIComponent(value);
     return `
         <label class="blai-deep-clean-choice">
-            <input type="checkbox" data-deep-clean-resource="${kind}" data-deep-clean-value="${encodedValue}" ${checked ? 'checked' : ''}>
+            <input type="checkbox" data-deep-clean-resource="${kind}" data-deep-clean-index="${index}" data-deep-clean-value="${encodedValue}" ${checked ? 'checked' : ''}>
             <span class="blai-deep-clean-choice-copy">
                 <span class="blai-deep-clean-choice-title">${deepCleanSafeHtml(title)}</span>
                 ${detail ? `<span class="blai-deep-clean-choice-meta">${deepCleanSafeHtml(detail)}</span>` : ''}
@@ -42,70 +34,72 @@ function renderDeepCleanChoice({ value, checked, title, detail, kind }) {
     `;
 }
 
-function renderDeepCleanResourceList({ items, selectionKeys, keyName, detailFor, kind }) {
+function renderDeepCleanResourceList({ indexes, items, keyName, detailFor, kind }, selectionKeys) {
+    if (!indexes.length) return '<p class="blai-deep-clean-empty">没有匹配的资源</p>';
     const selectedKeys = new Set(selectionKeys);
-    const orderedItems = [
-        ...items.filter((item) => selectedKeys.has(item[keyName])),
-        ...items.filter((item) => !selectedKeys.has(item[keyName])),
-    ];
-    return orderedItems.length
-        ? orderedItems.map((item) => renderDeepCleanChoice({
-            value: item[keyName],
-            checked: selectedKeys.has(item[keyName]),
-            title: item.displayLabel,
-            detail: detailFor(item),
-            kind,
-        })).join('')
-        : '<p class="blai-deep-clean-empty">没有匹配的资源</p>';
+    const selected = [];
+    const remaining = [];
+    for (const index of indexes) {
+        const item = items[index];
+        const value = item[keyName];
+        const checked = selectedKeys.has(value);
+        (checked ? selected : remaining).push(renderDeepCleanChoice({
+            value, checked, title: item.displayLabel, detail: detailFor(item), kind, index,
+        }));
+    }
+    return selected.join('') + remaining.join('');
 }
 
-const deepCleanResourceTabs = ['character', 'chat', 'persona', 'world-book'];
+const deepCleanResourceTabs = Object.keys(deepCleanResourceFields);
 
 function deepCleanActiveResourceTab() {
     const requestedTab = String($('#blai-deep-clean-workspace').attr('data-deep-clean-active-resource') || 'character');
     return deepCleanResourceTabs.includes(requestedTab) ? requestedTab : 'character';
 }
 
-function deepCleanResourcePanelOptions(selection, kind) {
-    const characterNames = new Map(kind === 'chat' ? selection.inventory.characters.map((character) => [character.characterKey, character.displayLabel]) : []);
-    return {
-        character: {
-            title: '角色卡', items: selection.inventory.characters, selectionKeys: selection.characterKeys,
-            keyName: 'characterKey', searchName: 'characters',
-            detailFor: (character) => (character.hasEmbeddedWorldBook ? '角色内嵌世界书随角色处理' : character.characterKey),
-        },
-        chat: {
-            title: '聊天分支', items: selection.inventory.chats, selectionKeys: selection.chatKeys,
-            keyName: 'key', searchName: 'chats', hasCurrentSearchSelectionActions: true,
-            detailFor: (chat) => characterNames.get(chat.characterKey) || chat.characterKey,
-        },
-        persona: {
-            title: '用户人设', items: selection.inventory.personas, selectionKeys: selection.personaKeys,
-            keyName: 'personaKey', searchName: 'personas', hasCurrentSearchSelectionActions: true,
-            protectedPersona: selection.protectPersonaDescription,
-            detailFor: (persona) => persona.personaKey,
-        },
-        'world-book': {
-            title: '外部世界书', items: selection.inventory.worldBooks, selectionKeys: selection.worldBookKeys,
-            keyName: 'worldBookKey', searchName: 'world-books', hasCurrentSearchSelectionActions: true,
-            detailFor: (worldBook) => worldBook.worldBookKey,
-        },
+export function getDeepCleanResourceResults(selection, kind) {
+    const { source, keyName, selected } = deepCleanResourceFields[kind];
+    const items = selection.inventory[source];
+    const searchName = kind === 'world-book' ? 'world-books' : source;
+    const query = deepCleanSearchValue(searchName);
+    const term = query.trim().toLocaleLowerCase();
+    const characterNames = kind === 'chat'
+        ? new Map(selection.inventory.characters.map(character => [character.characterKey, character.displayLabel]))
+        : null;
+    const detailFor = {
+        character: item => item.hasEmbeddedWorldBook ? '角色内嵌世界书随角色处理' : item.characterKey,
+        chat: item => characterNames.get(item.characterKey) || item.characterKey,
+        persona: item => item.personaKey,
+        'world-book': item => item.worldBookKey,
     }[kind];
+    const matches = value => String(value || '').toLocaleLowerCase().includes(term);
+    const indexes = [];
+    items.forEach((item, index) => {
+        if (!term || matches(item.displayLabel) || matches(item.characterKey || item[keyName])
+            || (kind === 'chat' && (matches(item.chatId) || matches(detailFor(item))))) {
+            indexes.push(index);
+        }
+    });
+    return {
+        kind, items, keyName, selected, searchName, query, indexes, detailFor,
+        title: { character: '角色卡', chat: '聊天分支', persona: '用户人设', 'world-book': '外部世界书' }[kind],
+        hasCurrentSearchSelectionActions: kind !== 'character',
+    };
 }
 
 function resourceCount(selected, total, visible) {
     return visible === total ? `已选择 <strong>${selected}</strong> 项 · 共 ${total} 项` : `匹配 ${visible} 项`;
 }
 
-function renderDeepCleanResourcePanel(options) {
-    const { kind, title, items, selectionKeys, keyName, searchName, detailFor, hasCurrentSearchSelectionActions } = options;
-    if (options.protectedPersona) {
+function renderDeepCleanResourcePanel(selection, kind) {
+    if (kind === 'persona' && selection.protectPersonaDescription) {
         return `<section id="blai-deep-clean-persona-panel" class="blai-deep-clean-resource-panel" data-deep-clean-resource-panel="persona" role="tabpanel" aria-labelledby="blai-deep-clean-persona-tab">
             <p class="blai-deep-clean-empty">已开启「保护用户人设（Persona）」，本次深度清理将跳过所有人设</p>
         </section>`;
     }
-    const query = deepCleanSearchValue(searchName);
-    const visibleItems = filterDeepCleanResources(options, query);
+    const results = getDeepCleanResourceResults(selection, kind);
+    const { title, items, searchName, query, indexes, hasCurrentSearchSelectionActions } = results;
+    const selectionKeys = selection[results.selected];
     return `
         <section id="blai-deep-clean-${kind}-panel" class="blai-deep-clean-resource-panel" data-deep-clean-resource-panel="${kind}" role="tabpanel" aria-labelledby="blai-deep-clean-${kind}-tab">
             <div class="blai-deep-clean-resource-toolbar">
@@ -114,9 +108,9 @@ function renderDeepCleanResourcePanel(options) {
                     <input id="blai-deep-clean-${kind}-search" class="blai-deep-clean-input" type="search" data-deep-clean-search="${searchName}" value="${deepCleanSafeHtml(query)}" placeholder="搜索${title}" aria-label="搜索${title}">
                 </div>
                 <div class="blai-deep-clean-resource-summary">
-                    <span data-deep-clean-resource-count>${resourceCount(selectionKeys.length, items.length, visibleItems.length)}</span>
+                    <span data-deep-clean-resource-count>${resourceCount(selectionKeys.length, items.length, indexes.length)}</span>
                     ${hasCurrentSearchSelectionActions ? `
-                    <span class="blai-deep-clean-search-selection-actions" ${query.trim() && visibleItems.length ? '' : 'hidden'} aria-label="${title}当前搜索结果选择">
+                    <span class="blai-deep-clean-search-selection-actions" ${query.trim() && indexes.length ? '' : 'hidden'} aria-label="${title}当前搜索结果选择">
                         <button type="button" data-deep-clean-search-selection="${kind}" data-deep-clean-search-selection-action="select">选择当前结果</button>
                         <button type="button" data-deep-clean-search-selection="${kind}" data-deep-clean-search-selection-action="deselect">取消当前结果</button>
                     </span>
@@ -124,35 +118,60 @@ function renderDeepCleanResourcePanel(options) {
                 </div>
             </div>
             <div class="blai-deep-clean-resource-list" aria-label="${title}最终选择">
-                ${renderDeepCleanResourceList({ items: visibleItems, selectionKeys, keyName, detailFor, kind })}
+                ${renderDeepCleanResourceList(results, selectionKeys)}
             </div>
         </section>
     `;
 }
 
-export function updateDeepCleanSelectionProjection(selection, { kind = deepCleanActiveResourceTab(), searchName = null } = {}) {
+// Each partition is in inventory order. Reinsert just the toggled row in its new partition.
+function moveDeepCleanChoice(input) {
+    const row = input.parentElement;
+    const list = row.parentElement;
+    const focused = document.activeElement === input;
+    const top = list.scrollTop;
+    const index = Number(input.getAttribute('data-deep-clean-index'));
+    row.remove();
+    let low = 0;
+    let high = list.children.length;
+    while (low < high) {
+        const mid = Math.floor((low + high) / 2);
+        const other = list.children[mid].firstElementChild;
+        const before = other.checked !== input.checked ? other.checked
+            : Number(other.getAttribute('data-deep-clean-index')) < index;
+        if (before) low = mid + 1;
+        else high = mid;
+    }
+    list.insertBefore(row, list.children[low] ?? null);
+    if (focused) input.focus({ preventScroll: true });
+    list.scrollTop = top;
+}
+
+export function updateDeepCleanSelectionProjection(selection, { kind = deepCleanActiveResourceTab(), input, results, searchOnly = false } = {}) {
     if (!selection) return;
     const panel = $(`#blai-deep-clean-${kind}-panel`);
     if (!panel.length) return;
-    const options = deepCleanResourcePanelOptions(selection, kind);
-    const focusedValue = document.activeElement?.getAttribute('data-deep-clean-value');
-    const focusedSource = document.activeElement?.getAttribute('data-deep-clean-resource');
-    const query = deepCleanSearchValue(options.searchName);
-    const items = filterDeepCleanResources(options, query);
-    panel.find('.blai-deep-clean-resource-list').html(renderDeepCleanResourceList({ ...options, items, kind }));
-    panel.find('.blai-deep-clean-search-selection-actions').prop('hidden', !query.trim() || !items.length);
-    if (focusedSource === kind && focusedValue !== null) {
-        panel.find(`[data-deep-clean-value="${focusedValue}"]`).trigger('focus');
+    const { source, selected } = deepCleanResourceFields[kind];
+    const keys = selection[selected];
+    const list = panel.find('.blai-deep-clean-resource-list');
+    let visible;
+    if (input) {
+        moveDeepCleanChoice(input);
+        visible = list[0].children.length;
+    } else {
+        results ??= getDeepCleanResourceResults(selection, kind);
+        visible = results.indexes.length;
+        const top = list[0].scrollTop;
+        list.html(renderDeepCleanResourceList(results, keys));
+        if (!searchOnly) list[0].scrollTop = top;
+        panel.find('.blai-deep-clean-search-selection-actions').prop('hidden', !results.query.trim() || !visible);
     }
-    panel.find('[data-deep-clean-resource-count]').html(resourceCount(options.selectionKeys.length, options.items.length, items.length));
-    if (searchName) return;
-    const totalSelected = deepCleanResourceTabs.reduce((total, tab) => total + selection[`${tab === 'world-book' ? 'worldBook' : tab}Keys`].length, 0);
+    panel.find('[data-deep-clean-resource-count]').html(resourceCount(keys.length, selection.inventory[source].length, visible));
+    if (searchOnly) return;
+    const totalSelected = deepCleanResourceTabs.reduce((total, tab) => total + selection[deepCleanResourceFields[tab].selected].length, 0);
     $('#blai-deep-clean-scan').prop('disabled', !totalSelected);
     $('#blai-deep-clean-final-title').next('p').html(`共选择 <strong>${totalSelected}</strong> 项`);
-    for (const tab of deepCleanResourceTabs) {
-        const count = selection[`${tab === 'world-book' ? 'worldBook' : tab}Keys`].length;
-        $(`#blai-deep-clean-${tab}-tab span`).text(count);
-    }
+    $(`#blai-deep-clean-${kind}-tab span`).text(keys.length);
 }
 
 const batchOptions = {
@@ -286,7 +305,7 @@ export function renderDeepCleanInitialSelection(selection, settings = {}) {
                     <div class="blai-deep-clean-resource-tabs" role="tablist" aria-label="资源类型">
                         ${tabs.map(([kind, label, count]) => `<button id="blai-deep-clean-${kind}-tab" type="button" role="tab" data-deep-clean-resource-tab="${kind}" aria-controls="blai-deep-clean-${kind}-panel" aria-selected="${activeTab === kind}">${label}<span>${count}</span></button>`).join('')}
                     </div>
-                    ${renderDeepCleanResourcePanel({ ...deepCleanResourcePanelOptions(selection, activeTab), kind: activeTab })}
+                    ${renderDeepCleanResourcePanel(selection, activeTab)}
                     ${activeTab === 'chat' ? `<p class="blai-deep-clean-note"><i class="fas fa-database" aria-hidden="true"></i>${selection.inventory.current.groupChat ? '不纳入群聊。' : ''}Shujuku 随所选聊天分支一起处理，无需单独选择</p>` : ''}
                 </main>
             </div>

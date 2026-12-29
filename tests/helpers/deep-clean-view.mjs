@@ -65,8 +65,8 @@ export function installViewFixture(t) {
         getElementById: id => elements.get(id) || null,
     };
     const delegated = {
-        off(type, selector) { handlers.delete(`${type}:${selector}`); return this; },
-        on(type, selector, handler) { handlers.set(`${type}:${selector}`, handler); return this; },
+        off(types, selector) { for (const type of types.split(' ')) handlers.delete(`${type}:${selector}`); return this; },
+        on(types, selector, handler) { for (const type of types.split(' ')) handlers.set(`${type}:${selector}`, handler); return this; },
     };
     t.after(installGlobals({
         document,
@@ -87,6 +87,7 @@ export function installViewFixture(t) {
             const panel = register(`#blai-deep-clean-${kind}-panel`);
             panel.setAttribute('data-deep-clean-resource-panel', kind);
             const search = register(`#blai-deep-clean-${kind}-search`, 'input');
+            search.isConnected = true;
             search.setAttribute('data-deep-clean-search', kind + 's');
             search.closestNode = { '[data-deep-clean-resource-panel]': [panel] };
             const list = element('div', '.blai-deep-clean-resource-list'); list.parent = panel; panel.ancestors = [];
@@ -99,9 +100,34 @@ export function installViewFixture(t) {
             for (const kind of ['character', 'chat', 'persona', 'world-book']) {
                 const tab = register(`#blai-deep-clean-${kind}-tab`, 'button');
                 const badge = element('span', `#blai-deep-clean-${kind}-tab span`); badge.parent = tab;
+                badge.text = content.html.match(new RegExp(`data-deep-clean-resource-tab="${kind}"[^>]*>[^<]*<span>(\\d+)`))[1];
                 elements.set(`${kind}-badge`, badge);
             }
-            return { content, panel, search, list, summary, total };
+            // Model row moves without reparsing the entire workspace after each click.
+            list.insertBefore = (row, next) => {
+                row.remove();
+                list.children.splice(next ? list.children.indexOf(next) : list.children.length, 0, row);
+            };
+            function choice(index, key) {
+                const row = element('label');
+                const input = element('input');
+                input.setAttribute('data-deep-clean-resource', kind);
+                input.setAttribute('data-deep-clean-value', encodeURIComponent(key));
+                input.setAttribute('data-deep-clean-index', index);
+                input.parentElement = row;
+                row.parentElement = list;
+                row.firstElementChild = input;
+                row.remove = () => {
+                    const position = list.children.indexOf(row);
+                    if (position < 0) return;
+                    list.children.splice(position, 1);
+                    if (document.activeElement === input) document.activeElement = null;
+                    list.scrollTop = 0;
+                };
+                list.children.push(row);
+                return input;
+            }
+            return { content, panel, search, list, summary, total, choice };
         },
     };
 }

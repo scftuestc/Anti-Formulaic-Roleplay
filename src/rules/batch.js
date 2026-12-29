@@ -132,9 +132,10 @@ export function bindRuleBatchEvents() {
     $(document).off('click', '#blai-rule-sort-toggle').on('click', '#blai-rule-sort-toggle', async function(e) {
         e.preventDefault();
         const settings = extension_settings[extensionName];
-        const valid = unchanged(settings);
         const rules = settings.rules || [];
-        if (rules.length < 2 || !await showRiskConfirmModal('反转所有规则组的实际顺序？这可能改变相互影响的规则的处理结果',
+        if (rules.length < 2) return;
+        const valid = unchanged(settings);
+        if (!await showRiskConfirmModal('反转所有规则组的实际顺序？这可能改变相互影响的规则的处理结果',
             { confirmLabel: '反转规则顺序' }) || !valid()) return;
         $('#blai-rule-display-sort').val('');
         const checked = new Set(selectedRuleIndexes(rules).map(index => rules[index]));
@@ -179,8 +180,9 @@ export function bindRuleBatchEvents() {
     $(document).off('click', '#blai-btn-batch-delete').on('click', '#blai-btn-batch-delete', async () => {
         const rules = extension_settings[extensionName].rules || [];
         const selectedIndexes = selectedRuleIndexes(rules);
+        if (!selectedIndexes.length) return;
         const valid = unchanged(extension_settings[extensionName]);
-        if (!selectedIndexes.length || !await confirmAction(`删除选中的 ${selectedIndexes.length} 个规则组及组内所有规则？`) || !valid()) return;
+        if (!await confirmAction(`删除选中的 ${selectedIndexes.length} 个规则组及组内所有规则？`) || !valid()) return;
         removeGroups(rules, selectedIndexes);
         markRulesDataDirty();
         saveSettingsDebounced();
@@ -192,11 +194,13 @@ export function bindRuleBatchEvents() {
         const rules = settings.rules;
         if (!targetIndexes.length) return false;
         if (targetEnabled) {
-            const valid = unchanged(settings);
             const riskyRules = targetIndexes
                 .map((ruleIndex) => rules[ruleIndex])
                 .filter(isRuleActivationWarningEnabled);
-            if (riskyRules.length && (!await showRiskConfirmModal(buildRuleActivationConfirmMessage(riskyRules)) || !valid())) return false;
+            if (riskyRules.length) {
+                const valid = unchanged(settings);
+                if (!await showRiskConfirmModal(buildRuleActivationConfirmMessage(riskyRules)) || !valid()) return false;
+            }
         }
         targetIndexes.forEach((ruleIndex) => { rules[ruleIndex].enabled = targetEnabled; });
         markRulesDataDirty();
@@ -225,9 +229,10 @@ export function bindRuleBatchEvents() {
         const group = settings.rules[index];
         const rule = group?.subRules?.[subIndex];
         if (!rule) return;
-        const valid = unchanged(settings);
-        if (rule.enabled === false && group.enabled !== false && isRuleActivationWarningEnabled(group)
-            && (!await showRiskConfirmModal(buildRuleActivationConfirmMessage(group)) || !valid())) return;
+        if (rule.enabled === false && group.enabled !== false && isRuleActivationWarningEnabled(group)) {
+            const valid = unchanged(settings);
+            if (!await showRiskConfirmModal(buildRuleActivationConfirmMessage(group)) || !valid()) return;
+        }
         rule.enabled = rule.enabled === false;
         markRulesDataDirty();
         saveSettingsDebounced();

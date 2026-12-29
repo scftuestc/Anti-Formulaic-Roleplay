@@ -101,6 +101,46 @@ test('batch deletion confirms both single and multiple groups and ignores cancel
     assert.equal(saves.length, 2);
 });
 
+test('ordinary group, batch and quick switches skip full rule snapshots', async t => {
+    const { select, click, change, settings, saves } = installBatchFixture(t);
+    const group = settings.rules[0];
+    group.enabled = false;
+    group.subRules = [{ enabled: false }];
+    const stringify = t.mock.method(JSON, 'stringify');
+    $('.blai-rule-toggle').data('index', 0).prop('checked', true);
+    await change('.blai-rule-toggle');
+    $('.blai-rule-quick').data('index', 0).data('sub-index', 0);
+    await click('.blai-rule-quick');
+    await click('.blai-rule-quick');
+    select(1, 2);
+    await click('#blai-btn-batch-enable');
+    assert.equal(saves.length, 4);
+    assert.equal(group.enabled, true);
+    assert.equal(group.subRules[0].enabled, false);
+    assert.equal(stringify.mock.calls.filter(({ arguments: [value] }) =>
+        Array.isArray(value) && value.includes(settings.rules)).length, 0);
+});
+
+test('pending activation still rejects edits to the same rules array for groups and quick switches', async t => {
+    const { select, click, settings, saves } = installBatchFixture(t);
+    const group = settings.rules[0];
+    Object.assign(group, { enabled: false, activationWarningEnabled: true, activationWarning: 'risk', subRules: [{ enabled: false }] });
+    select(0);
+    const pending = click('#blai-btn-batch-enable');
+    settings.rules[1].name = 'changed';
+    getElement('blai-risk-confirm-ok').click();
+    await pending;
+    assert.equal(group.enabled, false);
+    group.enabled = true;
+    $('.blai-rule-quick').data('index', 0).data('sub-index', 0);
+    const quick = click('.blai-rule-quick');
+    settings.rules[1].name = 'changed again';
+    getElement('blai-risk-confirm-ok').click();
+    await quick;
+    assert.equal(group.subRules[0].enabled, false);
+    assert.equal(saves.length, 0);
+});
+
 test('toggling selected groups waits for risk confirmation and ignores unselected groups', async t => {
     const { select, click, settings, saves } = installBatchFixture(t);
     $('#blai-purifier-popup')[0].classes.add('blai-is-batch-mode');
