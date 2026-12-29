@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { bindRuleEvents } from '../src/rules/events.js';
 import { rulesUiState } from '../src/rules/state.js';
 import { isModalOpen, openModal } from '../src/ui/modal.js';
-import { closeEditModal, closeSingleRuleModal, openEditModal, openSingleRuleModal } from '../src/rules/editorView.js';
+import { closeEditModal, closeSingleRuleModal, openEditModal, openRuleEditTarget, openSingleRuleModal } from '../src/rules/editorView.js';
 import { renderTags } from '../src/rules/view.js';
 import { testRuleSample } from '../src/rules/inspection.js';
 import { installGlobals } from './helpers/globals.mjs';
@@ -30,30 +30,34 @@ test('cancel and Escape both return a nested subrule editor to its group', () =>
 
 test('cancel and Escape both return a direct search edit to search', () => {
     checkDismissals(closeSingleRuleModal, dismiss => {
-        openEditModal(0, { source: 'search', returnMode: 'subrule', subRuleIndex: 0 });
-        openSingleRuleModal(0, { hideEditModal: true });
+        openRuleEditTarget(0, 0, 'subrule');
+        assert.equal(rulesUiState.editorReturnMode, 'subrule');
+        assert.equal(isModalOpen('#blai-subrule-edit-modal'), true);
         dismiss();
         assert.equal(isModalOpen('#blai-subrule-edit-modal'), false);
         assert.equal(isModalOpen('#blai-rule-search-modal'), true);
-        assert.equal(rulesUiState.searchEditFlow.active, false);
+        assert.equal(rulesUiState.editorReturnMode, '');
     });
 });
 
 test('cancel and Escape both return a group search edit to search', () => {
     checkDismissals(closeEditModal, dismiss => {
-        openEditModal(0, { source: 'search', returnMode: 'group', subRuleIndex: 0 });
+        openRuleEditTarget(0, 0, 'group');
+        assert.equal(rulesUiState.editorReturnMode, 'group');
+        assert.equal(isModalOpen('#blai-subrule-edit-modal'), false);
         dismiss();
         assert.equal(isModalOpen('#blai-rule-edit-modal'), false);
         assert.equal(isModalOpen('#blai-rule-search-modal'), true);
-        assert.equal(rulesUiState.searchEditFlow.active, false);
+        assert.equal(rulesUiState.editorReturnMode, '');
     });
 });
 
 test('cancel and Escape both preserve the Difference source', () => {
     checkDismissals(closeSingleRuleModal, dismiss => {
         openModal('#blai-diff-modal');
-        openEditModal(0, { source: 'search', returnMode: 'related', subRuleIndex: 0 });
-        openSingleRuleModal(0, { hideEditModal: true });
+        openRuleEditTarget(0, 0, 'related');
+        assert.equal(rulesUiState.editorReturnMode, 'related');
+        assert.equal(isModalOpen('#blai-subrule-edit-modal'), true);
         dismiss();
         assert.equal(isModalOpen('#blai-subrule-edit-modal'), false);
         assert.equal(isModalOpen('#blai-diff-modal'), true);

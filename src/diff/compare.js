@@ -2,6 +2,7 @@
 import { splitTextRangeIntoSentences } from '../text/sentences.js';
 import { splitDisplayIntoSentenceUnits } from './sentenceBlocks.js';
 import { collectVariableUpdateRanges } from '../text/variableUpdates.js';
+import { isDiffSectionVisible } from './sourceFilter.js';
 import { safeHtml } from '../ui/html.js';
 
 export const escapeHtml = safeHtml;
@@ -297,7 +298,7 @@ function wrapDiffEntry(content, pair, index, bodyClass) {
 export function renderDiffDocument(pairs, mode, visibleSections = null) {
     const blocks = [];
     for (const pair of pairs) {
-        if (Array.isArray(visibleSections) && !visibleSections.includes(pair.section)) continue;
+        if (!isDiffSectionVisible(pair.section, visibleSections)) continue;
         // An unchanged later stage adds no comparison information to a full view.
         if (mode === 'full' && pair.oldText === pair.newText
             && !pair.aiUnchanged?.length

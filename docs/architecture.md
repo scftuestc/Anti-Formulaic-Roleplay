@@ -9,12 +9,12 @@
 | 要改什么 | owner / 就近说明 | 相关契约与陷阱 | 必跑测试（均在 `tests/`） |
 |---|---|---|---|
 | 规则语法/替换 | `rules/engine.js`、`regex.js`、`model.js`、`events.js` | C-12～C-13，P-13、P-18 | `rules-input`、`diff-related-rules` |
-| 规则卡片、批量操作、编辑与搜索 | `rules/state.js`、`view.js`、`inspection.js`、`batch.js`、`editorView.js`、`events.js`、`search.js`、`styles/home.css`，最近回复检查见 `aiRewrite/targets.js` | C-12、C-13、C-19，P-24 | `rules-editor`、`rules-batch`、`rules-search`、`rules-focus`、`rules-input`、`preset-save-state`、`diff-related-rules` |
+| 规则卡片、批量操作、编辑与搜索 | `rules/state.js`、`view.js`、`inspection.js`、`batch.js`、`editorView.js`、`replacementEditor.js`、`events.js`、`subruleEvents.js`、`search.js`、`styles/home.css`，最近回复检查见 `aiRewrite/targets.js` | C-12、C-13、C-19，P-24 | `rules-editor`、`rules-batch`、`rules-search`、`rules-focus`、`rules-input`、`preset-save-state`、`diff-related-rules` |
 | 范围标签/正文保护 | `scope/model.js`、`scope/inspection.js`、`rules/engine.js`、`aiRewrite/matching.js`、`commentProtection.js`、`aiRewrite/planning.js`、`deepClean/aiPlanning.js`、`scope/events.js`、`scope/view.js`、`dom/protection.js`、`ui/personaProtection.js` | P-29、P-30、[缺测区](testing.md#已知缺测区) | `scope-tags`、`scope-inspection`、`rules-input`、`rewrite-targets`、`deep-clean-planning`、`diff-button-live` |
 | 句子切分/AI 目标 | `text/sentences.js`、`aiRewrite/matching.js` | C-05；P-14 | `text-sentences`、`manual-rebase`、`rewrite-targets`、`boundary-*` |
 | AI Prompt/响应协议 | `aiRewrite/planning.js`、`response.js`、`requestOptions.js`，默认全局提示词在 `settings/defaults.js`，默认规则集附加约束在 `presets/builtinPrompt.js` | C-14、C-26 | `request-options`、`boundary-writeback`、`privacy`、`ai-prompt`、`builtin-preset`、`deep-clean-planning`、`deep-clean-execution` |
 | 宿主识别、生成与模型列表 | `integrations/luker.js`、`tavernHelper.js`、`aiRewrite/generation.js`、`isolatedRequest.js`、`nativeResponse.js`、`modelList.js`、`connectionTest.js` | [硬边界](#硬边界) 6，C-25、C-28，P-21、P-23 | `luker-host`、`ai-model-list`、`tavern-helper-boundary`、`streaming`、`ai-transport`、`sillytavern-lifecycle` |
-| 供应商、请求参数与 API 预设 | `aiRewrite/providers.js`、`providerOptions.js`、`requestOptions.js`、`apiPresets.js`、`settingsEvents.js`、`apiPresetEvents.js`、`samplingPreview.js` | [供应商与请求参数](#供应商与请求参数)，C-19、C-25 | `request-*`、`ai-settings`、`ai-provider-controls`、`ai-model-list`、`ai-markup`、`ai-transport` |
+| 供应商、请求参数与 API 预设 | `aiRewrite/providers.js`、`providerOptions.js`、`requestOptions.js`、`apiPresets.js`、`settingsEvents.js`、`connectionEvents.js`、`connectionView.js`、`apiPresetEvents.js`、`samplingPreview.js` | [供应商与请求参数](#供应商与请求参数)，C-19、C-25 | `request-*`、`ai-settings`、`ai-provider-controls`、`ai-model-list`、`ai-markup`、`ai-transport` |
 | 输入框按钮/旧脚本维护 | `aiRewrite/composerButton.js`、`chat/cleanse.js`、`integrations/legacyMaintenance.js`、`src/events.js` | [硬边界](#硬边界) 9，P-23 | `composer-button`、`legacy-maintenance`、`tavern-helper-boundary`、`boot-guard` |
 | AI 回抄/边界 | `aiRewrite/boundary*.js`、`narrationCopies.js`、`adjacentContinuation.js` | C-05、C-14；P-14 | `boundary-dialogue`、`boundary-writeback`、`narration-copies`、`adjacent-continuation` |
 | 流式视觉预览 | `host/streaming.js`、`host/generationLifecycle.js`、`rules/engine.js`、`dom/streaming.js` | C-03、C-28，P-01 | `streaming-final-text`、`sillytavern-lifecycle`、`finalization` |
@@ -22,12 +22,12 @@
 | 消息/Swipe | `chat/messageBranch.js`、`chat/display.js`、`host/lifecycleEvents.js` | C-01、C-05、C-09、C-21、C-22，P-03、P-06 | `message-branch`、`host-order`、`finalization`、`manual-rebase`、`display-notification-identity`、`diff-button-live`、`event-bindings` |
 | 消息栏透视按钮 | `diff/view.js`、`tracking.js`、`bottomEntryPlacement.js`、`dom/observer.js`、`dom/message.js`、`host/lifecycleEvents.js`、`styles/diff.css` | P-22、P-25、P-27 | `diff-button-live`、`display-notification-identity` |
 | 聊天保存 | `host/context.js`、`chat/persistence.js`、`host/lifecycleEvents.js` | C-08～C-10；P-05～P-08 | `persistence`、`incremental-save-count`、`host-order` |
-| Difference/撤回 | `diff/events.js`、`messageMeta.js`、`state.js`、`sourceFilter.js`、`compare.js`、`sentenceBlocks.js`、`search.js`、`ui/searchInput.js`、`background.js`、`renderCache.js`、`relatedRules.js`、`retention.js` | C-02、C-07、C-10、C-29，P-07、P-15 | `diff-*`、`finalization`、`unchanged-targets`、`manual-rebase`、`incremental-save-count` |
-| 深度清理 | `deepClean/lifecycle.js`、`batches.js`、`summary.js`，资源选择见 `selection.js`、`view.js` 和 `ui/searchInput.js`，其他入口见[模块所有权](#深度清理与-shujuku) | C-11、C-15～C-18、C-25、C-28，P-09～P-12、P-21、P-23、P-28 | `deep-clean-*`、`world-info-editor`、`streaming`、`ai-transport` |
+| Difference/撤回 | `diff/events.js`、`viewer.js`、`navigation.js`、`relatedView.js`、`messageMeta.js`、`state.js`、`sourceFilter.js`、`compare.js`、`sentenceBlocks.js`、`search.js`、`ui/searchInput.js`、`background.js`、`renderCache.js`、`relatedRules.js`、`retention.js` | C-02、C-07、C-10、C-29，P-07、P-15 | `diff-*`、`finalization`、`unchanged-targets`、`manual-rebase`、`incremental-save-count` |
+| 深度清理 | `deepClean/lifecycle.js`、`batches.js`、`summary.js`，资源选择见 `selectionEvents.js`、`selection.js`、`view.js` 和 `ui/searchInput.js`，其他入口见[模块所有权](#深度清理与-shujuku) | C-11、C-15～C-18、C-25、C-28，P-09～P-12、P-21、P-23、P-28 | `deep-clean-*`、`world-info-editor`、`streaming`、`ai-transport` |
 | Shujuku | `shujuku/storageEvidence.js`、`realtime.js`、`shujuku/deepClean/replay.js`、`logReplay.js`、`sheetIdentity.js`、`v1.js`，SQL 与迁移见[模块所有权](#深度清理与-shujuku) | C-16、C-24，P-10、P-17 | `deep-clean-v1-retry`、`shujuku-realtime`、`shujuku-replay*` |
 | 启动/设置迁移 | 根目录 `index.js`、`host/bootGuard.js`、`extensionIdentity.js`、`settings/defaults.js`、`migration.js` | C-23、C-26、C-27，[兼容规则](development.md#设置与持久数据兼容) | `boot-guard`、`settings-cleanup`、`request-options`、`ai-prompt`、`builtin-preset`、`theme` |
 | 世界书编辑器写后同步 | 根目录 `index.js`、`host/worldInfoEditor.js`、`deepClean/apply/worldBook.js` | C-15、P-09，[硬边界](#硬边界) 1、7 | `world-info-editor`、`deep-clean-write-safety`、`deep-clean-write-lifecycle` |
-| 规则集与自动绑定 | `presets/application.js`、`model.js`、`bindings.js`、`state.js`、`builtin.js`、`view.js`、`events.js` | C-19、C-27，P-20 | `presets`、`builtin-preset`、`preset-save-state`、`event-bindings`、`ai-settings` |
+| 规则集与自动绑定 | `presets/application.js`、`model.js`、`bindings.js`、`state.js`、`builtin.js`、`view.js`、`events.js`、`draft.js`、`importExport.js`、`aiRewrite/promptEditor.js` | C-19、C-27，P-20 | `presets`、`builtin-preset`、`preset-save-state`、`event-bindings`、`ai-settings` |
 | 诊断/隐私 | `src/log.js`、`aiRewrite/logTime.js`、`debug.js`、`communicationMonitor.js`、`chat/cleanse.js`、`deepClean/diagnostics.js`、`diagnostics/view.js`、`logView.js`、`requestView.js`、`records.js`、`events.js`、`styles/diagnostics.css`、`diagnostics/clipboard.js`、`diagnostics/export.js` | [硬边界](#硬边界) 6、10 | `privacy`、`log-time`、`luker-host`、`diagnostics-*` |
 | 已删除功能防回归 | [产品边界](development.md#产品边界与隐私) | C-20，P-16 | `removed-features`、`luker-host` |
 | 共享工具 | `util/primitives.js`、`regex.js`、`ui/html.js` | [共享入口](#共享工具与-canonical-入口) | `util-primitives` |
@@ -100,7 +100,9 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/rules/inspection.js` | 本地样例复用程序编译、非空遍历、占位保护和候选解析。最近回复按可编辑范围逐条检查，结果只含定位与原因 | `testRuleSample`、`inspectProgramRules` |
 | `src/rules/view.js` | 卡片与开启计数、风险、展示排序、联合命中。折叠优先展示首条已开启规则的备注，展开保持原编号 | `renderTags`、`toggleRulePreview`、`getRuleReplacementPreviewText`、`formatAiRuleStatus`、`formatAiRuleInspection`、`showRuleReport`、`applyRuleDisplaySort`、`syncBatchSelectionUI`、`applyRuleEnabledStateToDom`、`focusLatestRuleCard` |
 | `src/rules/batch.js` | 按原始索引读批选，管理实际反序、启停确认、批量删除和跨规则集复制或移动。启停仅在需要风险确认时创建快照并在确认后复核 | `bindRuleBatchEvents` |
-| `src/rules/editorView.js`、`events.js` | 编辑草稿与来源复核、校验、测试样例清理、局部启停与焦点、搜索及明细返回路径 | `openEditModal`、`openSingleRuleModal`、`renderSubrulesToModal`、`bindRuleEvents` |
+| `src/rules/editorView.js`、`events.js` | 规则组草稿、来源复核、保存与焦点。编辑返回路径只记录模式，区分搜索中的组、单条与改写明细 | `openEditModal`、`openSingleRuleModal`、`renderSubrulesToModal`、`bindRuleEvents` |
+| `src/rules/subruleEvents.js` | 子规则校验、模式切换、样例与提交。直接编辑仍调用规则组的保存入口 | `bindSubruleEvents` |
+| `src/rules/replacementEditor.js` | 正则替换候选的识别、编辑、索引与未提交输入 | `setSingleRuleReplacementEditor`、`getSingleRuleReplacementValues`、`hasPendingRegexReplacementInput` |
 | `src/rules/search.js` | 组名命中只显示一个组入口，独立命中的规则按原编号列出。叠加筛选后只列符合条件的规则。中文选词不提交查询，编辑返回保留查询和筛选 | `bindRuleSearchEvents`、`openRuleSearchModal`、`closeRuleSearchModal` |
 | `src/text/sentences.js` | AI 与 Diff 共用的句子切分。显示分块另见 `diff/sentenceBlocks.js` | `splitTextRangeIntoSentences` |
 | `src/text/variableUpdates.js` | `<UpdateVariable>` 范围收集与剔除 | `collectVariableUpdateRanges`、`omitVariableUpdates` |
@@ -138,7 +140,9 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/aiRewrite/qwen.js` | 百炼工作空间域名、QwenCloud 地域、千问思考开关、有效强度、预算互斥及思考时的 JSON 兼容策略 | `bailianWorkspaceUrl`、`qwenThinking`、`applyQwenOptions` |
 | `src/aiRewrite/geminiThinking.js` | Gemini 型号档位、原生预算或强度、兼容协议映射和请求诊断读取 | `geminiThinking`、`applyGeminiThinking`、`readGeminiThinkingMode` |
 | `src/aiRewrite/thinking.js` | 根据宿主和模型提供思考档位，按 OpenAI 对话模型限制强度，映射 Claude 自适应强度或预算。预设保留跨宿主档位，请求只用当前支持的值 | `getThinkingOptions`、`applyClaudeThinking` |
-| `src/aiRewrite/settingsEvents.js` | 供应商、站点及 Vertex 鉴权切换。清空已有连接输入前确认，成功切换退出当前 API 预设。同步表单、参数帮助、保存提示与错误展开 | `bindAiSettingsEvents`、`updateAiRewriteSetting`、`syncAiRewriteSettingsUI` |
+| `src/aiRewrite/settingsEvents.js` | 协调配置写入、改写范围、数值、参数帮助与保存提示 | `bindAiSettingsEvents`、`updateAiRewriteSetting`、`syncAiRewriteSettingsUI` |
+| `src/aiRewrite/connectionEvents.js`、`connectionView.js` | 供应商、站点、凭据、模型与请求参数表单。清空已有连接输入前确认，成功切换退出当前 API 预设 | `bindConnectionEvents`、`applyConnectionChange`、`syncConnectionUI`、`syncRequestOptionsValidation` |
+| `src/aiRewrite/promptEditor.js` | 规则集提示词、恢复默认与全屏草稿。应用前核对当前规则集和原提示词 | `bindPromptEditor` |
 | `src/aiRewrite/connectionTest.js` | 测试连接的确认、固定示例、超时和状态隔离。复用生成路由和响应校验（C-28） | `bindConnectionTest` |
 | `src/aiRewrite/modelList.js` | 模型列表与手填。按序号、连接和 Vertex 身份过滤迟到响应。切换 API 预设使旧请求失效 | `runAiModelsHealthCheck`、`resetAiApiCheckState`、`syncAiModelControl` |
 | `src/aiRewrite/apiPresetEvents.js` | API 预设增删改与选择，异步确认后复核设置、当前选择、目标和连接草稿 | `bindAiApiPresetEvents`、`syncAiApiPresetSelect` |
@@ -161,11 +165,14 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/chat/persistence.js` | 增量保存队列、合并、身份守卫、单次重试、integrity 观测、卸载 flush | `queueIncrementalChatSave`、`queueIncrementalChatSaveAfterHostSwipeSlot`、`flushIncrementalChatSave` |
 | `src/chat/display.js` | 宿主消息 DOM 刷新、扩展兼容补偿和延迟渲染/更新通知的身份复核 | `refreshMessageDisplay` |
 | `src/diff/messageMeta.js` | 每分支阶段记录、canonical 校验、`aiUnchanged`、裁剪、旧元数据迁移 | `getMessageDiffMeta`、`writeMessageDiffProgram`、`writeMessageDiffAiStage`、`pruneChatDiffMetadata` |
-| `src/diff/state.js`、`events.js` | 查看器状态、阶段选择、撤回、重新改写、手动 AI。每次更新共享本次可见改动列表，供导航和来源统计使用 | `getDiffComparisonForMessage`、`refreshDiffViewer`、`bindDiffEvents`、`recleanseDiffMessageAtIndex` |
+| `src/diff/state.js`、`events.js` | 查看器状态、阶段选择与筛选重置，菜单、撤回、重新改写和手动 AI | `getDiffComparisonForMessage`、`resetDiffSourceFilter`、`closeDiffViewer`、`refreshDiffViewer`、`bindDiffEvents`、`recleanseDiffMessageAtIndex` |
+| `src/diff/viewer.js` | 弹窗与比较任务生命周期、缓存复用、过期结果复核和渲染 | `bindDiffViewer` |
+| `src/diff/navigation.js` | 导航和来源统计共享本次可见改动列表。搜索计数直接使用本次命中标记数量 | `bindDiffNavigation` |
+| `src/diff/relatedView.js` | 将选中改动转成查找条件，展示候选并打开对应规则 | `bindDiffRelatedEvents`、`syncDiffRelatedModeState` |
 | `src/diff/compare.js` | Myers diff、差异渲染、未修改目标投影 | `getTextDiffOperations`、`renderDiffDocument` |
 | `src/diff/sentenceBlocks.js` | 仅用于显示的逐句/段落切块与引号边界，不改变 AI 目标句语义 | `splitDisplayIntoSentenceUnits`、`splitDisplayIntoParagraphUnits` |
 | `src/diff/search.js` | 正文搜索、命中时还原 UTF-16 偏移。每次查询复用同一个 Range，逆序标记后按正文顺序导航 | `findSearchHitMarks`、`clearSearchMarks`、`clearSearchState` |
-| `src/diff/sourceFilter.js` | 归一程序、AI 和手改来源，区分未筛选与空集合 | `getVisibleDiffSections`、`sameVisibleSections` |
+| `src/diff/sourceFilter.js` | 按传入的来源集合归一程序、AI 和手改，`null` 表示未筛选，空数组表示不显示任何来源。查看器与后台比较共享判断 | `getVisibleDiffSections`、`isDiffSectionVisible`、`sameVisibleSections` |
 | `src/diff/background.js`、`worker.js` | Difference 文档渲染和深度清理审核共用的 Worker 调度与取消 | `renderDiffDocumentInBackground`、`compareTextPairsInBackground` |
 | `src/diff/renderCache.js` | 按消息弱引用缓存有限份渲染结果（C-29） | `getCachedDiffRender`、`setCachedDiffRender`、`clearDiffRenderCache` |
 | `src/diff/relatedRules.js` | 根据选区和上下文查找相关规则 | `findRelatedRulesForDiffChange` |
@@ -178,7 +185,8 @@ index.js（唯一直接导入宿主模块的组合根）
 
 | 路径 | 职责 | 关键入口 |
 |---|---|---|
-| `src/deepClean/events.js` | 绑定选择、扫描、审核、应用与停止操作 | `bindDeepCleanEvents` |
+| `src/deepClean/events.js` | 绑定工作区、扫描、审核、应用与停止操作 | `bindDeepCleanEvents` |
+| `src/deepClean/selectionEvents.js` | 资源切换、搜索、勾选与本次运行选项，变更交给选择逻辑和视图更新 | `bindDeepCleanSelectionEvents` |
 | `src/deepClean/lifecycle.js` | 运行状态机、传输预检、扫描后返回选择、批次调度、停止与终态诊断 | `runDeepCleanScan`、`returnToDeepCleanSelection`、`runDeepCleanProgramProcessing`、`runDeepCleanApply`、`requestDeepCleanStop` |
 | `src/deepClean/selection.js` | 按四类独立勾选，保留用户顺序并去重。单项核对目录索引和键，批选统一校验。冻结时复查目录键和人设保护，记录跳过用户选项。保护开启时不加载人设目录 | `startDeepCleanRun`、`cancelDeepCleanInitialSelection`、`freezeDeepCleanInput` |
 | `src/deepClean/state.js` | 冻结快照、当前运行归属、阶段切换与释放。已停止或被替换的任务不能推进阶段 | `isCurrentDeepCleanRun`、`setDeepCleanPhase`、`releaseDeepCleanRun` |
@@ -219,7 +227,9 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/presets/bindings.js` | 检查绑定、按优先级选取规则集并清理无效引用 | `getPresetBindingResolution`、`getPresetForCharacter`、`cleanupInvalidPresetBindings` |
 | `src/presets/state.js` | 界面刷新标记、规则比较缓存、绑定签名和导入草稿。跳过自动切换的提示只保留在运行时 | `presetsRuntimeState`、`markPresetsUiDirty` |
 | `src/presets/model.js` | 规则集序列化、提示词归一、规则和提示词快照比较、导入格式兼容 | `buildPresetEntry`、`hasPresetContentChanges`、`normalizePresetAiRewriteSettings`、`applyPresetAiSettings` |
-| `src/presets/events.js` | 规则集保存、关闭确认、导入导出、绑定与推荐配置恢复。导入导出递归清除当前及上游旧版的连接字段、请求头与代理凭据。更换默认、改绑或移除另一类绑定需确认并复核目标（P-20）。新建前确认保存具名改动，临时规则另存（C-19、C-27） | `bindPresetEvents`、`saveCurrentPreset`、`confirmPresetClose` |
+| `src/presets/events.js` | 规则集保存、关闭确认、绑定与推荐配置恢复。更换默认、改绑或移除另一类绑定需确认并复核目标（P-20）。新建前确认保存具名改动，临时规则另存（C-19、C-27） | `bindPresetEvents`、`saveCurrentPreset`、`confirmPresetClose` |
+| `src/presets/draft.js` | 切换与导入共用草稿保护，异步确认后复核当前配置、草稿、已保存内容及目标 | `guardDraft`、`needsProtection`、`protectDraft` |
+| `src/presets/importExport.js` | 规则集文件读写、导入选择与临时使用，递归清除当前及上游旧版的连接字段、请求头与代理凭据 | `bindPresetFileEvents`、`extractPresetImportAiRewriteSettings` |
 | `src/presets/view.js` | 区分已保存、未保存、临时规则和实际绑定。只改提示词可复用规则比较，切换或放弃前复核 | `syncPresetSaveStateUI`、`updateToolbarUI`、`refreshCharacterBindingUI` |
 | `src/presets/builtin.js` | 默认预设身份、构造、补建、原厂版本核验与升级、删除和重命名保护 | `builtinPresetName`、`builtinRulesVersion`、`buildBuiltinPresetEntry`、`ensureBuiltinPreset`、`upgradeBuiltinPreset`、`installBuiltinPreset`、`isBundledPresetPayload`、`getPresetMutationBlockReason` |
 | `src/presets/builtinPrompt.js` | 默认规则集附加约束，供预设构造和旧版提示词识别共用 | `withBuiltinPresetConstraints` |
@@ -408,7 +418,7 @@ Program、AI 和回退共用槽位检查。新 Swipe 数组已扩展、槽仍为
 | C-16 | V1 迁移只写一次。按迁移快照与回执版本重读整分支并复核实时聊天。指纹不符或 400/409 停止，其他保存失败最多重试一次。已迁移但修改未确认须提示核对 | `deepClean/apply/chat.js`、`shujuku/deepClean/v1.js` | `tests/deep-clean-v1-retry.mjs` |
 | C-17 | AI 计划组结果、实际调用与最终写入分开统计。按程序候选判定 AI 是否改动，不依赖审核和保存结果。超限、鉴权跳过和恢复见 P-11。直接应用遇整批写入全失败时中止。停止或异常时按跨批回执汇总，无回执项不得推算为保留原文 | `deepClean/aiProcessing.js`、`deepClean/summary.js`、`deepClean/lifecycle.js` | `tests/deep-clean-execution.mjs`、`tests/deep-clean-summary.mjs`、`tests/deep-clean-progress-view.mjs`、`tests/deep-clean-result-view.mjs` |
 | C-18 | 取消或替换初始选择时中止目录读取和预检。冻结前核对选择，各阶段与每次保存前复核运行归属，含 V1 迁移与重试。旧任务不得继续写入或更新工作区 | `deepClean/selection.js`、`deepClean/state.js`、`deepClean/lifecycle.js`、`deepClean/apply/*` | `tests/deep-clean-summary.mjs`、`tests/deep-clean-selection.mjs`、`tests/deep-clean-write-safety.mjs`、`tests/deep-clean-write-lifecycle.mjs`、`tests/deep-clean-v1-retry.mjs` |
-| C-19 | 规则集只存规则和提示词，导入导出递归清除规则内的 API 预设字段。连接、模型、采样与请求限制归 API 预设，旧规则集生成参数移除而不转入。`aiRewrite.xmlScopeTag` 属于全局改写配置，旧 API 预设范围仅供迁移和对照（P-30）。自动绑定依次查角色、补全预设、全局默认，可分别解绑。当前工作配置与具名快照独立，手动切换、导入、备份、恢复及删除须在确认后复核来源和目标。切换保护见 P-20 | `settings/migration.js`、`presets/model.js`、`presets/events.js`、`presets/bindings.js`、`presets/application.js`、`aiRewrite/apiPresets.js` | `tests/presets.mjs`、`tests/preset-save-state.mjs`、`tests/ai-settings.mjs` |
+| C-19 | 规则集只存规则和提示词，导入导出递归清除规则内的 API 预设字段。连接、模型、采样与请求限制归 API 预设，旧规则集生成参数移除而不转入。`aiRewrite.xmlScopeTag` 属于全局改写配置，旧 API 预设范围仅供迁移和对照（P-30）。自动绑定依次查角色、补全预设、全局默认，可分别解绑。当前工作配置与具名快照独立，手动切换、导入、备份、恢复及删除须在确认后复核来源和目标。切换保护见 P-20 | `settings/migration.js`、`presets/model.js`、`presets/events.js`、`presets/draft.js`、`presets/importExport.js`、`presets/bindings.js`、`presets/application.js`、`aiRewrite/apiPresets.js` | `tests/presets.mjs`、`tests/preset-save-state.mjs`、`tests/ai-settings.mjs` |
 | C-20 | 已移除的 TauriTavern、匿名反馈、版本检查、manifest helper 不得重新出现 | 产品边界 | `tests/removed-features.mjs`、`tests/luker-host.mjs` |
 | C-21 | Swipe extra 同步只允许镜像或删除 `display_text`，不得覆盖其他扩展的分支字段 | `chat/messageBranch.js` | `tests/message-branch.mjs` |
 | C-22 | 用户或角色的渲染通知与 `MESSAGE_UPDATED` 共用延迟调度，渲染通知优先。发送前复核聊天、消息、Swipe、正文和生成身份。过期跳过发送，监听器失败也要释放显示 | `chat/display.js` | `tests/display-notification-identity.mjs` |
@@ -418,7 +428,7 @@ Program、AI 和回退共用槽位检查。新 Swipe 数组已扩展、槽仍为
 | C-26 | 内置提示词按位置判定，事实、意愿与实指保护优先，存疑处保留。普通、深度清理及边界纠正请求都要遵守保留例外。升级时递增 `aiRewritePromptProtocolVersion` 并保留旧文本，按规范化全文分别匹配基础版与带附加约束版。未决自定义提示词须一次性确认 | `settings/defaults.js`、`settings/migration.js`、`presets/model.js`、`presets/builtinPrompt.js`、`aiRewrite/planning.js`、`aiRewrite/boundaryRepair.js` | `tests/ai-prompt.mjs`、`tests/builtin-preset.mjs`、`tests/boundary-writeback.mjs` |
 | C-27 | `默认规则集` 禁删禁改名。新装激活，缺失补建。自动升级须匹配原厂提示词、无本预设草稿。规则已是新版时只补版本号，替换旧规则须核验原厂摘要。手动恢复需确认，可分别备份已保存内容和草稿。详见[推荐规则升级](development.md#推荐规则升级) | `presets/builtin.js`、`settings/migration.js`、`presets/events.js`、`presets/view.js` | `tests/builtin-preset.mjs`、`tests/preset-save-state.mjs` |
 | C-28 | 助手须具备 `generateRaw` 和 `stopGenerationById`。后台请求静默且 ID 独立非空，仅传输层按 ID 取消一次。测试连接用 `veridis-ai-rewrite-probe-*`。后台停止不影响主流式，Luker 不探测也不等待助手 | `aiRewrite/connectionTest.js`、`aiRewrite/generation.js`、`integrations/tavernHelper.js`、`host/lifecycleEvents.js` | `tests/ai-transport.mjs`、`tests/sillytavern-lifecycle.mjs`、`tests/tavern-helper-boundary.mjs`、`tests/ai-model-list.mjs` |
-| C-29 | 改写明细的搜索、筛选和手改展示不写消息或阶段。缓存复用与异步结果须匹配消息、分支、模式、来源和完整比较输入。派生 HTML 仅存内存。撤回、加载、缺记录或比较失败时同步清空来源统计与导航 | `diff/state.js`、`diff/events.js`、`diff/search.js`、`diff/renderCache.js` | `tests/diff-search-viewer.mjs`、`tests/diff-modal-cache-integration.mjs`、`tests/diff-render-cache.mjs` |
+| C-29 | 改写明细的搜索、筛选和手改展示不写消息或阶段。缓存复用与异步结果须匹配消息、分支、模式、来源和完整比较输入。派生 HTML 仅存内存。撤回、加载、缺记录或比较失败时同步清空来源统计与导航 | `diff/state.js`、`diff/viewer.js`、`diff/navigation.js`、`diff/sourceFilter.js`、`diff/search.js`、`diff/renderCache.js` | `tests/diff-search-viewer.mjs`、`tests/diff-modal-cache-integration.mjs`、`tests/diff-render-cache.mjs` |
 
 ## 共享工具与 canonical 入口
 

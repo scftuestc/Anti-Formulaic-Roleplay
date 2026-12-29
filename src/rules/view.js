@@ -147,7 +147,7 @@ function syncRuleSummaryUI() {
     const rules = getAppContext().extension_settings[extensionName]?.rules || [];
     $('#blai-rule-group-count').text(String(rules.length));
     $('#blai-ai-rule-count').text(String(countEnabledAiSubRules(rules)));
-    $('#blai-rule-report').prop?.('hidden', true);
+    $('#blai-rule-report').prop('hidden', true);
     const active = rules.filter(group => group.enabled !== false);
     const enabled = active.flatMap(group => (group.subRules || []).filter(sub => sub.enabled !== false));
     const program = enabled.filter(sub => getRewriteMode(sub) === 'program');
@@ -159,12 +159,12 @@ function syncRuleSummaryUI() {
     const risks = [fallback && fallback + ' 条 AI 规则回退时可能删除文字',
         deleting.length > fallback && (deleting.length - fallback) + ' 条程序规则含删除操作',
         high && high + ' 个高风险组已开启', empty && empty + ' 个开启的组没有可用规则'].filter(Boolean);
-    $('#blai-active-group-count').text?.(String(active.length));
-    $('#blai-program-rule-count').text?.(String(program.length));
-    $('#blai-rule-risk-summary').text?.(risks.join(' · '));
-    $('#blai-show-risk-rules').prop?.('hidden', !deleting.length && !high);
-    $('#blai-rule-risks').prop?.('hidden', !risks.length);
-    $('#blai-no-ai-rules').prop?.('hidden', enabled.length !== program.length);
+    $('#blai-active-group-count').text(String(active.length));
+    $('#blai-program-rule-count').text(String(program.length));
+    $('#blai-rule-risk-summary').text(risks.join(' · '));
+    $('#blai-show-risk-rules').prop('hidden', !deleting.length && !high);
+    $('#blai-rule-risks').prop('hidden', !risks.length);
+    $('#blai-no-ai-rules').prop('hidden', enabled.length !== program.length);
     syncPresetSaveStateUI();
     return rules;
 }

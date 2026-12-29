@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setImmediate as settle } from 'node:timers/promises';
 import { bindDiffEvents } from '../src/diff/events.js';
-import { diffRuntimeState } from '../src/diff/state.js';
+import { diffRuntimeState, resetDiffRuntimeState } from '../src/diff/state.js';
 import { getAppContext, initAppContext } from '../src/host/appContext.js';
 import { extensionName } from '../src/settings/defaults.js';
 import { installFakeHost } from './helpers/host.mjs';
@@ -285,6 +285,7 @@ test('Difference source filter supports empty results and clears on a new messag
     viewer.handlers.get('[data-blai-diff-filter-source]').call({ getAttribute: () => 'program' });
     assert.equal(viewer.jobs.length, 2);
     assert.match(viewer.content.html, /当前筛选下没有改写内容/u);
+    assert.deepEqual(diffRuntimeState.diffSelectedSources, []);
 
     const next = { is_user: false, mes: 'next', swipe_id: 0, swipes: ['next'], extra: {} };
     writeMessageDiffProgram(next, getMessageDiffBranchKey(next), 'old', 'next');
@@ -296,8 +297,24 @@ test('Difference source filter supports empty results and clears on a new messag
     openNext.call([nextButton]);
     await viewer.waitForComparison(3);
     assert.equal(diffRuntimeState.currentMessage, next);
-    assert.equal(diffRuntimeState.diffFilterEnabled, false);
-    assert.deepEqual(diffRuntimeState.diffSelectedSources, []);
+    assert.equal(diffRuntimeState.diffSelectedSources, null);
+});
+
+test('closing the viewer clears transient selection but keeps the search preference until chat reset', t => {
+    const { handlers } = installDiffViewer(t);
+    const msg = installMessage();
+    bindDiffEvents();
+    diffRuntimeState.currentMessage = msg;
+    diffRuntimeState.diffSelectedSources = ['manual'];
+    diffRuntimeState.diffOnlyMatches = false;
+    diffRuntimeState.diffRelatedRuleMode = true;
+    handlers.get('#blai-diff-modal-close')();
+    assert.equal(diffRuntimeState.currentMessage, null);
+    assert.equal(diffRuntimeState.diffSelectedSources, null);
+    assert.equal(diffRuntimeState.diffRelatedRuleMode, false);
+    assert.equal(diffRuntimeState.diffOnlyMatches, false);
+    resetDiffRuntimeState();
+    assert.equal(diffRuntimeState.diffOnlyMatches, true);
 });
 
 test('Difference modal discards a Worker result when the selected display mode changed', async t => {

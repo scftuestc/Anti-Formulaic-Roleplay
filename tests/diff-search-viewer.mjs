@@ -264,6 +264,8 @@ test('Difference search cycles hits in document order and exits with a live quer
     search('old');
     const hits = content.querySelectorAll('mark.blai-diff-search-hit');
     assert.deepEqual(hits.map(readText), ['old', 'OLD', 'Old']);
+    assert.equal(elements.get('blai-diff-search-next').disabled, false);
+    assert.equal(elements.get('blai-diff-search-prev').disabled, false);
     assert.equal(ranges.mock.callCount(), 1);
     assert.equal(other.hidden, true);
     for (const [direction, expected] of [[null, 0], ['next', 1], ['next', 2], ['next', 0], ['prev', 2], ['prev', 1]]) {
@@ -278,6 +280,8 @@ test('Difference search cycles hits in document order and exits with a live quer
     handlers.get('#blai-diff-search-back')();
     assert.equal(elements.get('blai-diff-search-row').hidden, true);
     assert.equal(input.value, '');
+    assert.equal(elements.get('blai-diff-search-next').disabled, true);
+    assert.equal(elements.get('blai-diff-search-prev').disabled, true);
     assert.equal(elements.get('blai-diff-search-count').textContent, '0 / 0');
     assert.equal(content.querySelectorAll('mark.blai-diff-search-hit').length, 0);
     assert.equal(other.hidden, false);

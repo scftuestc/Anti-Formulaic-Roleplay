@@ -462,6 +462,8 @@ test('bulk actions use the latest query once and preserve selections outside the
     };
     apply('Beta', 'select');
     assert.deepEqual(selection.chatKeys, ['char&b/chat&b']);
+    assert.deepEqual(selection.characterKeys, []);
+    assert.equal(list.htmlWrites, 1);
     apply('Alpha', 'select');
     assert.deepEqual(selection.chatKeys, ['char&b/chat&b', 'char-a/chat-a']);
     apply('Beta', 'deselect');

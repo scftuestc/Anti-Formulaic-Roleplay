@@ -133,6 +133,45 @@ test('Enter imports a named preset once without switching, Escape keeps the impo
     assert.equal(save.mock.callCount(), 1);
 });
 
+test('importing and switching applies the imported prompt once without switching connections', t => {
+    const { fire, settings, save } = bindControls(t);
+    const original = { ...presetsRuntimeState };
+    t.after(() => Object.assign(presetsRuntimeState, original));
+    settings.rules = [];
+    settings.activePreset = '';
+    settings.aiRewrite.apiPresets = { Local: { model: 'local' } };
+    settings.aiRewrite.activeApiPreset = 'Local';
+    const rules = [{ name: 'Imported', enabled: true, subRules: [] }];
+    presetsRuntimeState.importPresetDraft = { rules, aiRewrite: { promptTemplate: 'imported prompt' } };
+    $('#blai-import-preset-name').val('New');
+    fire('click', '#blai-import-switch');
+    assert.equal(settings.activePreset, 'New');
+    assert.equal(settings.aiRewrite.promptTemplate, 'imported prompt');
+    assert.equal(settings.aiRewrite.activeApiPreset, 'Local');
+    assert.deepEqual(settings.rules, rules);
+    assert.notEqual(settings.rules, settings.presets.New.rules);
+    assert.equal(presetsRuntimeState.importPresetDraft, null);
+    assert.equal(save.mock.callCount(), 1);
+});
+
+test('temporary import leaves later edits intact while confirmation is pending', async t => {
+    const { fire, settings, save } = bindControls(t);
+    const original = { ...presetsRuntimeState };
+    t.after(() => Object.assign(presetsRuntimeState, original));
+    settings.rules = [];
+    settings.activePreset = '';
+    const draft = { rules: [{ name: 'Imported', enabled: true, subRules: [] }] };
+    presetsRuntimeState.importPresetDraft = draft;
+    const pending = fire('click', '#blai-import-preview').result;
+    settings.aiRewrite.promptTemplate = 'later';
+    fire('click', '#blai-risk-confirm-ok');
+    await pending;
+    assert.deepEqual(settings.rules, []);
+    assert.equal(settings.aiRewrite.promptTemplate, 'later');
+    assert.equal(presetsRuntimeState.importPresetDraft, draft);
+    assert.equal(save.mock.callCount(), 0);
+});
+
 test('Scope mode buttons save changes and closing the main window clears the tag draft', t => {
     const { settings, save, fire } = bindControls(t);
     for (const [id, mode] of [['blai-scope-mode-cleanse', 'cleanse-inside'], ['blai-scope-mode-protect', 'protect']]) {
@@ -185,8 +224,10 @@ test('removed scope modal controls and legacy keyboard hooks stay absent', () =>
     ]) {
         assert.ok(!markup.includes(id) && !source.includes('#' + id), id);
     }
-    const aiEvents = readFileSync(new URL('../src/aiRewrite/settingsEvents.js', import.meta.url), 'utf8');
-    assert.doesNotMatch(aiEvents, /keydown\.blaiAiGenerationModal/u);
+    for (const file of ['settingsEvents', 'promptEditor']) {
+        const aiEvents = readFileSync(new URL('../src/aiRewrite/' + file + '.js', import.meta.url), 'utf8');
+        assert.doesNotMatch(aiEvents, /keydown\.blaiAiGenerationModal/u);
+    }
 });
 
 test('Difference limit input keeps its main-page Enter and Escape behavior', t => {
@@ -354,16 +395,19 @@ test('settings show host-specific readiness without reading scripts, calling AI 
     assert.equal(forbidden.mock.callCount(), 0);
 });
 
-test('a full-screen prompt draft cannot overwrite a different ruleset', t => {
-    const { fire, settings, save } = bindControls(t);
-    fire('click', '#blai-ai-prompt-expand');
-    $('#blai-ai-prompt-expanded').val('stale prompt');
-    settings.activePreset = 'other';
-    settings.aiRewrite.promptTemplate = 'new prompt';
-    fire('click', '#blai-ai-prompt-modal-apply');
-    assert.equal(settings.aiRewrite.promptTemplate, 'new prompt');
-    assert.equal(save.mock.callCount(), 0);
-});
+for (const change of ['ruleset', 'prompt']) {
+    test('a full-screen prompt draft cannot overwrite a changed ' + change, t => {
+        const { fire, settings, save } = bindControls(t);
+        fire('click', '#blai-ai-prompt-expand');
+        $('#blai-ai-prompt-expanded').val('stale prompt');
+        if (change === 'ruleset') settings.activePreset = 'other';
+        else settings.aiRewrite.promptTemplate = 'new prompt';
+        const current = settings.aiRewrite.promptTemplate;
+        fire('click', '#blai-ai-prompt-modal-apply');
+        assert.equal(settings.aiRewrite.promptTemplate, current);
+        assert.equal(save.mock.callCount(), 0);
+    });
+}
 
 test('only one inline explanation is visible and hovering another does not replace a pinned explanation', t => {
     const { register, handlers } = installViewFixture(t);

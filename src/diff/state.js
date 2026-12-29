@@ -1,23 +1,26 @@
 /** Transient viewer interaction only. Comparisons are derived from the selected branch. */
 import { getAppContext } from '../host/appContext.js';
 import { getMessageDiffMeta } from './messageMeta.js';
-import { resetDiffSourceFilter } from './sourceFilter.js';
 
 export const diffRuntimeState = {
     currentMessage: null,
     diffModalRefresh: null,
     diffModalClose: null,
     diffRelatedRuleMode: false,
-    diffFilterEnabled: false,
-    diffSelectedSources: [],
+    // null shows all sources. An empty selection deliberately shows none.
+    diffSelectedSources: null,
     diffNavIndex: -1,
     diffViewModeHint: '',
     diffSearchMode: false,
     diffSearchQuery: '',
-    diffSearchIndexes: [],
     diffSearchIndex: -1,
     diffOnlyMatches: true,
 };
+
+export function getDiffMessageByIndex(index) {
+    const { chat } = getAppContext();
+    return Array.isArray(chat) && Number.isInteger(index) && index >= 0 && index < chat.length ? chat[index] : null;
+}
 
 export function getCurrentDiffIndex() {
     if (!diffRuntimeState.currentMessage) return -1;
@@ -34,24 +37,33 @@ export function refreshDiffViewer(index) {
     if (index === undefined || index === selectedIndex) diffRuntimeState.diffModalRefresh?.(selectedIndex);
 }
 
-export function resetDiffRuntimeState() {
-    diffRuntimeState.diffModalClose?.();
+export function resetDiffSourceFilter() {
+    diffRuntimeState.diffSelectedSources = null;
+}
+
+export function resetDiffSearchState() {
+    diffRuntimeState.diffSearchMode = false;
+    diffRuntimeState.diffSearchQuery = '';
+    diffRuntimeState.diffSearchIndex = -1;
+}
+
+export function closeDiffViewer() {
     diffRuntimeState.currentMessage = null;
     resetDiffSourceFilter();
     diffRuntimeState.diffRelatedRuleMode = false;
-    diffRuntimeState.diffFilterEnabled = false;
-    diffRuntimeState.diffSelectedSources = [];
     diffRuntimeState.diffNavIndex = -1;
     diffRuntimeState.diffViewModeHint = '';
-    diffRuntimeState.diffSearchMode = false;
-    diffRuntimeState.diffSearchQuery = '';
-    diffRuntimeState.diffSearchIndexes = [];
-    diffRuntimeState.diffSearchIndex = -1;
+    if (diffRuntimeState.diffModalClose) diffRuntimeState.diffModalClose();
+    else resetDiffSearchState();
+}
+
+export function resetDiffRuntimeState() {
+    closeDiffViewer();
     diffRuntimeState.diffOnlyMatches = true;
 }
 
 export function getDiffComparisonForMessage(index, section) {
-    const msg = getAppContext().chat?.[index];
+    const msg = getDiffMessageByIndex(index);
     const meta = getMessageDiffMeta(msg);
     if (!meta) return null;
     if (section === 'ai') {

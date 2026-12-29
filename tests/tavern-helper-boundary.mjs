@@ -93,7 +93,7 @@ test('capability wait aborts without discovering or generating through a missing
 
 
 test('helper access has one owner instead of scattered global discovery', () => {
-    for (const file of ['generation.js', 'settingsEvents.js', 'composerButton.js']) {
+    for (const file of ['generation.js', 'settingsEvents.js', 'connectionEvents.js', 'connectionView.js', 'promptEditor.js', 'composerButton.js']) {
         const source = readFileSync(new URL(`../src/aiRewrite/${file}`, import.meta.url), 'utf8');
         assert.doesNotMatch(source, /globalThis\??\.TavernHelper/u);
     }

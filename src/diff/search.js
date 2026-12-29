@@ -4,7 +4,7 @@
  *
  * 命中用临时 <mark> 包裹字符片段，保留 del/ins 的原始坐标与来源。退出搜索时把 mark 拆回原文。
  */
-import { diffRuntimeState } from './state.js';
+import { diffRuntimeState, resetDiffSearchState } from './state.js';
 
 /** 清掉上一轮的命中标记，把文本拆回原节点；normalize 合并包裹产生的相邻文本节点。 */
 export function clearSearchMarks(contentEl) {
@@ -86,30 +86,46 @@ export function findSearchHitMarks(contentEl, query) {
     return marks.reverse();
 }
 
+const getSearchBlocks = content => {
+    const blocks = Array.from(content.querySelectorAll('.blai-diff-entry'));
+    return blocks.length ? blocks : Array.from(content.children || []).filter(node => node.tagName !== 'HR');
+};
+
+export function filterSearchBlocks(content, query, hitCount) {
+    if (!content) return;
+    content.querySelectorAll('.blai-diff-search-empty').forEach(node => node.remove());
+    content.querySelectorAll('.blai-diff-nav-current').forEach(node => node.classList.remove('blai-diff-nav-current'));
+    const onlyMatches = diffRuntimeState.diffOnlyMatches !== false && !!query.trim();
+    for (const block of getSearchBlocks(content)) {
+        block.hidden = onlyMatches && !block.querySelector('mark.blai-diff-search-hit');
+    }
+    if (!onlyMatches || hitCount) return;
+    const empty = document.createElement('div');
+    empty.className = 'blai-diff-search-empty';
+    empty.textContent = `没有找到“${String(query || '').trim()}”`;
+    content.appendChild(empty);
+}
+
 /** 搜索态的计数回显；index 为命中序号（命中为空时固定 0/N）。 */
-export function syncSearchCount() {
-    const hits = diffRuntimeState.diffSearchIndexes;
+export function syncSearchCount(hitCount) {
     const raw = diffRuntimeState.diffSearchIndex;
-    const index = hits.length === 0 ? -1 : Math.min(Math.max(raw, -1), hits.length - 1);
+    const index = hitCount === 0 ? -1 : Math.min(Math.max(raw, -1), hitCount - 1);
     diffRuntimeState.diffSearchIndex = index;
     const count = document.getElementById('blai-diff-search-count');
-    if (count) count.textContent = `${index < 0 ? 0 : index + 1} / ${hits.length}`;
-    const empty = hits.length === 0;
+    if (count) count.textContent = `${index < 0 ? 0 : index + 1} / ${hitCount}`;
+    const empty = hitCount === 0;
     const prev = document.getElementById('blai-diff-search-prev');
     const next = document.getElementById('blai-diff-search-next');
     if (prev) prev.disabled = empty;
     if (next) next.disabled = empty;
-    return index;
 }
 
 /** 退出搜索态时清空查询与高亮，恢复常态导航的展示。 */
 export function clearSearchState(contentEl) {
-    diffRuntimeState.diffSearchMode = false;
-    diffRuntimeState.diffSearchQuery = '';
-    diffRuntimeState.diffSearchIndexes = [];
-    diffRuntimeState.diffSearchIndex = -1;
+    resetDiffSearchState();
+    filterSearchBlocks(contentEl, '', 0);
     clearSearchMarks(contentEl);
     const input = document.getElementById('blai-diff-search-input');
     if (input) input.value = '';
-    syncSearchCount();
+    syncSearchCount(0);
 }

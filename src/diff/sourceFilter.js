@@ -1,12 +1,10 @@
-// Owns Difference source selection only. No message, metadata or DOM mutation.
-import { diffRuntimeState } from './state.js';
+// Pure source selection shared by the viewer and the comparison worker.
 
 export const DIFF_SOURCE_SECTIONS = ['program', 'ai', 'manual'];
 
-export function getVisibleDiffSections() {
-    const { diffFilterEnabled, diffSelectedSources } = diffRuntimeState;
-    if (diffFilterEnabled !== true) return null;
-    return DIFF_SOURCE_SECTIONS.filter(section => diffSelectedSources.includes(section));
+export function getVisibleDiffSections(selectedSources) {
+    if (selectedSources === null) return null;
+    return DIFF_SOURCE_SECTIONS.filter(section => selectedSources.includes(section));
 }
 
 export function sameVisibleSections(left, right) {
@@ -14,15 +12,6 @@ export function sameVisibleSections(left, right) {
     return left.length === right.length && left.every((section, index) => section === right[index]);
 }
 
-export function filterDiffPairs(pairs, visibleSections) {
-    return Array.isArray(visibleSections) ? pairs.filter(pair => visibleSections.includes(pair.section)) : pairs;
-}
-
-export function resetDiffSourceFilter() {
-    diffRuntimeState.diffFilterEnabled = false;
-    diffRuntimeState.diffSelectedSources = [];
-}
-
-export function setDiffSourceFilterEnabled(enabled) {
-    diffRuntimeState.diffFilterEnabled = enabled === true;
+export function isDiffSectionVisible(section, visibleSections) {
+    return !Array.isArray(visibleSections) || visibleSections.includes(section);
 }

@@ -212,7 +212,7 @@ for (const returnMode of ['subrule', 'group']) {
         assert.equal(isModalOpen('#blai-rule-edit-modal'), false);
         assert.equal(isModalOpen('#blai-rule-search-modal'), true);
         assert.equal(document.activeElement.id, 'blai-rule-search-input');
-        assert.equal(rulesUiState.searchEditFlow.active, false);
+        assert.equal(rulesUiState.editorReturnMode, '');
     });
 }
 

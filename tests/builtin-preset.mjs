@@ -21,7 +21,7 @@ import {
     isBuiltinPreset,
 } from '../src/presets/builtin.js';
 import { builtinDefaultAiRewrite, builtinDefaultRules } from '../src/presets/builtinRules.js';
-import { extractPresetImportAiRewriteSettings } from '../src/presets/events.js';
+import { extractPresetImportAiRewriteSettings } from '../src/presets/importExport.js';
 
 const presetJson = JSON.parse(readFileSync(
     new URL('../rule set/Default rule set.json', import.meta.url),

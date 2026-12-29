@@ -71,17 +71,13 @@ function buildRuleSearchResults(keyword, [kind, state, risk]) {
 }
 
 export function clearRuleSearchEditFlow() {
-    rulesUiState.searchEditFlow.active = false;
-    rulesUiState.searchEditFlow.returnMode = '';
-    rulesUiState.searchEditFlow.ruleIndex = -1;
-    rulesUiState.searchEditFlow.subRuleIndex = -1;
+    rulesUiState.editorReturnMode = '';
 }
 
 function resetRuleSearchState() {
     for (const key of ['kind', 'state', 'risk']) $('#blai-rule-filter-' + key).val('');
     rulesUiState.ruleSearchKeyword = '';
     rulesUiState.ruleSearchDraftKeyword = '';
-    rulesUiState.ruleSearchHasSearched = false;
     rulesUiState.ruleSearchExpandedMenuKey = '';
     clearRuleSearchEditFlow();
 }
@@ -210,7 +206,6 @@ export function closeRuleSearchModal(options = {}) {
 function submitRuleSearch() {
     rulesUiState.ruleSearchDraftKeyword = String($('#blai-rule-search-input').val() || '');
     rulesUiState.ruleSearchKeyword = rulesUiState.ruleSearchDraftKeyword.trim();
-    rulesUiState.ruleSearchHasSearched = rulesUiState.ruleSearchKeyword.length > 0;
     rulesUiState.ruleSearchExpandedMenuKey = '';
     renderRuleSearchModal();
 }
@@ -247,7 +242,6 @@ export function bindRuleSearchEvents(openRuleEditTarget) {
         syncRuleSearchInputUi();
         if (rulesUiState.ruleSearchDraftKeyword.trim() !== '') return;
         rulesUiState.ruleSearchKeyword = '';
-        rulesUiState.ruleSearchHasSearched = false;
         rulesUiState.ruleSearchExpandedMenuKey = '';
         renderRuleSearchModal();
     });

@@ -144,6 +144,9 @@ test('single and batch rule toggles synchronize the enabled AI count and save st
     const count = {};
     nodes.set('#blai-ai-rule-count', count);
     nodes.set('#blai-rule-group-count', {});
+    for (const id of ['rule-report', 'active-group-count', 'program-rule-count', 'rule-risk-summary', 'show-risk-rules', 'rule-risks', 'no-ai-rules']) {
+        nodes.set('#blai-' + id, { props: {} });
+    }
     settings.rules = ['A', 'B'].map(name => ({
         name, enabled: true, subRules: [{ rewriteMode: 'ai' }, { rewriteMode: 'ai', enabled: false }],
     }));
@@ -151,10 +154,13 @@ test('single and batch rule toggles synchronize the enabled AI count and save st
     settings.rules[0].enabled = false;
     applyRuleEnabledStateToDom([0], false);
     assert.equal(count.text, '1');
+    assert.equal(nodes.get('#blai-active-group-count').text, '1');
+    assert.equal(nodes.get('#blai-no-ai-rules').props.hidden, true);
     assert.equal(nodes.get('#blai-preset-save-state').text, '规则集有修改');
     settings.rules[0].enabled = true;
     applyRuleEnabledStateToDom([0, 1], true);
     assert.equal(count.text, '2');
+    assert.equal(nodes.get('#blai-active-group-count').text, '2');
     assert.equal(nodes.get('#blai-preset-save-state').text, '与规则集一致');
 });
 
@@ -635,6 +641,8 @@ test('extension preset UI uses ruleset terminology instead of archive wording', 
         '../src/rules/events.js',
         '../src/rules/view.js',
         '../src/rules/editorView.js',
+        '../src/rules/replacementEditor.js',
+        '../src/rules/subruleEvents.js',
         '../src/rules/search.js',
         '../src/rules/batch.js',
         '../src/ui/shell.js',
@@ -645,8 +653,10 @@ test('extension preset UI uses ruleset terminology instead of archive wording', 
         const source = readFileSync(new URL(path, import.meta.url), 'utf8');
         assert.doesNotMatch(source, /存档|净化预设|AI 生成限制/u, path);
     }
-    const importEvents = readFileSync(new URL('../src/presets/events.js', import.meta.url), 'utf8');
-    assert.doesNotMatch(importEvents, /存档|净化预设|AI 生成限制|导入预设|当前预设|新预设|预设名称/u);
+    for (const file of ['events', 'draft', 'importExport']) {
+        const source = readFileSync(new URL('../src/presets/' + file + '.js', import.meta.url), 'utf8');
+        assert.doesNotMatch(source, /存档|净化预设|AI 生成限制|导入预设|当前预设|新预设|预设名称/u);
+    }
 
     const apiPresetNew = assertControl('blai-ai-api-preset-new', 'button', {});
     assert.match(apiPresetNew, /将当前 API 配置另存为新 API 预设/u);

@@ -52,7 +52,7 @@ test('desktop and mobile share compact titles and a single save action inside Ru
             prop(name, value) { fields[selector + '.' + name] = value; },
         }),
     }) }));
-    for (const [key, text] of [...pages, pages[0]]) {
+    for (const [key, text] of [...pages, ['bind', '规则配置'], pages[0]]) {
         showResponsivePage(key);
         assert.equal(fields['[data-title], #blai-responsive-title'], text);
     }
