@@ -3,7 +3,17 @@
  * It does not own Diff metadata or persistence.
  */
 import { generationLifecycle } from '../host/generationLifecycle.js';
+import { getAppContext } from '../host/appContext.js';
+import { protectedShujukuPrefix } from '../shujuku/storageEvidence.js';
 import { isRecord } from '../util/primitives.js';
+
+function isProtectedHistory(msg) {
+    const { chat } = getAppContext();
+    const prefix = protectedShujukuPrefix(chat);
+    if (!prefix) return false;
+    const index = chat.indexOf(msg);
+    return index >= 0 && index < prefix;
+}
 
 function deleteValue(target, key) {
     if (!Object.prototype.hasOwnProperty.call(target, key)) return false;
@@ -67,6 +77,11 @@ export function getMessageDiffBranchKey(msg) {
 }
 
 export function setCurrentSwipeText(msg, text) {
+    if (isProtectedHistory(msg)) return false;
+    return writeSwipeText(msg, text);
+}
+
+function writeSwipeText(msg, text) {
     const swipeIndex = getMessageSwipeIndex(msg);
     if (swipeIndex < 0) return false;
 
@@ -113,6 +128,9 @@ export function commitCurrentMessageText(msg, text, expectedBranchKey = '') {
     }
 
     const branchKey = getMessageDiffBranchKey(msg);
+    if (isProtectedHistory(msg)) {
+        return { ok: false, changed: false, reason: 'protected-history', branchKey };
+    }
     if (!branchKey) {
         return { ok: false, changed: false, reason: 'swipe-slot-not-materialized', branchKey };
     }
@@ -124,7 +142,7 @@ export function commitCurrentMessageText(msg, text, expectedBranchKey = '') {
     const swipeIndex = getMessageSwipeIndex(msg);
     const pending = Array.isArray(msg.swipes) && swipeIndex < 0;
     const messageChanged = msg.mes !== nextText;
-    const swipeChanged = swipeIndex >= 0 && setCurrentSwipeText(msg, nextText);
+    const swipeChanged = swipeIndex >= 0 && writeSwipeText(msg, nextText);
     if (messageChanged) {
         msg.mes = nextText;
         clearMessageDisplayText(msg);

@@ -1,5 +1,5 @@
 // Owns V2 frame selection, checkpoint ordering and operation replay. Cell projection and appends stay in replay.js.
-import { hasShujukuV2TableEvidence, parseShujukuIsolatedData } from '../storageEvidence.js';
+import { hasPendingShujukuCatchUp, hasShujukuV2TableEvidence, parseShujukuIsolatedData } from '../storageEvidence.js';
 import { cloneJson, isRecord } from '../../util/primitives.js';
 import { parseDdlColumnInfos } from './ddl.js';
 import { applySchemaMigration } from './schemaMigration.js';
@@ -35,6 +35,7 @@ export function collectIsolationFrames(chat) {
                 group = { frames: [], headRevision: null, transitionThrough: -1 };
                 groups.set(isolationKey, group);
             }
+            if (hasPendingShujukuCatchUp(slot)) group.pendingCatchUp = true;
             for (const root of [slot.compatTransitionCheckpoint, slot.spv79TransitionCheckpoint]) {
                 const cutoff = root?.cutoff?.messageIndex;
                 if (Number.isInteger(cutoff) && cutoff >= 0) {
@@ -300,6 +301,7 @@ function applySheetCheckpoints(state, checkpoints, { lifecycle, redirects, appen
 }
 
 export async function replayIsolationSlot(group, appendSheetKeys, trackedSql) {
+    if (group?.pendingCatchUp) throw new Error('Shujuku 追平尚未完成，请先在数据库中完成或恢复追平。');
     if (!group?.frames.length) return null;
     const { frames, headRevision, transitionThrough } = group;
     const targetMessageIndex = frames.at(-1).messageIndex;

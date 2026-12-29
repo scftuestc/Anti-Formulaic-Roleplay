@@ -5,6 +5,122 @@ import { applyBranchUnit } from '../src/deepClean/apply/chat.js';
 import { persistDeepCleanProposedBatch } from '../src/deepClean/apply/index.js';
 import { readDeepCleanContentItems } from '../src/deepClean/contentItems.js';
 import { chatBranch, chatChange, fakeFetch, installChatHost, installLiveChat, writeContext as context } from './helpers/deep-clean.mjs';
+import { change, frame, loadReplaySql, message, sheet, sheetKey } from './helpers/shujuku.mjs';
+import { shujukuFingerprint } from '../src/shujuku/storageEvidence.js';
+
+const chatInput = { characterKeys: [], chats: [{ characterKey: 'fixture.png', chatId: 'fixture-chat' }], personaKeys: [], worldBookKeys: [] };
+
+test('Shujuku native Swipe binding follows a joint text and cell edit in the saved and live message', async t => {
+    await loadReplaySql();
+    const host = installLiveChat(t);
+    const current = host.chat[0];
+    Object.assign(current, message(frame(sheet())));
+    current.TavernDB_ACU_NativeSwipeState = {
+        a: { version: 2, slot: 0, bodyFingerprint: 'fnv1a:06357a71', head: 'prior' },
+    };
+    const fetchImpl = fakeFetch([{ ok: true, integrity: 'saved' }]);
+    await applyBranchUnit(fetchImpl, host, 'fixture.png', 'fixture-chat', [
+        chatChange, { ...change('memo', 'B', 'D'), kind: 'shujuku-cell', storageProtocol: 'v2' },
+    ]);
+    for (const saved of [current, fetchImpl.calls[0].body.chat[1]]) {
+        const updated = saved.TavernDB_ACU_IsolatedData.a.storageFrame;
+        assert.notEqual(updated.headRevision, 'prior');
+        assert.deepEqual(saved.TavernDB_ACU_NativeSwipeState.a, {
+            version: 2, slot: 0, bodyFingerprint: 'fnv1a:92467c72', head: updated.headRevision,
+        });
+    }
+});
+
+test('a native multi-Swipe archive requires a matching storage fingerprint even for body-only changes', async t => {
+    const host = installLiveChat(t);
+    const current = host.chat[0];
+    Object.assign(current, message(frame(sheet())));
+    current.swipes.push('other');
+    const tag = current.TavernDB_ACU_IsolatedData.a;
+    const binding = {
+        version: 2, activeBody: 'old text', activeFingerprint: 'stale', base: { 0: tag },
+        entries: [{ body: 'old text', frames: {} }, { body: 'other', frames: { 0: null } }],
+    };
+    current.TavernDB_ACU_NativeSwipeState = { a: binding };
+    const fetchImpl = fakeFetch([{ ok: true, integrity: 'saved' }]);
+    const apply = () => applyBranchUnit(fetchImpl, host, 'fixture.png', 'fixture-chat', [chatChange]);
+    await assert.rejects(apply(), /Swipe/);
+    assert.equal(fetchImpl.calls.length, 0);
+    binding.activeFingerprint = shujukuFingerprint([tag]);
+    await apply();
+    assert.equal(current.TavernDB_ACU_NativeSwipeState.a.activeBody, 'new text');
+    assert.deepEqual(current.TavernDB_ACU_NativeSwipeState.a.entries, [
+        { body: 'new text', frames: {} }, { body: 'other', frames: { 0: null } },
+    ]);
+});
+
+test('Shujuku parallel lock changes stop a prepared chat save even if integrity did not move', async t => {
+    await loadReplaySql();
+    installChatHost(t);
+    const branch = chatBranch('old text');
+    Object.assign(branch[1], message(frame(sheet())));
+    const namespace = {};
+    const options = { ...context, extensionSettings: { __userscripts: { shujuku_v120__userscript_settings_v1: namespace } } };
+    const fetchImpl = fakeFetch([branch, () => {
+        namespace.shujuku_v120_profile_v1__a__settings = JSON.stringify({
+            tableUpdateLocks: { 'fixture-chat::a': { [sheetKey]: { cells: ['0:0'] } } },
+        });
+        return branch;
+    }]);
+    await assert.rejects(applyBranchUnit(fetchImpl, options, 'fixture.png', 'fixture-chat', [
+        { ...change('label', 'A', 'new'), kind: 'shujuku-cell', storageProtocol: 'v2' },
+    ]), /锁定/);
+    assert.equal(fetchImpl.calls.length, 2);
+});
+
+test('Deep Clean skips zero-layer physical history and inactive table data and checks the prefix again before saving', async t => {
+    await loadReplaySql();
+    const host = installLiveChat(t);
+    const envelope = { schemaVersion: 1, enabled: true, activationMessageCount: 1 };
+    Object.assign(host.chat[0], message(frame(sheet())), { _acu_zero_layer_v1: envelope });
+    const read = () => readDeepCleanContentItems(chatInput, {
+        context: { ...host, loadWorldInfo() {} }, fetchImpl: fakeFetch([[{ chat_metadata: host.chatMetadata }, ...host.chat]]),
+    });
+    assert.deepEqual(await read(), []);
+    const fetchImpl = fakeFetch([]);
+    const edit = { ...change('label', 'A', 'new'), kind: 'shujuku-cell', storageProtocol: 'v2' };
+    for (const target of [edit, chatChange]) {
+        await assert.rejects(applyBranchUnit(fetchImpl, host, 'fixture.png', 'fixture-chat', [target]), /零层/);
+    }
+    envelope.enabled = false;
+    envelope.exitManifest = { phase: 'prepared' };
+    assert.deepEqual(await read(), []);
+    envelope.exitManifest.phase = 'committed';
+    host.chat.push({ is_user: false, mes: 'later' });
+    assert.deepEqual((await read()).map(item => item.originalText), ['later', 'A', 'B']);
+    await assert.rejects(applyBranchUnit(fetchImpl, host, 'fixture.png', 'fixture-chat', [chatChange]), /零层/);
+    assert.deepEqual(fetchImpl.calls, []);
+});
+
+test('Deep Clean respects stored Shujuku locks by chat, isolation and identity and rejects a new lock', async t => {
+    await loadReplaySql();
+    const host = installLiveChat(t);
+    const snapshot = sheet();
+    snapshot.content.push(['3', 'C', 'D'], ['2', 'E', 'F']);
+    Object.assign(host.chat[0], message(frame(snapshot)));
+    const locks = { v: 2, rowIds: ['2'], colNames: ['memo'], cells: [['3', 'label']] };
+    const profile = { tableUpdateLocks: {
+        'fixture-chat::a': { [sheetKey]: locks }, 'other::a': { [sheetKey]: { ...locks, rowIds: ['1'] } },
+    } };
+    const namespace = { shujuku_v120_profile_v1__a__settings: JSON.stringify(profile) };
+    host.extensionSettings = { __userscripts: { shujuku_v120__userscript_settings_v1: namespace } };
+    const items = await readDeepCleanContentItems(chatInput, {
+        context: { ...host, loadWorldInfo() {} }, fetchImpl: fakeFetch([[{ chat_metadata: host.chatMetadata }, ...host.chat]]),
+    });
+    assert.deepEqual(items.map(item => item.originalText), ['old text', 'A']);
+    locks.rowIds.push('1');
+    namespace.shujuku_v120_profile_v1__a__settings = JSON.stringify(profile);
+    const fetchImpl = fakeFetch([]);
+    await assert.rejects(applyBranchUnit(fetchImpl, host, 'fixture.png', 'fixture-chat', [
+        { ...items[1], reviewedText: 'new' },
+    ]), /锁定/);
+    assert.deepEqual(fetchImpl.calls, []);
+});
 
 for (const [name, edit] of [
     ['new text', host => { host.chat[0].mes = 'later edit'; }],

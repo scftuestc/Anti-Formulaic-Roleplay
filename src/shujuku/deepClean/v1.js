@@ -1,7 +1,7 @@
 /** Owns Late-V1 migration checks and checkpoint preparation. Persistence belongs to deepClean/apply/chat.js. */
 import { DeepCleanWriteError } from '../../deepClean/writeErrors.js';
 import { cloneJson, isRecord } from '../../util/primitives.js';
-import { hasShujukuV2TableEvidence, shujukuLegacyMessageMatchesIsolation } from '../storageEvidence.js';
+import { hasShujukuV2TableEvidence, shujukuFingerprint, shujukuLegacyMessageMatchesIsolation } from '../storageEvidence.js';
 import { ISOLATED_FIELD, readIsolatedData, reconstructLateV1, resolveV1MigrationTarget } from './v1Replay.js';
 
 const LEGACY_CLEANUP_FIELDS = [
@@ -19,22 +19,6 @@ export async function readLateShujukuV1Cells(chat, options = {}) {
     const targetMessageIndex = resolveV1MigrationTarget(chat, replay, options.context);
     collectMigrationEvidence(chat, replay.isolationKey, replay.state, targetMessageIndex);
     return replay.cells;
-}
-
-function fingerprint(value) {
-    const text = JSON.stringify(value, (_key, item) => {
-        if (!isRecord(item)) return item;
-        return Object.keys(item).sort().reduce((result, key) => {
-            result[key] = item[key];
-            return result;
-        }, {});
-    });
-    let hash = 2166136261;
-    for (let index = 0; index < text.length; index += 1) {
-        hash ^= text.charCodeAt(index);
-        hash = Math.imul(hash, 16777619);
-    }
-    return `fnv1a:${(hash >>> 0).toString(16).padStart(8, '0')}`;
 }
 
 function noteSchedule(summary, sheetKey, aiFloor, changed) {
@@ -135,7 +119,7 @@ export async function prepareLateShujukuV1Migration(chat, changes, options = {})
     const targetMessageIndex = resolveV1MigrationTarget(chat, replay, options.context);
     const evidence = collectMigrationEvidence(chat, replay.isolationKey, replay.state, targetMessageIndex);
     const migratedAt = Date.now();
-    const dataFingerprint = fingerprint(replay.state);
+    const dataFingerprint = shujukuFingerprint(replay.state);
     const migrationProvenance = {
         version: 1,
         legacyDataFingerprint: dataFingerprint,

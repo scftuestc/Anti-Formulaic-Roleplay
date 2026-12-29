@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import { collectIsolationFrames, replayIsolationSlot } from '../src/shujuku/deepClean/logReplay.js';
+import { shujukuFingerprint } from '../src/shujuku/storageEvidence.js';
 import { applyCurrentShujukuV2CellChanges, projectLateV1ShujukuCells, readCurrentShujukuV2Cells } from '../src/shujuku/deepClean/replay.js';
 import { archive, cell, change, ddl, entry, frame, loadReplaySql, message, sheet, sheetKey, timelineEvent } from './helpers/shujuku.mjs';
 
@@ -214,6 +215,31 @@ test('V2 appends one ordered row per isolation, links revisions and round-trips 
     assert.deepEqual(await readCurrentShujukuV2Cells(chat), [
         cell('label', 'D'), cell('memo', 'E'), cell('label', 'Y', 'b'), cell('memo', 'B', 'b'),
     ]);
+});
+
+test('native Swipe archives update only the active frames and reject a stale fingerprint before publishing', async () => {
+    const chat = archive(frame(sheet()));
+    const tag = chat[1].TavernDB_ACU_IsolatedData.a;
+    const inactive = { body: 'other', frames: { 0: null } };
+    Object.assign(chat[1], {
+        mes: 'active', swipes: ['active', 'other'], swipe_id: 0,
+        TavernDB_ACU_NativeSwipeState: {
+            a: { version: 2, activeBody: 'active', activeFingerprint: shujukuFingerprint([tag]),
+                base: { 0: structuredClone(tag) }, entries: [{ body: 'active', frames: {} }, inactive] },
+            b: { version: 3, keep: true },
+        },
+    });
+    await applyCurrentShujukuV2CellChanges(chat, [change('memo', 'B', 'C')]);
+    const saved = chat[1].TavernDB_ACU_IsolatedData.a;
+    const archiveState = chat[1].TavernDB_ACU_NativeSwipeState;
+    assert.deepEqual(archiveState.a.entries[0].frames[0], saved);
+    assert.equal(archiveState.a.activeFingerprint, shujukuFingerprint([saved]));
+    assert.deepEqual(archiveState.a.entries[1], inactive);
+    assert.deepEqual(archiveState.b, { version: 3, keep: true });
+    archiveState.a.activeFingerprint = 'stale';
+    const before = structuredClone(chat);
+    await assert.rejects(applyCurrentShujukuV2CellChanges(chat, [change('memo', 'C', 'D')]), /Swipe/);
+    assert.deepEqual(chat, before);
 });
 
 test('V2 locates a batch without rescanning rows for each cell and writes each changed row once', async t => {
@@ -454,6 +480,18 @@ test('V2 flushes pending SQL before checkpoints and closes each database once', 
     };
     assert.deepEqual(await readCurrentShujukuV2Cells([message(root)]), [cell('label', 'rebased'), cell('memo', 'new')]);
     assert.equal(close.mock.callCount(), 3); // Two SQL batches and the final projection.
+});
+
+test('a provisional catch-up checkpoint cannot become the basis for a Deep Clean write', async () => {
+    const chat = archive(frame(sheet()));
+    const bridge = { version: 1, kind: 'manual_catch_up_provisional_bridge', phase: 'provisional_active' };
+    chat[1].TavernDB_ACU_IsolatedData.a.manualCatchUpProvisionalBridge = bridge;
+    const before = structuredClone(chat);
+    await assert.rejects(readCurrentShujukuV2Cells(chat), /追平/);
+    await assert.rejects(applyCurrentShujukuV2CellChanges(chat, [change('label', 'A', 'X')]), /追平/);
+    assert.deepEqual(chat, before);
+    bridge.phase = 'finalized';
+    assert.equal((await readCurrentShujukuV2Cells(chat)).length, 2);
 });
 
 test('V2 requires an independent full root for each isolation on read and append', async () => {

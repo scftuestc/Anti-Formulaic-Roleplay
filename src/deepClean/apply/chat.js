@@ -5,6 +5,9 @@ import { clearMessageDisplayText } from '../../chat/messageBranch.js';
 import { recordAiRewriteDebug } from '../../diagnostics/runtimeLog.js';
 import { isLukerHost } from '../../integrations/luker.js';
 import { applyCurrentShujukuV2CellChanges } from '../../shujuku/deepClean/replay.js';
+import { protectedShujukuPrefix } from '../../shujuku/storageEvidence.js';
+import { guardChatLocks } from '../../shujuku/deepClean/locks.js';
+import { planSwipeBodyChanges } from '../../shujuku/deepClean/nativeSwipe.js';
 import { prepareLateShujukuV1Migration } from '../../shujuku/deepClean/v1.js';
 import { DeepCleanWriteError } from '../writeErrors.js';
 import { assertDeepCleanWriteAllowed, cloneJson, DeepCleanPartialWriteError, isRecord, postJson, stableStringify, syncAfterConfirmedWrite } from './io.js';
@@ -78,6 +81,9 @@ function syncCurrentBranchLiveShujukuChanges(liveBranch, branch, shujukuMessageI
             liveMessage.TavernDB_ACU_IsolatedData = cloneJson(savedMessage.TavernDB_ACU_IsolatedData);
         } else if (options.includeV1Cleanup === true) {
             delete liveMessage.TavernDB_ACU_IsolatedData;
+        }
+        if (Object.hasOwn(savedMessage, 'TavernDB_ACU_NativeSwipeState')) {
+            liveMessage.TavernDB_ACU_NativeSwipeState = cloneJson(savedMessage.TavernDB_ACU_NativeSwipeState);
         }
         if (Object.prototype.hasOwnProperty.call(savedMessage, 'TavernDB_ACU_Identity')
             && savedMessage.TavernDB_ACU_Identity !== undefined) {
@@ -212,6 +218,7 @@ function prepareOrdinaryChatChanges(branch, changes) {
         }
         actions.push(updateText);
     }
+    actions.push(...planSwipeBodyChanges(branch, changes));
     actions.forEach((apply) => apply());
 }
 
@@ -220,7 +227,12 @@ export async function applyBranchUnit(fetchImpl, context, characterKey, chatId, 
     let branch = live ? cloneJson(live.branch) : await readStoredBranch(fetchImpl, context, characterKey, chatId);
     if (live) assertLukerChatIntegrity(branch, characterKey, chatId);
     const ordinary = changes.filter((change) => change.kind !== 'shujuku-cell');
+    const prefix = protectedShujukuPrefix(branch, 1);
+    if (prefix === Infinity || ordinary.some(change => change.locator.messageIndex <= prefix)) {
+        throw new DeepCleanWriteError('conflict', 'Shujuku 零层历史已受保护，请重新扫描。');
+    }
     const shujuku = changes.filter((change) => change.kind === 'shujuku-cell');
+    const checkLocks = guardChatLocks({ context, chatId }, shujuku);
     const v1Shujuku = shujuku.filter((change) => change.storageProtocol === 'v1');
     const migrating = v1Shujuku.length > 0;
     let fingerprint = live ? null : stableStringify(branch);
@@ -254,10 +266,11 @@ export async function applyBranchUnit(fetchImpl, context, characterKey, chatId, 
         // Preflight the whole mutation on a copy. The first save must contain only the migration.
         const validationBranch = cloneJson(branch);
         prepareOrdinaryChatChanges(validationBranch, ordinary);
-        await applyCurrentShujukuV2CellChanges(validationBranch, shujuku);
+        await applyCurrentShujukuV2CellChanges(validationBranch, shujuku, { context, chatId });
         if (!live) await checkStoredBranch(fetchImpl, context, characterKey, chatId, fingerprint);
         checkLiveBranch(live, characterKey, chatId);
         assertDeepCleanWriteAllowed(shouldStop);
+        checkLocks();
         const result = await saveChatBranch(fetchImpl, context, characterKey, chatId, branch, 'Deep Clean Shujuku V1 迁移保存失败');
         syncReceipt(result, migration.changedMessageIndexes, true);
     }
@@ -274,10 +287,11 @@ export async function applyBranchUnit(fetchImpl, context, characterKey, chatId, 
                 branch = await checkStoredBranch(fetchImpl, context, characterKey, chatId, fingerprint);
             }
             prepareOrdinaryChatChanges(branch, ordinary);
-            shujukuMessageIndexes = await applyCurrentShujukuV2CellChanges(branch, shujuku);
+            shujukuMessageIndexes = await applyCurrentShujukuV2CellChanges(branch, shujuku, { context, chatId });
             if (fingerprint !== null) await checkStoredBranch(fetchImpl, context, characterKey, chatId, fingerprint);
             checkLiveBranch(live, characterKey, chatId);
             assertDeepCleanWriteAllowed(shouldStop);
+            checkLocks();
             try {
                 result = await saveChatBranch(fetchImpl, context, characterKey, chatId, branch, 'Deep Clean 聊天分支保存失败');
                 break;

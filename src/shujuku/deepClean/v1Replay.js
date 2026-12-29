@@ -508,7 +508,7 @@ export async function reconstructLateV1(chat, options = {}) {
     normalizeLegacyUpdateConfig(state);
     const projected = overlayGuide(state, guide);
     assertCleanRows(projected);
-    const cells = await projectLateV1ShujukuCells(projected, evidence.isolationKey);
+    const cells = await projectLateV1ShujukuCells(projected, evidence.isolationKey, options);
     return { ...evidence, state: projected, cells };
 }
 

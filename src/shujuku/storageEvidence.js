@@ -1,8 +1,41 @@
 /** Pure Shujuku storage/protocol evidence classification; it performs no mutation or repair. */
 import { isRecord } from '../util/primitives.js';
 
+export function shujukuFingerprint(value) {
+    const text = JSON.stringify(value, (_key, item) => {
+        if (!isRecord(item)) return item;
+        return Object.keys(item).sort().reduce((result, key) => {
+            result[key] = item[key];
+            return result;
+        }, {});
+    });
+    let hash = 2166136261;
+    for (let index = 0; index < text.length; index += 1) {
+        hash ^= text.charCodeAt(index);
+        hash = Math.imul(hash, 16777619);
+    }
+    return `fnv1a:${(hash >>> 0).toString(16).padStart(8, '0')}`;
+}
+
 function owns(object, key) {
     return Object.prototype.hasOwnProperty.call(object, key);
+}
+
+// The physical prefix is fingerprinted even after exit. Only a committed exit
+// restores ordinary table ownership. A disabled switch alone is insufficient.
+export function protectedShujukuPrefix(chat, offset = 0) {
+    if (!Array.isArray(chat)) return 0;
+    let count = 0;
+    for (let index = offset; index < chat.length; index++) {
+        const message = chat[index];
+        if (!message || !owns(message, '_acu_zero_layer_v1')) continue;
+        const carrier = message._acu_zero_layer_v1;
+        if (count || carrier?.schemaVersion !== 1 || carrier.enabled !== false
+            || carrier.exitManifest?.phase !== 'committed') return Infinity;
+        count = carrier.activationMessageCount;
+        if (!Number.isSafeInteger(count) || count <= index - offset || count > chat.length - offset) return Infinity;
+    }
+    return count;
 }
 
 function hasSheetKeyRecord(value) {
@@ -40,6 +73,12 @@ export function hasShujukuV2TableEvidence(slot) {
             && frame.headRevision !== null
             && (typeof frame.headRevision !== 'string' || frame.headRevision.length > 0))
     );
+}
+
+export function hasPendingShujukuCatchUp(slot) {
+    const bridge = slot?.manualCatchUpProvisionalBridge;
+    return isRecord(bridge) && bridge.version === 1 && bridge.kind === 'manual_catch_up_provisional_bridge'
+        && bridge.phase !== 'finalized';
 }
 
 export function hasShujukuV1TableEvidence(slot) {

@@ -1,6 +1,7 @@
 import { getMessageSwipeIndex } from '../chat/messageBranch.js';
 import { cloneJson, isRecord } from '../util/primitives.js';
 import { readCurrentShujukuV2Cells } from '../shujuku/deepClean/replay.js';
+import { protectedShujukuPrefix } from '../shujuku/storageEvidence.js';
 import { readLateShujukuV1Cells } from '../shujuku/deepClean/v1.js';
 import { requestHeaders } from './apply/io.js';
 
@@ -106,8 +107,9 @@ async function readCharacterItems(items, characterKey, fetchImpl, context, shoul
     return true;
 }
 
-function readChatMessageItems(items, characterKey, chatId, chat, skipUserMessages) {
+function readChatMessageItems(items, characterKey, chatId, chat, skipUserMessages, prefix) {
     chat.forEach((message, messageIndex) => {
+        if (messageIndex <= prefix) return;
         if (!isRecord(message) || message.is_system === true) return;
         if (message.is_user !== true && message.is_user !== false) return;
         if (message.is_user === true) {
@@ -152,9 +154,11 @@ async function readChatItems(items, chatSelection, { fetchImpl, context, shouldS
     );
     if (shouldStop?.()) return false;
     if (!Array.isArray(chat)) throw new Error(`Deep Clean Chat response is invalid for ${chatSelection.chatId}`);
-    readChatMessageItems(items, chatSelection.characterKey, chatSelection.chatId, chat, skipUserMessages);
+    const prefix = protectedShujukuPrefix(chat, 1);
+    if (prefix === Infinity) return true;
+    readChatMessageItems(items, chatSelection.characterKey, chatSelection.chatId, chat, skipUserMessages, prefix);
     if (shouldStop?.()) return false;
-    const v2Cells = await readCurrentShujukuV2Cells(chat);
+    const v2Cells = await readCurrentShujukuV2Cells(chat, { chatId: chatSelection.chatId, context });
     const v1Cells = await readLateShujukuV1Cells(chat, { chatId: chatSelection.chatId, context });
     if (shouldStop?.()) return false;
     [

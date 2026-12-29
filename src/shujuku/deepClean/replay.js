@@ -5,6 +5,8 @@ import { DeepCleanWriteError } from '../../deepClean/writeErrors.js';
 import { cloneJson, isRecord } from '../../util/primitives.js';
 import { normalizeSqlStructure, parseDdlColumnComments } from './ddl.js';
 import { collectIsolationFrames, replayIsolationSlot } from './logReplay.js';
+import { lockedCells, readChatLocks } from './locks.js';
+import { prepareSwipeFrameChange } from './nativeSwipe.js';
 import { assertDistinctSheetIdentities } from './sheetIdentity.js';
 import { assertCanonicalState, createInsertPlan, describeStateSchemas, indexCanonicalRows } from './sqlRuntime.js';
 
@@ -22,17 +24,19 @@ function projectBusinessColumns(sheet, metadata) {
     return columns;
 }
 
-function cellsFromReplay(replay, isolationKey, schemas) {
+function cellsFromReplay(replay, isolationKey, schemas, options) {
     const cells = [];
+    const locks = readChatLocks(options, isolationKey);
     for (const [sheetKey, sheet] of Object.entries(replay.state)) {
         if (!sheetKey.startsWith('sheet_') || replay.lifecycle.get(sheetKey) !== 'active') continue;
         const columns = projectBusinessColumns(sheet, schemas.get(sheetKey));
         if (!columns) throw new Error(`Deep Clean Shujuku physical column projection is ambiguous: ${sheetKey}`);
+        const locked = lockedCells(locks[sheetKey], sheet);
         sheet.content.slice(1).forEach((row) => {
             const rowId = String(row[0]).trim();
             columns.forEach((column) => {
                 const value = row[column.sourceIndex];
-                if (typeof value !== 'string') return;
+                if (typeof value !== 'string' || locked(rowId, column.header)) return;
                 cells.push({
                     isolationKey,
                     sheetKey,
@@ -46,7 +50,7 @@ function cellsFromReplay(replay, isolationKey, schemas) {
     return cells;
 }
 
-export async function projectLateV1ShujukuCells(state, isolationKey) {
+export async function projectLateV1ShujukuCells(state, isolationKey, options) {
     assertCanonicalState(state);
     assertDistinctSheetIdentities(state);
     const schemas = await describeStateSchemas(state);
@@ -75,10 +79,10 @@ export async function projectLateV1ShujukuCells(state, isolationKey) {
     const lifecycle = new Map(
         Object.keys(state).filter((key) => key.startsWith('sheet_')).map((key) => [key, 'active']),
     );
-    return cellsFromReplay({ state, lifecycle }, isolationKey, schemas);
+    return cellsFromReplay({ state, lifecycle }, isolationKey, schemas, options);
 }
 
-export async function readCurrentShujukuV2Cells(chat) {
+export async function readCurrentShujukuV2Cells(chat, options) {
     if (!Array.isArray(chat)) return [];
     const cells = [];
     for (const [isolationKey, group] of collectIsolationFrames(chat)) {
@@ -87,7 +91,7 @@ export async function readCurrentShujukuV2Cells(chat) {
             throw new Error(`Deep Clean Shujuku V2 has no usable full-checkpoint replay root: ${isolationKey}`);
         }
         const schemas = await describeStateSchemas(replay.state);
-        cells.push(...cellsFromReplay(replay, isolationKey, schemas));
+        cells.push(...cellsFromReplay(replay, isolationKey, schemas, options));
     }
     return cells;
 }
@@ -116,16 +120,19 @@ function countPersistedAiFloor(chat, targetMessageIndex) {
     return count;
 }
 
-function indexTargetSheet(replay, schemas, sheetKey) {
+function indexTargetSheet(replay, schemas, sheetKey, locks) {
     const sheet = replay.state[sheetKey];
     if (replay.lifecycle.get(sheetKey) !== 'active' || !isRecord(sheet)) {
         throw new DeepCleanWriteError('target_missing', `Deep Clean Shujuku target sheet is not active: ${sheetKey}`);
     }
     const columns = projectBusinessColumns(sheet, schemas.get(sheetKey)) || [];
-    return { rows: indexCanonicalRows(sheet), columns: new Map(columns.map(column => [column.physicalName, column])) };
+    return {
+        rows: indexCanonicalRows(sheet), columns: new Map(columns.map(column => [column.physicalName, column])),
+        locked: lockedCells(locks[sheetKey], sheet),
+    };
 }
 
-async function prepareIsolationCellChanges(chat, isolationKey, changes, group, pending) {
+async function prepareIsolationCellChanges(chat, isolationKey, changes, group, pending, locks) {
     const replay = await replayIsolationSlot(group, new Set(changes.map(change => change.locator.sheetKey)));
     if (!replay) {
         throw new Error(`Deep Clean Shujuku current-v2 replay is unavailable: ${isolationKey}`);
@@ -146,10 +153,11 @@ async function prepareIsolationCellChanges(chat, isolationKey, changes, group, p
         }
         cellKeys.add(cellKey);
 
-        if (!sheets.has(sheetKey)) sheets.set(sheetKey, indexTargetSheet(replay, schemas, sheetKey));
-        const { rows, columns } = sheets.get(sheetKey);
+        if (!sheets.has(sheetKey)) sheets.set(sheetKey, indexTargetSheet(replay, schemas, sheetKey, locks));
+        const { rows, columns, locked } = sheets.get(sheetKey);
         const column = columns.get(columnKey);
         if (!column) throw new DeepCleanWriteError('target_missing', `Deep Clean Shujuku physical column is missing: ${sheetKey}/${columnKey}`);
+        if (locked(rowId, column.header)) throw new DeepCleanWriteError('conflict', 'Shujuku 目标单元格已锁定，请重新扫描。');
 
         const row = rows.get(rowId);
         if (!row) {
@@ -219,10 +227,12 @@ async function prepareIsolationCellChanges(chat, isolationKey, changes, group, p
         writeSet,
     });
     frame.headRevision = commitRevision;
-    pending.set(targetMessageIndex, { isolatedData, isolationKey });
+    const swipeState = prepareSwipeFrameChange(chat, targetMessageIndex, isolationKey,
+        isolatedData[isolationKey], pending.get(targetMessageIndex)?.swipeState);
+    pending.set(targetMessageIndex, { isolatedData, isolationKey, swipeState });
 }
 
-export async function applyCurrentShujukuV2CellChanges(chat, changes) {
+export async function applyCurrentShujukuV2CellChanges(chat, changes, options) {
     if (!Array.isArray(chat)) throw new Error('Deep Clean Shujuku Apply requires a fresh Chat Branch');
     const groups = new Map();
     for (const change of Array.isArray(changes) ? changes : []) {
@@ -235,10 +245,12 @@ export async function applyCurrentShujukuV2CellChanges(chat, changes) {
     const frames = collectIsolationFrames(chat);
     const pending = new Map();
     for (const isolationKey of [...groups.keys()].sort(compareText)) {
-        await prepareIsolationCellChanges(chat, isolationKey, groups.get(isolationKey), frames.get(isolationKey), pending);
+        const locks = readChatLocks(options, isolationKey);
+        await prepareIsolationCellChanges(chat, isolationKey, groups.get(isolationKey), frames.get(isolationKey), pending, locks);
     }
-    for (const [index, { isolatedData, isolationKey }] of pending) {
+    for (const [index, { isolatedData, isolationKey, swipeState }] of pending) {
         chat[index].TavernDB_ACU_IsolatedData = isolatedData;
+        if (swipeState) chat[index].TavernDB_ACU_NativeSwipeState = swipeState;
         if (isolationKey) chat[index].TavernDB_ACU_Identity = isolationKey;
         else delete chat[index].TavernDB_ACU_Identity;
     }

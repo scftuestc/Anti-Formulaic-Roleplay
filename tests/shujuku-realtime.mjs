@@ -193,6 +193,32 @@ test('a newer revision arriving during SQL replay cannot inherit the older write
     assert.deepEqual(ctx.calls, []);
 });
 
+test('zero-layer logical exports never feed ordinary table CRUD, including activation while waiting', async t => {
+    const message = makeMessage('iso', null);
+    const ctx = setup({ rows: [['row1', '极其认真']], message });
+    t.after(ctx.restore);
+    assert.equal(markLatestMessageShujukuRewritePending(0), true);
+    message._acu_zero_layer_v1 = { schemaVersion: 1, enabled: true, activationMessageCount: 1 };
+    message.TavernDB_ACU_IsolatedData.iso.storageFrame = initialFrame(0, 'row1', '极其认真');
+    ctx.callbacks[0]();
+    await settle();
+    assert.deepEqual(ctx.calls, []);
+    assert.equal(markLatestMessageShujukuRewritePending(0), false);
+});
+
+test('a replaced frame before dispatch cannot reuse an identical exported value', async t => {
+    const message = makeMessage('iso', null);
+    const ctx = setup({ rows: [['row1', '极其认真']], message });
+    t.after(ctx.restore);
+    assert.equal(markLatestMessageShujukuRewritePending(0), true);
+    const slot = message.TavernDB_ACU_IsolatedData.iso;
+    slot.storageFrame = initialFrame(0, 'row1', '极其认真');
+    ctx.callbacks[0]();
+    slot.storageFrame = makeFrame('replacement');
+    await settle();
+    assert.deepEqual(ctx.calls, []);
+});
+
 test('an unavailable or invalid history API cannot fall back to a guessed isolation', t => {
     const ctx = setup({ rows: [], message: makeMessage('iso', null) });
     t.after(ctx.restore);
@@ -268,6 +294,21 @@ for (const latest of [true, false]) {
         ctx.callbacks[0]();
         await settle();
         assert.deepEqual(ctx.calls, []);
+    });
+}
+
+for (const parent of ['r1', 'stale']) {
+    test(`a new entry in a headless empty frame checks the prior isolation head (${parent})`, async t => {
+        const ctx = setup({ rows: [['row1', '极其认真']], message: makeMessage('iso', initialFrame(0, 'other', 'prior')) });
+        t.after(ctx.restore);
+        const frame = makeFrame(null);
+        ctx.chat.push(makeMessage('iso', frame));
+        assert.equal(markLatestMessageShujukuRewritePending(1), true);
+        appendFrameEntry(frame, 1, 'row1', '极其认真', 'r2');
+        frame.logEntries[0].parentRevision = parent;
+        ctx.callbacks[0]();
+        await settle();
+        assert.equal(ctx.calls.length, parent === 'r1' ? 1 : 0);
     });
 }
 

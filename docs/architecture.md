@@ -224,7 +224,9 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/shujuku/deepClean/schemaMigration.js` | V2 日志中表结构迁移的两版契约、摘要和候选校验 | `applySchemaMigration` |
 | `src/shujuku/deepClean/v1Replay.js` | 只读解析 Late-V1 隔离数据和 Guide，重建表格并定位迁移目标 | `readIsolatedData`、`reconstructLateV1`、`resolveV1MigrationTarget` |
 | `src/shujuku/deepClean/v1.js` | 从重建结果提取单元格，核对快照并准备迁移到 V2 | `readLateShujukuV1Cells`、`prepareLateShujukuV1Migration` |
-| `src/shujuku/storageEvidence.js` | V1/V2/top-level legacy 证据分类 | `hasShujukuV1TableEvidence`、`hasShujukuV2TableEvidence` |
+| `src/shujuku/deepClean/locks.js` | 读取对应聊天和隔离区的身份锁或旧位置锁，保存前复核 | `readChatLocks`、`lockedCells`、`guardChatLocks` |
+| `src/shujuku/deepClean/nativeSwipe.js` | 深度清理的原生 Swipe 绑定和多候选归档校验、更新 | `planSwipeBodyChanges`、`prepareSwipeFrameChange` |
+| `src/shujuku/storageEvidence.js` | V1/V2/top-level legacy 证据分类、零层历史保护范围、追平状态与宿主指纹 | `hasShujukuV1TableEvidence`、`hasShujukuV2TableEvidence`、`protectedShujukuPrefix`、`hasPendingShujukuCatchUp`、`shujukuFingerprint` |
 
 ### 预设、UI、诊断与其他
 
@@ -397,6 +399,8 @@ index.js（唯一直接导入宿主模块的组合根）
 
 ### 7. Shujuku
 
+- 零层模式的逻辑表只读。普通消息与深度清理均保护物理历史；确认退出后按 `activationMessageCount` 保留原始楼层，允许后续消息和普通表格。手动追平的临时基底尚未完成时停止该隔离区回放。
+- 实时改写按宿主公开锁视图判断。深度清理从宿主可见的对应 Profile 取锁，按聊天、隔离区、表和行列身份过滤。保存前再核对锁设置。原生 Swipe 单候选同步正文指纹和版本，多候选按原正文关联，表格更新仅替换通过校验的末楼活动候选帧。回执后再同步当前聊天。
 - V2 按隔离区一次收集最近完整检查点及后续帧，末帧缺 `headRevision` 时沿用本区最近版本。按 `getOrderedFrameSheetCheckpointRecords_ACU` 合并新旧时间线。先应用无时间线快照，再按 `afterSeq` 穿插日志。同序先旧快照，新事件按 `ordinal` 排序。
 - 连续行操作在私有副本上按表复用有序索引，逐次校验行标识和宽度。遇非行操作、单表检查点或结束时写回并清索引。连续 SQL 复用内存库，表检查点、结构化操作或结束时导出并关闭，异常也释放。
 - Shujuku 2.2.2 的 `mate.sqliteTextHydrationMode: preserve_text` 使用绑定参数装载快照，旧档沿用数字字面量。原生表缺 DDL 时按表头生成临时物理列，持久化保留原表头。已有 DDL 损坏时拒绝回放。结构事件先保留同名列，再用 `sourceData.columnAliases` 唯一匹配历史列，SQL 重绑定复用实际入库映射。

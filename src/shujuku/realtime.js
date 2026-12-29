@@ -10,11 +10,13 @@ import { cloneJson, isRecord } from '../util/primitives.js';
 import { resolveHiddenColumnIndexes } from './columnVisibility.js';
 import { collectIsolationFrames, replayIsolationSlot } from './deepClean/logReplay.js';
 import {
+    hasPendingShujukuCatchUp,
     hasShujukuTopLevelLegacyTableEvidence,
     hasShujukuV1TableEvidence,
     hasShujukuV2TableEvidence,
     isSupportedLateShujukuV1Slot,
     parseShujukuIsolatedData,
+    protectedShujukuPrefix,
     shujukuLegacyMessageMatchesIsolation,
 } from './storageEvidence.js';
 
@@ -295,6 +297,7 @@ function readFrameHeadRevision(frame) {
 
 function captureShujukuFrameBoundaries(chat, isolationKey, lateV1MigrationExpected) {
     const boundaries = [];
+    let latestHead = null;
     for (let messageIndex = 0; messageIndex < chat.length; messageIndex++) {
         const message = chat[messageIndex];
         if (!isTrackableDiffMessage(message)) continue;
@@ -302,15 +305,22 @@ function captureShujukuFrameBoundaries(chat, isolationKey, lateV1MigrationExpect
         const messageIsolationKey = readMessageIsolationKey(message);
         if (!lateV1MigrationExpected && messageIsolationKey !== null && messageIsolationKey !== isolationKey) continue;
         const frame = readV2FrameFromIsolation(message, isolationKey);
+        const headRevision = readFrameHeadRevision(frame);
+        latestHead = headRevision ?? latestHead;
         boundaries.push({
             messageRef: message,
             messageIndex,
             swipeId: message.swipe_id ?? 0,
             messageIsolationKey,
             hadV2Frame: Boolean(frame),
-            headRevision: readFrameHeadRevision(frame),
+            headRevision,
             logEntryCount: frame?.logEntries.length || 0,
         });
+    }
+    for (const boundary of boundaries) {
+        if (boundary.hadV2Frame && !boundary.logEntryCount && !boundary.headRevision) {
+            boundary.inheritedHead = latestHead;
+        }
     }
     return boundaries;
 }
@@ -338,7 +348,7 @@ function readPostArmShujukuEntries(boundary, frame) {
     if (postArmEntries.length === 0) return [];
 
     let expectedParentRevision = boundary.hadV2Frame
-        ? boundary.headRevision
+        ? boundary.headRevision ?? boundary.inheritedHead ?? null
         : postArmEntries[0]?.parentRevision;
     if (expectedParentRevision !== null && typeof expectedParentRevision !== 'string') {
         throw new Error(`Shujuku Program Rewrite 无法建立精确 revision 边界：message ${boundary.messageIndex} 的新增日志 parentRevision 无效`);
@@ -404,8 +414,10 @@ async function collectPostArmShujukuCellTargets(pending, chat, api) {
         // the already captured slot is eligible, never a newly selected one.
         const firstBinding = boundary.messageIsolationKey === null && messageIsolationKey === pending.isolationKey;
         if (!pending.lateV1MigrationExpected && !firstBinding && messageIsolationKey !== boundary.messageIsolationKey) return null;
-        const frame = readV2FrameFromIsolation(message, pending.isolationKey);
-        if (!frame) continue;
+        const slot = readIsolatedData(message)?.[pending.isolationKey];
+        if (hasPendingShujukuCatchUp(slot)) return null;
+        const frame = slot?.storageFrame;
+        if (frame?.version !== 2 || !Array.isArray(frame.logEntries)) continue;
         const newEntries = readPostArmShujukuEntries(boundary, frame);
         if (!newEntries) continue;
         diagnostics.persistenceTargetCount++;
@@ -429,10 +441,9 @@ async function collectPostArmShujukuCellTargets(pending, chat, api) {
     const rows = new Map();
     const trackedSql = diagnostics.operationKindCounts.sql_sheet_batch
         ? await replayNewSqlChanges(chat, pending.isolationKey, sources) : null;
+    if (trackedSql && (pendingShujukuRewrite !== pending || getAppContext().chat !== chat
+        || !matchesHistoryContext(pending.historyContext) || getShujukuApi() !== api)) return null;
     for (const source of sources) {
-        if (trackedSql && readFrameHeadRevision(readV2FrameFromIsolation(source.message, pending.isolationKey)) !== source.revision) {
-            return null;
-        }
         reduceFinalOwnedRowsFromEntries(source.entries, source.index, rows, trackedSql);
     }
     const operations = [...rows.values()];
@@ -479,6 +490,7 @@ async function rewriteEligibleShujukuCells(api, { targets, sources }, pending, m
     const isCurrent = () => epoch === shujukuRewriteEpoch
         && getAppContext().chat === chatRef
         && getShujukuApi() === api && isAutomaticShujukuRewriteEnabled()
+        && messageIndex >= protectedShujukuPrefix(chatRef)
         && matchesHistoryContext(historyContext)
         && (messageRef.swipe_id ?? 0) === pending.swipeId
         && readMessageIsolationKey(messageRef) === messageIsolationKey
@@ -559,6 +571,7 @@ export function markLatestMessageShujukuRewritePending(messageIndex, source = 'm
     if (!isLatestTrackableDiffMessage(chat, messageIndex)) return false;
     const message = chat[messageIndex];
     clearPendingShujukuRewrite();
+    if (messageIndex < protectedShujukuPrefix(chat)) return false;
     const historyContext = readHistoryContext();
     if (!historyContext) return false;
     const pinnedIsolationKey = historyContext.isolationKey;
@@ -591,7 +604,8 @@ async function processPendingShujukuRewrite() {
         pending.chatIdentity,
         pending.lateV1MigrationExpected,
     );
-    if (!message || !matchesHistoryContext(pending.historyContext)) {
+    if (!message || pending.messageIndex < protectedShujukuPrefix(getAppContext().chat)
+        || !matchesHistoryContext(pending.historyContext)) {
         if (pendingShujukuRewrite === pending) pendingShujukuRewrite = null;
         return null;
     }
@@ -610,6 +624,12 @@ async function processPendingShujukuRewrite() {
     if (!collection || pendingShujukuRewrite !== pending || getAppContext().chat !== chat) {
         if (pendingShujukuRewrite === pending) pendingShujukuRewrite = null;
         return null;
+    }
+    // Both SQL replay and ordinary collection yield before the first dispatch.
+    // Subsequent successful updateRow calls may themselves advance these heads.
+    if (collection.sources.some(source =>
+        readFrameHeadRevision(readV2FrameFromIsolation(source.message, pending.isolationKey)) !== source.revision)) {
+        return { pending, keepArmed: shujukuRewriteDrainRequested };
     }
     const { targets, diagnostics, hasPostArmEntries } = collection;
     if (targets.length === 0) {

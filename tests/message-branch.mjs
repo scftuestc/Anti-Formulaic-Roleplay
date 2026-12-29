@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { installFakeHost } from './helpers/host.mjs';
 import {
     clearMessageDisplayText,
     commitCurrentMessageText,
@@ -7,6 +8,24 @@ import {
     setCurrentSwipeText,
     syncCurrentSwipeExtra,
 } from '../src/chat/messageBranch.js';
+
+test('Shujuku zero-layer physical history stays immutable, including the archived prefix after exit', t => {
+    const carrier = { is_user: false, mes: 'seed', _acu_zero_layer_v1: { schemaVersion: 1, enabled: true, activationMessageCount: 2 } };
+    const reply = { is_user: false, mes: 'old', swipes: ['old'], swipe_id: 0 };
+    const chat = [carrier, reply];
+    installFakeHost({ t, chat });
+    for (const enabled of [true, false]) {
+        carrier._acu_zero_layer_v1.enabled = enabled;
+        assert.equal(commitCurrentMessageText(carrier, 'edit').ok, false);
+        assert.equal(setCurrentSwipeText(reply, 'edit'), false);
+    }
+    carrier._acu_zero_layer_v1.exitManifest = { phase: 'committed' };
+    chat.push({ is_user: false, mes: 'later' });
+    assert.equal(commitCurrentMessageText(reply, 'edit').ok, false);
+    assert.equal(commitCurrentMessageText(chat[2], 'new').ok, true);
+    assert.equal(carrier.mes, 'seed');
+    assert.deepEqual(reply.swipes, ['old']);
+});
 
 test('message branch helpers reject non-record message values', () => {
     assert.equal(getMessageSwipeIndex([]), -1);
