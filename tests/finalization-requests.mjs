@@ -54,13 +54,26 @@ async function startOwnedRequest(t) {
 }
 
 test('cancelling a running request that owns the final commit returns it to Program', async (t) => {
-    const { msg, task, reply, generate } = await startOwnedRequest(t);
+    const { msg, task, generate } = await startOwnedRequest(t);
     cancelAiRewriteTask('user-terminated');
-    reply.resolve('{}');
     await settle();
     assert.equal(getAiRewriteRuntimeLog().find(event => event.stage === 'fallback-applied').details.generationId, task.generationId);
     assert.equal(generate.mock.callCount(), 1);
     assert.equal(msg.mes, '他认真认真地检查桌面。');
+});
+
+test('an unresponsive helper times out before Program commits and late AI output is ignored', async t => {
+    const { msg, reply, generate } = await startOwnedRequest(t);
+    t.mock.timers.tick(1000);
+    await settle();
+    assert.equal(msg.mes, '他认真认真地检查桌面。');
+    assert.ok(getAiRewriteRuntimeLog().some(event => event.stage === 'request-error'));
+    reply.resolve(JSON.stringify({ 'hit-1': '他检查了桌面。' }));
+    await settle();
+    assert.equal(generate.mock.callCount(), 1);
+    assert.equal(msg.mes, '他认真认真地检查桌面。');
+    assert.equal(msg.swipes[0], msg.mes);
+    assert.equal(getAiRewriteRuntimeLog().filter(event => event.stage === 'fallback-applied').length, 1);
 });
 
 test('cancelling after a user edit does not apply the Program fallback', async (t) => {

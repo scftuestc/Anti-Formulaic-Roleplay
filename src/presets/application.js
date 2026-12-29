@@ -10,7 +10,10 @@ import { markPresetsUiDirty, presetsRuntimeState } from './state.js';
 import { logger } from '../log.js';
 import { getCurrentCharacterContext, getCurrentChatCompletionPresetName } from '../host/context.js';
 import { renderRuleGrid } from '../rules/view.js';
-import { applyPresetAiSettings, buildPresetEntry, deepClone, getCurrentPresetAiRewriteSettings, getPresetAiRewriteSettings, getPresetRules, hasPresetContentChanges } from './model.js';
+import {
+    applyPresetAiSettings, buildPresetEntry, deepClone, getCurrentPresetAiRewriteSettings,
+    getPresetAiRewriteSettings, getPresetRules, hasPresetContentChanges, snapshotPresetDraft,
+} from './model.js';
 import { ensureBuiltinPreset } from './builtin.js';
 import { getPresetForCharacter } from './bindings.js';
 import { refreshCharacterBindingUi, syncPresetPromptUi, updateToolbarUi } from './view.js';
@@ -74,7 +77,7 @@ async function applyCharacterPresetBindingNow(force, options) {
     const activePreset = String(settings.activePreset || '');
     if (presetName && presetName !== activePreset) {
         if (activePreset ? hasActivePresetUnsavedChanges() : hasTemporaryDraft(settings)) {
-            const draft = buildPresetEntry(settings.rules, getCurrentPresetAiRewriteSettings(settings.aiRewrite));
+            const before = snapshotPresetDraft(settings, presetName);
             const confirmUnsaved = typeof options?.confirmUnsaved === 'function'
                 ? options.confirmUnsaved
                 : showRiskConfirmModal;
@@ -99,14 +102,14 @@ async function applyCharacterPresetBindingNow(force, options) {
                 chatCompletionPresetName: currentChatCompletionPresetName,
             });
             if (currentContext.key !== context.key || currentChatCompletionPresetName !== chatCompletionPresetName
-                || extension_settings[extensionName] !== settings || String(settings.activePreset || '') !== activePreset
-                || currentTargetPreset !== presetName || hasPresetContentChanges(settings.rules, draft, settings.aiRewrite)) {
+                || getAppContext().extension_settings[extensionName] !== settings || currentTargetPreset !== presetName
+                || before !== snapshotPresetDraft(settings, presetName)) {
                 logger.info('自动绑定跳过：确认期间绑定上下文、规则集或草稿已变化');
                 refreshCharacterBindingUi();
                 return;
             }
             if (activePreset) {
-                settings.presets[activePreset] = draft;
+                settings.presets[activePreset] = buildPresetEntry(settings.rules, getCurrentPresetAiRewriteSettings(settings.aiRewrite));
                 markPresetsUiDirty(true);
                 saveSettingsDebounced();
             }

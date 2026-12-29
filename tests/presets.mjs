@@ -146,12 +146,14 @@ test('automatic character binding saves unsaved changes before switching when co
     await applyCharacterPresetBinding(true, {
         confirmUnsaved: async () => {
             confirmCalls += 1;
+            settings.presets.Other = buildPresetEntry([], { promptTemplate: 'Unrelated edit' });
             return true;
         },
     });
 
     assert.equal(confirmCalls, 1);
     assert.equal(settings.activePreset, 'Bound');
+    assert.equal(settings.presets.Other.aiRewrite.promptTemplate, 'Unrelated edit');
     assert.deepEqual(settings.rules, [boundRule]);
     assert.equal(settings.presets.Active.rules[0].name, 'Dirty rule');
     assert.equal(settings.presets.Active.aiRewrite.promptTemplate, 'Draft instructions');
@@ -193,6 +195,29 @@ test('automatic character binding switches without prompting when nothing is uns
     assert.equal(settings.activePreset, 'Bound');
     assert.deepEqual(settings.rules, [boundRule]);
 });
+
+for (const target of ['active', 'bound', 'bound with temporary draft']) {
+    test('automatic binding skips a same-name change to ' + target + ' while confirming', async () => {
+        const { settings, dirtyRule } = makeBindingFixture();
+        const active = target === 'bound with temporary draft' ? '' : 'Active';
+        settings.activePreset = active;
+        installFakeHost({ settings, context: { characters: [{ name: 'Fixture' }], characterId: 0 } });
+        let saved;
+        await applyCharacterPresetBinding(true, {
+            confirmUnsaved: async () => {
+                if (target === 'active') settings.presets.Active.rules[0].name = 'Concurrent edit';
+                else settings.presets.Bound = buildPresetEntry([], { promptTemplate: 'Concurrent edit' });
+                saved = structuredClone(settings.presets);
+                return true;
+            },
+        });
+        assert.equal(settings.activePreset, active);
+        assert.deepEqual(settings.presets.Active, saved.Active);
+        assert.deepEqual(settings.presets.Bound, saved.Bound);
+        assert.deepEqual(settings.rules, [dirtyRule]);
+        assert.equal(settings.aiRewrite.promptTemplate, 'Draft instructions');
+    });
+}
 
 test('automatic character binding skips when the active preset changes while confirming', async () => {
     const { settings } = makeBindingFixture();

@@ -91,55 +91,28 @@ export function cleanseMessageDataAtIndex(index, options = {}) {
         return false;
     }
 
-    const currentMes = typeof msg.mes === 'string' ? msg.mes : '';
+    const currentMes = msg.mes;
     const sourceMes = typeof options.diffSourceMes === 'string' ? options.diffSourceMes : currentMes;
-
-    let changed = false;
-    let changedTargets = 0;
-    let changedSwipeCount = 0;
-    let activeTextChanged = false;
-
     const cleanedText = applyScopedReplacements(sourceMes);
-
-    if (typeof msg.mes === 'string') {
-        const currentSwipeIndex = Array.isArray(msg.swipes) ? Number(msg.swipe_id) : -1;
-        const currentSwipe = Array.isArray(msg.swipes) && Number.isInteger(currentSwipeIndex) && currentSwipeIndex >= 0
-            ? msg.swipes[currentSwipeIndex]
-            : null;
-        const currentSwipeText = typeof currentSwipe === 'string' ? currentSwipe : currentSwipe?.mes;
-        const textCommit = commitCurrentMessageText(msg, cleanedText, getMessageDiffBranchKey(msg));
-        if (!textCommit.ok) return false;
-        changed = textCommit.changed;
-        if (textCommit.changed) {
-            changedTargets++;
-            activeTextChanged = true;
-            if (textCommit.swipeIndex >= 0 && currentSwipeText !== cleanedText) {
-                changedTargets++;
-                changedSwipeCount++;
-            }
-        }
-    }
+    const textCommit = commitCurrentMessageText(msg, cleanedText);
+    if (!textCommit.ok) return false;
 
     const { metadataChanged } = syncMessageDiffMetadata(msg, sourceMes, msg.mes);
     const retentionChanged = maintainDiffRetention({ queueSave: false });
-    if (metadataChanged || retentionChanged) changed = true;
     refreshDiffViewer(index);
 
     markLatestMessageShujukuRewritePending(index);
-    if (changedTargets > 0) {
-        const details = {
+    if (textCommit.changed) {
+        recordAiRewriteDebug('program-commit', {
             source: options.explicitRecleanse === true ? 'manual-recleanse' : 'message-cleanse',
             messageId: index,
-            changedTargets,
-            changedSwipeCount,
-        };
-        if (activeTextChanged) {
-            details.beforeLength = currentMes.length;
-            details.afterLength = typeof msg.mes === 'string' ? msg.mes.length : 0;
-        }
-        recordAiRewriteDebug('program-commit', details);
+            changedTargets: Number(currentMes !== cleanedText) + Number(textCommit.swipeChanged),
+            changedSwipeCount: Number(textCommit.swipeChanged),
+            beforeLength: currentMes.length,
+            afterLength: msg.mes.length,
+        });
     }
-    return changed;
+    return textCommit.changed || metadataChanged || retentionChanged;
 }
 
 /**
@@ -202,7 +175,8 @@ export function performIncrementalCleanse(payload, options = {}) {
 export function performGlobalChatMaintenance() {
     logger.info(`[performGlobalChatMaintenance] 当前聊天维护开始`);
     const { chat } = getAppContext();
-    if (migrateChatDiffMetadata(chat, getCurrentChatMetadata())) queueIncrementalChatSave();
-    maintainDiffRetention();
+    const migrated = migrateChatDiffMetadata(chat, getCurrentChatMetadata());
+    const pruned = maintainDiffRetention({ queueSave: false });
+    if (migrated || pruned) queueIncrementalChatSave();
     injectDiffButtons();
 }

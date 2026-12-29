@@ -495,11 +495,44 @@ test('full helper cancellation stops a silent request exactly once', async t => 
     const controller = new AbortController();
     const pending = requestAiRewrite('P', settings, controller.signal);
     await settle();
+    const rejected = assert.rejects(pending, { name: 'AbortError' });
     controller.abort();
+    const cancelled = await Promise.race([rejected.then(() => true), settle().then(() => false)]);
     resolveRaw('{}');
-    await assert.rejects(pending, { name: 'AbortError' });
+    await rejected;
+    assert.equal(cancelled, true, 'cancellation must not wait for generateRaw');
     assert.equal(stopped.length, 1);
     assert.match(stopped[0], /^veridis-ai-rewrite-manual-/u);
+});
+
+test('helper timeout isolates a same-millisecond retry from late request and stop failures', async t => {
+    installFakeHost({ t });
+    t.mock.method(Date, 'now', () => 1234);
+    const reply = deferred();
+    const stop = deferred();
+    const ids = [];
+    const stopped = [];
+    t.after(installGlobals({ Luker: undefined, TavernHelper: {
+        generateRaw(config) {
+            ids.push(config.generation_id);
+            return ids.length === 1 ? reply.promise : '{}';
+        },
+        stopGenerationById(id) { stopped.push(id); return stop.promise; },
+    } }));
+    const controller = new AbortController();
+    const task = { automatic: true, generationId: 'fixture' };
+    const rejected = assert.rejects(requestAiRewrite('P', settings, controller.signal, task));
+    await settle();
+    controller.abort('timeout');
+    const timedOut = await Promise.race([rejected.then(() => true), settle().then(() => false)]);
+    assert.equal(await requestAiRewrite('P', settings, undefined, task), '{}');
+    reply.reject(new Error('late failure'));
+    stop.reject(new Error('stop failure'));
+    await rejected;
+    assert.equal(timedOut, true);
+    assert.equal(ids.length, 2);
+    assert.notEqual(ids[0], ids[1]);
+    assert.deepEqual(stopped, [ids[0]]);
 });
 
 test('helper transport only stops a non-empty generation id on abort', async t => {

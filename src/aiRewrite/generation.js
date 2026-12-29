@@ -13,6 +13,8 @@ export { getTavernHelperGenerationApi } from '../integrations/tavernHelper.js';
 import { beginAiCommunication, snapshotAiCommunicationRequest } from './communicationMonitor.js';
 import { collectAiResponseDiagnostics } from './responseDiagnostics.js';
 
+let requestSequence = 0;
+
 export function getAiRewriteTransport() {
     return isLukerHost() || hasRuleRouter() ? 'sillytavern-chat-completions-proxy' : 'tavern-helper-custom-api';
 }
@@ -74,20 +76,25 @@ export async function callAiRewriteGenerateRaw(requestConfig, signal, transport 
         ? getTavernHelperGenerationApi() || await waitForTavernHelperGenerationApi({ signal })
         : getTavernHelperRawGenerationApi() || await waitForTavernHelperRawGenerationApi({ signal }));
     if (!tavernHelper) throw new Error('TavernHelper.generateRaw 或 stopGenerationById 不可用，请启用或更新酒馆助手');
-    const stopGeneration = () => {
-        if (!generationId) return;
-        try { tavernHelper.stopGenerationById?.(generationId); }
-        catch (error) { logger.warn('停止酒馆助手自定义 API 改写请求失败', safeAiRequestError(error).message); }
-    };
-    signal?.addEventListener?.('abort', stopGeneration, { once: true });
+    signal?.throwIfAborted();
+    let onAbort;
     try {
-        signal?.throwIfAborted();
-        const response = await tavernHelper.generateRaw(requestConfig);
+        const response = await new Promise((resolve, reject) => {
+            // Neither helper call is guaranteed to settle after cancellation.
+            onAbort = async () => {
+                reject(signal.reason);
+                if (!generationId) return;
+                try { await tavernHelper.stopGenerationById?.(generationId); }
+                catch (error) { logger.warn('停止酒馆助手自定义 API 改写请求失败', safeAiRequestError(error).message); }
+            };
+            signal?.addEventListener('abort', onAbort, { once: true });
+            Promise.resolve(tavernHelper.generateRaw(requestConfig)).then(resolve, reject);
+        });
         signal?.throwIfAborted();
         if (diagnostics) collectAiResponseDiagnostics(diagnostics, null, { content: response });
         return response;
     } finally {
-        signal?.removeEventListener?.('abort', stopGeneration);
+        signal?.removeEventListener('abort', onAbort);
     }
 }
 
@@ -116,13 +123,13 @@ export async function requestAiRewrite(prompt, aiSettings, signal, task = null) 
     const endpoint = isolated ? aiRewriteProxyEndpoint : 'TavernHelper.generateRaw';
     const tavernHelper = isolated ? null : await waitForTavernHelperGenerationApi({ signal });
     if (!isolated && !tavernHelper) throw new Error('TavernHelper.generateRaw 或 stopGenerationById 不可用，请启用或更新酒馆助手');
-    const requestStartedAt = Date.now();
+    const startedAt = Date.now();
+    const requestId = `${startedAt}-${++requestSequence}`;
     const helperGenerationId = task?.automatic === true
-        ? `veridis-ai-rewrite-${task.generationId}-${requestStartedAt}`
-        : `veridis-ai-rewrite-manual-${Number.isInteger(task?.index) ? task.index : 'message'}-${requestStartedAt}`;
+        ? `veridis-ai-rewrite-${task.generationId}-${requestId}`
+        : `veridis-ai-rewrite-manual-${Number.isInteger(task?.index) ? task.index : 'message'}-${requestId}`;
     const requestConfig = buildAiRewriteGenerateRawConfig(prompt, aiSettings, helperGenerationId);
     const sampling = normalizeAiSamplingSettings(aiSettings);
-    const startedAt = requestStartedAt;
     recordAiRewriteDebug('fetch-start', {
         endpoint,
         transport,

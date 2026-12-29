@@ -104,8 +104,8 @@ export function syncCurrentSwipeExtra(msg) {
 }
 
 /**
- * 原子写入当前消息正文和当前已落槽的 swipe。
- * 只要消息声明了 swipes，当前槽就必须真实存在；否则不修改任何数据。
+ * 同步提交正文、当前 Swipe 和显示缓存。只有已绑定的消息回执可以在
+ * 宿主尚未填入 Swipe 槽位时单独改正文。
  */
 export function commitCurrentMessageText(msg, text, expectedBranchKey = '') {
     if (!isRecord(msg) || typeof msg.mes !== 'string') {
@@ -121,30 +121,20 @@ export function commitCurrentMessageText(msg, text, expectedBranchKey = '') {
     }
 
     const nextText = String(text ?? '');
-    if (Array.isArray(msg.swipes)) {
-        const swipeIndex = getMessageSwipeIndex(msg);
-        if (swipeIndex < 0) {
-            const pendingSwipeIndex = isMessageReceivedTarget(msg) ? getPendingHostSwipeIndex(msg) : -1;
-            if (pendingSwipeIndex >= 0) {
-                const changed = msg.mes !== nextText;
-                msg.mes = nextText;
-                return { ok: true, changed, reason: 'pending-host-swipe-slot', branchKey, swipeIndex: -1 };
-            }
-            return { ok: false, changed: false, reason: 'swipe-slot-not-materialized', branchKey };
-        }
-
-        const swipe = msg.swipes[swipeIndex];
-        const currentSwipeText = typeof swipe === 'string' ? swipe : swipe.mes;
-        const changed = msg.mes !== nextText || currentSwipeText !== nextText;
+    const swipeIndex = getMessageSwipeIndex(msg);
+    const pending = Array.isArray(msg.swipes) && swipeIndex < 0;
+    const messageChanged = msg.mes !== nextText;
+    const swipeChanged = swipeIndex >= 0 && setCurrentSwipeText(msg, nextText);
+    if (messageChanged) {
         msg.mes = nextText;
-        if (typeof swipe === 'string') msg.swipes[swipeIndex] = nextText;
-        else swipe.mes = nextText;
-        return { ok: true, changed, reason: '', branchKey: `swipe:${swipeIndex}`, swipeIndex };
+        clearMessageDisplayText(msg);
     }
-
-    const changed = msg.mes !== nextText;
-    msg.mes = nextText;
-    return { ok: true, changed, reason: '', branchKey, swipeIndex: -1 };
+    const changed = messageChanged || swipeChanged;
+    if (changed && swipeIndex >= 0) {
+        clearMessageDisplayText(msg.swipes[swipeIndex]);
+        syncCurrentSwipeExtra(msg);
+    }
+    return { ok: true, changed, swipeChanged, reason: pending ? 'pending-host-swipe-slot' : '', branchKey, swipeIndex };
 }
 
 export function clearMessageDisplayText(msg) {

@@ -13,8 +13,8 @@
 | P-03 | 用户编辑后自动 AI 不得按旧快照覆盖 | `finalization` |
 | P-04 | 定时任务必须可取消、异常不得悬挂 | `finalization-requests` |
 | P-05 | 切聊天不能串写，卸载不能丢保存 | `persistence`、`host-order` |
-| P-06 | Luker 新 Swipe 槽未物化时只写 `mes` 并延迟保存 | `host-order` |
-| P-07 | retention 与 cleanse/apply 不得重复入队 | `incremental-save-count` |
+| P-06 | Luker 新 Swipe 槽未物化时不补建槽位，等宿主填充后保存 | `host-order` |
+| P-07 | 裁剪与聊天维护、程序替换或 AI 写回不得重复入队 | `incremental-save-count` |
 | P-08 | 无异常不等于保存已确认 | `persistence` |
 | P-09 | 深度清理不得用局部校验覆盖整份资源 | `deep-clean-write-safety`、`deep-clean-write-chat`、`world-info-editor` |
 | P-10 | Shujuku V1 迁移失败不得重复迁移 | `deep-clean-v1-retry` |
@@ -28,7 +28,7 @@
 | P-18 | 用户正则没有 ReDoS 隔离，不得声称已有防护 | 无专项测试 |
 | P-19 | 顶层事件绑定和原生对话框是已知技术债 | `event-bindings`、`guided-tour`、`ui-flows`，命名空间冲突仍缺测 |
 | P-20 | 自动预设绑定不得绕过未保存检查 | `presets` |
-| P-21 | 深度清理超时必须用预设配置，停止必须用请求 id | `streaming`、`ai-transport` |
+| P-21 | 遵守请求超时，按 ID 停止助手请求后立即结束等待 | `streaming`、`ai-transport`、`deep-clean-execution`、`finalization-requests` |
 | P-22 | 消息栏原生 button 会带出浏览器默认外观 | `diff-button-live` |
 | P-23 | SillyTavern 后台 AI 请求不得占用或干扰宿主生成状态 | `ai-transport`、`sillytavern-lifecycle`、`tavern-helper-boundary`、`composer-button`、`legacy-maintenance`、`ai-model-list` |
 | P-24 | 滚动后点击规则组，透明复选框获得焦点使整窗滚出视口 | `rules-focus` |
@@ -91,15 +91,15 @@
 
 - **现象**：非流式或流式生成后，保存的 Swipe 数组中新槽是 `null`，界面或下次加载异常。
 - **根因**：Luker 和 SillyTavern 的 `saveReply` 先扩展 `swipes`，等消息与渲染事件处理完才把 `mes` 复制到槽。单次定时器可能早于异步监听器结束。
-- **当前防护**：`getPendingHostSwipeSlot` 可在 Swipe 消息事件前阻止保存。只有绑定的消息回执允许 `commitCurrentMessageText` 在空槽时只写 `msg.mes`。队列复核真实槽位，目标变化记 `swipe-target-changed`，等满 30 秒仍为空记 `swipe-slot-timeout`，两者均跳过本次保存。
+- **当前防护**：`getPendingHostSwipeSlot` 可在 Swipe 消息事件前阻止保存。只有绑定的消息回执允许 `commitCurrentMessageText` 在空槽时修改 `msg.mes` 并清除过期的消息显示缓存，不能填充 `swipes` 或改动 `swipe_info`。队列复核真实槽位，目标变化记 `swipe-target-changed`，等满 30 秒仍为空记 `swipe-slot-timeout`，两者均跳过本次保存。
 - **回归**：`tests/host-order.mjs` 在 Program、AI 和回退写回后直接观察宿主保存快照。验证自动入队时手动补入队或提前 flush 会掩盖漏存，重复请求合并需单独验证。
 - **禁止**：直接写未物化的槽；把 pending slot 当成 `null` 分支拒绝；把延迟保存改成同步保存。
 - **剩余风险**：页面若在宿主填槽前关闭，异步 flush 可能来不及完成。超时后需核实宿主存档。
 
-## P-07 retention 与 cleanse 双重入队
+## P-07 裁剪与聊天维护或改写重复入队
 
-- **风险**　净化和裁剪分别入队，可能重复保存。队列合并可能掩盖重复入队。
-- **当前防护**　`chat/cleanse.js` 和 `aiRewrite/apply.js` 调用 `maintainDiffRetention({ queueSave: false })`，合并变更后统一入队。独立裁剪保留默认保存行为（C-10）。
+- **风险**　Diff 迁移后立即保存，首次快照可能包含尚未裁剪的明细，随后还要再存一次。
+- **当前防护**　`chat/cleanse.js` 和 `aiRewrite/apply.js` 调用 `maintainDiffRetention({ queueSave: false })`，迁移或改写后仍须执行裁剪，最后合并变更统一入队。独立裁剪保留默认保存行为（C-10）。
 - **回归**　`tests/incremental-save-count.mjs` 核对合并后的宿主保存次数和快照。
 - **禁止**　在同一操作中重复入队，或从 Diff 渲染、UI 投影触发保存。
 
@@ -108,7 +108,7 @@
 - **现象**：`saveChat` 返回 undefined 或没有抛错，但 Luker integrity 没变，实际没有确认落盘。
 - **根因**：Luker 的 `saveChatConditional` 可能内部吞错；integrity 是服务端确认信号，不是普通的返回布尔值。
 - **当前防护**：只有保存前后属于同一会话且两次 integrity 均非空、值不同才记 `success`。切换后收到回执、缺失或未变化时记 `unconfirmed`。缺少保存函数记 `unavailable`。同步或异步返回 `false`、抛错或拒绝时只在原会话重试一次，再失败记 `failed`。
-- **回归**：`tests/persistence.mjs` 分别记录上下文和备用入口的调用，覆盖上下文更换、保存函数缺失、返回 `false`、抛错重试和 integrity 观测。
+- **回归**：`tests/persistence.mjs` 分别记录上下文和备用入口的调用，覆盖上下文更换、保存函数缺失、返回 `false`、抛错重试和 integrity 观测，并检查重试与最终失败的控制台日志不含宿主异常对象或正文。
 - **禁止**：只看函数是否抛错；把 `saveChat` 返回 undefined 当作成功；把 integrity 未变化直接认定为失败并反复重试；把诊断结果展示给用户时泄漏聊天正文。
 - **剩余风险**：无 integrity 环境只能报告 `unconfirmed`，无法得到强确认。
 
@@ -244,16 +244,17 @@
 ## P-20 自动预设绑定绕过未保存检查
 
 - **风险**　切换角色或补全预设时，临时预览没有活动规则集名称，单查具名规则集的未保存标志会漏掉它。
-- **防护**　自动绑定切换前，具名规则集有改动时询问是否保存，临时规则非空或仅有自定义提示词时询问是否放弃。取消或确认失败时保留现场。确认后重新核对角色、补全预设、当前规则集和绑定目标，即使新角色使用同一目标也不沿用旧确认。保存或放弃前复核草稿。
+- **防护**　自动绑定切换前，具名规则集有改动时询问是否保存，临时规则非空或仅有自定义提示词时询问是否放弃。取消或确认失败时保留现场。确认后重新核对角色、补全预设、当前规则集和绑定目标，即使新角色使用同一目标也不沿用旧确认。保存或放弃前还要复核草稿和两端已保存的内容。任一端在原名下被编辑或替换成不同内容时，跳过本次切换。
 - **规则页**　当前工作配置可能已生效且由宿主保存，但具名规则集仍是旧版。切换、导入、另存、删除和恢复前区分两者，异步确认后复核快照。规则组或全屏提示词编辑期间如果来源改变，拒绝覆盖。应用前比较编辑快照，原样应用不改开关、不写回编辑器临时字段。
 - **关闭主窗口**　具名规则集有改动时，只有明确选择保存或放弃才执行对应操作，确认后复核工作配置和已存版本。取消或返回保留草稿，后续 Escape 或 Luker 返回仍需走确认。见 P-19。
 - **设置页**　区分当前使用的规则集与按优先级匹配到的目标。用户取消自动切换后不能显示目标已生效。更换绑定时复核原绑定和将解除的具体对象，数量相同也可能换了对象。更换全局默认时复核原默认和当前规则集。
 - **回归**　`tests/presets.mjs`、`tests/preset-save-state.mjs`、`tests/rules-editor.mjs`、`tests/event-bindings.mjs`。真实宿主切换时序见[手工验收矩阵](testing.md#手工验收矩阵)。
 - **禁止**　自动丢弃临时规则、把临时内容存成无名预设，或在确认前调用 `applyPresetByName`。
 
-## P-21 深度清理超时与停止身份
+## P-21 助手请求超时与停止身份
 
 - **风险**　固定 300 秒会绕过冻结预设的 `timeoutMs`（1–120 秒）。助手传输用空 ID 停止可能误停主生成。每次请求独立分配 `veridis-deep-clean-*`，取消见 C-25、C-28 和 P-23。
+- **本地取消**　日常改写和深度清理在超时或停止时立即结束本地等待，按请求 ID 尝试停止一次。助手的生成和停止调用都可能一直挂起或迟到报错，不能阻塞后续处理或覆盖已提交的结果。
 - **回归**　主聊天生成期间调用 `requestDeepCleanStop`，核对主聊天状态和下一请求是否发出。代理只走 fetch abort，直接断言助手全局对象读取次数为零，避免访问异常被捕获而漏报。
 - **剩余风险**　真实助手按 ID 精确停止和宿主超时后能否立即中断上游均未实测。
 

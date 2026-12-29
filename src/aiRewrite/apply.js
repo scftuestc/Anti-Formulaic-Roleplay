@@ -1,7 +1,7 @@
 import { getAppContext } from '../host/appContext.js';
 import { refreshMessageDisplay } from '../chat/display.js';
 import { queueIncrementalChatSave } from '../chat/persistence.js';
-import { clearMessageDisplayText, commitCurrentMessageText, getMessageDiffBranchKey, syncCurrentSwipeExtra } from '../chat/messageBranch.js';
+import { commitCurrentMessageText, getMessageDiffBranchKey } from '../chat/messageBranch.js';
 import { applyScopedCompiledReplacements } from '../rules/engine.js';
 import { refreshDiffViewer } from '../diff/state.js';
 import { maintainDiffRetention } from '../diff/retention.js';
@@ -80,16 +80,13 @@ function commitRewriteText(taskLike, prepared, mode) {
             atomicSwap?.release();
             return { committed: false, reason: textCommit.reason };
         }
-        clearMessageDisplayText(msg);
-        syncCurrentSwipeExtra(msg);
-
         const metadataChanged = mode === 'ai'
             ? writeMessageDiffAiStage(msg, branchKey, originalText, aiText, programText, prepared.aiUnchanged)
             : writeMessageDiffProgram(msg, branchKey, originalText, programText);
         const retentionChanged = maintainDiffRetention({ queueSave: false });
         refreshDiffViewer(index);
 
-        if (textChanged || metadataChanged || retentionChanged) queueIncrementalChatSave();
+        if (textCommit.changed || metadataChanged || retentionChanged) queueIncrementalChatSave();
         if (textChanged) {
             refreshMessageDisplay(index, { atomic: true, atomicSwap, emitRenderedEvent: 'auto' });
         } else {

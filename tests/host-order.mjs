@@ -67,6 +67,8 @@ for (const mode of ['Program', 'fallback', 'AI']) {
     test(`${mode} automatically saves once after the host fills the Swipe slot`, async (t) => {
         t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
         const { msg, session, settings, snapshots } = delayedSwipe(t);
+        msg.extra = { display_text: 'stale', keep: 1 };
+        msg.swipe_info = [{ extra: { display_text: 'prior' } }];
         if (mode === 'Program') {
             performIncrementalCleanse(0);
         } else {
@@ -86,6 +88,8 @@ for (const mode of ['Program', 'fallback', 'AI']) {
         t.mock.timers.tick(100);
         const expected = mode === 'AI' ? '改写完成。' : cleaned;
         assert.equal(msg.mes, expected);
+        assert.deepEqual(msg.extra, { keep: 1 });
+        assert.deepEqual(msg.swipe_info, [{ extra: { display_text: 'prior' } }]);
         assert.equal(Object.hasOwn(msg.swipes, 1), false);
         assert.deepEqual(snapshots, []);
         msg.swipes[1] = mode === 'AI' ? { mes: msg.mes } : msg.mes;

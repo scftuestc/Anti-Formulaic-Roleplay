@@ -45,6 +45,21 @@ test('message branch helpers keep string and object swipe behavior', () => {
     assert.equal(objectSwipe.swipes[0].mes, 'new');
 });
 
+test('only repairing a stale swipe preserves the current display and synchronizes its mirror', () => {
+    const message = {
+        mes: 'current', extra: { display_text: 'translated' },
+        swipe_id: 0, swipes: [{ mes: 'old', extra: { display_text: 'old', keep: 1 } }],
+        swipe_info: [{ extra: { display_text: 'old', keep: 2 } }],
+    };
+    const before = structuredClone(message);
+    assert.equal(commitCurrentMessageText(message, 'new', 'swipe:1').ok, false);
+    assert.deepEqual(message, before);
+    assert.equal(commitCurrentMessageText(message, 'current', 'swipe:0').changed, true);
+    assert.deepEqual(message.extra, { display_text: 'translated' });
+    assert.deepEqual(message.swipes[0], { mes: 'current', extra: { keep: 1 } });
+    assert.deepEqual(message.swipe_info[0].extra, { display_text: 'translated', keep: 2 });
+});
+
 test('swipe extra sync mirrors only display_text and preserves branch fields', () => {
     const message = {
         mes: 'body',

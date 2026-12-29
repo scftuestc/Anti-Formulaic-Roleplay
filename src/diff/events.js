@@ -8,7 +8,7 @@ import { getCurrentDiffIndex, refreshDiffViewer, getDiffMessageByIndex } from '.
 import { injectDiffButtons } from './view.js';
 import { maintainDiffRetention, previewDiffRetention } from './retention.js';
 import { showRiskConfirmModal } from '../ui/notifications.js';
-import { clearMessageDisplayText, commitCurrentMessageText, getMessageDiffBranchKey, syncCurrentSwipeExtra } from '../chat/messageBranch.js';
+import { commitCurrentMessageText, getMessageDiffBranchKey } from '../chat/messageBranch.js';
 import { getMessageDiffMeta, isMessageDiffReverted, setMessageDiffReverted } from './messageMeta.js';
 import { requestManualAiRewriteForMessage } from '../aiRewrite/index.js';
 import { bindDiffViewer } from './viewer.js';
@@ -134,8 +134,6 @@ export function bindDiffEvents() {
             if (!commitResult.ok) {
                 return;
             }
-            clearMessageDisplayText(msg);
-            syncCurrentSwipeExtra(msg);
             setMessageDiffReverted(msg, true, branchKey);
         }
 

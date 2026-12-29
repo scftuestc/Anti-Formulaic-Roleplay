@@ -1,6 +1,6 @@
 import { extensionName } from '../settings/defaults.js';
 import { getAppContext } from '../host/appContext.js';
-import { buildPresetEntry, getCurrentPresetAiRewriteSettings } from './model.js';
+import { buildPresetEntry, getCurrentPresetAiRewriteSettings, snapshotPresetDraft } from './model.js';
 import { hasActivePresetUnsavedChanges, hasTemporaryDraft } from './application.js';
 import { syncPresetSaveStateUi } from './view.js';
 import { showRiskConfirmModal, showToast } from '../ui/notifications.js';
@@ -23,10 +23,8 @@ export function makeUniquePresetName(baseName) {
 
 // Recheck drafts, saved contents and the destination after any asynchronous prompt.
 export function guardDraft(settings, target = '') {
-    const snapshot = () => JSON.stringify([settings.activePreset, settings.rules, settings.aiRewrite?.promptTemplate,
-        settings.presets[settings.activePreset], settings.presets[target]]);
-    const before = snapshot();
-    return () => getAppContext().extension_settings[extensionName] === settings && before === snapshot();
+    const before = snapshotPresetDraft(settings, target);
+    return () => getAppContext().extension_settings[extensionName] === settings && before === snapshotPresetDraft(settings, target);
 }
 
 export function needsProtection(settings) {

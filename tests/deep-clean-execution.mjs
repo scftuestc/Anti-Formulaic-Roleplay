@@ -669,7 +669,9 @@ for (const failure of ['missing connection', 'rejection', 'timeout', 'stop']) {
             await settle();
             if (failure === 'stop') deepCleanRuntimeState.deepCleanAiController.abort('deep-clean-stopped');
             else t.mock.timers.tick(1000);
+            const finished = await Promise.race([pending.then(() => true), settle().then(() => false)]);
             reply.resolve('{"item-0-hit-1":"late","item-1-hit-1":"late"}');
+            assert.equal(finished, true, 'must finish before a late helper response');
         }
         const result = await pending;
         const stopped = failure === 'stop';

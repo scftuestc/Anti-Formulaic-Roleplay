@@ -279,6 +279,26 @@ test('incremental saves report unconfirmed when integrity does not change', asyn
     assert.equal(event.integrityChanged, false);
 });
 
+test('neither incremental save attempt logs the host exception or its payload', async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    t.after(installGlobals({ alert: t.mock.fn() }));
+    const output = [];
+    for (const level of ['warn', 'error']) t.mock.method(console, level, (...args) => output.push(args));
+    const marker = 'private-fixture-marker';
+    const { settings } = installFakeHost({
+        saveChat: async () => { throw Object.assign(new Error(marker), { response: { body: marker } }); },
+    });
+    settings.logLevel = 2;
+    queueIncrementalChatSave();
+    await flushIncrementalChatSave();
+    t.mock.timers.tick(1);
+    assert.equal(saveEvents()[0].outcome, 'failed');
+    assert.ok(output.some(([message]) => message.includes('增量存盘失败，重试一次')));
+    assert.ok(output.some(([message]) => message.endsWith('增量存盘失败')));
+    assert.equal(output.flat().some(arg => arg instanceof Error || String(arg).includes(marker)), false);
+    assert.equal(JSON.stringify(output).includes(marker), false);
+});
+
 for (const [name, fail] of [
     ['incremental saves report failed after a false result is retried once', () => false],
     ['incremental saves report failed when both save attempts reject', async () => { throw new Error('fixture save failure'); }],

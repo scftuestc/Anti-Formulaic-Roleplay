@@ -54,7 +54,7 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 | [boundary-writeback.mjs](../tests/boundary-writeback.mjs) | 回抄边界纠正请求仅含越界目标，失败后只写回安全部分并更新 Diff |
 | [rewrite-targets.mjs](../tests/rewrite-targets.mjs) | 多 XML 内容段的改写目标不跨段、目标缓存结果与原文范围一致 |
 | [finalization.mjs](../tests/finalization.mjs) | 流式 XML 外层保护与未闭合标签、变量块偏移、边界纠正和终稿保护复核、终稿归属与延迟回退、编辑和过期保护、调度后切换 Swipe、已发出的手动任务隔离、目标消失时单次提交、删除 Swipe 后的取消与 Diff 重排、裁剪后的分支保护与旧版整条消息保护、主动重新改写使用当前正文 |
-| [finalization-requests.mjs](../tests/finalization-requests.mjs) | 调度前与在途取消、编辑后禁止回退、分组重试、格式错误回退及原样响应日志 |
+| [finalization-requests.mjs](../tests/finalization-requests.mjs) | 调度前与在途取消、助手超时回退和迟到结果隔离、编辑后禁止回退、分组重试、格式错误回退及原样响应日志 |
 | [finalization-progress.mjs](../tests/finalization-progress.mjs) | 多规则及重叠目标计数、关闭与终止分离、旧通知失效、Luker 最小化与重试、传统 toastr 布局 |
 | [streaming-final-text.mjs](../tests/streaming-final-text.mjs) | 同帧合并与过期帧、延迟刷新 Diff 按钮时合并重复请求、分段标签与正则锚点、捕获组和跨保护区匹配、XML 提前调度、AI 预览不落终稿、关闭自动改写、Luker 续写仅保存一次 |
 | [manual-rebase.mjs](../tests/manual-rebase.mjs) | 手动改写、编辑后 rebase、取消/过期、空正文、三种 Swipe 形态 |
@@ -69,7 +69,7 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 | [request-compatible.mjs](../tests/request-compatible.mjs) | GLM、Grok、豆包、OpenRouter、SiliconFlow、百炼、MiniMax 与 Kimi 的站点、模型、密钥隔离和请求参数 |
 | [host-fixtures.mjs](../tests/host-fixtures.mjs) | 宿主与事件源逆序恢复、清理临时字段、失败后还原 getter、取消原因 |
 | [streaming.mjs](../tests/streaming.mjs) | SSE 分片与编码、无响应类型时的 JSON 回退与取消、兼容接口异常结束信号、推理隔离、用量和安全错误、CSRF、超时与 429 跨批等待 |
-| [ai-transport.mjs](../tests/ai-transport.mjs) | 四种环境的单次路由与助手读取、模型发现及多站点鉴权、Vertex 分流、助手预检、按 ID 取消与主聊天隔离 |
+| [ai-transport.mjs](../tests/ai-transport.mjs) | 四种环境的单次路由与助手读取、模型发现及多站点鉴权、Vertex 分流、助手预检、按 ID 取消、同毫秒重试、迟到失败与主聊天隔离 |
 | [sillytavern-lifecycle.mjs](../tests/sillytavern-lifecycle.mjs) | 后台停止事件保留主流式状态，其他或无 ID 的停止事件沿用原行为 |
 | [privacy.mjs](../tests/privacy.mjs) | 异常、日志、DOM 与通信快照中的正文和凭据脱敏，全局日志清空及 HTTP 状态保留 |
 | [luker-host.mjs](../tests/luker-host.mjs) | Luker 识别、静默传输分流、通信快照脱敏、当前聊天 integrity 更新和已移除适配检查 |
@@ -86,10 +86,10 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 
 | 文件 | 覆盖重点 |
 |---|---|
-| [persistence.mjs](../tests/persistence.mjs) | 保存入口与备用路径、队列合并与 flush、同名聊天与重开隔离、失败重试、延迟 Swipe 和 integrity |
-| [incremental-save-count.mjs](../tests/incremental-save-count.mjs) | 程序替换或 AI 回退与裁剪合并后，核对宿主保存一次及快照内容，未统计入队次数 |
-| [host-order.mjs](../tests/host-order.mjs) | 流式与非流式 Swipe 填槽顺序、自动保存与合并、切换、`pagehide` 和 `beforeunload`、超时与重试 |
-| [message-branch.mjs](../tests/message-branch.mjs) | 无效消息拒写、字符串与对象 Swipe、仅镜像 `display_text` 并保留其他字段 |
+| [persistence.mjs](../tests/persistence.mjs) | 保存入口与备用路径、队列合并与 flush、同名聊天与重开隔离、失败重试与控制台脱敏、延迟 Swipe 和 integrity |
+| [incremental-save-count.mjs](../tests/incremental-save-count.mjs) | Diff 迁移、程序替换或 AI 回退分别与裁剪合并，核对一次模拟保存及快照中的正文、缓存和明细。未统计入队次数 |
+| [host-order.mjs](../tests/host-order.mjs) | 流式与非流式 Swipe 填槽顺序、空槽期间的显示缓存、自动保存与合并、切换、`pagehide` 和 `beforeunload`、超时与重试 |
+| [message-branch.mjs](../tests/message-branch.mjs) | 无效消息拒写、字符串与对象 Swipe、仅修正 Swipe 时镜像 `display_text` 并保留其他字段 |
 
 ### 深度清理
 
@@ -98,7 +98,7 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 | [deep-clean-inventory.mjs](../tests/deep-clean-inventory.mjs) | 角色与聊天去重、实时补录、人设读取、单项勾选只读取对应目录键、拒绝过期行、缺键拒绝冻结、目录并发和乱序、失败或取消时中止同批请求 |
 | [deep-clean-selection.mjs](../tests/deep-clean-selection.mjs) | 选择与保护、冻结前预检、过期任务隔离、仅程序范围、命中项去重与完整原文长度、空回退计数且不抽取随机候选、缺标签计数与返回后重读。模拟 Luker 世界书从扫描、审核编辑和保留原文到条件写入、重读与汇总 |
 | [deep-clean-planning.mjs](../tests/deep-clean-planning.mjs) | 审核与直接应用分批、V1 同归属不跨批、四档请求规模、跨供应商默认稳定、旧连接兼容、示例 ID、提示词与输出预算、自定义上限字段切换与省略、超长回退 |
-| [deep-clean-execution.mjs](../tests/deep-clean-execution.mjs) | 程序替换后合并重叠目标、过滤已删除命中、拒绝失效区间。空候选命中后同批成功、失败和超限的实际结果。冻结参数、响应分类与通信记录、部分恢复与跨批预算、截断二分、拒答和仅推理不重试、401/403 拦截、429 退避、超时、停止立即释放等待和校验前取消、稀疏审核 |
+| [deep-clean-execution.mjs](../tests/deep-clean-execution.mjs) | 程序替换后合并重叠目标、过滤已删除命中、拒绝失效区间。空候选命中后同批成功、失败和超限的实际结果。冻结参数、响应分类与通信记录、部分恢复与跨批预算、截断二分、拒答和仅推理不重试、401/403 拦截、429 退避、超时与停止立即结束等待、校验前取消、稀疏审核 |
 | [deep-clean-summary.mjs](../tests/deep-clean-summary.mjs) | 空目录与取消、审核替换、EJS、跨批去重、资源位置与首批保存前停止、AI 改动与写入分计、恢复次数、旧诊断兼容及隐私 |
 | [deep-clean-view.mjs](../tests/deep-clean-view.mjs) | 运行设置始终展开、批次摘要随布局折叠、单项移动保序与焦点、滚动位置、输入法与连续搜索、按最新搜索词批选只刷新一次且不影响其他资源、按角色显示名和文件名查找聊天分支、人设保护、请求规模与消息范围提示、五处问号交互、扫描取消与阶段隔离、缺标签提醒与返回焦点、切换规则集与冻结 |
 | [deep-clean-review-view.mjs](../tests/deep-clean-review-view.mjs) | 四个视图、差异图例、整项重选和手改保护、按批查看计数、未查看确认与过期操作、比较任务取消、切换与应用前刷新、锁定、停止时的待写入状态和已有回执 |
@@ -139,7 +139,7 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 | [composer-button.mjs](../tests/composer-button.mjs) | 双宿主原生按钮、表单延迟挂载与外层容器重建、重复节点与卸载、最近助手消息选择、助手延迟就绪后的手动改写与单次保存、挂载失败保护、旧脚本清理后刷新与切换开关 |
 | [legacy-maintenance.mjs](../tests/legacy-maintenance.mjs) | 确认与取消、历史模板与停用副本、嵌套文件夹、同 ID 修改保护、并发编辑、写后重读、部分失败与无法核实、设置页绑定 |
 | [diff-button-live.mjs](../tests/diff-button-live.mjs) | 输入法、光标与 DOM 重建，空占位和多 Swipe 入口、布局后定位、多层独立行归属与清理、手机时钟避让、生成收尾、键盘访问、只读渲染与编辑失效 |
-| [presets.mjs](../tests/presets.mjs) | 规则集与 API 参数隔离、旧参数移除与提示词继承、Gemini 温度迁移、自动绑定时具名保存与临时草稿保护、确认失效 |
+| [presets.mjs](../tests/presets.mjs) | 规则集与 API 参数隔离、旧参数移除与提示词继承、Gemini 温度迁移、自动绑定时具名保存与临时草稿保护、确认期间同名来源或目标被修改时跳过切换 |
 | [preset-save-state.mjs](../tests/preset-save-state.mjs) | 导出保留当前规则与提示词，排除嵌套 API 字段、旧版自定义请求头与代理凭据且不改原设置。手动切换、另存与放弃、计数与草稿、匹配来源与跳过切换、改绑和更换默认时复核目标、独立解绑和回退、恢复推荐时分开备份 |
 | [builtin-preset.mjs](../tests/builtin-preset.mjs) | 内置数据与摘要、随包导入、原厂升级和自定义保护、新装补建与禁删改名。例句匹配、语境与 XML 保护、可选规则幂等。匹配不代表模型改写准确率 |
 | [settings-cleanup.mjs](../tests/settings-cleanup.mjs) | 已移除的中文变体设置字段和 OpenCC 词典本地缓存的清理 |
@@ -204,8 +204,8 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 | 非流式 AI | 终稿事件上调度符合条件的 AI 任务，核对成功写回、失败回退 Program 和用户编辑后放弃旧结果。新 Swipe 槽未物化时延迟保存 |
 | 聊天输入框 | 中文组词、选字与取消期间不替换，变长或缩短后核对光标、选区和发送正文。跳过用户时保留输入。手动改写跳过末尾系统提示，无助手消息不发请求 |
 | 用户编辑 | 自动任务 stale；手动改写保留编辑尾部 |
-| Swipe | 切换并删除中间分支，确认后续记录和撤回标记只前移一次。新建非流式分支，延长渲染监听时间，分别核对程序替换、AI 成功与回退的保存快照和重载后的分支正文 |
-| 聊天保存 | 保存或延迟 Swipe 期间切换到同名聊天、重开原聊天、关闭页面、失败重试、integrity 未变化或缺失 |
+| Swipe | 切换并删除中间分支，确认后续记录和撤回标记只前移一次。新建非流式分支，延长渲染监听时间，分别核对程序替换、AI 成功与回退的保存快照和重载后的分支正文。设置 `display_text` 后检查改写显示新正文，未改正文时保留显示，其他分支和扩展字段保持原样 |
+| 聊天保存 | 保存或延迟 Swipe 期间切换到同名聊天、重开原聊天、关闭页面、失败重试、integrity 未变化或缺失。让旧明细迁移与裁剪同时发生，检查一次保存包含两项变化。模拟宿主异常时检查扩展日志是否泄露正文 |
 | Difference | 直选逐句、片段、全文。重复打开同一分支或选择当前模式不重算，快速切换不显示旧结果。编辑、AI 写回、换分支或删除 Swipe 后不复用错误结果。核对相关规则与 `aiUnchanged`，手改不查规则。撤回后缩小窗口仍受保护，重新改写使用当前正文 |
 | 改写明细入口与布局 | 重建工具栏、聊天区、人设抽屉和 Theater 后控件不重不漏。最新空回复或占位不挤掉前轮入口，Swipe 显隐不遮挡计数，生成结束或停止后重投。桌面和手机切换自动、明、暗主题，160% 字号下检查操作区、来源区和正文 |
 | 改写明细保留数量（P-25） | 在测试聊天中准备三条完整助手回复，仅最新层显示 Swipe。打开尾部按钮，把保留数量从 1 调到 3，确认前两层工具栏、卡片和正文保持原宽，三个入口各自打开对应楼层。切换 Swipe 显隐，检查按钮不重复、不遮挡。调回 1 后前两层无残留按钮或空行 |
@@ -251,7 +251,7 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 | 插件快捷键 | 两宿主聊天框保留草稿，在插件内按 Ctrl/Alt+Enter 和方向键，核对无发送、续写、重生成或 Swipe。验证组合输入、普通 Enter、提示词 Ctrl/Cmd+S、楼层数滑块 Esc、导览及嵌套弹窗逐层关闭、未保存提示和关闭后的聊天快捷键 |
 | Luker 移动端返回 | 在安卓和鸿蒙客户端排除全屏和网页后退的优先处理后，依次退出导览、确认框、工作区和主窗口。核对聊天未关闭、深度清理任务未被终止、未保存提示有效，随后返回由宿主处理 |
 | 推荐配置 | 用 v3.11.0 原厂、改过开关或提示词、有草稿、缺提示词的默认规则集分别启动。仅原厂旧版通过核验后自动替换。无 Web Crypto 时保留旧版，新版内容可补版本号。核对手动恢复、取消、备份及确认期间改动失效，重启后核对绑定与 API 参数 |
-| 规则集自动切换 | 规则配置页导入、新建、重命名、导出、禁删内置。检查提示词编辑、全屏还原、未保存提示及 AI 计数。按角色、酒馆对话补全预设、全局默认依次核对当前使用和回退。测试更换绑定、跨类解绑和更换默认的确认与取消，检查受影响数量与实际对象。展开列表不改绑定，无角色仍可查看已有绑定，长名换行。临时预览可取消或放弃，换同目标角色应使旧确认失效 |
+| 规则集自动切换 | 规则配置页导入、新建、重命名、导出、禁删内置。检查提示词编辑、全屏还原、未保存提示及 AI 计数。按角色、酒馆对话补全预设、全局默认依次核对当前使用和回退。测试更换绑定、跨类解绑和更换默认的确认与取消，检查受影响数量与实际对象。展开列表不改绑定，无角色仍可查看已有绑定，长名换行。临时预览可取消或放弃，切到同目标角色或修改当前、目标规则集的同名存档后，旧确认应失效 |
 | 规则集保护 | 修改组开关和提示词后分别取消、保存或放弃切换。核对临时规则、另存副本、恢复已存版本与推荐配置的区别。导入时核对数量、风险与三种去向，导出检查未更新修改、提示词及 API 和范围排除。切换后提交旧编辑窗口应被拦截 |
 | 编辑与关闭 | 编辑候选 B，删除前一项 A，再点 B 并更新，核对 C 未变。未确认输入时尝试换语法、点其他候选。原样应用高风险组应保留开关。改动具名规则集后反复用关闭按钮、Esc 和 Luker 返回，检查确认框初始焦点、取消保留草稿、保存及放弃后重开结果 |
 | 规则命中 | 切换自动、手动、关闭、空密钥及不同正文范围，点「检查规则命中」。核对 Swipe 保留原文与手动编辑后的取文，缺失正文标签仍显示程序命中。构造跨组重叠和不同位置命中，核对合并统计和编号。展开后定位原规则，不显示正文、密钥或提示词 |
@@ -296,7 +296,7 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 | 场景 | 要点 |
 |---|---|
 | Luker | 有无酒馆助手都不读取助手全局。检查原生按钮、输入区局部和整体重建、快捷回复共存、模型列表与复制。设置页确认旧脚本维护后应提示不可用，不改脚本库 |
-| SillyTavern | 新装时在有无助手、助手延迟就绪及同 ID 用户脚本存在时切换按钮并刷新，脚本库应保持原样。检查输入框重建后仅一个内置按钮，与快捷回复共存，单击只发起一次手动改写。分别在有无规则路由时检查生成和模型列表，路径见[硬边界](architecture.md#硬边界)第 6 条 |
+| SillyTavern | 新装时在有无助手、助手延迟就绪及同 ID 用户脚本存在时切换按钮并刷新，脚本库应保持原样。检查输入框重建后仅一个内置按钮，与快捷回复共存，单击只发起一次手动改写。分别在有无规则路由时检查生成和模型列表，无路由时检查助手生成及停止迟迟不返回的情况，日常改写和深度清理均应按时结束等待，迟到响应不覆盖结果。路径见[硬边界](architecture.md#硬边界)第 6 条 |
 | SillyTavern 旧脚本维护 | 取消时不调用清理。开关不改脚本库。保持快捷键开启并确认清理，刷新、反复开关后脚本不应复原，内置按钮可用。分别验证已停用的脚本和按钮、文件夹内重复项可清理，同 ID 用户修改和其他脚本保留。再次清理应无写入。检查接口缺失、仍有残留和重读失败时的提示 |
 | 主面板导览 | 首次完整走完返回规则配置，显式跳转可前往 AI 配置。重看完整或任一页面时，核对步骤计数、上一页、退出返回原页。检查四种开关组合提示。双宿主 320–600px、160% 字号和横竖屏下检查导航、焦点、滚动与高亮，正常、首次和错误层 Esc 或 Luker 返回只关闭导览。已读用户升级不重弹 |
 | 深度清理导览 | 选择资源页分别以直接应用、审核后应用、程序 + AI 重看。仅 AI 模式讲请求规模和正文范围。核对扫描与保存示例，切换审核示例四个视图。退出后资源选择和模式不变，不请求模型、不扫描、不写入，两个导览的首次状态互不影响 |

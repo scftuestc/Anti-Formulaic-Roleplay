@@ -59,6 +59,14 @@ export function hasPresetContentChanges(currentRules, savedPresetEntry, currentA
         || hasPresetAiRewriteChanges(currentAiRewrite, savedPresetEntry);
 }
 
+// Only the draft and the two saved entries participate in a confirmed switch.
+export function snapshotPresetDraft(settings, target = '') {
+    return JSON.stringify([
+        settings.activePreset, settings.rules, settings.aiRewrite?.promptTemplate,
+        settings.presets[settings.activePreset], settings.presets[target],
+    ]);
+}
+
 export function buildPresetEntry(rules = [], aiRewriteSettings = null) {
     const entry = {
         rules: deepClone(Array.isArray(rules) ? rules : []),

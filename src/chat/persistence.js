@@ -35,25 +35,22 @@ function currentSaveIdentity() {
     return `${chatEpoch}:${getCurrentChatIdentity()}`;
 }
 
-function notifyChatSaveFailure(error) {
+function notifyChatSaveFailure() {
     if (chatSaveFailureNotified) return;
     chatSaveFailureNotified = true;
-    logger.error(`增量存盘失败`, error);
+    logger.error('增量存盘失败');
     try {
         setTimeout(() => {
             alert('AI八股智能替换：聊天保存失败。请先不要继续大量编辑，建议检查 SillyTavern 控制台与聊天文件权限后再重试。');
         }, 0);
-    } catch (notifyError) {
-        logger.warn('聊天保存失败提示弹出失败', notifyError);
+    } catch {
+        logger.warn('聊天保存失败提示弹出失败');
     }
 }
 
 function recordDiscardedChatSave(identity, source) {
     const currentIdentity = currentSaveIdentity();
-    logger.warn('增量存盘跳过：聊天已切换', {
-        queuedIdentity: identity,
-        currentIdentity,
-    });
+    logger.warn('增量存盘跳过：聊天已切换');
     recordAiRewriteDebug('incremental-save', {
         outcome: 'discarded-chat-switch',
         queuedIdentity: identity,
@@ -74,13 +71,13 @@ async function performChatSave(identity, firstAttempt) {
         const saveChat = getPreferredSaveChatFunction();
         try {
             if (saveChat && await saveChat() === false) throw new Error('Chat save was not confirmed');
-        } catch (error) {
+        } catch {
             if (identity !== currentSaveIdentity()) {
                 recordDiscardedChatSave(identity, 'failed-after-switch');
                 return;
             }
             if (attempt === 0) {
-                logger.warn('增量存盘失败，重试一次', error);
+                logger.warn('增量存盘失败，重试一次');
                 if (deferForPendingSwipe(identity, 1)) return;
                 continue;
             }
@@ -89,7 +86,7 @@ async function performChatSave(identity, firstAttempt) {
                 integrityChanged: false,
                 hasPending: pendingChatSaves.size > 0,
             }, 'warn');
-            notifyChatSaveFailure(error);
+            notifyChatSaveFailure();
             return;
         }
 
@@ -134,7 +131,7 @@ function startChatSave(identity, firstAttempt = 0) {
         }
     })();
     activeChatSavePromises.add(savePromise);
-    savePromise.catch((error) => logger.warn('增量存盘任务异常结束', error));
+    savePromise.catch(() => logger.warn('增量存盘任务异常结束'));
     return savePromise;
 }
 
