@@ -56,7 +56,7 @@ test('scan progress patches fixed fields and rebuilds for a new stage', t => {
         ...item,
         get originalText() { sourceReads++; return item.originalText; },
     }));
-    deepCleanRuntimeState.deepCleanSelection = { run };
+    deepCleanRuntimeState.activeRun = { run };
     renderDeepCleanScanProgress({ stage: 'analyze', current: 0, total: 2 });
     assert.match(content.html, /aria-label="深度清理扫描进度"/u);
     syncSummary();
@@ -79,7 +79,7 @@ test('the scan checkpoint clears progress and reflects the frozen apply policy',
     for (const direct of [false, true]) {
         const run = progressRun();
         if (direct) run.input = { processingMode: 'program', programApplyPolicy: 'direct' };
-        deepCleanRuntimeState.deepCleanSelection = { run };
+        deepCleanRuntimeState.activeRun = { run };
         renderDeepCleanScanProgress({ stage: 'summarize' });
         assert.ok(content.getAttribute('data-deep-clean-progress-key'));
         renderDeepCleanScanResult({ scannedItemCount: 2, affectedItemCount: 1, programHitCount: 1, affectedByType: { Character: 1 } });
@@ -93,7 +93,7 @@ test('the scan checkpoint clears progress and reflects the frozen apply policy',
 test('the review and next batch share escaped resource labels and the workspace actions', t => {
     const { content, nodes } = installProgressFixture(t);
     const run = progressRun();
-    deepCleanRuntimeState.deepCleanSelection = { run };
+    deepCleanRuntimeState.activeRun = { run };
     const next = { stage: 'prepared', itemIndexes: [1] };
     renderDeepCleanReview({ reviewItemIndexes: [] }, next);
     assert.match(content.html, /aria-label="深度清理审核"/u);
@@ -135,7 +135,7 @@ test('batch details group adjacent messages, preserve order and escape labels', 
         kind: 'assistant-swipe',
         locator: { characterKey: 'a', chatId: i === 9 ? 'other' : '<branch>', messageIndex: i, swipeIndex: 0 },
     }));
-    deepCleanRuntimeState.deepCleanSelection = { run };
+    deepCleanRuntimeState.activeRun = { run };
     renderDeepCleanBatchProgress({ stage: 'ai-processing', completed: 1, planned: 4,
         itemIndexes: run.contentItems.map((_, i) => i), itemCount: 11, sourceCharacterCount: 4520 });
     assert.match(content.html, /处理进度[\s\S]*25%[\s\S]*已完成 1 \/ 4 组 AI 请求/u);
@@ -149,7 +149,7 @@ test('direct batches distinguish success, partial failure and total failure in t
     const { content } = installProgressFixture(t);
     const run = progressRun();
     run.input = { processingMode: 'program', programApplyPolicy: 'direct' };
-    deepCleanRuntimeState.deepCleanSelection = { run };
+    deepCleanRuntimeState.activeRun = { run };
     for (const [stage, expected] of [
         ['batch-applied', '批次已应用'],
         ['batch-partial', '批次部分失败'],
@@ -169,7 +169,7 @@ function renderInitialBatch(t, progress = {
 }) {
     const { content, nodes, syncSummary } = installProgressFixture(t);
     const run = progressRun();
-    deepCleanRuntimeState.deepCleanSelection = { run };
+    deepCleanRuntimeState.activeRun = { run };
     renderDeepCleanBatchProgress(progress);
     syncSummary();
     return { run, content, nodes, progress, initialHtml: content.html };
@@ -195,7 +195,7 @@ test('batch progress reuses AI stage nodes and rejects a different batch', t => 
 
 test('apply updates real unit counts and unchanged lookahead skips DOM writes', t => {
     const { content, nodes, syncSummary } = installProgressFixture(t);
-    deepCleanRuntimeState.deepCleanSelection = {
+    deepCleanRuntimeState.activeRun = {
         run: progressRun(),
         currentReviewSession: { processedRun: { ...progressRun(), reviewBatch: { itemIndexes: [0, 1], sourceCharacterCount: 11 } } },
     };
@@ -218,7 +218,7 @@ test('apply updates real unit counts and unchanged lookahead skips DOM writes', 
 
 test('a replacement run cannot patch the previous run progress view', t => {
     const { content, progress, initialHtml } = renderInitialBatch(t);
-    deepCleanRuntimeState.deepCleanSelection = { run: progressRun() };
+    deepCleanRuntimeState.activeRun = { run: progressRun() };
     renderDeepCleanBatchProgress({ ...progress, completed: 1 });
     assert.notEqual(content.html, initialHtml);
     assert.match(content.html, /50%[\s\S]*已完成 1 \/ 2 组 AI 请求/u);
@@ -252,7 +252,7 @@ test('unchanged lookahead skips both identity projection and DOM writes', t => {
         ...item,
         get kind() { identityReads++; return item.kind; },
     }));
-    deepCleanRuntimeState.deepCleanSelection = { run };
+    deepCleanRuntimeState.activeRun = { run };
     const progress = { stage: 'program-processing', itemIndexes: [0, 1], sourceCharacterCount: 11 };
     renderDeepCleanLookaheadProgress(progress);
     const readsAfterRender = identityReads;

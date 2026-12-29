@@ -4,7 +4,7 @@ import { getCurrentChatIdentity } from '../host/context.js';
 import { generationLifecycle } from '../host/generationLifecycle.js';
 import { getMessageDiffBranchKey } from '../chat/messageBranch.js';
 import { isMessageDiffReverted } from '../diff/messageMeta.js';
-import { isAssistantMessage } from '../diff/tracking.js';
+import { isTrackableDiffMessage } from '../diff/tracking.js';
 import { compileProcessors } from '../rules/engine.js';
 import { recordAiRewriteDebug } from './debug.js';
 import { buildAiRequestParameters, getAiRewriteTransport, getTavernHelperGenerationApi } from './generation.js';
@@ -125,7 +125,7 @@ export function getTaskFreshnessIssue(task) {
         if (validation.session.messageId !== task.index) return 'generation-message-changed';
     }
     if (msg !== task.messageRef) return 'message-ref-changed';
-    if (!isAssistantMessage(msg)) return 'not-assistant-message';
+    if (!isTrackableDiffMessage(msg)) return 'not-assistant-message';
     if (isMessageDiffReverted(msg)) return 'message-reverted';
     if (getMessageDiffBranchKey(msg) !== task.branchKey) return 'branch-changed';
     if (typeof msg.mes !== 'string') return 'message-text-missing';

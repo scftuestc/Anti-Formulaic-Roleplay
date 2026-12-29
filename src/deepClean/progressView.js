@@ -101,10 +101,10 @@ function renderProgress({ key, label, title, mode, stages, active, progress, det
 }
 
 export function renderDeepCleanScanProgress(progress = {}) {
-    const selection = deepCleanRuntimeState.deepCleanSelection;
+    const { activeRun, initialSelection } = deepCleanRuntimeState;
     const measured = deepCleanMeasuredProgress(progress);
     renderProgress({
-        key: `scan:${deepCleanPresentationId(selection)}:${progress.stage || 'prepare'}`,
+        key: `scan:${deepCleanPresentationId(activeRun ?? initialSelection)}:${progress.stage || 'prepare'}`,
         label: '深度清理扫描进度', title: '扫描进度', mode: '只读扫描',
         stages: Object.values(deepCleanScanStageLabels),
         active: Math.max(Object.keys(deepCleanScanStageLabels).indexOf(progress.stage), 0),
@@ -112,7 +112,7 @@ export function renderDeepCleanScanProgress(progress = {}) {
         note: '扫描不会写入数据。完成后请核对扫描结果。',
         summary: {
             title: '扫描摘要',
-            ...deepCleanScanSummary(selection?.run?.contentItems || []),
+            ...deepCleanScanSummary(activeRun?.run?.contentItems || []),
             emptyText: progress.stage === 'read' ? '正在读取内容项。' : '建立批次后显示具体内容。',
         },
     });
@@ -175,7 +175,7 @@ function batchContents(items, indexes, limit) {
 }
 
 function deepCleanBatchSummaryBodyHtml({ title, itemIndexes = [], itemCount, sourceCharacterCount, status, emptyText, ready, limit = 6 }) {
-    const rows = batchContents(deepCleanRuntimeState.deepCleanSelection?.run?.contentItems || [], itemIndexes, limit);
+    const rows = batchContents(deepCleanRuntimeState.activeRun?.run?.contentItems || [], itemIndexes, limit);
     const count = Number(itemCount) || itemIndexes.length;
     const size = Number(sourceCharacterCount || 0).toLocaleString('zh-CN');
     const open = deepCleanWideLayout();
@@ -207,8 +207,8 @@ export function deepCleanLookaheadHtml(progress = null) {
 }
 
 export function renderDeepCleanBatchProgress(progress = {}) {
-    const selection = deepCleanRuntimeState.deepCleanSelection;
-    const input = selection?.run?.input;
+    const { activeRun } = deepCleanRuntimeState;
+    const input = activeRun?.run?.input;
     const ai = input?.processingMode === 'program-ai';
     const direct = input?.processingMode === 'program' && input.programApplyPolicy === 'direct';
     const result = ['batch-partial', 'batch-failed'].includes(progress.stage) ? progress.stage : 'batch-applied';
@@ -222,7 +222,7 @@ export function renderDeepCleanBatchProgress(progress = {}) {
     if (progress.rateLimitWaitMs > 0) detail = [deepCleanBatchStageText(progress), detail].filter(Boolean).join(' · ');
     if (direct) detail = [detail, `已完成 ${Number(progress.completedBatchCount) || 0} 批`].filter(Boolean).join(' · ');
     renderProgress({
-        key: `batch:${deepCleanPresentationId(selection)}:${direct}:${ai}:${progress.stage}`,
+        key: `batch:${deepCleanPresentationId(activeRun)}:${direct}:${ai}:${progress.stage}`,
         label: direct ? '深度清理直接应用批次处理进度' : '深度清理审核批次处理进度',
         title: '处理进度', mode: direct ? '正在处理并直接应用' : (ai ? '程序 + AI' : '仅程序'),
         stages, active: Math.max(0, order.indexOf(progress.stage)), progress: measured, detail,
@@ -257,7 +257,7 @@ export function renderDeepCleanApplyProgress(progress = {}) {
     const detail = progress.resourceKey
         ? `${deepCleanApplyResourceTypeLabel(progress.resourceType)} · ${progress.resourceKey} · ${deepCleanApplyStatusLabel(progress.status)}`
         : '正在准备保存';
-    const session = deepCleanRuntimeState.deepCleanSelection?.currentReviewSession;
+    const session = deepCleanRuntimeState.activeRun?.currentReviewSession;
     const batch = session?.processedRun?.reviewBatch || {};
     const measured = deepCleanMeasuredProgress({ current: completed, total });
     renderProgress({

@@ -61,7 +61,7 @@ function renderScanWarnings(scan, input, program) {
 }
 
 export function renderDeepCleanScanResult(scanResult = {}) {
-    const input = deepCleanRuntimeState.deepCleanSelection?.run?.input || {};
+    const input = deepCleanRuntimeState.activeRun?.run?.input || {};
     const program = input.processingMode === 'program';
     const direct = program && input.programApplyPolicy === 'direct';
     const mode = program ? (direct ? '仅程序 · 直接应用' : '仅程序 · 审核后应用') : '程序 + AI · 逐批审核';

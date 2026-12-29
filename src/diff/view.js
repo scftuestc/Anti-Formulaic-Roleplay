@@ -1,7 +1,7 @@
 import { extensionName } from '../settings/defaults.js';
 import { getAppContext } from '../host/appContext.js';
 import { getMessageDomNode, resolveMessageIndexFromDomNode, isTrackableMessageDomNode } from '../dom/message.js';
-import { isAssistantMessage, getLatestTrackableDiffIndices, shouldShowDiffEntry } from './tracking.js';
+import { isTrackableDiffMessage, getLatestTrackableDiffIndices, shouldShowDiffEntry } from './tracking.js';
 import { placeBottomDiffButton } from './bottomEntryPlacement.js';
 
 // Owns only live Diff-button DOM projection; visibility comes from tracking and settings.
@@ -10,7 +10,7 @@ export function ensureMessageDiffButton(index, messageNode, trackedSet) {
     const { chat, extension_settings } = getAppContext();
     const msg = Array.isArray(chat) ? chat[index] : null;
 
-    if (!isAssistantMessage(msg) || !isTrackableMessageDomNode(messageNode)
+    if (!isTrackableDiffMessage(msg) || !isTrackableMessageDomNode(messageNode)
         || resolveMessageIndexFromDomNode(messageNode) !== index) {
         messageNode.querySelectorAll?.('.blai-diff-btn, .blai-diff-bottom-row').forEach(node => node.remove());
         return;

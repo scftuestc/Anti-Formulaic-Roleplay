@@ -4,62 +4,38 @@ import {
     materializeProjectedRewriteItems,
     resolveRewriteTrackedRanges,
 } from '../aiRewrite/matching.js';
-import { applyScopedCompiledReplacementsWithTrackedRanges } from '../rules/engine.js';
+import { applyScopedCompiledReplacements, applyScopedCompiledReplacementsWithTrackedRanges } from '../rules/engine.js';
 import {
     collectDeepCleanAiMatches,
     createDeepCleanMatcherSettings,
     getDeepCleanItemAiScopeSettings,
 } from './scan.js';
 
-function getProgramScopeSettings(input) {
-    const semantics = input.processingSemantics || {};
-    return {
-        scopeTags: semantics.scopeTags || [],
-        scopeTagBuiltinDismissed: semantics.scopeTagBuiltinDismissed || [],
-        scopeTagMode: semantics.scopeTagMode || 'protect',
-    };
-}
-
-export function buildDeepCleanProgramExecution(input, item, compiledSemantics, sourceText, ranges = []) {
-    return applyScopedCompiledReplacementsWithTrackedRanges(
-        String(sourceText || ''),
-        compiledSemantics.programProcessors,
-        getProgramScopeSettings(input),
-        ranges,
-    );
-}
-
-export function buildDeepCleanProgramText(input, item, compiledSemantics, sourceText) {
-    return buildDeepCleanProgramExecution(input, item, compiledSemantics, sourceText).text;
-}
-
 export function processDeepCleanProgramCandidates(input, contentItems, scanResult, itemIndexes = null) {
     const items = Array.isArray(contentItems) ? contentItems : [];
-    const compiledSemantics = scanResult.compiledSemantics;
+    const compiled = scanResult.compiledSemantics;
+    const settings = createDeepCleanMatcherSettings(input);
+    const programOnly = input.processingMode === 'program';
     const proposedResults = [];
 
     const processingItemIndexes = Array.isArray(itemIndexes) ? itemIndexes : scanResult.affectedItemIndexes;
     for (const itemIndex of processingItemIndexes) {
         const item = items[itemIndex];
         if (!item || item.protectionReason) continue;
+        if (item.programEligible !== true && (programOnly || item.aiEligible !== true)) continue;
 
         const originalText = String(item.originalText || '');
-        if (input.processingMode === 'program') {
-            if (item.programEligible !== true) continue;
-            const programSource = applyAiProgramFallbackMatches(
-                originalText,
-                collectDeepCleanAiMatches(input, item, compiledSemantics),
-            );
-            const programCandidate = buildDeepCleanProgramText(input, item, compiledSemantics, programSource);
+        const aiSettings = getDeepCleanItemAiScopeSettings(input, item);
+        const matches = programOnly || item.aiEligible === true
+            ? collectDeepCleanAiMatches(item, compiled.aiMatchers, settings, aiSettings)
+            : [];
+        if (programOnly) {
+            const programSource = applyAiProgramFallbackMatches(originalText, matches);
+            const programCandidate = applyScopedCompiledReplacements(programSource, compiled.programProcessors, settings);
             if (programCandidate !== originalText) proposedResults.push({ itemIndex, programCandidate });
             continue;
         }
 
-        const settings = createDeepCleanMatcherSettings(input);
-        const aiSettings = getDeepCleanItemAiScopeSettings(input, item);
-        const matches = item.aiEligible === true
-            ? collectDeepCleanAiMatches(input, item, compiledSemantics, settings)
-            : [];
         const originalRewriteItems = buildRewriteItems(
             originalText,
             matches,
@@ -72,8 +48,8 @@ export function processDeepCleanProgramCandidates(input, contentItems, scanResul
             throw new Error(`Deep Clean Original AI target identity is invalid: ${resolved.failedItemId}`);
         }
         const execution = item.programEligible === true
-            ? buildDeepCleanProgramExecution(input, item, compiledSemantics, originalText, resolved.ranges)
-            : { text: originalText, ranges: resolved.ranges, projection: [], valid: true };
+            ? applyScopedCompiledReplacementsWithTrackedRanges(originalText, compiled.programProcessors, settings, resolved.ranges)
+            : { text: originalText, ranges: resolved.ranges, valid: true };
         if (!execution.valid) {
             throw new Error(`Deep Clean Program projection failed for item ${itemIndex}`);
         }

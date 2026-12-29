@@ -24,7 +24,7 @@ const scanCounts = {
 
 test('the scan checkpoint has three metrics, a single help button and collapsed raw rule counts', t => {
     const { content } = installViewFixture(t);
-    deepCleanRuntimeState.deepCleanSelection = { run: { input: { processingMode: 'program-ai' } } };
+    deepCleanRuntimeState.activeRun = { run: { input: { processingMode: 'program-ai' } } };
     renderDeepCleanScanResult(scanCounts);
     const { html } = content;
     const metrics = html.match(/<dl [^>]*aria-label="扫描统计">([\s\S]*?)<\/dl>/u)[1];
@@ -51,7 +51,7 @@ test('scan guidance and visible empty fallback warnings distinguish local replac
         ['program', 'review', '仅程序 · 审核后应用'],
         ['program-ai', 'direct', '程序 + AI · 逐批审核'],
     ]) {
-        deepCleanRuntimeState.deepCleanSelection = { run: { input: { processingMode, programApplyPolicy } } };
+        deepCleanRuntimeState.activeRun = { run: { input: { processingMode, programApplyPolicy } } };
         renderDeepCleanScanResult({ ...scanCounts, emptyFallbackHitCount: 2 });
         const { html } = content;
         const visible = html.replace(/<details[\s\S]*?<\/details>|<small[^>]+hidden>[\s\S]*?<\/small>|<[^>]+>/gu, '');

@@ -2,6 +2,7 @@
 // Coordinates stage owners without implementing resource-specific persistence.
 import { cancelDeepCleanInitialSelection, freezeDeepCleanInput, getDeepCleanInitialSelection } from './selection.js';
 import {
+    beginDeepCleanSelection,
     deepCleanRuntimeState,
     freezeDeepCleanValue,
     isCurrentDeepCleanRun,
@@ -68,14 +69,15 @@ async function freezeDeepCleanRun(options = {}) {
         diagnosticStartedAt: Date.now(),
     };
     deepCleanRuntimeState.deepCleanInitialController = null;
+    deepCleanRuntimeState.initialSelection = null;
     deepCleanRuntimeState.deepCleanPhase = 'frozen';
-    deepCleanRuntimeState.deepCleanSelection = lifecycle;
+    deepCleanRuntimeState.activeRun = lifecycle;
     let input = null;
     try {
         input = freezeDeepCleanInput(selection);
         if (input.processingMode === 'program-ai' && input.messageAiScope === 'body') {
             // Keep only the editable choices and inventory, outside the frozen run.
-            lifecycle.initialSelection = {
+            lifecycle.returnSelection = {
                 ...selection,
                 characterKeys: [...selection.characterKeys],
                 chatKeys: [...selection.chatKeys],
@@ -126,7 +128,7 @@ export async function runDeepCleanScan(options = {}) {
         assertLateV1FitsOneApplyBatch(scannedRun);
         options.onProgress?.({ stage: 'summarize' });
         lifecycle.run = freezeDeepCleanValue(scannedRun);
-        if (!scanResult.missingBodyCount) lifecycle.initialSelection = null;
+        if (!scanResult.missingBodyCount) lifecycle.returnSelection = null;
         if (!setDeepCleanPhase(lifecycle, 'scan-result')) return null;
         logger.info(`[深度清理] scan complete items=${scanResult.scannedItemCount} affected=${scanResult.affectedItemCount}`);
         return lifecycle.run;
@@ -138,14 +140,12 @@ export async function runDeepCleanScan(options = {}) {
 }
 
 export function returnToDeepCleanSelection() {
-    const lifecycle = deepCleanRuntimeState.deepCleanSelection;
+    const lifecycle = deepCleanRuntimeState.activeRun;
     if (deepCleanRuntimeState.deepCleanPhase !== 'scan-result' || !isCurrentDeepCleanRun(lifecycle)
-        || !lifecycle.initialSelection || !lifecycle.run?.scanResult?.missingBodyCount) return null;
+        || !lifecycle.returnSelection || !lifecycle.run?.scanResult?.missingBodyCount) return null;
     // A new selection identity invalidates late preflight callbacks. Rescanning must read fresh content.
-    const selection = lifecycle.initialSelection;
-    deepCleanRuntimeState.deepCleanInitialController = new AbortController();
-    deepCleanRuntimeState.deepCleanSelection = selection;
-    deepCleanRuntimeState.deepCleanPhase = 'initial-selection';
+    const selection = lifecycle.returnSelection;
+    beginDeepCleanSelection(selection);
     return selection;
 }
 
@@ -170,7 +170,7 @@ async function processNextDeepCleanBatch(lifecycle, onProgress) {
 }
 
 export function markDeepCleanStopped(lifecycle) {
-    const owned = deepCleanRuntimeState.deepCleanSelection === lifecycle;
+    const owned = deepCleanRuntimeState.activeRun === lifecycle;
     try {
         const hasReceipts = lifecycle.applyResults?.length > 0;
         const hasPendingItems = lifecycle.run?.scanResult?.affectedItemCount > 0
@@ -202,7 +202,7 @@ async function persistApplyBatch(lifecycle, persist) {
         return result;
     } finally {
         lifecycle.applying = false;
-        if (lifecycle.stopRequested && deepCleanRuntimeState.deepCleanSelection === lifecycle) {
+        if (lifecycle.stopRequested && deepCleanRuntimeState.activeRun === lifecycle) {
             markDeepCleanStopped(lifecycle);
         }
     }
@@ -272,9 +272,9 @@ function startDeepCleanLookahead(lifecycle, onProgress) {
 
 export async function runDeepCleanProgramProcessing(options = {}) {
     if (deepCleanRuntimeState.deepCleanPhase !== 'scan-result') return null;
-    const lifecycle = deepCleanRuntimeState.deepCleanSelection;
+    const lifecycle = deepCleanRuntimeState.activeRun;
     if (!setDeepCleanPhase(lifecycle, 'batch-processing')) return null;
-    lifecycle.initialSelection = null;
+    lifecycle.returnSelection = null;
     let directFailureCode = '';
     try {
         if (isDeepCleanDirectApply(lifecycle.run.input)) {
@@ -349,12 +349,12 @@ export async function runDeepCleanProgramProcessing(options = {}) {
 
 export function getDeepCleanReviewSession() {
     return deepCleanRuntimeState.deepCleanPhase === 'review'
-        ? deepCleanRuntimeState.deepCleanSelection?.currentReviewSession || null
+        ? deepCleanRuntimeState.activeRun?.currentReviewSession || null
         : null;
 }
 
 export function getDeepCleanLookaheadProgress() {
-    return deepCleanRuntimeState.deepCleanSelection?.lookahead?.progress || null;
+    return deepCleanRuntimeState.activeRun?.lookahead?.progress || null;
 }
 
 function recordRunFailure(lifecycle, terminalStage, failureCode, values = {}) {
@@ -418,7 +418,7 @@ export function requestDeepCleanStop(onStopped) {
         onStopped?.();
         return 'stopped';
     }
-    const lifecycle = deepCleanRuntimeState.deepCleanSelection;
+    const lifecycle = deepCleanRuntimeState.activeRun;
     if (!isCurrentDeepCleanRun(lifecycle)) {
         return deepCleanRuntimeState.deepCleanPhase;
     }
@@ -442,7 +442,7 @@ function stoppedApplyResult(lifecycle, result) {
 
 export async function runDeepCleanApply(options = {}) {
     if (deepCleanRuntimeState.deepCleanPhase !== 'review') return null;
-    const lifecycle = deepCleanRuntimeState.deepCleanSelection;
+    const lifecycle = deepCleanRuntimeState.activeRun;
     const reviewSession = getDeepCleanReviewSession();
     if (!reviewSession) return null;
     if (!setDeepCleanPhase(lifecycle, 'apply')) return null;

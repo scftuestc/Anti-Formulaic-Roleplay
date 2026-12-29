@@ -299,7 +299,7 @@ test('Deep Clean Escape clears initial selection but never stops a frozen run', 
         onRequestClose() { cancelDeepCleanInitialSelection(); closeDeepCleanWorkspace(); },
     });
     deepCleanRuntimeState.deepCleanPhase = 'initial-selection';
-    deepCleanRuntimeState.deepCleanSelection = { chatKeys: ['chat'] };
+    deepCleanRuntimeState.initialSelection = { chatKeys: ['chat'] };
     openSelection();
     assert.equal(document.activeElement.id, 'blai-deep-clean-workspace');
     for (const shiftKey of [false, true]) {
@@ -310,14 +310,14 @@ test('Deep Clean Escape clears initial selection but never stops a frozen run', 
     assert.equal(isModalOpen('#blai-deep-clean-workspace'), false);
     assert.equal(deepCleanRuntimeState.deepCleanPhase, null);
     for (const phase of ['frozen', 'scan-result', 'batch-processing', 'review', 'apply', 'stopping']) {
-        const selection = { run: { contentItems: [] } };
+        const lifecycle = { run: { contentItems: [] } };
         deepCleanRuntimeState.deepCleanPhase = phase;
-        deepCleanRuntimeState.deepCleanSelection = selection;
+        deepCleanRuntimeState.activeRun = lifecycle;
         openSelection();
         fixture.escape();
         assert.equal(isModalOpen('#blai-deep-clean-workspace'), false);
         assert.equal(deepCleanRuntimeState.deepCleanPhase, phase);
-        assert.equal(deepCleanRuntimeState.deepCleanSelection, selection);
+        assert.equal(deepCleanRuntimeState.activeRun, lifecycle);
     }
 });
 

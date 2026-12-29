@@ -4,7 +4,7 @@ import { streamingRuntimeState } from '../host/streamingState.js';
 import { getCurrentChatIdentity } from '../host/context.js';
 import { generationLifecycle } from '../host/generationLifecycle.js';
 import { getMessageDiffBranchKey } from '../chat/messageBranch.js';
-import { getLatestAssistantMessageIndices, isAssistantMessage } from '../diff/tracking.js';
+import { getLatestNonUserMessageIndices, isTrackableDiffMessage } from '../diff/tracking.js';
 import { getMessageDiffMeta, isMessageDiffReverted } from '../diff/messageMeta.js';
 import { aiRewriteState } from './state.js';
 import { recordAiRewriteDebug } from './debug.js';
@@ -42,7 +42,7 @@ function freezeAiRewriteContentIdentity(payload, snapshotText, aiSettings) {
     const messageId = getAiRewriteMessageId(payload);
     if (messageId < 0 || !Array.isArray(chat)) return null;
     const messageRef = chat[messageId];
-    if (!isAssistantMessage(messageRef)
+    if (!isTrackableDiffMessage(messageRef)
         || session.chatId !== String(payload?.chatId || '')
         || session.chatRef !== chat
         || session.messageId !== messageId
@@ -128,7 +128,7 @@ function buildAiRewriteCandidate(payload, options = {}) {
     }
 
     const msg = chat[index];
-    if (!isAssistantMessage(msg)) return { task: null, reason: '目标消息不是助手消息' };
+    if (!isTrackableDiffMessage(msg)) return { task: null, reason: '目标消息不是助手消息' };
     if (isMessageDiffReverted(msg)) return { task: null, reason: '目标消息已撤回改写' };
     const isAutomatic = payload?.automatic === true;
     if (isAutomatic) {
@@ -259,7 +259,7 @@ function buildAiRewriteCandidate(payload, options = {}) {
 // Inspect the same source and scope as a manual rewrite. Never expose a runnable
 // task, source text, credentials or fallback choices to the rules panel.
 export function inspectLatestAiRuleHits() {
-    const [index] = getLatestAssistantMessageIndices(getAppContext().chat, 1);
+    const [index] = getLatestNonUserMessageIndices(getAppContext().chat, 1);
     if (index === undefined) return { reason: '当前聊天暂无助手回复' };
     const report = {};
     const { task, reason, missingScope } = buildAiRewriteCandidate(index, { manual: true, inspectOnly: true, report });

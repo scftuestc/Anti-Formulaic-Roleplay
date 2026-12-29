@@ -11,11 +11,25 @@ import { generationLifecycle } from '../src/host/generationLifecycle.js';
 import { bindHostLifecycleEvents } from '../src/host/lifecycleEvents.js';
 import { handleStreamingToken } from '../src/host/streaming.js';
 import { streamingRuntimeState } from '../src/host/streamingState.js';
-import { markRegexDirty } from '../src/rules/state.js';
-import { applyStreamingProgram } from '../src/rules/engine.js';
+import { markProcessorsDirty, markRulesDataDirty } from '../src/rules/state.js';
+import { applyScopedReplacements, applyStreamingProgram } from '../src/rules/engine.js';
 import { defaultAiRewriteSettings } from '../src/settings/defaults.js';
 import { installGlobals } from './helpers/globals.mjs';
 import { installDocumentStub, installFakeHost, installHostEvents, installTavernHelper, makeAssistantMessage, makeSettings } from './helpers/host.mjs';
+
+test('plain text rule edits invalidate both final and streaming processors', t => {
+    const { settings } = installFakeHost({ t });
+    t.after(() => markProcessorsDirty());
+    for (const replacement of ['first', 'second']) {
+        settings.rules = [{ subRules: [
+            { targets: ['X'], replacements: [replacement] },
+            { targets: ['Y'], replacements: ['preview'], rewriteMode: 'ai' },
+        ] }];
+        markRulesDataDirty({ rulesUi: false });
+        assert.equal(applyScopedReplacements('X Y'), replacement + ' Y');
+        assert.equal(applyStreamingProgram('X Y', []), replacement + ' preview');
+    }
+});
 
 test('Luker auto-continue suppresses intermediate finalization but not a deferred final or ordinary finish', async (t) => {
     const { chat, host, restore } = installFakeHost({ chat: [makeAssistantMessage('')], settings: makeSettings({ rules: [] }) });
@@ -26,9 +40,9 @@ test('Luker auto-continue suppresses intermediate finalization but not a deferre
             if (options.fail) throw new Error('host failure');
         },
     };
-    markRegexDirty();
+    markProcessorsDirty();
     t.after(() => {
-        markRegexDirty();
+        markProcessorsDirty();
         generationLifecycle.cancelActive('test');
     });
     t.after(restore);
@@ -58,8 +72,8 @@ test('stream choices are local to the previous frame, processor, scope, offset a
         ] }],
     });
     installFakeHost({ t, settings });
-    markRegexDirty();
-    t.after(() => markRegexDirty());
+    markProcessorsDirty();
+    t.after(() => markProcessorsDirty());
     const draws = [0, 0.9, 0.9, 0, 0.9];
     const random = t.mock.method(Math, 'random', () => draws.shift() ?? 0);
     const choices = [];
@@ -74,7 +88,7 @@ test('stream choices are local to the previous frame, processor, scope, offset a
     assert.equal(choices.length, 2);
     assert.equal(preview('y<keep>x</keep>x'), 'N!<keep>x</keep>M');
     assert.equal(random.mock.callCount(), 7);
-    markRegexDirty();
+    markProcessorsDirty();
     assert.equal(preview('y'), 'M');
     assert.equal(random.mock.callCount(), 9);
 });
@@ -82,8 +96,8 @@ test('stream choices are local to the previous frame, processor, scope, offset a
 test('dense streaming frames reuse each offset without scanning the full previous frame per hit', t => {
     const rules = [{ subRules: [{ targets: ['x'], replacements: ['A', 'B'] }] }];
     installFakeHost({ t, settings: makeSettings({ rules }) });
-    markRegexDirty();
-    t.after(() => markRegexDirty());
+    markProcessorsDirty();
+    t.after(() => markProcessorsDirty());
     let draws = 0, reads = 0;
     t.mock.method(Math, 'random', () => draws++ % 2 ? 0.9 : 0);
     const source = 'xx'.repeat(128);
@@ -163,14 +177,14 @@ function previewFixture(t, withFrames = true) {
         },
         onErrorStreaming() {},
     };
-    markRegexDirty();
+    markProcessorsDirty();
     t.after(() => {
         resetAiRewriteRuntimeState();
         // Drain the shared Diff projection timer while this chat and DOM are still installed.
         t.mock.timers.tick(100);
         generationLifecycle.cancelActive('test');
         streamingRuntimeState.isStreamingGeneration = false;
-        markRegexDirty();
+        markProcessorsDirty();
     });
     t.after(restore);
     t.after(restoreFrames);
@@ -263,7 +277,7 @@ test('streamed tag boundaries isolate anchored Program captures and reject cross
         { mode: 'regex', targets: ['^(a+)(?=b)b$'], replacements: ['$1X'] },
         { mode: 'regex', rewriteMode: 'ai', targets: ['^ab.+aab$', 'ab!'], replacements: ['preview'] },
     ];
-    markRegexDirty();
+    markProcessorsDirty();
     const source = 'ab<keep>ab!</keep>aab';
     for (const part of ['a', 'ab<ke', 'ab<keep>ab!</ke', source]) {
         await processor.onProgressStreaming(0, part);

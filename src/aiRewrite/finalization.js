@@ -2,7 +2,7 @@ import { getAppContext } from '../host/appContext.js';
 import { generationLifecycle } from '../host/generationLifecycle.js';
 import { performIncrementalCleanse } from '../chat/cleanse.js';
 import { getMessageDiffBranchKey } from '../chat/messageBranch.js';
-import { isAssistantMessage } from '../diff/tracking.js';
+import { isLatestTrackableDiffMessage, isTrackableDiffMessage } from '../diff/tracking.js';
 import { isMessageDiffReverted } from '../diff/messageMeta.js';
 import { logger } from '../log.js';
 import { aiRewriteState } from './state.js';
@@ -35,16 +35,6 @@ export function resetAiRewriteFinalization() {
     finalCleanseByMessageKey.clear();
 }
 
-function isLatestTrackableMessageIndex(index) {
-    const { chat } = getAppContext();
-    if (!Array.isArray(chat) || !Number.isInteger(index) || index < 0) return false;
-    for (let i = chat.length - 1; i >= 0; i--) {
-        if (!isAssistantMessage(chat[i])) continue;
-        return i === index;
-    }
-    return false;
-}
-
 function getTaskMessageKey(task) {
     return getAiRewriteMessageKey(task.index, task.branchKey);
 }
@@ -61,7 +51,7 @@ export function applyAiProgramFallback(taskLike, reason = '') {
     if (!Array.isArray(chat) || !Number.isInteger(index) || index < 0 || index >= chat.length) {
         return { applied: false, reason: 'invalid-index' };
     }
-    if (!isLatestTrackableMessageIndex(index)) {
+    if (!isLatestTrackableDiffMessage(chat, index)) {
         recordAiRewriteDebug('fallback-skip', {
             reason: 'not-latest-trackable-message',
             index,
@@ -70,7 +60,6 @@ export function applyAiProgramFallback(taskLike, reason = '') {
     }
 
     const msg = chat[index];
-    if (!isAssistantMessage(msg)) return { applied: false, reason: 'not-assistant-message' };
     if (isMessageDiffReverted(msg)) return { applied: false, reason: 'message-reverted' };
     if (taskLike?.messageRef && msg !== taskLike.messageRef) return { applied: false, reason: 'message-ref-changed' };
     if (taskLike?.automatic === true) {
@@ -273,7 +262,7 @@ export function resolveAiRewriteFinalCleanse(payload, schedule) {
         recordAiRewriteDebug('payload-rejected', { source: 'final', reason: 'invalid-message-id' }, 'warn');
         return false;
     }
-    if (!Array.isArray(chat) || index < 0 || !isAssistantMessage(chat[index])) return false;
+    if (!Array.isArray(chat) || index < 0 || !isTrackableDiffMessage(chat[index])) return false;
     const validation = validateAiRewriteFinalization(payload);
     if (!validation.ok || validation.session.messageId !== index) {
         recordAiRewriteDebug('run-skip', {

@@ -5,7 +5,7 @@ import { markPresetsUiDirty, presetsRuntimeState } from '../presets/state.js';
 export const programRuntimeState = {
     activeProcessors: [],
     streamingProcessors: [],
-    isRegexDirty: true,
+    processorsDirty: true,
 };
 
 // Owns the transient Rules UI/editor session independently of the Program cache.
@@ -24,8 +24,8 @@ export const rulesUiState = {
     currentTransferRuleIndexes: [],
 };
 
-export function markRegexDirty(dirty = true) {
-    programRuntimeState.isRegexDirty = dirty;
+export function markProcessorsDirty() {
+    programRuntimeState.processorsDirty = true;
 }
 
 export function markRulesUiDirty(dirty = true) {
@@ -34,7 +34,7 @@ export function markRulesUiDirty(dirty = true) {
 
 export function markRulesDataDirty(options = {}) {
     const { rulesUi = true, presetsUi = false } = options;
-    markRegexDirty(true);
+    markProcessorsDirty();
     if (rulesUi) {
         presetsRuntimeState.ruleComparison = null;
         markRulesUiDirty(true);

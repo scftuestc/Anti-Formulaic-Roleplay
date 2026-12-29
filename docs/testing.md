@@ -56,7 +56,7 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 | [finalization.mjs](../tests/finalization.mjs) | 流式 XML 外层保护与未闭合标签、变量块偏移、边界纠正和终稿保护复核、终稿归属与延迟回退、编辑和过期保护、调度后切换 Swipe、已发出的手动任务隔离、目标消失时单次提交、删除 Swipe 后的取消与 Diff 重排、裁剪后的分支保护与旧版整条消息保护、主动重新改写使用当前正文 |
 | [finalization-requests.mjs](../tests/finalization-requests.mjs) | 调度前与在途取消、助手超时回退和迟到结果隔离、编辑后禁止回退、分组重试、格式错误回退及原样响应日志 |
 | [finalization-progress.mjs](../tests/finalization-progress.mjs) | 多规则及重叠目标计数、关闭与终止分离、旧通知失效、Luker 最小化与重试、传统 toastr 布局 |
-| [streaming-final-text.mjs](../tests/streaming-final-text.mjs) | 同帧合并与过期帧、跨帧随机候选复用和失效、密集命中的读取次数、延迟刷新 Diff 按钮时合并重复请求、分段标签与正则锚点、捕获组和跨保护区匹配、XML 提前调度、AI 预览不落终稿、关闭自动改写、Luker 续写仅保存一次 |
+| [streaming-final-text.mjs](../tests/streaming-final-text.mjs) | 文本规则变更后终稿和流式缓存同时失效、同帧合并与过期帧、跨帧随机候选复用和失效、密集命中的读取次数、延迟刷新 Diff 按钮时合并重复请求、分段标签与正则锚点、捕获组和跨保护区匹配、XML 提前调度、AI 预览不落终稿、关闭自动改写、Luker 续写仅保存一次 |
 | [manual-rebase.mjs](../tests/manual-rebase.mjs) | 手动改写、编辑后 rebase、取消/过期、空正文、三种 Swipe 形态 |
 
 ### 传输、参数、隐私与日志
@@ -88,7 +88,7 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 |---|---|
 | [persistence.mjs](../tests/persistence.mjs) | 保存入口与备用路径、队列合并与 flush、同名聊天与重开隔离、失败重试与控制台脱敏、延迟 Swipe 和 integrity |
 | [incremental-save-count.mjs](../tests/incremental-save-count.mjs) | Diff 迁移、程序替换或 AI 回退分别与裁剪合并，核对一次模拟保存及快照中的正文、缓存和明细。未统计入队次数 |
-| [host-order.mjs](../tests/host-order.mjs) | 流式与非流式 Swipe 填槽顺序、空槽期间的显示缓存、自动保存与合并、切换、`pagehide` 和 `beforeunload`、超时与重试 |
+| [host-order.mjs](../tests/host-order.mjs) | Diff、生成绑定与输入框改写的角色筛选，缺失正文和仅刷新显示时不写入，流式与非流式 Swipe 填槽顺序、空槽期间的显示缓存、自动保存与合并、切换、`pagehide` 和 `beforeunload`、超时与重试 |
 | [message-branch.mjs](../tests/message-branch.mjs) | 无效消息拒写、字符串与对象 Swipe、仅修正 Swipe 时镜像 `display_text` 并保留其他字段 |
 
 ### 深度清理
@@ -96,7 +96,7 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 | 文件 | 覆盖重点 |
 |---|---|
 | [deep-clean-inventory.mjs](../tests/deep-clean-inventory.mjs) | 角色与聊天去重、实时补录、人设读取、单项勾选只读取对应目录键、拒绝过期行、缺键拒绝冻结、目录并发和乱序、失败或取消时中止同批请求 |
-| [deep-clean-selection.mjs](../tests/deep-clean-selection.mjs) | 选择与保护、冻结前预检、过期任务隔离、仅程序范围、命中项去重与完整原文长度、空回退计数且不抽取随机候选、缺标签计数与返回后重读。模拟 Luker 世界书从扫描、审核编辑和保留原文到条件写入、重读与汇总 |
+| [deep-clean-selection.mjs](../tests/deep-clean-selection.mjs) | 初始选择与运行归属隔离、冻结前预检、过期任务隔离、仅程序范围、扫描和候选生成的标签范围一致性、命中项去重与完整原文长度、空回退计数且不抽取随机候选、缺标签计数与返回后重读。模拟 Luker 世界书从扫描、审核编辑和保留原文到条件写入、重读与汇总 |
 | [deep-clean-planning.mjs](../tests/deep-clean-planning.mjs) | 审核与直接应用分批、V1 同归属不跨批、四档请求规模、跨供应商默认稳定、旧连接兼容、示例 ID、提示词与输出预算、自定义上限字段切换与省略、超长回退 |
 | [deep-clean-execution.mjs](../tests/deep-clean-execution.mjs) | 程序替换后合并重叠目标、过滤已删除命中、拒绝失效区间，回退跳过损坏的命中。投影失效与可重试错误同组时只重试后者。空候选命中后同批成功、失败和超限的实际结果。冻结参数、响应分类与通信记录、部分恢复与跨批预算、截断二分、拒答和仅推理不重试、401/403 拦截、429 退避、超时与停止立即结束等待、校验前取消、稀疏审核 |
 | [deep-clean-summary.mjs](../tests/deep-clean-summary.mjs) | 空目录与取消、审核替换、EJS、跨批去重、资源位置与首批保存前停止、AI 改动与写入分计、恢复次数、旧诊断兼容及隐私 |
@@ -111,7 +111,7 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 | [deep-clean-v1-retry.mjs](../tests/deep-clean-v1-retry.mjs) | V1 迁移整档复核、无表记录楼层与跳层、密集检查点的楼层计数、混合版本与 V2 约束、拒写不重试、同版本临时失败仅重试一次、迁移和修改回执后同步失败不重试、停止与部分写入、本地 WASM |
 | [shujuku-replay.mjs](../tests/shujuku-replay.mjs) | Late-V1 种子行、V2 分区回放、SQL、Schema 迁移与列映射、批量定位、唯一和 CHECK 约束、追加 revision 后重读 |
 | [shujuku-replay-timeline.mjs](../tests/shujuku-replay-timeline.mjs) | 表身份与别名、时间线结构事件、损坏检查点与私有切换拒写、revision 继承 |
-| [shujuku-realtime.mjs](../tests/shujuku-realtime.mjs) | 新增日志与回调排队、跨聊天与跨隔离区保护、首次绑定和 Late-V1 消息替换、隐藏列重排与逐行复核、首行失败重试、后续行拒写或抛错报告 `partial` 并复核原值、外部修改中止 |
+| [shujuku-realtime.mjs](../tests/shujuku-realtime.mjs) | 空日志首次写入、已有日志缺失版本号时拒写、新增日志与回调排队、跨聊天与跨隔离区保护、首次绑定和 Late-V1 消息替换、隐藏列重排与逐行复核、首行失败重试、后续行拒写或抛错报告 `partial` 并复核原值、外部修改中止 |
 
 ### UI、启动与产品边界
 
@@ -132,7 +132,7 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 | [guided-tour.mjs](../tests/guided-tour.mjs) | 完整及四条按页路线、首次与手动重看、动态开关和三种清理路径、审核示例与保存回执、窄屏定位、Esc 与 Luker 返回协调、已读隔离和焦点恢复 |
 | [event-bindings.mjs](../tests/event-bindings.mjs) | 重复绑定后单次点击和 Swipe 重排，全屏提示词应用前复核来源、导入切换保留连接、临时导入保护新修改，提示词保存、导入与保留数量快捷键、调小预览与取消、聊天或分支变化、问号互斥和重复绑定、双宿主就绪提示，范围切换、主窗口关闭三选一与确认后草稿复核，旧入口移除 |
 | [ui-motion.mjs](../tests/ui-motion.mjs) | `prefers-reduced-motion` |
-| [boot-guard.mjs](../tests/boot-guard.mjs) | 启动失败重试、并发与重复启动拦截、迁移独立导入、启动时不清理旧脚本 |
+| [boot-guard.mjs](../tests/boot-guard.mjs) | 启动失败重试、并发与重复启动拦截、迁移独立导入、启动入口不重复规范化设置、启动时不清理旧脚本 |
 | [ai-prompt.mjs](../tests/ai-prompt.mjs) | 内置协议 11、事实保护、命中位置与重叠、长片段和转义、普通与多条目绑定、候选隔离、旧版 8–10 迁移及自定义保留 |
 | [removed-features.mjs](../tests/removed-features.mjs) | 单一诊断入口、无版本检查/反馈、已删除模块保持不存在 |
 | [display-notification-identity.mjs](../tests/display-notification-identity.mjs) | 延迟显示通知复核聊天、消息、Swipe、正文及生成身份，分两次回调验证通知和快照释放，释放后再挂载 Diff 按钮，异步失败后只释放一次 |
@@ -142,7 +142,7 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 | [presets.mjs](../tests/presets.mjs) | 规则集与 API 参数隔离、旧参数移除与提示词继承、Gemini 温度迁移、自动绑定时具名保存与临时草稿保护、确认期间同名来源或目标被修改时跳过切换 |
 | [preset-save-state.mjs](../tests/preset-save-state.mjs) | 导出保留当前规则与提示词，排除嵌套 API 字段、旧版自定义请求头与代理凭据且不改原设置。手动切换、另存与放弃、计数与草稿、匹配来源与跳过切换、改绑和更换默认时复核目标、独立解绑和回退、恢复推荐时分开备份 |
 | [builtin-preset.mjs](../tests/builtin-preset.mjs) | 内置数据与摘要、随包导入、原厂升级和自定义保护、新装补建与禁删改名。例句匹配、语境与 XML 保护、可选规则幂等。匹配不代表模型改写准确率 |
-| [settings-cleanup.mjs](../tests/settings-cleanup.mjs) | 已移除的中文变体设置字段和 OpenCC 词典本地缓存的清理 |
+| [settings-cleanup.mjs](../tests/settings-cleanup.mjs) | 旧版及改版命名空间导入后规则和设置归一、原配置保留，已移除的中文变体设置字段和 OpenCC 词典本地缓存的清理 |
 | [docs-integrity.mjs](../tests/docs-integrity.mjs) | 文档结构、导航和测试清单，检查范围见[文档校验](README.md#校验) |
 
 ## 已知缺测区

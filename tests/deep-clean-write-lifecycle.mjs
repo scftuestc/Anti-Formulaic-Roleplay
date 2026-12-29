@@ -4,7 +4,7 @@ import { initAppContext } from '../src/host/appContext.js';
 import { persistDeepCleanProposedBatch, persistDeepCleanReview } from '../src/deepClean/apply/index.js';
 import { requestDeepCleanStop, runDeepCleanApply, runDeepCleanProgramProcessing } from '../src/deepClean/lifecycle.js';
 import { clearDeepCleanDiagnostics, getDeepCleanDiagnosticSlots } from '../src/deepClean/diagnostics.js';
-import { deepCleanRuntimeState } from '../src/deepClean/state.js';
+import { beginDeepCleanSelection, deepCleanRuntimeState } from '../src/deepClean/state.js';
 import { scanDeepCleanContentItems } from '../src/deepClean/scan.js';
 import { installAppContext } from './helpers/host.mjs';
 import { installGlobals } from './helpers/globals.mjs';
@@ -15,7 +15,9 @@ import {
 async function setupDirectApply(t, items = [chatChange]) {
     const host = installLiveChat(t);
     t.after(() => {
-        deepCleanRuntimeState.deepCleanSelection = null;
+        deepCleanRuntimeState.deepCleanInitialController = null;
+        deepCleanRuntimeState.activeRun = null;
+        deepCleanRuntimeState.initialSelection = null;
         deepCleanRuntimeState.deepCleanPhase = null;
     });
     await prepareDirectApply(items);
@@ -35,7 +37,7 @@ async function prepareDirectApply(items) {
     };
     const contentItems = items.map(item => ({ ...item, programEligible: true }));
     const scanResult = await scanDeepCleanContentItems(input, contentItems);
-    deepCleanRuntimeState.deepCleanSelection = {
+    deepCleanRuntimeState.activeRun = {
         run: { input, contentItems, scanResult }, nextAffectedItemCursor: 0, aiBatchSummaries: [], applyResults: [],
         diagnosticStartedAt: Date.now(),
     };
@@ -51,8 +53,7 @@ test('replacing the run after preparation blocks direct apply and further progre
         onProgress({ stage }) {
             stages.push(stage);
             if (stage === 'proposed-ready') {
-                deepCleanRuntimeState.deepCleanSelection = next;
-                deepCleanRuntimeState.deepCleanPhase = 'initial-selection';
+                beginDeepCleanSelection(next);
             }
         },
     });
@@ -60,7 +61,7 @@ test('replacing the run after preparation blocks direct apply and further progre
     assert.deepEqual(stages, ['program-processing', 'proposed-ready']);
     assert.equal(fetch.mock.callCount(), 0);
     assert.equal(host.chat[0].mes, 'old text');
-    assert.equal(deepCleanRuntimeState.deepCleanSelection, next);
+    assert.equal(deepCleanRuntimeState.initialSelection, next);
     assert.equal(deepCleanRuntimeState.deepCleanPhase, 'initial-selection');
 });
 
@@ -88,7 +89,7 @@ for (const mode of ['direct', 'review']) {
     for (const receipt of ['saved', 'rejected', 'conflict']) {
         test(`${mode} stop waits for the ${receipt} receipt and skips the next resource`, async t => {
             const host = await setupDirectApply(t, [chatChange, bookItem]);
-            const lifecycle = deepCleanRuntimeState.deepCleanSelection;
+            const lifecycle = deepCleanRuntimeState.activeRun;
             if (mode === 'review') prepareReview(lifecycle);
             const readStored = captureDiagnostics(t);
             let stopPhase;
@@ -103,7 +104,7 @@ for (const mode of ['direct', 'review']) {
             const result = await apply({ onProgress() { if (stopPhase) lateProgress++; } });
             assert.equal(stopPhase, 'stopping');
             assert.equal(deepCleanRuntimeState.deepCleanPhase, 'stopped');
-            assert.equal(deepCleanRuntimeState.deepCleanSelection, null);
+            assert.equal(deepCleanRuntimeState.activeRun, null);
             assert.deepEqual(fetch.calls.map(call => call.path), ['/api/chats/save']);
             assert.equal(lateProgress, 0);
             assert.equal(result.stopped, true);
@@ -134,26 +135,26 @@ for (const mode of ['direct', 'review']) {
 
     test(`${mode} replaced during a pending stop cannot publish after the next run also stops`, async t => {
         const host = await setupDirectApply(t);
-        const lifecycle = deepCleanRuntimeState.deepCleanSelection;
+        const lifecycle = deepCleanRuntimeState.activeRun;
         if (mode === 'review') prepareReview(lifecycle);
-        const next = { applyResults: [] };
+        const next = { chatKeys: [] };
         let writes = 0;
         const screens = [];
         t.after(installGlobals({ localStorage: { getItem: () => null, setItem: () => { writes++; } } }));
         t.mock.method(globalThis, 'fetch', fakeFetch([() => {
             requestDeepCleanStop(() => screens.push('old'));
-            deepCleanRuntimeState.deepCleanSelection = next;
-            deepCleanRuntimeState.deepCleanPhase = 'initial-selection';
+            beginDeepCleanSelection(next);
             requestDeepCleanStop(() => screens.push('new'));
             host.chat[0].mes = 'later edit';
             return { ok: true, integrity: 'saved' };
         }]));
         const result = mode === 'review' ? await runDeepCleanApply() : await runDeepCleanProgramProcessing();
         assert.equal(result, null);
-        assert.equal(deepCleanRuntimeState.deepCleanSelection, null);
+        assert.equal(deepCleanRuntimeState.activeRun, null);
+        assert.equal(deepCleanRuntimeState.initialSelection, null);
         assert.equal(deepCleanRuntimeState.deepCleanPhase, 'stopped');
         assert.deepEqual(screens, ['new']);
-        assert.deepEqual(next.applyResults, []);
+        assert.deepEqual(next, { chatKeys: [] });
         assert.equal(writes, 0);
         assert.equal(host.chat[0].mes, 'later edit');
         assert.equal(lifecycle.applyResults[0].unitResults[0].partialWrite, true);
@@ -162,7 +163,7 @@ for (const mode of ['direct', 'review']) {
 
 test('review stop settles the issued save without waiting for the next AI batch', async t => {
     await setupDirectApply(t);
-    const lifecycle = deepCleanRuntimeState.deepCleanSelection;
+    const lifecycle = deepCleanRuntimeState.activeRun;
     prepareReview(lifecycle);
     lifecycle.run.input.processingMode = 'program-ai';
     lifecycle.aiBatchSummaries.push({
@@ -230,7 +231,7 @@ for (const failure of ['access denied', 'quota exceeded']) {
         await restartDirectApply(host);
         await assert.rejects(runDeepCleanProgramProcessing(), /direct apply failed for every unit/);
         assert.equal(deepCleanRuntimeState.deepCleanPhase, 'error');
-        assert.equal(deepCleanRuntimeState.deepCleanSelection, null);
+        assert.equal(deepCleanRuntimeState.activeRun, null);
         assert.equal(fetch.calls.length, 2);
     });
 }
@@ -271,7 +272,7 @@ test('a later direct apply failure exposes earlier receipts without treating unv
         assert.doesNotMatch(JSON.stringify(summary), /old text|new text|xxxxx/);
         return true;
     });
-    assert.equal(deepCleanRuntimeState.deepCleanSelection, null);
+    assert.equal(deepCleanRuntimeState.activeRun, null);
     assert.equal(host.chatMetadata.integrity, 'saved');
     assert.deepEqual(fetch.calls.map(call => call.path), ['/api/chats/save', '/api/worldinfo/get']);
     assert.deepEqual(getDeepCleanDiagnosticSlots().latestFailure.summary.writeFailureCounts, { conflict: 1 });
@@ -280,7 +281,7 @@ test('a later direct apply failure exposes earlier receipts without treating unv
 
 test('review receipts survive a frozen lookahead error without changing the underlying error', async t => {
     await setupDirectApply(t);
-    const lifecycle = deepCleanRuntimeState.deepCleanSelection;
+    const lifecycle = deepCleanRuntimeState.activeRun;
     prepareReview(lifecycle);
     const cause = Object.freeze(new Error('lookahead failed'));
     lifecycle.lookahead = { error: cause };
@@ -313,7 +314,7 @@ test('direct apply reports a confirmed write with a live conflict even if every 
         return true;
     });
     assert.equal(deepCleanRuntimeState.deepCleanPhase, 'error');
-    assert.equal(deepCleanRuntimeState.deepCleanSelection, null);
+    assert.equal(deepCleanRuntimeState.activeRun, null);
     assert.equal(host.chat[0].mes, 'later edit');
     const { latestFailure } = getDeepCleanDiagnosticSlots();
     assert.equal(latestFailure.failureCode, 'direct_apply_all_failed');

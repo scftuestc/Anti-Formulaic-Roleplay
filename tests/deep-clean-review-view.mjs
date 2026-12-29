@@ -28,7 +28,7 @@ test('stopping a review save shows the pending state, previous receipts and esca
         }],
     };
     deepCleanRuntimeState.deepCleanPhase = 'review';
-    deepCleanRuntimeState.deepCleanSelection = {
+    deepCleanRuntimeState.activeRun = {
         run, aiBatchSummaries: [],
         applyResults: [{ unitResults: [{ status: 'applied', itemIndexes: [1] }] }],
         currentReviewSession: {
@@ -83,7 +83,7 @@ function installReviewFixture(t, WorkerOverride, confirmReview = () => assert.fa
         reviewItems: [{ itemIndex: 0, blocks }, { itemIndex: 1, blocks: [{ type: 'equal', runs: [{ text: 'next' }] }] }],
     };
     deepCleanRuntimeState.deepCleanPhase = 'review';
-    deepCleanRuntimeState.deepCleanSelection = {
+    deepCleanRuntimeState.activeRun = {
         run: {
             input: { processingMode: 'program', characterKeys: [], chats: [] },
             scanResult: { affectedItemIndexes: [0, 1, 2], affectedItemCount: 3, scannedItemCount: 3 },
@@ -221,7 +221,7 @@ test('declining unviewed items leaves edits and the batch intact without duplica
     assert.equal(deepCleanRuntimeState.deepCleanPhase, 'review');
     confirmation.resolve(false);
     await pending;
-    assert.equal(deepCleanRuntimeState.deepCleanSelection.currentReviewSession, session);
+    assert.equal(deepCleanRuntimeState.activeRun.currentReviewSession, session);
     assert.equal(equal.getAttribute('contenteditable'), 'plaintext-only');
     assert.ok(!button.properties.disabled);
     assert.match(content.html, /未查看 1 项/u);
@@ -232,11 +232,11 @@ test('confirmation cannot save a superseding session or reset a different item',
     const { click, session, register, workers, edit } = installReviewFixture(t, undefined, () => pending.promise);
     renderDeepCleanReview(session);
     const save = click('#blai-deep-clean-apply');
-    deepCleanRuntimeState.deepCleanSelection.currentReviewSession = { ...session };
+    deepCleanRuntimeState.activeRun.currentReviewSession = { ...session };
     pending.resolve(true);
     await save;
     assert.equal(deepCleanRuntimeState.deepCleanPhase, 'review');
-    deepCleanRuntimeState.deepCleanSelection.currentReviewSession = session;
+    deepCleanRuntimeState.activeRun.currentReviewSession = session;
     const answer = deferred();
     bindDeepCleanEvents({ confirmReview: () => answer.promise });
     edit('保留');
@@ -398,6 +398,6 @@ for (const trigger of ['navigation', 'idle', 'apply']) {
         assert.match(content.html, /已保存<\/dt>\s*<dd>1 项/);
         assert.match(content.html, /未确认<\/dt>\s*<dd>2 项/);
         assert.equal(content.htmlWrites, 1);
-        assert.equal(deepCleanRuntimeState.deepCleanSelection, null);
+        assert.equal(deepCleanRuntimeState.activeRun, null);
     });
 }

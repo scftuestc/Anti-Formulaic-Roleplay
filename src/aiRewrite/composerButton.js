@@ -3,7 +3,7 @@ import { showToast } from '../ui/notifications.js';
 import { extensionName } from '../settings/defaults.js';
 import { getAppContext } from '../host/appContext.js';
 import { logger } from '../log.js';
-import { resolveLatestTrackableMessageIndex } from '../chat/cleanse.js';
+import { isTrackableDiffMessage } from '../diff/tracking.js';
 import { requestManualAiRewriteForMessage } from './runtime.js';
 
 export const nativeComposerButtonBarId = 'blai-composer-button-bar';
@@ -11,8 +11,14 @@ export const nativeComposerButtonId = 'blai-composer-ai-rewrite';
 let composerObserver = null;
 let mountedButton = null;
 
+function isRewriteEligibleMessage(message) {
+    return isTrackableDiffMessage(message) && message.is_system !== true
+        && message.role !== 'system' && message.role !== 'user';
+}
+
 export function requestLatestMessageRewrite(requestManualAiRewrite = requestManualAiRewriteForMessage) {
-    const index = resolveLatestTrackableMessageIndex();
+    const { chat } = getAppContext();
+    const index = Array.isArray(chat) ? chat.findLastIndex(isRewriteEligibleMessage) : -1;
     if (index < 0) return false;
     return requestManualAiRewrite(index);
 }

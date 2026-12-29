@@ -8,7 +8,7 @@ import { normalizeOptionalXmlTagNameInput } from '../scope/model.js';
 import { loadDeepCleanResourceInventory } from './inventory.js';
 import { isDeepCleanAiBatchMode, resolveDeepCleanAiBatchMode } from './aiPlanning.js';
 import { resolveDeepCleanMessageScope } from './scan.js';
-import { deepCleanRuntimeState, freezeDeepCleanValue } from './state.js';
+import { beginDeepCleanSelection, deepCleanRuntimeState, freezeDeepCleanValue } from './state.js';
 
 function validKeys(keys, items, property) {
     if (!Array.isArray(keys) || !keys.length) return [];
@@ -17,11 +17,7 @@ function validKeys(keys, items, property) {
 }
 
 export async function startDeepCleanRun() {
-    deepCleanRuntimeState.deepCleanInitialController?.abort();
-    const controller = new AbortController();
-    deepCleanRuntimeState.deepCleanInitialController = controller;
-    deepCleanRuntimeState.deepCleanPhase = 'initial-selection';
-    deepCleanRuntimeState.deepCleanSelection = null;
+    const controller = beginDeepCleanSelection();
     const protectPersonaDescription = getAppContext().extension_settings?.[extensionName]?.protectPersonaDescription === true;
     let inventory;
     try {
@@ -36,7 +32,7 @@ export async function startDeepCleanRun() {
     const presetNames = Object.keys(settings.presets ?? {});
     const activePreset = String(settings.activePreset || '');
     const presetName = presetNames.includes(activePreset) ? activePreset : (presetNames[0] || '');
-    deepCleanRuntimeState.deepCleanSelection = {
+    deepCleanRuntimeState.initialSelection = {
         inventory,
         protectPersonaDescription,
         presetName,
@@ -47,20 +43,18 @@ export async function startDeepCleanRun() {
         characterKeys: [], chatKeys: [], personaKeys: [], worldBookKeys: [],
     };
     logger.info('[深度清理] initial-selection');
-    return deepCleanRuntimeState.deepCleanSelection;
+    return deepCleanRuntimeState.initialSelection;
 }
 
 export function getDeepCleanInitialSelection() {
-    return deepCleanRuntimeState.deepCleanPhase === 'initial-selection'
-        ? deepCleanRuntimeState.deepCleanSelection
-        : null;
+    return deepCleanRuntimeState.initialSelection;
 }
 
 export function cancelDeepCleanInitialSelection() {
     if (deepCleanRuntimeState.deepCleanPhase !== 'initial-selection') return false;
     deepCleanRuntimeState.deepCleanInitialController?.abort();
     deepCleanRuntimeState.deepCleanInitialController = null;
-    deepCleanRuntimeState.deepCleanSelection = null;
+    deepCleanRuntimeState.initialSelection = null;
     deepCleanRuntimeState.deepCleanPhase = null;
     return true;
 }

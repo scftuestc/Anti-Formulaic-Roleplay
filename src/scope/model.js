@@ -17,7 +17,6 @@ export function collectMvuStatusPlaceholderRanges(text) {
 const SCOPE_TAG_NAME_PATTERN = /^[\p{L}\p{N}_:][\p{L}\p{N}\p{M}_.:~-]*$/u;
 const SCOPE_TAG_START_PATTERN = /^<([\p{L}\p{N}_:][\p{L}\p{N}\p{M}_.:~-]*)>$/u;
 const SCOPE_TAG_LABEL_SEPARATOR = '//';
-const DEFAULT_SCOPE_TAG_LABEL = '范围';
 export const DEFAULT_SCOPE_TAG_GROUP_ID = 'default';
 export const DEFAULT_SCOPE_TAG_GROUP_NAME = '默认分组';
 const BUILTIN_SCOPE_TAG_DEFS = [
@@ -172,14 +171,6 @@ export function normalizeScopeTagBuiltinDismissedList(entries) {
 export function getMissingBuiltinKeys(tags, dismissed) {
     const represented = new Set(tags.map(tag => tag.builtinKey));
     return normalizeScopeTagBuiltinDismissedList(dismissed).filter(key => !represented.has(key));
-}
-
-export function formatScopeTagInput(scopeTag) {
-    if (!scopeTag || typeof scopeTag !== 'object') return '';
-    const startTag = String(scopeTag.startTag ?? '').trim();
-    if (!startTag) return '';
-    const label = normalizeScopeTagLabel(scopeTag.label);
-    return label ? `${startTag}${SCOPE_TAG_LABEL_SEPARATOR}${label}` : startTag;
 }
 
 export function getBuiltinScopeTagKeyForStartTag(startTag = '') {

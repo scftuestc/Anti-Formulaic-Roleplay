@@ -158,7 +158,7 @@ function compileReplacementProcessors(rules, options, includeAi) {
 }
 
 export function buildProcessors() {
-    if (!programRuntimeState.isRegexDirty) {
+    if (!programRuntimeState.processorsDirty) {
         return programRuntimeState.activeProcessors;
     }
     const { extension_settings } = getAppContext();
@@ -170,7 +170,7 @@ export function buildProcessors() {
 
     programRuntimeState.activeProcessors = compiled.dataProcessors;
     programRuntimeState.streamingProcessors = compileReplacementProcessors(settings.rules || [], options, true).dataProcessors;
-    programRuntimeState.isRegexDirty = false;
+    programRuntimeState.processorsDirty = false;
     const regexProcessorCount = programRuntimeState.activeProcessors.filter((processor) => processor.kind === 'regex').length;
     const simpleProcessorCount = programRuntimeState.activeProcessors.filter((processor) => processor.kind === 'simple').length;
     logger.info(`规则处理器构建完成，共 ${programRuntimeState.activeProcessors.length} 个数据处理器（文本:${compiled.textTargetCount} | 正则:${regexProcessorCount} | 简易:${simpleProcessorCount}）`);

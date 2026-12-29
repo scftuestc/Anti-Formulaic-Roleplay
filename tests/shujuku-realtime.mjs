@@ -119,6 +119,19 @@ function pinIsolation(key) {
     };
 }
 
+for (const hasHistory of [true, false]) {
+    test(`a null revision can start a new log only when the registered frame was empty (history=${hasHistory})`, async t => {
+        const frame = makeFrame(null, hasHistory ? [makeEntry(0, null, null, [])] : []);
+        const ctx = setup({ rows: [['row1', '极其认真']], message: makeMessage('iso', frame) });
+        t.after(ctx.restore);
+        assert.equal(markLatestMessageShujukuRewritePending(0), true);
+        appendFrameEntry(frame, 0, 'row1', '极其认真', 'r1');
+        ctx.callbacks[0]();
+        await settle();
+        assert.equal(ctx.calls.length, hasHistory ? 0 : 1);
+    });
+}
+
 for (const latest of [true, false]) {
     test(`a changed isolation cannot turn existing history into new work (latest=${latest})`, async t => {
         const message = makeMessage('iso-a', null);

@@ -9,11 +9,11 @@ import { initDomObserver } from '../src/dom/observer.js';
 import { isAllowedChatInputElement } from '../src/dom/protection.js';
 import { installFakeHost, installHostEvents, makeAssistantMessage } from './helpers/host.mjs';
 import { ensureMessageDiffButton, injectDiffButtons } from '../src/diff/view.js';
-import { getLatestAssistantMessageIndices, getLatestTrackableDiffIndices } from '../src/diff/tracking.js';
+import { getLatestNonUserMessageIndices, getLatestTrackableDiffIndices } from '../src/diff/tracking.js';
 import { maintainDiffRetention } from '../src/diff/retention.js';
 import { getMessageDiffMeta, writeMessageDiffProgram } from '../src/diff/messageMeta.js';
 import { streamingRuntimeState } from '../src/host/streamingState.js';
-import { markRegexDirty } from '../src/rules/state.js';
+import { markProcessorsDirty } from '../src/rules/state.js';
 
 function makeElement(className = '', attributes = {}) {
     const node = {
@@ -151,8 +151,8 @@ function observeComposer(t) {
         { targets: ['甲'], replacements: ['甲乙'] },
         { targets: ['缩短'], replacements: ['短'] },
     ] }];
-    markRegexDirty();
-    t.after(() => markRegexDirty());
+    markProcessorsDirty();
+    t.after(() => markProcessorsDirty());
     const form = document.body.appendChild(Object.assign(makeElement(), { id: 'send_form' }));
     const field = form.appendChild(Object.assign(makeElement(), {
         id: 'send_textarea', tagName: 'TEXTAREA',
@@ -630,7 +630,7 @@ test('a pending reply preserves the previous Diff window and its own other Swipe
     writeMessageDiffProgram(second, 'swipe:0', 'alternative', 'other');
     for (const pending of ['...', '  ']) {
         second.mes = pending;
-        assert.deepEqual(getLatestAssistantMessageIndices(chat, 1), [2]);
+        assert.deepEqual(getLatestNonUserMessageIndices(chat, 1), [2]);
         assert.equal(maintainDiffRetention({ queueSave: false }), false);
         assert.equal(getMessageDiffMeta(first, 'main')?.programMes, 'completed');
         assert.equal(getMessageDiffMeta(second, 'swipe:0')?.programMes, 'other');

@@ -1,11 +1,22 @@
-// Owns the current in-memory Deep Clean phase and frozen/session selection reference.
+// A draft selection never owns a run. Only the active lifecycle can advance or release it.
 export const deepCleanRuntimeState = {
     deepCleanPhase: null,
-    deepCleanSelection: null,
+    initialSelection: null,
+    activeRun: null,
     deepCleanInitialController: null,
     deepCleanAiController: null,
     deepCleanStopToken: null,
 };
+
+export function beginDeepCleanSelection(selection = null) {
+    deepCleanRuntimeState.deepCleanInitialController?.abort();
+    const controller = new AbortController();
+    deepCleanRuntimeState.deepCleanInitialController = controller;
+    deepCleanRuntimeState.activeRun = null;
+    deepCleanRuntimeState.initialSelection = selection;
+    deepCleanRuntimeState.deepCleanPhase = 'initial-selection';
+    return controller;
+}
 
 export function freezeDeepCleanValue(value) {
     if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
@@ -15,7 +26,7 @@ export function freezeDeepCleanValue(value) {
 }
 
 export function isCurrentDeepCleanRun(lifecycle) {
-    return !!lifecycle && !lifecycle.stopRequested && deepCleanRuntimeState.deepCleanSelection === lifecycle;
+    return !!lifecycle && !lifecycle.stopRequested && deepCleanRuntimeState.activeRun === lifecycle;
 }
 
 export function setDeepCleanPhase(lifecycle, phase) {
@@ -25,7 +36,7 @@ export function setDeepCleanPhase(lifecycle, phase) {
 }
 
 export function releaseDeepCleanRun(lifecycle, phase) {
-    if (deepCleanRuntimeState.deepCleanSelection !== lifecycle) return;
-    deepCleanRuntimeState.deepCleanSelection = null;
+    if (!lifecycle || deepCleanRuntimeState.activeRun !== lifecycle) return;
+    deepCleanRuntimeState.activeRun = null;
     deepCleanRuntimeState.deepCleanPhase = phase;
 }

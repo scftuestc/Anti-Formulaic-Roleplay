@@ -6,16 +6,17 @@ function getDiffTrackedMessageLimit() {
     return normalizeDiffTrackedMessageLimit(settings?.diffTrackedMessageLimit);
 }
 
-// Derives only which current-chat messages belong to the configured Diff tracking window.
+// Diff uses the host's is_user flag. Generation and composer targets have additional role checks.
 export function isTrackableDiffMessage(msg) {
     return !!(msg && typeof msg === 'object' && msg.is_user !== true);
 }
 
-export function isAssistantMessage(msg) {
-    return isTrackableDiffMessage(msg);
+export function isLatestTrackableDiffMessage(chat, index) {
+    return Array.isArray(chat) && Number.isInteger(index) && index >= 0
+        && chat.findLastIndex(isTrackableDiffMessage) === index;
 }
 
-export function getLatestAssistantMessageIndices(chat, limit = getDiffTrackedMessageLimit()) {
+export function getLatestNonUserMessageIndices(chat, limit = getDiffTrackedMessageLimit()) {
     if (!Array.isArray(chat) || limit <= 0) return [];
     const picked = [];
     for (let i = chat.length - 1; i >= 0 && picked.length < limit; i--) {
@@ -27,9 +28,10 @@ export function getLatestAssistantMessageIndices(chat, limit = getDiffTrackedMes
 function getDiffWindow(limit, retainPending) {
     if (limit <= 0) return [];
     const { chat } = getAppContext();
-    const indices = getLatestAssistantMessageIndices(chat, limit + 1);
+    const indices = getLatestNonUserMessageIndices(chat, limit + 1);
+    if (!indices.length) return indices;
     // A pending Swipe can still own other branches. Keep them without evicting a completed reply.
-    if (isLatestPendingOrFailedDiffIndex(indices.at(-1))) {
+    if (isPendingOrFailed(chat[indices.at(-1)])) {
         if (!retainPending) indices.pop();
     } else if (indices.length > limit) {
         indices.shift();
@@ -45,14 +47,14 @@ export function getRetainedDiffIndices(limit = getDiffTrackedMessageLimit()) {
     return getDiffWindow(limit, true);
 }
 
-export function isLatestPendingOrFailedDiffIndex(index) {
-    if (!Number.isInteger(index)) return false;
-    const { chat } = getAppContext();
-    const latest = getLatestAssistantMessageIndices(chat, 1);
-    if (latest.length === 0 || latest[0] !== index) return false;
-    const message = Array.isArray(chat) ? chat[index] : null;
-    const text = typeof message?.mes === 'string' ? message.mes.trim() : '';
+function isPendingOrFailed(message) {
+    const text = typeof message.mes === 'string' ? message.mes.trim() : '';
     return text === '' || text === '...';
+}
+
+export function isLatestPendingOrFailedDiffIndex(index) {
+    const { chat } = getAppContext();
+    return isLatestTrackableDiffMessage(chat, index) && isPendingOrFailed(chat[index]);
 }
 
 export function shouldShowDiffEntry(index, trackedSet = null) {

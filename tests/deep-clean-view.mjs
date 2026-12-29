@@ -177,7 +177,7 @@ test('a scan with no matching rules still offers a safe return for missing tags 
     const scanResult = { missingBodyCount: 2, affectedItemCount: 0 };
     const initialSelection = { ...makeSelection(), processingMode: 'program-ai', chatKeys: ['char-a/chat-a'] };
     deepCleanRuntimeState.deepCleanPhase = 'scan-result';
-    deepCleanRuntimeState.deepCleanSelection = { initialSelection, run: {
+    deepCleanRuntimeState.activeRun = { returnSelection: initialSelection, run: {
         input: { processingMode: 'program-ai', messageAiScope: 'body', processingSemantics: { aiXmlScopeTag: 'story' } },
         scanResult,
     } };
@@ -190,7 +190,7 @@ test('a scan with no matching rules still offers a safe return for missing tags 
     bindDeepCleanEvents();
     handlers.get('click:#blai-deep-clean-adjust-scope')();
     assert.equal(deepCleanRuntimeState.deepCleanPhase, 'initial-selection');
-    assert.deepEqual(deepCleanRuntimeState.deepCleanSelection.chatKeys, ['char-a/chat-a']);
+    assert.deepEqual(deepCleanRuntimeState.initialSelection.chatKeys, ['char-a/chat-a']);
     assertRunSettingsVisible(content.html);
     assert.equal(document.activeElement, body);
     assert.match(content.html, /data-deep-clean-option-value="body" aria-pressed="true"/u);
@@ -207,15 +207,15 @@ test('dismissing a scan releases its frozen run without interrupting a later pro
     const dismiss = handlers.get('click:#blai-deep-clean-dismiss-scan');
     for (const affectedItemCount of [0, 1]) {
         const lifecycle = { run: { scanResult: { affectedItemCount } } };
-        deepCleanRuntimeState.deepCleanSelection = lifecycle;
+        deepCleanRuntimeState.activeRun = lifecycle;
         workspace.style.display = 'grid';
         deepCleanRuntimeState.deepCleanPhase = 'batch-processing';
         dismiss();
-        assert.equal(deepCleanRuntimeState.deepCleanSelection, lifecycle);
+        assert.equal(deepCleanRuntimeState.activeRun, lifecycle);
         assert.equal(workspace.style.display, 'grid');
         deepCleanRuntimeState.deepCleanPhase = 'scan-result';
         dismiss();
-        assert.equal(deepCleanRuntimeState.deepCleanSelection, null);
+        assert.equal(deepCleanRuntimeState.activeRun, null);
         assert.equal(workspace.style.display, 'none');
     }
 });

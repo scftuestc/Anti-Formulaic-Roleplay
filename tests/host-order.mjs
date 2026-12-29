@@ -9,7 +9,10 @@ import { flushIncrementalChatSave, queueIncrementalChatSave, resetIncrementalCha
 import { markAiRewriteFinalCleanseReady, resetAiRewriteRuntimeState } from '../src/aiRewrite/runtime.js';
 import { clearAiRewriteDebugLog, getAiRewriteRuntimeLog } from '../src/aiRewrite/debug.js';
 import { getCurrentChatIdentity } from '../src/host/context.js';
-import { generationLifecycle } from '../src/host/generationLifecycle.js';
+import { GenerationLifecycleRegistry, generationLifecycle } from '../src/host/generationLifecycle.js';
+import { getLatestNonUserMessageIndices } from '../src/diff/tracking.js';
+import { requestLatestMessageRewrite } from '../src/aiRewrite/composerButton.js';
+import { markProcessorsDirty } from '../src/rules/state.js';
 import { bindHostLifecycleEvents } from '../src/host/lifecycleEvents.js';
 import { installAppContext, installDocumentStub, installFakeHost, installHostEvents, installTavernHelper, makeAssistantMessage, makeSettings } from './helpers/host.mjs';
 
@@ -18,7 +21,46 @@ const cleaned = '他严肃认真地检查桌面。';
 
 beforeEach(t => {
     installAppContext(t);
+    markProcessorsDirty();
     t.after(installDocumentStub());
+});
+
+test('Diff tracking, generation binding and composer rewrite preserve their distinct role filters', t => {
+    const chat = [
+        makeAssistantMessage('reply'),
+        { is_system: true, mes: 'notice' },
+        { role: 'system', mes: 'metadata' },
+        { role: 'user', mes: 'user role' },
+        { is_user: true, mes: 'user flag' },
+    ];
+    const { host } = installFakeHost({ t, chat });
+    assert.deepEqual(getLatestNonUserMessageIndices(chat, chat.length), [0, 1, 2, 3]);
+    const registry = new GenerationLifecycleRegistry();
+    const context = { chat, chatId: host.chatId };
+    for (const [index, allowed] of [true, true, true, false, false].entries()) {
+        registry.startGeneration(context);
+        assert.equal(registry.bindMessage(index, context).ok, allowed);
+    }
+    const rewrite = t.mock.fn();
+    requestLatestMessageRewrite(rewrite);
+    assert.deepEqual(rewrite.mock.calls.map(call => call.arguments[0]), [0]);
+});
+
+test('missing message text and visual refreshes never create a Program stage or save a Swipe', async t => {
+    const chat = [{ is_user: false, mes: null, swipes: ['other'], swipe_id: 0 }, makeAssistantMessage('text')];
+    const before = structuredClone(chat);
+    const saveChat = t.mock.fn();
+    installFakeHost({ t, chat, saveChat });
+    resetIncrementalChatSaveState();
+    t.after(resetIncrementalChatSaveState);
+    const missing = performIncrementalCleanse(0, { diffSourceMes: 'ignored' });
+    assert.equal(missing.beforeText, '');
+    assert.equal(missing.afterText, '');
+    assert.equal(missing.dataChanged, false);
+    assert.equal(performIncrementalCleanse(1, { visualOnly: true }).dataChanged, false);
+    await flushIncrementalChatSave();
+    assert.deepEqual(chat, before);
+    assert.equal(saveChat.mock.callCount(), 0);
 });
 
 function setup(message, options = {}) {

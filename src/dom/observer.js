@@ -1,5 +1,4 @@
 /** Owns host DOM observation, Diff-button projection, and chat-input rewriting. Finalized message text is not mutated here. */
-import { streamingRuntimeState } from '../host/streamingState.js';
 import { applyScopedReplacementsWithTrackedRanges, buildProcessors } from '../rules/engine.js';
 import { isAllowedChatInputElement } from './protection.js';
 import { syncPersonaDescriptionProtectionControl } from '../ui/personaProtection.js';

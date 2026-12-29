@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { deepCleanRuntimeState } from '../src/deepClean/state.js';
+import { beginDeepCleanSelection, deepCleanRuntimeState } from '../src/deepClean/state.js';
 import { loadDeepCleanResourceInventory } from '../src/deepClean/inventory.js';
 import { executeDeepCleanAiRequests } from '../src/deepClean/aiProcessing.js';
 import { summarizeDeepCleanAiBatch } from '../src/deepClean/summary.js';
@@ -83,7 +83,7 @@ test('phase writes belong to the current Deep Clean run', async () => {
     const module = await import('../src/deepClean/lifecycle.js');
     const current = lifecycleFixture();
     const stale = lifecycleFixture();
-    deepCleanRuntimeState.deepCleanSelection = current;
+    deepCleanRuntimeState.activeRun = current;
     deepCleanRuntimeState.deepCleanPhase = 'review';
     try {
         assert.equal(module.setDeepCleanPhase(current, 'apply'), true);
@@ -93,7 +93,7 @@ test('phase writes belong to the current Deep Clean run', async () => {
         module.markDeepCleanStopped(current);
         assert.equal(deepCleanRuntimeState.deepCleanPhase, 'stopped');
     } finally {
-        deepCleanRuntimeState.deepCleanSelection = null;
+        deepCleanRuntimeState.activeRun = null;
     }
 });
 
@@ -101,20 +101,20 @@ test('initial-selection cancellation discards only unfrozen UI state', async () 
     const module = await import('../src/deepClean/lifecycle.js');
     try {
         for (const phase of ['frozen', 'scan-result', 'batch-processing', 'review', 'apply', 'stopping']) {
-            const selection = lifecycleFixture();
-            deepCleanRuntimeState.deepCleanSelection = selection;
+            const lifecycle = lifecycleFixture();
+            deepCleanRuntimeState.activeRun = lifecycle;
             deepCleanRuntimeState.deepCleanPhase = phase;
             assert.equal(module.cancelDeepCleanInitialSelection(), false);
-            assert.equal(deepCleanRuntimeState.deepCleanSelection, selection);
+            assert.equal(deepCleanRuntimeState.activeRun, lifecycle);
             assert.equal(deepCleanRuntimeState.deepCleanPhase, phase);
         }
-        deepCleanRuntimeState.deepCleanSelection = lifecycleFixture();
-        deepCleanRuntimeState.deepCleanPhase = 'initial-selection';
+        beginDeepCleanSelection({ chatKeys: [] });
         assert.equal(module.cancelDeepCleanInitialSelection(), true);
-        assert.equal(deepCleanRuntimeState.deepCleanSelection, null);
+        assert.equal(deepCleanRuntimeState.initialSelection, null);
         assert.equal(deepCleanRuntimeState.deepCleanPhase, null);
     } finally {
-        deepCleanRuntimeState.deepCleanSelection = null;
+        deepCleanRuntimeState.initialSelection = null;
+        deepCleanRuntimeState.activeRun = null;
         deepCleanRuntimeState.deepCleanPhase = null;
     }
 });
@@ -130,10 +130,10 @@ test('skipped AI batches retain counts without keeping candidate text or request
             scanResult: { affectedItemIndexes: [0], affectedItemCount: 1, scannedItemCount: 1 },
         },
     });
-    deepCleanRuntimeState.deepCleanSelection = lifecycle;
+    deepCleanRuntimeState.activeRun = lifecycle;
     deepCleanRuntimeState.deepCleanPhase = 'scan-result';
     t.after(() => {
-        deepCleanRuntimeState.deepCleanSelection = null;
+        deepCleanRuntimeState.activeRun = null;
         deepCleanRuntimeState.deepCleanPhase = null;
     });
     const { summary } = await runDeepCleanProgramProcessing();
@@ -237,7 +237,7 @@ test('stopping after scan but before the first receipt leaves every hit unconfir
     const previous = { ...deepCleanRuntimeState };
     t.after(() => Object.assign(deepCleanRuntimeState, previous));
     deepCleanRuntimeState.deepCleanPhase = 'review';
-    deepCleanRuntimeState.deepCleanSelection = lifecycleFixture({
+    deepCleanRuntimeState.activeRun = lifecycleFixture({
         run: { input: { processingMode: 'program', characterKeys: [], chats: [] },
             scanResult: { affectedItemIndexes: [2], affectedItemCount: 1, scannedItemCount: 3 } },
     });
@@ -245,7 +245,7 @@ test('stopping after scan but before the first receipt leaves every hit unconfir
     requestDeepCleanStop(value => { summary = value; });
     assert.equal(summary.unconfirmedItemCount, 1);
     assert.equal(summary.retainedOriginalItemCount, undefined);
-    assert.equal(deepCleanRuntimeState.deepCleanSelection, null);
+    assert.equal(deepCleanRuntimeState.activeRun, null);
 });
 
 test('AI changes and unchanged replies compare with the program candidate, independent of review decisions', async t => {
@@ -323,11 +323,11 @@ test('applied fallback after a partial AI failure still produces a safe failure 
     let stored;
     t.after(installGlobals({ localStorage: { getItem: () => stored, setItem: (_, value) => { stored = value; } } }));
     t.after(() => {
-        deepCleanRuntimeState.deepCleanSelection = null;
+        deepCleanRuntimeState.activeRun = null;
         deepCleanRuntimeState.deepCleanPhase = null;
     });
     deepCleanRuntimeState.deepCleanPhase = 'review';
-    deepCleanRuntimeState.deepCleanSelection = lifecycleFixture({
+    deepCleanRuntimeState.activeRun = lifecycleFixture({
         diagnosticStartedAt: Date.now(),
         currentReviewSession: { reviewItemIndexes: [] },
         run: {
@@ -500,7 +500,7 @@ test('a failed lookahead reports the error after review instead of returning a u
     const { runDeepCleanApply } = await import('../src/deepClean/lifecycle.js');
     installFakeHost({ t });
     deepCleanRuntimeState.deepCleanPhase = 'review';
-    deepCleanRuntimeState.deepCleanSelection = lifecycleFixture({
+    deepCleanRuntimeState.activeRun = lifecycleFixture({
         diagnosticStartedAt: Date.now(),
         currentReviewSession: { reviewItemIndexes: [] },
         lookahead: { error: new Error('fixture lookahead failure') },
@@ -511,11 +511,11 @@ test('a failed lookahead reports the error after review instead of returning a u
     });
     t.after(() => {
         deepCleanRuntimeState.deepCleanPhase = null;
-        deepCleanRuntimeState.deepCleanSelection = null;
+        deepCleanRuntimeState.activeRun = null;
     });
     await assert.rejects(runDeepCleanApply(), /fixture lookahead failure/);
     assert.equal(deepCleanRuntimeState.deepCleanPhase, 'error');
-    assert.equal(deepCleanRuntimeState.deepCleanSelection, null);
+    assert.equal(deepCleanRuntimeState.activeRun, null);
 });
 
 for (const action of ['replace', 'stop', 'stop-and-reopen']) {
@@ -530,19 +530,18 @@ for (const action of ['replace', 'stop', 'stop-and-reopen']) {
             },
         });
         deepCleanRuntimeState.deepCleanPhase = 'review';
-        deepCleanRuntimeState.deepCleanSelection = previous;
+        deepCleanRuntimeState.activeRun = previous;
         t.after(() => {
+        deepCleanRuntimeState.deepCleanInitialController = null;
             deepCleanRuntimeState.deepCleanPhase = null;
-            deepCleanRuntimeState.deepCleanSelection = null;
+            deepCleanRuntimeState.initialSelection = null;
+            deepCleanRuntimeState.activeRun = null;
         });
         const progress = [];
         const pending = runDeepCleanApply({ onProgress: value => progress.push(value) });
         if (action !== 'replace') requestDeepCleanStop();
-        const next = lifecycleFixture();
-        if (action !== 'stop') {
-            deepCleanRuntimeState.deepCleanSelection = next;
-            deepCleanRuntimeState.deepCleanPhase = 'initial-selection';
-        }
+        const next = { chatKeys: [] };
+    if (action !== 'stop') beginDeepCleanSelection(next);
         const result = await pending;
         assert.deepEqual(progress, []);
         assert.deepEqual(previous.applyResults, []);
@@ -551,7 +550,7 @@ for (const action of ['replace', 'stop', 'stop-and-reopen']) {
             assert.equal(deepCleanRuntimeState.deepCleanPhase, 'stopped');
         } else {
             assert.equal(result, null);
-            assert.equal(deepCleanRuntimeState.deepCleanSelection, next);
+            assert.equal(deepCleanRuntimeState.initialSelection, next);
             assert.equal(deepCleanRuntimeState.deepCleanPhase, 'initial-selection');
         }
     });

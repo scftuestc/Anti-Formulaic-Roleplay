@@ -15,9 +15,6 @@ import { normalizeRuleActivationSafety } from '../rules/model.js';
 import { mergeScopeTagsWithBuiltins, normalizeOptionalXmlTagNameInput, normalizeScopeTagBuiltinDismissedList, normalizeScopeTagCollapsedGroupList, normalizeScopeTagGroupList } from '../scope/model.js';
 import { cloneJson as clonePlain } from '../util/primitives.js';
 
-export let legacySettingsCopiedThisBoot = false;
-export let modifiedSettingsImportedThisBoot = false;
-
 function getExtensionSettings() {
     const settings = getAppContext().extension_settings;
     if (!settings || typeof settings !== 'object') throw new Error('Extension settings are unavailable.');
@@ -122,7 +119,6 @@ export function maybeImportModifiedSettingsIntoSharedNamespace() {
     if (!isSettingsEffectivelyEmpty(sharedSettings) || isSettingsEffectivelyEmpty(modifiedSettings)) return false;
 
     extensionSettings[extensionName] = clonePlain(modifiedSettings);
-    modifiedSettingsImportedThisBoot = true;
     logger.info('[AI八股智能替换] 已将旧改版设置导入共享设置命名空间');
     return true;
 }
@@ -162,7 +158,6 @@ export function maybeCopyLegacySettings() {
     settings.aiRewrite = { ...defaultAiRewriteSettings };
     settings.guidedTourSeen = { main: true, deepClean: true };
     settings.legacySettingsCopied = true;
-    legacySettingsCopiedThisBoot = true;
     logger.info('[AI八股智能替换] 已复制旧版设置到独立命名空间');
 }
 
@@ -199,8 +194,6 @@ export function ensureSettingsShape() {
     if (!settings.presets) settings.presets = {};
     if (settings.activePreset === undefined) settings.activePreset = "";
     if (settings.defaultPreset === undefined) settings.defaultPreset = "";
-    if (!settings.characterBindings || typeof settings.characterBindings !== 'object') settings.characterBindings = {};
-    if (!settings.chatCompletionPresetBindings || typeof settings.chatCompletionPresetBindings !== 'object') settings.chatCompletionPresetBindings = {};
     settings.scopeTagGroups = normalizeScopeTagGroupList(settings.scopeTagGroups);
     settings.scopeTagCollapsedGroups = normalizeScopeTagCollapsedGroupList(settings.scopeTagCollapsedGroups, settings.scopeTagGroups);
     settings.scopeTagBuiltinDismissed = normalizeScopeTagBuiltinDismissedList(settings.scopeTagBuiltinDismissed);

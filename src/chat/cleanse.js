@@ -2,17 +2,16 @@
  * Owns finalized Program cleansing of current chat messages, including message/Swipe
  * mutation and Diff metadata coordination; host DOM rendering is delegated to display.js.
  */
-import { extensionName } from '../settings/defaults.js';
 import { getAppContext, getCurrentChatMetadata } from '../host/appContext.js';
 import { logger } from '../log.js';
-import { isAssistantMessage } from '../diff/tracking.js';
-import { refreshDiffViewer } from '../diff/state.js';
+import { isTrackableDiffMessage } from '../diff/tracking.js';
+import { getDiffMessageByIndex, refreshDiffViewer } from '../diff/state.js';
 import { ensureMessageDiffButton, injectDiffButtons } from '../diff/view.js';
 import { getMessageDomNode } from '../dom/message.js';
-import { commitCurrentMessageText, getMessageDiffBranchKey } from './messageBranch.js';
+import { commitCurrentMessageText } from './messageBranch.js';
 import { getMessageDiffMeta, isMessageDiffReverted, migrateChatDiffMetadata, writeMessageDiffProgram } from '../diff/messageMeta.js';
 import { maintainDiffRetention } from '../diff/retention.js';
-import { applyScopedReplacements, buildProcessors } from '../rules/engine.js';
+import { applyScopedReplacements } from '../rules/engine.js';
 import { queueIncrementalChatSave } from './persistence.js';
 import { markLatestMessageShujukuRewritePending } from '../shujuku/realtime.js';
 import { recordAiRewriteDebug } from '../diagnostics/runtimeLog.js';
@@ -37,42 +36,8 @@ export function getMessageIndexFromEvent(payload) {
     return -1;
 }
 
-function isComposerRewriteTarget(message) {
-    return isAssistantMessage(message) && message.is_system !== true
-        && message.role !== 'system' && message.role !== 'user';
-}
-
-/**
- * 输入框手动改写只选择助手回复，系统提示不参与目标选择。
- * @param {number|object} payload 事件载荷或消息索引。
- * @returns {number} 可追踪消息索引，失败返回 -1。
- */
-export function resolveLatestTrackableMessageIndex(payload) {
-    const { chat } = getAppContext();
-    if (!Array.isArray(chat)) return -1;
-
-    const explicit = getMessageIndexFromEvent(payload);
-
-    if (explicit >= 0 && explicit < chat.length) {
-        if (isComposerRewriteTarget(chat[explicit])) return explicit;
-
-        for (let i = explicit + 1; i < chat.length; i++) {
-            if (isComposerRewriteTarget(chat[i])) return i;
-        }
-    }
-
-    for (let i = chat.length - 1; i >= 0; i--) {
-        if (isComposerRewriteTarget(chat[i])) return i;
-    }
-
-    return -1;
-}
-
-export function syncMessageDiffMetadata(msg, sourceMes, cleanedMes) {
-    const normalizedCleanedMes = typeof cleanedMes === 'string' ? cleanedMes : '';
-    const branchKey = getMessageDiffBranchKey(msg);
-    const metadataChanged = writeMessageDiffProgram(msg, branchKey, sourceMes, normalizedCleanedMes);
-    return { metadataChanged };
+function hasProtectedStage(msg) {
+    return getMessageDiffMeta(msg) !== null || isMessageDiffReverted(msg);
 }
 
 /**
@@ -81,30 +46,31 @@ export function syncMessageDiffMetadata(msg, sourceMes, cleanedMes) {
  * @returns {boolean} 是否发生数据变更。
  */
 export function cleanseMessageDataAtIndex(index, options = {}) {
-    const { chat } = getAppContext();
-    if (!Array.isArray(chat) || index < 0 || index >= chat.length) return false;
-    const msg = chat[index];
-    if (!msg || typeof msg.mes !== 'string') return false;
-    if (!isAssistantMessage(msg)) return false;
-    if (options.explicitRecleanse !== true && (getMessageDiffMeta(msg) || isMessageDiffReverted(msg))) {
+    const msg = getDiffMessageByIndex(index);
+    if (!isTrackableDiffMessage(msg) || typeof msg.mes !== 'string') return false;
+    const explicitRecleanse = options.explicitRecleanse === true;
+    if (!explicitRecleanse && hasProtectedStage(msg)) {
         refreshDiffViewer(index);
         return false;
     }
+    return commitProgramCleanse(index, msg, options.diffSourceMes, explicitRecleanse);
+}
 
+function commitProgramCleanse(index, msg, diffSourceMes, explicitRecleanse = false) {
     const currentMes = msg.mes;
-    const sourceMes = typeof options.diffSourceMes === 'string' ? options.diffSourceMes : currentMes;
+    const sourceMes = typeof diffSourceMes === 'string' ? diffSourceMes : currentMes;
     const cleanedText = applyScopedReplacements(sourceMes);
     const textCommit = commitCurrentMessageText(msg, cleanedText);
     if (!textCommit.ok) return false;
 
-    const { metadataChanged } = syncMessageDiffMetadata(msg, sourceMes, msg.mes);
+    const metadataChanged = writeMessageDiffProgram(msg, textCommit.branchKey, sourceMes, msg.mes);
     const retentionChanged = maintainDiffRetention({ queueSave: false });
     refreshDiffViewer(index);
 
     markLatestMessageShujukuRewritePending(index);
     if (textCommit.changed) {
         recordAiRewriteDebug('program-commit', {
-            source: options.explicitRecleanse === true ? 'manual-recleanse' : 'message-cleanse',
+            source: explicitRecleanse ? 'manual-recleanse' : 'message-cleanse',
             messageId: index,
             changedTargets: Number(currentMes !== cleanedText) + Number(textCommit.swipeChanged),
             changedSwipeCount: Number(textCommit.swipeChanged),
@@ -118,22 +84,17 @@ export function cleanseMessageDataAtIndex(index, options = {}) {
 /**
  * 执行增量净化：处理单条消息并刷新对应 DOM。
  * @param {number|object} payload 事件载荷或消息索引。
- * @param {{visualOnly?: boolean, skipPurifyDom?: boolean, diffSourceMes?: string}} [options={}] 控制选项。
+ * @param {{visualOnly?: boolean, diffSourceMes?: string}} [options={}] 控制选项。
  * @returns {{index:number, messageRef:object, beforeText:string, afterText:string, dataChanged:boolean, messageTextChanged:boolean, displayedContentChanged:boolean}|undefined}
  */
 export function performIncrementalCleanse(payload, options = {}) {
-    const { chat } = getAppContext();
-    if (!options.skipPurifyDom) buildProcessors();
     const index = getMessageIndexFromEvent(payload);
     logger.debug(`[performIncrementalCleanse] index=${index}, visualOnly=${options.visualOnly === true}`);
-    if (index < 0) return;
-
-    const msg = Array.isArray(chat) ? chat[index] : null;
-    const assistant = isAssistantMessage(msg);
-    if (!assistant) return;
-    const beforeText = typeof msg.mes === 'string' ? msg.mes : '';
-    const beforeDisplayText = msg?.extra?.display_text ?? msg?.mes;
-    if (getMessageDiffMeta(msg) || isMessageDiffReverted(msg)) {
+    const msg = getDiffMessageByIndex(index);
+    if (!isTrackableDiffMessage(msg)) return;
+    const hasText = typeof msg.mes === 'string';
+    const beforeText = hasText ? msg.mes : '';
+    if (hasProtectedStage(msg)) {
         refreshDiffViewer(index);
         injectDiffButtons([index]);
         return {
@@ -142,11 +103,10 @@ export function performIncrementalCleanse(payload, options = {}) {
         };
     }
 
-    const dataChanged = options.visualOnly ? false : cleanseMessageDataAtIndex(index, {
-        diffSourceMes: options.diffSourceMes,
-    });
-    const afterCleanseText = typeof msg.mes === 'string' ? msg.mes : '';
-    const displayedContentChanged = beforeDisplayText !== (msg?.extra?.display_text ?? msg?.mes);
+    const beforeDisplayText = msg.extra?.display_text ?? msg.mes;
+    const dataChanged = hasText && !options.visualOnly && commitProgramCleanse(index, msg, options.diffSourceMes);
+    const afterText = hasText ? msg.mes : '';
+    const displayedContentChanged = beforeDisplayText !== (msg.extra?.display_text ?? msg.mes);
     const messageNode = getMessageDomNode(index);
     if (messageNode) {
         ensureMessageDiffButton(index, messageNode);
@@ -160,9 +120,9 @@ export function performIncrementalCleanse(payload, options = {}) {
         index,
         messageRef: msg,
         beforeText,
-        afterText: afterCleanseText,
+        afterText,
         dataChanged,
-        messageTextChanged: beforeText !== afterCleanseText,
+        messageTextChanged: beforeText !== afterText,
         displayedContentChanged,
     };
 }

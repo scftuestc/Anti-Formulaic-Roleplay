@@ -12,7 +12,7 @@ export function classifyHostGenerationStart(type, options, dryRun) {
 }
 
 /** Owns one active generation session and host-message binding lifecycle, not AI request contents. */
-function isAssistantMessage(message) {
+function isGenerationTargetMessage(message) {
     return Boolean(message && typeof message === 'object'
         && message.is_user !== true
         && message.role !== 'user');
@@ -140,7 +140,7 @@ export class GenerationLifecycleRegistry {
             return { ok: false, messageIndex: -1, source: options.source || '', reason: 'message-index-out-of-range' };
         }
         const message = chat[messageId];
-        if (!isAssistantMessage(message)) {
+        if (!isGenerationTargetMessage(message)) {
             return { ok: false, messageIndex: -1, source: options.source || '', reason: 'message-not-assistant' };
         }
         if (Number.isInteger(session.messageId) && session.messageId !== messageId) {
@@ -173,7 +173,7 @@ export class GenerationLifecycleRegistry {
             || !generationId
             || !Number.isInteger(messageId)
             || messageId < 0
-            || !isAssistantMessage(messageRef)) {
+            || !isGenerationTargetMessage(messageRef)) {
             return false;
         }
         this.pendingStreamingHostReceipts.push({
@@ -231,7 +231,7 @@ export class GenerationLifecycleRegistry {
         if (!Number.isInteger(session.messageId)) return { ok: false, reason: 'message-not-bound' };
         const message = chat[session.messageId];
         if (message !== session.messageRef) return { ok: false, reason: 'message-reference-changed' };
-        if (!isAssistantMessage(message)) return { ok: false, reason: 'message-not-assistant' };
+        if (!isGenerationTargetMessage(message)) return { ok: false, reason: 'message-not-assistant' };
         return { ok: true, reason: '', session, message };
     }
 
@@ -260,7 +260,7 @@ export class GenerationLifecycleRegistry {
         const message = chat[messageId];
         if (message !== session.messageRef
             || message !== options.messageRef
-            || !isAssistantMessage(message)) {
+            || !isGenerationTargetMessage(message)) {
             return { ok: false, reason: 'message-reference-changed' };
         }
 

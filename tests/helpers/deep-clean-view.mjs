@@ -81,7 +81,7 @@ export function installViewFixture(t) {
         content, register, handlers,
         render(selection, kind = 'character') {
             deepCleanRuntimeState.deepCleanPhase = 'initial-selection';
-            deepCleanRuntimeState.deepCleanSelection = selection;
+            deepCleanRuntimeState.initialSelection = selection;
             $('#blai-deep-clean-workspace').attr('data-deep-clean-active-resource', kind);
             renderDeepCleanInitialSelection(selection, {});
             const panel = register(`#blai-deep-clean-${kind}-panel`);

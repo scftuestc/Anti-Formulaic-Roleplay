@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { performGlobalChatMaintenance, performIncrementalCleanse } from '../src/chat/cleanse.js';
-import { markRegexDirty } from '../src/rules/state.js';
+import { markProcessorsDirty } from '../src/rules/state.js';
 import { applyProgramFallbackRewrites } from '../src/aiRewrite/apply.js';
 import { flushIncrementalChatSave, resetIncrementalChatSaveState } from '../src/chat/persistence.js';
 import { installDocumentStub, installFakeHost, makeAssistantMessage, makeSettings } from './helpers/host.mjs';
@@ -13,7 +13,7 @@ function oldMeta(text) {
 }
 
 function setupRetention(t, text, rules = []) {
-    markRegexDirty();
+    markProcessorsDirty();
     resetIncrementalChatSaveState();
     t.after(resetIncrementalChatSaveState);
     t.after(installDocumentStub());

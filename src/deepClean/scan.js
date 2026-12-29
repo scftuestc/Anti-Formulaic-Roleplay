@@ -45,17 +45,12 @@ export function getDeepCleanItemAiScopeSettings(input, item) {
     };
 }
 
-export function collectDeepCleanAiMatches(input, item, compiledSemantics, settings = createDeepCleanMatcherSettings(input), onScopeSegments) {
-    return collectAiMatches(
-        String(item?.originalText || ''),
-        settings,
-        getDeepCleanItemAiScopeSettings(input, item),
-        {
-            compiledMatchers: compiledSemantics.aiMatchers,
-            messageScoped: isMessage(item),
-            onScopeSegments,
-        },
-    );
+export function collectDeepCleanAiMatches(item, aiMatchers, settings, aiSettings, onScopeSegments) {
+    return collectAiMatches(String(item.originalText || ''), settings, aiSettings, {
+        compiledMatchers: aiMatchers,
+        messageScoped: isMessage(item),
+        onScopeSegments,
+    });
 }
 
 export async function scanDeepCleanContentItems(input, contentItems, options = {}) {
@@ -94,7 +89,8 @@ export async function scanDeepCleanContentItems(input, contentItems, options = {
             // Reuse the matcher's parsed scope. Zero rule hits alone do not imply a missing tag.
             const checkBody = checkBodies && isMessage(item) && !item.protectionReason;
             const aiMatches = scanAiRules
-                ? collectDeepCleanAiMatches(input, item, compiledSemantics, settings, checkBody ? countMissingBody : undefined)
+                ? collectDeepCleanAiMatches(item, compiledSemantics.aiMatchers, settings,
+                    getDeepCleanItemAiScopeSettings(input, item), checkBody ? countMissingBody : undefined)
                 : [];
             // Count raw hits at risk, not predicted deletions. Never draw a random candidate during scan.
             if (!item?.protectionReason) {

@@ -8,7 +8,7 @@ import { performIncrementalCleanse, getMessageIndexFromEvent } from '../chat/cle
 import { clearMessageDisplayText, getMessageDiffBranchKey, setCurrentSwipeText, syncCurrentSwipeExtra } from '../chat/messageBranch.js';
 import { refreshMessageDisplay } from '../chat/display.js';
 import { refreshDiffViewer } from '../diff/state.js';
-import { isAssistantMessage } from '../diff/tracking.js';
+import { isTrackableDiffMessage } from '../diff/tracking.js';
 import { clearMessageDiffMeta, isMessageDiffReverted } from '../diff/messageMeta.js';
 import {
     discardAutomaticAiRewriteTask, markAiRewriteFinalCleanseReady, markAiRewriteTargetEdited,
@@ -19,7 +19,7 @@ import { markLatestMessageShujukuRewritePending } from '../shujuku/realtime.js';
 export function projectDiffButtonFromPayload(payload) {
     const { chat } = getAppContext();
     const index = getMessageIndexFromEvent(payload);
-    if (index < 0 || !Array.isArray(chat) || !isAssistantMessage(chat[index])) return;
+    if (index < 0 || !Array.isArray(chat) || !isTrackableDiffMessage(chat[index])) return;
     injectDiffButtonsStreamingSafe([index]);
 }
 
@@ -130,7 +130,7 @@ export function onMessageEdited(payload) {
     const { chat } = getAppContext();
     const index = getMessageIndexFromEvent(payload);
     const msg = Number.isInteger(index) && index >= 0 && Array.isArray(chat) ? chat[index] : null;
-    if (!isAssistantMessage(msg) || typeof msg.mes !== 'string') return;
+    if (!isTrackableDiffMessage(msg) || typeof msg.mes !== 'string') return;
 
     markAiRewriteTargetEdited(index, getMessageDiffBranchKey(msg));
     const displayTextRemoved = clearMessageDisplayText(msg);

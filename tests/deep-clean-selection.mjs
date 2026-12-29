@@ -7,7 +7,7 @@ import { fakeFetch, worldBook } from './helpers/deep-clean.mjs';
 import { initAppContext } from '../src/host/appContext.js';
 import { getTextDiffOperations } from '../src/diff/compare.js';
 import { resolveDeepCleanReviewedText, selectDeepCleanReviewBlock, setDeepCleanReviewBlockText } from '../src/deepClean/review.js';
-import { deepCleanRuntimeState } from '../src/deepClean/state.js';
+import { deepCleanRuntimeState, isCurrentDeepCleanRun, releaseDeepCleanRun, setDeepCleanPhase } from '../src/deepClean/state.js';
 import { scanDeepCleanContentItems } from '../src/deepClean/scan.js';
 import { processDeepCleanProgramCandidates } from '../src/deepClean/programProcessing.js';
 import {
@@ -31,10 +31,21 @@ function selectionHost(t, settings = makeSettings({ presets: { fixture: { rules:
     t.after(() => {
         cancelDeepCleanInitialSelection();
         deepCleanRuntimeState.deepCleanPhase = null;
-        deepCleanRuntimeState.deepCleanSelection = null;
+        deepCleanRuntimeState.activeRun = null;
     });
     return paths;
 }
+
+test('a draft selection cannot claim a run phase or release the workspace', async t => {
+    selectionHost(t);
+    const selection = await startDeepCleanRun();
+    assert.equal(isCurrentDeepCleanRun(selection), false);
+    assert.equal(setDeepCleanPhase(selection, 'apply'), false);
+    releaseDeepCleanRun(selection, 'complete');
+    releaseDeepCleanRun(null, 'complete');
+    assert.equal(getDeepCleanInitialSelection(), selection);
+    assert.equal(deepCleanRuntimeState.deepCleanPhase, 'initial-selection');
+});
 
 test('Deep Clean freezes the validated selection before reading the first resource', async (t) => {
     const paths = selectionHost(t);
@@ -47,6 +58,8 @@ test('Deep Clean freezes the validated selection before reading the first resour
     setDeepCleanLocalOption('programApplyPolicy', 'review');
     const pending = runDeepCleanScan();
     assert.equal(getDeepCleanInitialSelection(), null);
+    assert.equal(deepCleanRuntimeState.initialSelection, null);
+    assert.equal(isCurrentDeepCleanRun(deepCleanRuntimeState.activeRun), true);
     assert.equal(setDeepCleanFinalSelection('character', []), null);
     assert.equal(setDeepCleanLocalOption('programApplyPolicy', 'direct'), null);
     selection.characterKeys.length = 0;
@@ -159,6 +172,23 @@ test('scan counts each matching item once, keeps raw hits and warns only about e
     assert.equal(random.mock.callCount(), 1);
 });
 
+test('scan and both Program candidate paths share the frozen tag scope', async () => {
+    const preset = { rules: [{ subRules: [
+        { targets: ['X'], replacements: ['P'] },
+        { targets: ['Y'], rewriteMode: 'ai', replacements: ['F'] },
+    ] }] };
+    const processingSemantics = { scopeTagMode: 'cleanse-inside', scopeTags: [{ startTag: '<part>' }] };
+    const items = [{ kind: 'persona-description', programEligible: true, aiEligible: true, originalText: 'XY<part>XY</part>XY' }];
+    for (const processingMode of ['program', 'program-ai']) {
+        const input = { processingMode, preset, processingSemantics };
+        const scan = await scanDeepCleanContentItems(input, items);
+        assert.equal(scan.programHitCount, 1);
+        assert.equal(scan.aiHitCount, 1);
+        const [proposal] = processDeepCleanProgramCandidates(input, items, scan);
+        assert.equal(proposal.programCandidate, processingMode === 'program' ? 'XY<part>PF</part>XY' : 'XY<part>PY</part>XY');
+    }
+});
+
 test('empty fallback warnings exclude protected, ineligible, disabled and out-of-scope matches', async () => {
     const preset = { rules: [{ subRules: [
         { targets: ['A'], rewriteMode: 'ai' },
@@ -250,6 +280,8 @@ test('a missing body checkpoint restores the selection once and rescan reads fre
     assert.equal(first.scanResult.affectedItemCount, 0);
     const restored = returnToDeepCleanSelection();
     assert.equal(getDeepCleanInitialSelection(), restored);
+    assert.equal(deepCleanRuntimeState.activeRun, null);
+    assert.equal(isCurrentDeepCleanRun(restored), false);
     assert.notEqual(restored, initial);
     assert.equal(restored.messageAiScope, 'body');
     assert.equal(restored.aiBatchMode, 'balanced');
@@ -404,10 +436,13 @@ test('a superseded content read cannot publish scan progress or a result for a n
     globalThis.fetch = delayed;
     const stages = [];
     const pending = runDeepCleanScan({ onProgress: progress => stages.push(progress.stage) });
+    const previousRun = deepCleanRuntimeState.activeRun;
     assert.equal(delayed.mock.calls[0].arguments[0], '/api/characters/get');
     globalThis.fetch = fetchNext;
     const next = await startDeepCleanRun();
     stages.length = 0;
+    assert.equal(isCurrentDeepCleanRun(previousRun), false);
+    assert.equal(deepCleanRuntimeState.activeRun, null);
     read.resolve({ ok: true, json: async () => ({ data: {} }) });
     assert.equal(await pending, null);
     assert.deepEqual(stages, []);

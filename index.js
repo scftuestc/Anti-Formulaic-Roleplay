@@ -21,7 +21,7 @@ import { showRiskConfirmModal, showToast } from './src/ui/notifications.js';
 import { performGlobalChatMaintenance } from './src/chat/cleanse.js';
 import { isBaiBaiToolkitInstalled } from './src/integrations/baiBai.js';
 import { isLoreFrameInstalled } from './src/integrations/loreFrame.js';
-import { createDefaultSettings, ensureSettingsShape, maybeCopyLegacySettings, maybeImportModifiedSettingsIntoSharedNamespace, migrateOldData, needsCustomGlobalPromptMigrationConfirmation, resolveCustomGlobalPromptMigration } from './src/settings/migration.js';
+import { createDefaultSettings, maybeCopyLegacySettings, maybeImportModifiedSettingsIntoSharedNamespace, migrateOldData, needsCustomGlobalPromptMigrationConfirmation, resolveCustomGlobalPromptMigration } from './src/settings/migration.js';
 import { syncComposerButton } from './src/aiRewrite/composerButton.js';
 import { resolveExtensionIdentity } from './src/host/extensionIdentity.js';
 import { createBootGuard } from './src/host/bootGuard.js';
@@ -64,7 +64,6 @@ jQuery(() => {
     maybeImportModifiedSettingsIntoSharedNamespace();
     maybeCopyLegacySettings();
     const presetMigration = migrateOldData();
-    ensureSettingsShape();
 
     const boot = async () => {
         try {

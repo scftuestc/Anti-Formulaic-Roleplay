@@ -447,7 +447,7 @@ for (const [name, environment, transport] of rewriteHosts) {
             aiRequestPlan: { requests: [{ requestItems: [] }, { requestItems: [] }] },
         };
         deepCleanRuntimeState.deepCleanPhase = 'batch-processing';
-        deepCleanRuntimeState.deepCleanSelection = { run };
+        deepCleanRuntimeState.activeRun = { run };
         const pending = executeDeepCleanAiRequests(run);
         await settle();
         assert.equal(requestDeepCleanStop(), 'stopped');

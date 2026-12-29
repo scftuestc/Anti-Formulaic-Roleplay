@@ -35,6 +35,8 @@ test('settings migration imports without host modules', async () => {
 test('index boot path uses the retryable guard', () => {
     const source = readFileSync(new URL('../index.js', import.meta.url), 'utf8');
     assert.match(source, /createBootGuard/u);
+    assert.match(source, /await presetMigration/u);
+    assert.doesNotMatch(source, /ensureSettingsShape\(/u);
     assert.doesNotMatch(source, /let isBooted/u);
     assert.match(source, /syncComposerButton\(extension_settings\[extensionName\]\.showComposerAiRewriteButton\)/u);
     assert.doesNotMatch(source, /LegacyComposerButton|legacyMaintenance|syncComposerButtonScript/u);

@@ -167,10 +167,10 @@ test('incremental cleanse debug output never serializes message payload or sourc
     const output = [];
     t.mock.method(console, 'log', (...args) => output.push(args));
     const payload = { messageId: 0, mes: 'privateMarker' };
-    performIncrementalCleanse(payload, { skipPurifyDom: true, diffSourceMes: 'privateMarker' });
+    performIncrementalCleanse(payload, { diffSourceMes: 'privateMarker' });
     assert.doesNotMatch(JSON.stringify(output), /privateMarker/);
     payload.self = payload;
-    assert.doesNotThrow(() => performIncrementalCleanse(payload, { skipPurifyDom: true }));
+    assert.doesNotThrow(() => performIncrementalCleanse(payload));
 });
 
 test('helper failures preserve HTTP status without exposing external error text', async (t) => {

@@ -15,7 +15,7 @@ beforeEach(installAppContext);
 function beginSelection(t, inventory) {
     installFakeHost({ settings: { presets: { p: {} } } });
     deepCleanRuntimeState.deepCleanPhase = 'initial-selection';
-    deepCleanRuntimeState.deepCleanSelection = { inventory, presetName: 'p', characterKeys: [], chatKeys: [], personaKeys: [], worldBookKeys: [] };
+    deepCleanRuntimeState.initialSelection = { inventory, presetName: 'p', characterKeys: [], chatKeys: [], personaKeys: [], worldBookKeys: [] };
     t.after(cancelDeepCleanInitialSelection);
 }
 

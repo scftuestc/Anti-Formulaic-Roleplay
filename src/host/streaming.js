@@ -3,7 +3,7 @@ import { getAppContext } from './appContext.js';
 import { streamingRuntimeState } from './streamingState.js';
 import { renderStreamingProgram } from '../dom/streaming.js';
 import { applyStreamingProgram } from '../rules/engine.js';
-import { isAssistantMessage } from '../diff/tracking.js';
+import { isTrackableDiffMessage } from '../diff/tracking.js';
 import { injectDiffButtons } from '../diff/view.js';
 import { generationLifecycle } from './generationLifecycle.js';
 import { maybeNotifyAiRewriteReadyFromStreamingText, recordAiRewriteRuntimeDebug } from '../aiRewrite/index.js';
@@ -39,7 +39,7 @@ function getCurrentStreamingProcessor() {
 function projectStreamingDiffButton(messageId) {
     const { chat } = getAppContext();
     const index = Number.isInteger(messageId) && messageId >= 0 ? messageId : -1;
-    if (!Number.isInteger(index) || index < 0 || !Array.isArray(chat) || !isAssistantMessage(chat[index])) return;
+    if (!Number.isInteger(index) || index < 0 || !Array.isArray(chat) || !isTrackableDiffMessage(chat[index])) return;
     injectDiffButtonsStreamingSafe([index]);
 }
 

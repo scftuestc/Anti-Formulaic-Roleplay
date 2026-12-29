@@ -4,7 +4,7 @@ import { setImmediate as settle } from 'node:timers/promises';
 import { bindHostLifecycleEvents } from '../src/host/lifecycleEvents.js';
 import { generationLifecycle } from '../src/host/generationLifecycle.js';
 import { flushIncrementalChatSave } from '../src/chat/persistence.js';
-import { markRegexDirty } from '../src/rules/state.js';
+import { markProcessorsDirty } from '../src/rules/state.js';
 import {
     buildAiRewriteTaskCheck,
     cancelAiRewriteTask,
@@ -39,7 +39,7 @@ function setupReceipt(t) {
     h.settings.rules[0].subRules.push({
         enabled: true, mode: 'text', rewriteMode: 'program', targets: ['独立'], replacements: ['另行'],
     });
-    markRegexDirty();
+    markProcessorsDirty();
     const events = installHostEvents(t, [
         'MESSAGE_EDITED', 'MESSAGE_RECEIVED', 'MESSAGE_SWIPED', 'MESSAGE_DELETED', 'MESSAGE_SWIPE_DELETED',
     ]);
@@ -50,7 +50,7 @@ function setupReceipt(t) {
         resetAiRewriteRuntimeState();
         generationLifecycle.cancelActive('test-reset');
         await flushIncrementalChatSave();
-        markRegexDirty();
+        markProcessorsDirty();
     });
     return {
         ...h, events, saves,
