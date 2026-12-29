@@ -154,6 +154,21 @@ test('a delayed focus task cannot pull focus away from the tour or a newer modal
     } finally { delete fixture.elements['blai-tour-layer']; }
 });
 
+test('main window guards repeated Escape and Luker back after dismissing a close prompt', t => {
+    const fixture = installFixture(t);
+    t.after(installGlobals({ Luker: { getContext() {} } }));
+    window.__lukerHandleBack = () => 'unhandled';
+    openPurifierWindow(() => showRiskConfirmModal('close?', { cancelLabel: '继续编辑' }));
+    for (const back of [fixture.escape, window.__lukerHandleBack, fixture.escape]) {
+        back();
+        assert.equal(isModalOpen('#blai-risk-confirm-modal'), true);
+        assert.equal(document.activeElement.id, 'blai-risk-confirm-cancel');
+        back();
+        assert.equal(isModalOpen('#blai-risk-confirm-modal'), false);
+        assert.equal(isModalOpen('#blai-purifier-popup'), true);
+    }
+});
+
 test('Luker back consumes one layer at a time and restores the host when the main window closes', async t => {
     const fixture = installFixture(t);
     t.after(installGlobals({ Luker: { getContext() {} } }));

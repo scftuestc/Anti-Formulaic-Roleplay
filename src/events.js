@@ -3,9 +3,9 @@ import { extensionName } from './settings/defaults.js';
 import { getAppContext } from './host/appContext.js';
 import { clearPendingShujukuRewrite } from './shujuku/realtime.js';
 import { openPurifierWindow, showResponsivePage, updateLegacyPurifierWarning } from './ui/shell.js';
-import { closeAllModals, closeModal } from './ui/modal.js';
-import { applyPresetByName, hasActivePresetUnsavedChanges, refreshPresetUI } from './presets/application.js';
-import { bindPresetEvents, saveCurrentPreset } from './presets/events.js';
+import { closeAllModals } from './ui/modal.js';
+import { hasActivePresetUnsavedChanges, refreshPresetUI } from './presets/application.js';
+import { bindPresetEvents, confirmPresetClose } from './presets/events.js';
 import { bindRuleEvents } from './rules/events.js';
 import { closeRuleSearchModal } from './rules/search.js';
 import { syncPersonaDescriptionProtectionControl } from './ui/personaProtection.js';
@@ -51,12 +51,11 @@ export function bindEvents() {
 
     $(document).off('click', '#blai-tools-shujuku-refresh').on('click', '#blai-tools-shujuku-refresh', refreshToolsAvailability);
 
-    $(document).off('click', '#blai-close-legacy-plugin').on('click', '#blai-close-legacy-plugin', function(e) {
+    $(document).off('click', '#blai-close-legacy-plugin').on('click', '#blai-close-legacy-plugin', async function(e) {
         e.preventDefault();
         updateLegacyPurifierWarning();
         const legacyEntry = document.getElementById('bl-extension-settings-entry') || document.getElementById('bl-wand-btn');
-        if (legacyEntry) {
-            closeModal('#blai-purifier-popup');
+        if (legacyEntry && await closePurifier()) {
             legacyEntry.scrollIntoView({ behavior: 'smooth', block: 'center' });
             legacyEntry.classList.remove('blai-legacy-target-flash');
             void legacyEntry.offsetWidth;
@@ -65,18 +64,21 @@ export function bindEvents() {
         }
     });
 
-    function closePurifier() {
+    let confirmingClose = false;
+    async function closePurifier() {
+        if (confirmingClose) return false;
         if (hasActivePresetUnsavedChanges()) {
-            if (confirm(`规则集 "${extension_settings[extensionName].activePreset}" 有未保存的规则或提示词改动，是否保存？\n点击【确定】保存，点击【取消】直接关闭放弃改动。`)) {
-                saveCurrentPreset();
-            } else {
-                // 放弃保存时回滚到已保存状态，避免脏数据残留。
-                applyPresetByName(extension_settings[extensionName].activePreset, { skipRender: true });
+            confirmingClose = true;
+            try {
+                if (!await confirmPresetClose()) return false;
+            } finally {
+                confirmingClose = false;
             }
         }
         closeAllModals();
         closeRuleSearchModal({ reset: true });
         closeScopeTagsModal({ reset: true });
+        return true;
     }
     $(document).off('click', '#blai-close-btn').on('click', '#blai-close-btn', closePurifier);
     const settings = extension_settings[extensionName];

@@ -21,12 +21,14 @@ import {
     closeEditModal,
     closeSingleRuleModal,
     getSingleRuleReplacementValues,
+    groupSnapshot,
     hasPendingRegexReplacementInput,
     openEditModal,
     openSingleRuleModal,
     recognizeRegexReplacementInput,
     removeRegexReplacementInput,
     renderSubrulesToModal,
+    ruleSnapshot,
     setSingleRuleReplacementEditor,
     startEditingRegexReplacementInput,
 } from './editorView.js';
@@ -72,6 +74,7 @@ function saveCurrentEditingRule(options = {}) {
         showToast('请至少添加一条含查找内容的规则');
         return { ok: false };
     }
+    if (!isCreatingNewRule && groupSnapshot() === rulesUiState.initialGroup) return { ok: true };
 
     const previousRule = rulesUiState.currentEditingIndex !== -1 ? rules[rulesUiState.currentEditingIndex] : null;
     const isEnabled = previousRule?.enabled !== false;
@@ -174,11 +177,22 @@ function validateSimpleTargetField(options = {}) {
     return { ...result, uiMessage };
 }
 
+function focusPendingRegexReplacement() {
+    if (!hasPendingRegexReplacementInput()) return false;
+    showToast('请先按行识别、更新替换项或清空输入框。');
+    $('#blai-modal-sub-rep').trigger('focus');
+    return true;
+}
+
 function applySubruleModeUI(rawMode) {
     const mode = subruleModeUIMap[rawMode] ? rawMode : 'simple';
     const config = subruleModeUIMap[mode];
     const previousMode = String($('#blai-modal-sub-mode').data('current-mode') || '');
     if (previousMode && previousMode !== mode) {
+        if (previousMode === 'regex' && focusPendingRegexReplacement()) {
+            $('#blai-modal-sub-mode').val(previousMode);
+            return;
+        }
         const previousReplacements = getSingleRuleReplacementValues(previousMode);
         setSingleRuleReplacementEditor(mode, previousReplacements);
     }
@@ -371,7 +385,8 @@ export function bindRuleEvents() {
     });
 
     $(document).off('click', '.blai-regex-replacement-chip-main').on('click', '.blai-regex-replacement-chip-main', function() {
-        if (startEditingRegexReplacementInput($(this).data('index'))) {
+        if (focusPendingRegexReplacement()) return;
+        if (startEditingRegexReplacementInput($(this).attr('data-index'))) {
             $('#blai-modal-sub-rep').trigger('focus');
         }
     });
@@ -379,7 +394,7 @@ export function bindRuleEvents() {
     $(document).off('click', '.blai-regex-replacement-chip-remove').on('click', '.blai-regex-replacement-chip-remove', function(e) {
         e.preventDefault();
         e.stopPropagation();
-        removeRegexReplacementInput($(this).data('index'));
+        removeRegexReplacementInput($(this).attr('data-index'));
         refreshReplacementRisk();
     });
 
@@ -410,11 +425,7 @@ export function bindRuleEvents() {
             clearRegexTargetValidationState();
         }
 
-        if (mode === 'regex' && hasPendingRegexReplacementInput()) {
-            showToast('替换框里还有未处理的内容，请先点右侧按钮。');
-            $('#blai-modal-sub-rep').trigger('focus');
-            return;
-        }
+        if (mode === 'regex' && focusPendingRegexReplacement()) return;
 
         const targets = parseInputToWords(tStr, mode, { isTarget: true });
         const replacements = getSingleRuleReplacementValues(mode);
@@ -440,7 +451,7 @@ export function bindRuleEvents() {
 
         if (rulesUiState.currentSubruleEditIndex === -1) {
             rulesUiState.currentEditingSubrules.push(subRule);
-        } else {
+        } else if (ruleSnapshot() !== rulesUiState.initialRule) {
             rulesUiState.currentEditingSubrules[rulesUiState.currentSubruleEditIndex] = subRule;
         }
 

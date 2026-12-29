@@ -14,6 +14,7 @@ export function openPurifierWindow(onRequestClose) {
     openModal('#blai-purifier-popup', {
         display: 'grid',
         closeOnBackdrop: false,
+        guardClose: true,
         focusSelector: '#blai-close-btn',
         onRequestClose,
         hide: () => $popup.stop(true, true).fadeOut(motionMs(200)),

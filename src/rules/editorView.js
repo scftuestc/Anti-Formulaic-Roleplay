@@ -97,12 +97,13 @@ export function removeRegexReplacementInput(index) {
     const $items = $('#blai-modal-sub-regex-list').children('.blai-regex-replacement-chip');
     if (!Number.isInteger(normalizedIndex) || normalizedIndex < 0 || normalizedIndex >= $items.length) return;
     const currentEditIndex = getRegexReplacementEditIndex();
-    $items.eq(normalizedIndex).remove();
     if (currentEditIndex === normalizedIndex) {
+        if (!hasPendingRegexReplacementInput()) $('#blai-modal-sub-rep').val('');
         $('#blai-modal-sub-rep').data('regex-edit-index', -1);
     } else if (currentEditIndex > normalizedIndex) {
         $('#blai-modal-sub-rep').data('regex-edit-index', currentEditIndex - 1);
     }
+    $items.eq(normalizedIndex).remove();
     syncRegexReplacementInputState();
 }
 
@@ -258,14 +259,17 @@ export function renderSubrulesToModal() {
     container.html(html);
 }
 
-function groupSnapshot() {
+export function groupSnapshot() {
     return JSON.stringify([$('#blai-edit-name').val(), rulesUiState.currentEditingSubrules]);
 }
 
-function ruleSnapshot() {
-    const values = ['mode', 'rewrite-mode', 'target', 'rep', 'remark', 'ai-prompt']
+export function ruleSnapshot() {
+    const mode = $('#blai-modal-sub-mode').val();
+    const values = ['rewrite-mode', 'target', 'remark', 'ai-prompt']
         .map(id => $('#blai-modal-sub-' + id).val());
-    return JSON.stringify([...values, getSingleRuleReplacementValues(values[0])]);
+    // Selecting a saved regex candidate alone does not change the draft.
+    const draft = mode === 'regex' && !hasPendingRegexReplacementInput() ? '' : $('#blai-modal-sub-rep').val();
+    return JSON.stringify([mode, ...values, draft, getSingleRuleReplacementValues(mode)]);
 }
 
 export function clearSample(reset = false) {
@@ -392,7 +396,7 @@ export function openEditModal(index = -1, options = {}) {
     if (index === -1) {
         $('#blai-edit-modal-title').html('<i class="fas fa-folder-plus"></i> 新建规则组');
         $('#blai-edit-name').val('');
-        rulesUiState.currentEditingSubrules = [{ targets: [], replacements: [], mode: 'simple', enabled: true, isEditing: false }];
+        rulesUiState.currentEditingSubrules = [{ targets: [], replacements: [], mode: 'simple', enabled: true }];
     } else {
         const rule = settings.rules[index];
         $('#blai-edit-modal-title').html('<i class="fas fa-pen"></i> 编辑规则组');
@@ -400,7 +404,7 @@ export function openEditModal(index = -1, options = {}) {
         rulesUiState.currentEditingSubrules = cloneJson(rule.subRules || []);
         rulesUiState.currentEditingSubrules.forEach((sub) => {
             if (sub.enabled === undefined) sub.enabled = true;
-            sub.isEditing = false;
+            delete sub.isEditing;
         });
     }
 

@@ -300,6 +300,23 @@ export function saveCurrentPreset() {
     showToast('规则集已更新');
 }
 
+export async function confirmPresetClose() {
+    const settings = getAppContext().extension_settings[extensionName];
+    const active = settings.activePreset;
+    const valid = guardDraft(settings);
+    const choice = await showRiskConfirmModal(`「${active}」有未保存的规则或提示词修改，关闭前如何处理？`, {
+        cancelLabel: '继续编辑', discardLabel: '放弃并关闭', confirmLabel: '保存并关闭',
+    });
+    if (!choice) return false;
+    if (!valid()) {
+        showToast('规则集或草稿已变化，已取消关闭');
+        return false;
+    }
+    if (choice === true) saveCurrentPreset();
+    else if (choice === 'discard') applyPresetByName(active, { skipRender: true });
+    return true;
+}
+
 async function restoreBuiltinPreset(backup) {
     const { extension_settings } = getAppContext();
     const settings = extension_settings[extensionName];

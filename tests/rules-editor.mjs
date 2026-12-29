@@ -6,6 +6,7 @@ import { isModalOpen, openModal } from '../src/ui/modal.js';
 import { closeEditModal, closeSingleRuleModal, openEditModal, openSingleRuleModal } from '../src/rules/editorView.js';
 import { renderTags } from '../src/rules/view.js';
 import { testRuleSample } from '../src/rules/inspection.js';
+import { installGlobals } from './helpers/globals.mjs';
 import { FakeElement, getElement, installFixture } from './helpers/ui-flows.mjs';
 
 function checkDismissals(cancel, check) {
@@ -140,6 +141,89 @@ test('switching processing modes explains local candidates without changing the 
         assert.match($('#blai-modal-sub-rep-hint').text(), /随机.*留空.*删除/u);
         assert.doesNotMatch($('#blai-modal-sub-rep-hint').text(), /AI|回退/u);
         assert.equal(field.val(), '甲\n乙');
+    }
+    assert.deepEqual(fixture.saves, []);
+});
+
+function regexCandidates(t) {
+    const fixture = installFixture();
+    const jquery = globalThis.$;
+    const main = '.blai-regex-replacement-chip-main';
+    const remove = '.blai-regex-replacement-chip-remove';
+    const chips = ['A', 'B', 'C'].map((value, index) => {
+        const chip = new FakeElement(value);
+        jquery(chip).data('value', value);
+        for (const button of [main, remove]) {
+            // jQuery's data cache survives a subsequent change to the DOM attribute.
+            chip[button] = jquery(new FakeElement(value + button)).attr('data-index', index).data('index', index);
+        }
+        return chip;
+    });
+    const list = jquery('#blai-modal-sub-regex-list');
+    list.children = selector => selector.endsWith('-empty') ? { remove() {} } : Object.assign(chips, {
+        each(callback) { chips.forEach((chip, i) => callback(i, chip)); },
+        eq(i) { return { ...$(chips[i]), remove: () => chips.splice(i, 1) }; },
+    });
+    let target;
+    const restore = installGlobals({ $(selector) {
+        if (selector === '#blai-modal-sub-regex-list') return list;
+        if (selector === main || selector === remove) return target;
+        const element = jquery(selector);
+        if (chips.includes(selector)) element.find = button => selector[button];
+        return element;
+    } });
+    t.after(() => { restore(); fixture.restore(); });
+    bindRuleEvents();
+    $('#blai-modal-sub-mode').val('regex').data('current-mode', 'regex');
+    function click(i, button) {
+        target = chips[i][button];
+        fixture.click(button);
+    }
+    return { fixture, input: $('#blai-modal-sub-rep'), edit: i => click(i, main), remove: i => click(i, remove) };
+}
+
+test('regex chips use the current index after deleting an earlier candidate', t => {
+    const { edit, remove, input, fixture } = regexCandidates(t);
+    edit(1);
+    assert.equal(input.val(), 'B');
+    remove(0);
+    edit(0);
+    assert.equal(input.val(), 'B');
+    input.val('updated B');
+    fixture.click('#blai-modal-sub-regex-recognize');
+    remove(1);
+    $('#blai-modal-sub-mode').val('simple');
+    fixture.change('#blai-modal-sub-mode');
+    assert.equal(input.val(), 'updated B');
+});
+
+test('removing the selected regex candidate clears its preview but keeps unsaved typing', t => {
+    const { edit, remove, input } = regexCandidates(t);
+    edit(0);
+    remove(0);
+    assert.equal(input.val(), '');
+    edit(0);
+    assert.equal(input.val(), 'B');
+    input.val('unfinished');
+    remove(0);
+    assert.equal(input.val(), 'unfinished');
+    assert.equal($('#blai-modal-sub-regex-recognize').text(), '按行识别');
+});
+
+test('pending new and edited regex candidates survive changing syntax and selecting another candidate', t => {
+    const { fixture, input, edit } = regexCandidates(t);
+    const mode = '#blai-modal-sub-mode';
+    for (const syntax of ['simple', 'text']) {
+        if (syntax === 'text') edit(1);
+        input.val('draft');
+        $(mode).val(syntax);
+        fixture.change(mode);
+        assert.equal($(mode).val(), 'regex');
+        assert.equal($(mode).data('current-mode'), 'regex');
+        edit(2);
+        assert.equal(input.val(), 'draft');
+        assert.equal(document.activeElement, input[0]);
+        input.val('');
     }
     assert.deepEqual(fixture.saves, []);
 });
@@ -317,6 +401,42 @@ test('nested drafts keep protecting Escape after cancellation and clear the priv
     assert.equal(isModalOpen('#blai-rule-edit-modal'), true);
     assert.equal($('#blai-match-sample').val(), '');
     assert.deepEqual(f.saves, []);
+});
+
+test('applying unchanged groups and nested rules preserves their original fields and enabled state', t => {
+    const f = installFixture(t);
+    bindRuleEvents();
+    const [group] = f.settings.rules;
+    Object.assign(group, { enabled: true, activationWarning: 'risk', activationWarningEnabled: true });
+    const original = structuredClone(group);
+    for (const nested of [false, true]) {
+        openEditModal(0);
+        if (nested) {
+            openSingleRuleModal(0);
+            f.click('#blai-modal-sub-save');
+        }
+        f.click('#blai-edit-save');
+        assert.equal(isModalOpen('#blai-rule-edit-modal'), false);
+        assert.equal(f.settings.rules[0], group);
+        assert.deepEqual(group, original);
+        assert.deepEqual(f.saves, []);
+    }
+});
+
+test('real group edits save once without editor flags and still disable high-risk rules', t => {
+    const f = installFixture(t);
+    bindRuleEvents();
+    const [group] = f.settings.rules;
+    Object.assign(group, { enabled: true, activationWarning: 'risk', activationWarningEnabled: true });
+    group.subRules[0].isEditing = false;
+    openEditModal(0);
+    $('#blai-edit-name').val('renamed');
+    f.click('#blai-edit-save');
+    assert.equal(f.saves.length, 1);
+    const [saved] = f.saves[0].rules;
+    assert.equal(saved.name, 'renamed');
+    assert.equal(saved.enabled, false);
+    assert.equal(Object.hasOwn(saved.subRules[0], 'isEditing'), false);
 });
 
 test('an open group cannot overwrite another active preset or changed rule', t => {

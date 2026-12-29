@@ -148,6 +148,34 @@ test('Scope mode buttons save changes and closing the main window clears the tag
     assert.equal(save.mock.callCount(), 2);
 });
 
+for (const action of ['cancel', 'ok', 'discard', 'changed-draft', 'changed-preset']) {
+    test('closing with unsaved rules and prompt protects the draft on ' + action, async t => {
+        const { settings, save, fire } = bindControls(t);
+        settings.activePreset = 'named';
+        settings.presets.named = { rules: [{ name: 'saved' }], aiRewrite: { promptTemplate: 'saved' } };
+        settings.rules = [{ name: 'draft' }];
+        settings.aiRewrite.promptTemplate = 'draft';
+        const tag = $('#blai-scope-tag-input').val('in progress');
+        const close = fire('click', '#blai-close-btn').result;
+        assert.equal($('#blai-risk-confirm-cancel').text(), '继续编辑');
+        assert.equal($('#blai-risk-confirm-discard').text(), '放弃并关闭');
+        assert.equal($('#blai-risk-confirm-ok').text(), '保存并关闭');
+        assert.equal(save.mock.callCount(), 0);
+        if (action === 'changed-draft') settings.aiRewrite.promptTemplate = 'later';
+        if (action === 'changed-preset') settings.presets.named.rules[0].name = 'later';
+        const answer = { 'changed-draft': 'ok', 'changed-preset': 'discard' }[action] || action;
+        fire('click', '#blai-risk-confirm-' + answer);
+        await close;
+        const closed = action === 'ok' || action === 'discard';
+        assert.equal(tag.val(), closed ? '' : 'in progress');
+        assert.equal(save.mock.callCount(), Number(closed));
+        assert.equal(settings.rules[0].name, action === 'discard' ? 'saved' : 'draft');
+        assert.equal(settings.aiRewrite.promptTemplate, action === 'changed-draft' ? 'later' : action === 'discard' ? 'saved' : 'draft');
+        assert.equal(settings.presets.named.rules[0].name, action === 'changed-preset' ? 'later' : action === 'ok' ? 'draft' : 'saved');
+        assert.equal(settings.presets.named.aiRewrite.promptTemplate, action === 'ok' ? 'draft' : 'saved');
+    });
+}
+
 test('removed scope modal controls and legacy keyboard hooks stay absent', () => {
     const source = ['scope/events', 'scope/view', 'ui/shell'].map(path =>
         readFileSync(new URL('../src/' + path + '.js', import.meta.url), 'utf8')).join('\n');
