@@ -9,35 +9,18 @@ import { applyPersonaUnit } from './persona.js';
 import { applyWorldBookUnit } from './worldBook.js';
 import { DeepCleanPartialWriteError, DeepCleanWriteStopped, getDeepCleanWriteFailure } from '../writeErrors.js';
 
-function collectReviewedChanges(reviewSession) {
+function collectChanges(processedRun, itemIndexes, reviewSession = null) {
     const changes = [];
-    for (const itemIndex of reviewSession.reviewItemIndexes) {
-        const item = reviewSession.processedRun?.contentItems?.[itemIndex];
-        const reviewedText = resolveDeepCleanReviewedText(reviewSession, itemIndex);
-        if (!item || typeof item.originalText !== 'string' || reviewedText === null) {
-            throw new Error(`Deep Clean Review Item cannot be resolved: ${itemIndex}`);
-        }
-        if (reviewedText === item.originalText) continue;
-        changes.push({
-            itemIndex,
-            kind: item.kind,
-            storageProtocol: item.storageProtocol,
-            locator: item.locator || {},
-            originalText: item.originalText,
-            reviewedText,
-        });
-    }
-    return changes;
-}
-
-function collectProposedChanges(processedRun, itemIndexes) {
-    const changes = [];
+    const source = reviewSession ? 'Review' : 'proposed';
     for (const itemIndex of itemIndexes) {
         const item = processedRun?.contentItems?.[itemIndex];
-        if (!item || typeof item.originalText !== 'string') {
-            throw new Error(`Deep Clean proposed Item cannot be resolved: ${itemIndex}`);
+        if (typeof item?.originalText !== 'string') {
+            throw new Error(`Deep Clean ${source} Item cannot be resolved: ${itemIndex}`);
         }
-        const reviewedText = resolveDeepCleanFinalProposedText(processedRun, itemIndex);
+        const reviewedText = reviewSession
+            ? resolveDeepCleanReviewedText(reviewSession, itemIndex)
+            : resolveDeepCleanFinalProposedText(processedRun, itemIndex);
+        if (reviewedText === null) throw new Error(`Deep Clean Review Item cannot be resolved: ${itemIndex}`);
         if (reviewedText === item.originalText) continue;
         changes.push({
             itemIndex,
@@ -157,7 +140,7 @@ async function persistDeepCleanChanges(changes, resultOwner, options = {}) {
 
 export async function persistDeepCleanReview(reviewSession, options = {}) {
     return persistDeepCleanChanges(
-        collectReviewedChanges(reviewSession),
+        collectChanges(reviewSession.processedRun, reviewSession.reviewItemIndexes, reviewSession),
         { reviewSession },
         options,
     );
@@ -165,7 +148,7 @@ export async function persistDeepCleanReview(reviewSession, options = {}) {
 
 export async function persistDeepCleanProposedBatch(processedRun, itemIndexes, options = {}) {
     return persistDeepCleanChanges(
-        collectProposedChanges(processedRun, itemIndexes),
+        collectChanges(processedRun, itemIndexes),
         { itemIndexes },
         options,
     );

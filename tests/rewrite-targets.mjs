@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildRewriteItems, materializeProjectedRewriteItems } from '../src/aiRewrite/matching.js';
+import { applyAiProgramFallbackMatches, buildRewriteItems, materializeProjectedRewriteItems } from '../src/aiRewrite/matching.js';
+import { applyTextReplacements } from '../src/text/replacements.js';
 import { makeSettings } from './helpers/host.mjs';
 
 function makeMatch(text, needle, occurrence) {
@@ -20,6 +21,38 @@ function makeMatch(text, needle, occurrence) {
         captures: [],
     };
 }
+
+test('fallback picks only valid, disjoint matches from right to left without changing source offsets', t => {
+    const text = 'aabbccTAIL';
+    const matches = [
+        { start: 0, end: 2, matchedText: 'aa', replacements: ['long', 'second'] },
+        { start: 1, end: 4, matchedText: 'abb', replacements: ['overlap', 'bad'] },
+        { start: 2, end: 4, matchedText: 'bb', replacements: [] },
+        { start: 4, end: 6, matchedText: 'cc', replacements: ['first', 'short'] },
+        { start: 6, end: 8, matchedText: 'stale', replacements: ['wrong', 'bad'] },
+    ];
+    const before = structuredClone(matches);
+    let draws = 0;
+    t.mock.method(Math, 'random', () => draws++ ? 0 : 0.9);
+    assert.equal(applyAiProgramFallbackMatches(text, matches), 'longshortTAIL');
+    assert.equal(draws, 2);
+    assert.deepEqual(matches, before);
+});
+
+test('shared replacement skips invalid or overlapping spans while preserving adjacent deletions', () => {
+    const ranges = Object.freeze([
+        null,
+        { start: 2, end: 5, rewritten: 'overlap' },
+        { start: 1, end: 3, rewritten: '' },
+        { start: 3, end: 4, rewritten: 'shorter' },
+        { start: 3, end: 5, rewritten: 'expanded' },
+        { start: 5, end: 5, rewritten: 'revived' },
+        { start: -1, end: 1, rewritten: 'negative' },
+        { start: 5, end: 10, rewritten: 'outside' },
+        { start: 0, end: 0.5, rewritten: 'fraction' },
+    ]);
+    assert.equal(applyTextReplacements('A😀BCtail', ranges), 'Aexpandedtail');
+});
 
 test('projected sentences and occurrences are indexed once even when supplied out of order', () => {
     const items = Array.from({ length: 128 }, (_, i) => ({ id: String(i), matches: [{}, {}] }));

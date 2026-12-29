@@ -107,12 +107,12 @@ async function requestAcceptedRewritesOnce(task, run, attempt) {
                 return { stale: true, accepted };
             }
             const groupAccepted = parseAiResponse(rawResponse, new Map(group.items.map((item) => [item.id, item])));
-            const repairItems = getBoundaryRepairItems(task, group.items, groupAccepted);
-            if (repairItems.length && !boundaryRepairGroups.has(group.key)) {
+            const repairItems = boundaryRepairGroups.has(group.key) ? [] : getBoundaryRepairItems(task, group.items, groupAccepted);
+            if (repairItems.length) {
                 boundaryRepairGroups.add(group.key);
                 recordAiRewriteDebug('boundary-repair-start', { generationId: task.generationId || '', count: repairItems.length });
                 try {
-                    const repairedCount = await repairBoundaryCopies(task, group, groupAccepted,
+                    const repairedCount = await repairBoundaryCopies(task, group, groupAccepted, repairItems,
                         prompt => requestAiRewrite(prompt, task.aiSettings, controller.signal, task));
                     recordAiRewriteDebug('boundary-repair-result', { repairedCount, requestedCount: repairItems.length });
                 } catch (error) {

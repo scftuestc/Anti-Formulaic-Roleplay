@@ -191,7 +191,7 @@
 ## P-14 边界回抄启发式越修越激进
 
 - **风险**　按相似度去重可能误删事实、否定、引用或相邻目标。须有原文锚点、保留后缀及范围证据才裁剪，不能同时放宽多项保护。
-- **回归**　检查裁剪幂等性，保持 `sourceText` 和源范围不变（含 `tests/manual-rebase.mjs`）。普通改写由 `execution.js` 对同组边界拒绝项最多追加一次纠正，核对 `tests/boundary-writeback.mjs` 的请求次数。
+- **回归**　检查裁剪幂等性，保持 `sourceText` 和源范围不变（含 `tests/manual-rebase.mjs`）。普通改写由 `execution.js` 对同组边界拒绝项最多追加一次纠正。发请求时沿用已筛出的目标，收到纠正后用合并结果重新检查边界。核对 `tests/boundary-writeback.mjs` 的请求次数。
 
 ## P-15 Diff 元数据是持久 schema，不是临时对象
 

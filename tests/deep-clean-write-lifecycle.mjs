@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { initAppContext } from '../src/host/appContext.js';
-import { persistDeepCleanProposedBatch } from '../src/deepClean/apply/index.js';
+import { persistDeepCleanProposedBatch, persistDeepCleanReview } from '../src/deepClean/apply/index.js';
 import { requestDeepCleanStop, runDeepCleanApply, runDeepCleanProgramProcessing } from '../src/deepClean/lifecycle.js';
 import { clearDeepCleanDiagnostics, getDeepCleanDiagnosticSlots } from '../src/deepClean/diagnostics.js';
 import { deepCleanRuntimeState } from '../src/deepClean/state.js';
@@ -348,6 +348,23 @@ test('safe diagnostics count one failure per chat unit and distinguish conflicts
         assert.deepEqual(getDeepCleanDiagnosticSlots().latestFailure.summary.writeFailureCounts, { [reason]: 1 });
         assert.doesNotMatch(readStored(), /fixture-chat|private|fixture.png|old text/);
     }
+});
+
+test('review and direct apply skip unchanged items and reject missing inputs before writes', async t => {
+    installAppContext(t);
+    const fetchImpl = t.mock.fn();
+    const options = { context, fetchImpl };
+    const processedRun = { contentItems: [bookItem], programProposedResults: [] };
+    const review = {
+        processedRun, reviewItemIndexes: [0],
+        reviewItems: [{ itemIndex: 0, blocks: [{ type: 'equal', runs: [{ text: bookItem.originalText }] }] }],
+    };
+    assert.deepEqual((await persistDeepCleanProposedBatch(processedRun, [0], options)).unitResults, []);
+    processedRun.programProposedResults.push({ itemIndex: 0, programCandidate: 'different proposal' });
+    assert.deepEqual((await persistDeepCleanReview(review, options)).unitResults, []);
+    await assert.rejects(persistDeepCleanProposedBatch(processedRun, [0, 1], options), /proposed Item cannot be resolved: 1/);
+    await assert.rejects(persistDeepCleanReview({ ...review, reviewItems: [] }, options), /Review Item cannot be resolved: 0/);
+    assert.equal(fetchImpl.mock.callCount(), 0);
 });
 
 test('a rejected Luker patch retains HTTP status in the failed unit', async t => {

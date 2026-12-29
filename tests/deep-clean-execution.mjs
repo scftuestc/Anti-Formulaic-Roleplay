@@ -5,6 +5,7 @@ import { planDeepCleanAiRequests, renderDeepCleanAiRequest } from '../src/deepCl
 import { scanDeepCleanContentItems } from '../src/deepClean/scan.js';
 import { planDeepCleanBatch, processDeepCleanBatch } from '../src/deepClean/batches.js';
 import { executeDeepCleanAiRequests, resolveDeepCleanFinalProposedText } from '../src/deepClean/aiProcessing.js';
+import { buildProgramFallback } from '../src/deepClean/aiRequest.js';
 import {
     getDeepCleanReviewItemIndexes, resolveDeepCleanReviewedText, selectDeepCleanReviewBlock, setDeepCleanReviewCurrentItem,
 } from '../src/deepClean/review.js';
@@ -49,6 +50,23 @@ async function processProjectedTargets(t, sources, programRules, reply) {
     const { processedRun } = await processDeepCleanBatch(run, planDeepCleanBatch(run, 0), { shouldStop: () => false });
     return { prompts, processedRun, texts: sources.map((_, i) => resolveDeepCleanFinalProposedText(processedRun, i)) };
 }
+
+test('Program fallback skips malformed matches without losing adjacent replacements or the tail', () => {
+    const matches = [
+        null,
+        { projectedStart: 0, projectedEnd: 2, programFallbackText: 'longer' },
+        { projectedStart: 1, projectedEnd: 4, programFallbackText: 'overlap' },
+        { projectedStart: 2, projectedEnd: 4, programFallbackText: '' },
+    ];
+    const requestItem = {
+        sourceSegments: [{ start: 0, end: 8 }],
+        rewriteItems: [
+            { segmentIndex: 0, relativeStart: 0, text: 'abcd', matches },
+            { segmentIndex: 0, relativeStart: 4, text: 'tail', matches: {} },
+        ],
+    };
+    assert.equal(buildProgramFallback('abcdtail', requestItem), 'longertail');
+});
 
 test('Program merging two target sentences sends one AI target with both rules and preserves the tail', async t => {
     const { prompts, processedRun, texts } = await processProjectedTargets(t, ['X。Y。tail'],
@@ -104,6 +122,26 @@ test('overlap in an inconsistent request is rejected before applying either AI r
     assert.equal(result.aiFailureCounts.target_mismatch, 1);
     assert.deepEqual(result.aiProposedResults, []);
     assert.equal(resolveDeepCleanFinalProposedText({ ...run, ...result }, 0), 'Z。tail');
+});
+
+test('a mixed failure retries only missing IDs and never edits a target with invalid projection', async t => {
+    installFakeHost({ t });
+    const run = recoveryRun(['A', 'B', 'C']);
+    const [invalid, missing] = run.aiRequestPlan.requests[0].requestItems;
+    invalid.rewriteItems[0].relativeStart = 1;
+    const prompts = [];
+    t.after(installTavernHelper(async config => {
+        prompts.push(config.ordered_prompts[0].content);
+        return prompts.length === 1 ? '{"item-0-hit-1":"unsafe","item-2-hit-1":"Z"}' : '{"item-1-hit-1":"Y"}';
+    }));
+    const result = await executeDeepCleanAiRequests(run);
+    assert.equal(prompts.length, 2);
+    assert.equal(prompts[1], renderDeepCleanAiRequest(run, { requestItems: [missing] }).prompt);
+    assert.deepEqual(result.aiFailureCounts, { target_mismatch: 1, id_mismatch: 1 });
+    assert.deepEqual(result.aiFailedItemIndexes, [0]);
+    assert.deepEqual(result.aiPartialRequestIndexes, [0]);
+    assert.equal(result.aiRecoveredRequestCount, 0);
+    assert.deepEqual([0, 1, 2].map(i => resolveDeepCleanFinalProposedText({ ...run, ...result }, i)), ['A', 'Y', 'Z']);
 });
 
 test('an empty fallback scan warning leaves AI successes intact and deletion applies only on failure or oversize', async t => {

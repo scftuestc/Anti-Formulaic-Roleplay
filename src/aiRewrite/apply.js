@@ -3,6 +3,7 @@ import { refreshMessageDisplay } from '../chat/display.js';
 import { queueIncrementalChatSave } from '../chat/persistence.js';
 import { commitCurrentMessageText, getMessageDiffBranchKey } from '../chat/messageBranch.js';
 import { applyScopedCompiledReplacements } from '../rules/engine.js';
+import { applyTextReplacements } from '../text/replacements.js';
 import { refreshDiffViewer } from '../diff/state.js';
 import { maintainDiffRetention } from '../diff/retention.js';
 import { getMessageDiffMeta, writeMessageDiffAiStage, writeMessageDiffProgram } from '../diff/messageMeta.js';
@@ -17,29 +18,6 @@ import { trimAddedNarrationCopies } from './narrationCopies.js';
 
 // Owns Original-based AI/fallback composition, the final normal Program pass,
 // manual tail preservation, and the atomic message/Swipe + branch-provenance commit.
-
-function rangesOverlap(left, right) {
-    return left.start < right.end && right.start < left.end;
-}
-
-function applyResolvedReplacements(text, replacements) {
-    let output = String(text ?? '');
-    const appliedRanges = [];
-    for (const replacement of [...replacements].sort((a, b) => b.start - a.start || b.end - a.end)) {
-        if (!Number.isInteger(replacement?.start)
-            || !Number.isInteger(replacement?.end)
-            || replacement.start < 0
-            || replacement.end < replacement.start
-            || replacement.end > output.length
-            || appliedRanges.some((range) => rangesOverlap(range, replacement))) {
-            continue;
-        }
-        const rewritten = String(replacement.rewritten ?? '');
-        output = output.slice(0, replacement.start) + rewritten + output.slice(replacement.end);
-        appliedRanges.push({ start: replacement.start, end: replacement.end });
-    }
-    return { text: output };
-}
 
 function messageStagesEqual(left, right) {
     if (!left || !right) return left === right;
@@ -186,21 +164,21 @@ function applyRewritePlan(task, selectedReplacements, mode) {
     const unchangedCount = mode === 'ai' ? guarded.replacements.filter(item =>
         item.strategy !== 'boundary-dialogue-rejected'
         && item.rewritten === originalText.slice(item.start, item.end)).length : 0;
-    const composition = applyResolvedReplacements(originalText, guarded.replacements);
+    const composedText = applyTextReplacements(originalText, guarded.replacements);
     // Run only normal Program rules on the composition, never temporary streaming replacements.
     const programText = applyScopedCompiledReplacements(
-        composition.text,
+        composedText,
         task.programProcessors,
         task.settings,
         {
             protectedRanges: task.aiSettings?.protectXmlComments === true
-                ? collectXmlCommentRanges(composition.text)
+                ? collectXmlCommentRanges(composedText)
                 : [],
         },
     );
     const desiredStage = {
         originalMes: originalText,
-        aiMes: mode === 'ai' ? composition.text : null,
+        aiMes: mode === 'ai' ? composedText : null,
         programMes: programText,
         reverted: false,
         ...(aiUnchanged.length ? { aiUnchanged } : {}),
@@ -215,7 +193,7 @@ function applyRewritePlan(task, selectedReplacements, mode) {
     const commitResult = commitRewriteText(task, {
         currentText,
         originalText,
-        aiText: mode === 'ai' ? composition.text : null,
+        aiText: mode === 'ai' ? composedText : null,
         programText,
         finalText,
         previousMeta: previous,

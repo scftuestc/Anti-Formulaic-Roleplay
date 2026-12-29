@@ -99,6 +99,20 @@ test('communication snapshots keep prompt text but omit native and nested creden
     assert.equal(config.proxy_password, 'markerPrivate');
 });
 
+test('runtime export keeps known codes and excludes unlisted stages and sources', t => {
+    installFakeHost({ t });
+    clearAiRewriteDebugLog();
+    t.after(clearAiRewriteDebugLog);
+    recordAiRewriteDebug('shujuku-program-commit', { source: 'shujuku-auto', changedCount: 2 });
+    recordAiRewriteDebug('unlisted-fixture', { source: 'unlisted-source' });
+    const [known, unknown] = JSON.parse(getAiRewriteDebugLogText());
+    assert.equal(known.stage, 'shujuku-program-commit');
+    assert.deepEqual(known.details, { source: 'shujuku-auto', changedCount: 2 });
+    assert.equal(unknown.stage, 'unknown');
+    assert.deepEqual(unknown.details, {});
+    assert.match(getAiRewriteDebugDisplayText(), /Shujuku 改写完成/);
+});
+
 test('legacy request failures are sanitized before display, copy, storage, DOM and runtime exposure', async t => {
     installFakeHost({ t });
     const store = new Map();
