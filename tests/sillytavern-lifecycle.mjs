@@ -8,9 +8,9 @@ import { installDisplayFrames, installFakeHost, installHostEvents } from './help
 import { streamingRuntimeState } from '../src/host/streamingState.js';
 import { scheduleDiffReinjectionAfterGeneration } from '../src/diff/bottomEntryPlacement.js';
 
-test('MVU transitions move the single receipt listener before or after other extensions', async t => {
+async function checkMvuOrder(t, luker) {
     installFakeHost({ t });
-    const events = installHostEvents(t, ['GENERATION_STARTED', 'MESSAGE_RECEIVED']);
+    const events = installHostEvents(t, ['GENERATION_STARTED', 'MESSAGE_RECEIVED'], { luker });
     const paint = installDisplayFrames(t);
     const previous = streamingRuntimeState.isStreamingGeneration;
     t.after(installGlobals({ Mvu: undefined }));
@@ -38,8 +38,15 @@ test('MVU transitions move the single receipt listener before or after other ext
     await checkOrder(false, [before, after, onMessageReceived]);
     events.makeLast('MESSAGE_RECEIVED', after);
     await checkOrder(false, [before, onMessageReceived, after]);
-    await checkOrder(true, [onMessageReceived, before, after]);
-});
+    const late = () => {};
+    events.on('MESSAGE_RECEIVED', late);
+    const tail = luker ? [late, after] : [after, late];
+    await checkOrder(false, [before, onMessageReceived, ...tail]);
+    await checkOrder(true, [onMessageReceived, before, ...tail]);
+}
+
+test('Luker keeps one receipt listener across MVU transitions and late registrations', t => checkMvuOrder(t, true));
+test('MVU transitions move the single receipt listener before or after other extensions', t => checkMvuOrder(t, false));
 
 test('generation-entry reinjection is a no-op without a host document', t => {
     let frame;

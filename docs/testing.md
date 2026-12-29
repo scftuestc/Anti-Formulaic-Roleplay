@@ -68,11 +68,11 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 | [request-native.mjs](../tests/request-native.mjs) | OpenAI、DeepSeek、Gemini、Vertex 与 Claude 的模型和凭据绑定、采样限制、输出上限、思考强度、预算互斥及预览 |
 | [request-custom.mjs](../tests/request-custom.mjs) | 自定义接口的输出字段、模型匹配、第三方参数映射、GLM 与千问覆盖、JSON 回退及排除字段 |
 | [request-compatible.mjs](../tests/request-compatible.mjs) | GLM、Grok、豆包、OpenRouter、SiliconFlow、百炼、MiniMax 与 Kimi 的站点、模型、密钥隔离和请求参数 |
-| [host-fixtures.mjs](../tests/host-fixtures.mjs) | 监听器移位与重复注册、异步派发顺序和失败反馈、显示与布局回调、终稿会话释放、宿主与事件源逆序恢复、清理临时字段、失败后还原 getter、取消原因 |
+| [host-fixtures.mjs](../tests/host-fixtures.mjs) | 两宿主连续移位后新增监听器的派发顺序、重复注册、异步派发和失败反馈、显示与布局回调、终稿会话释放、宿主与事件源逆序恢复、清理临时字段、失败后还原 getter、取消原因 |
 | [streaming.mjs](../tests/streaming.mjs) | SSE 分片与编码、无响应类型时的 JSON 回退与取消、兼容接口异常结束信号、推理隔离、用量和安全错误、CSRF、超时与 429 跨批等待 |
 | [ai-transport.mjs](../tests/ai-transport.mjs) | 四种环境的静默路由、供应商请求与助手读取、模型发现及多站点鉴权、Vertex 分流、助手预检与未知传输拒绝 |
 | [ai-transport-cancellation.mjs](../tests/ai-transport-cancellation.mjs) | 代理中止、助手按 ID 停止、同毫秒超时重试和迟到失败。停止深度清理不打断主聊天流式生成或提前刷新 |
-| [sillytavern-lifecycle.mjs](../tests/sillytavern-lifecycle.mjs) | MVU 启停时收信监听器只移动一次且不重复注册。后台停止事件保留主流式状态，其他或无 ID 的停止事件沿用原行为 |
+| [sillytavern-lifecycle.mjs](../tests/sillytavern-lifecycle.mjs) | 两宿主启停 MVU 和后续注册监听器时的顺序，收信监听器只移动一次且不重复注册。后台停止事件保留主流式状态，其他或无 ID 的停止事件沿用原行为 |
 | [privacy.mjs](../tests/privacy.mjs) | 异常、日志、DOM 与通信快照中的正文和凭据脱敏，可导出阶段与来源、全局日志清空及 HTTP 状态保留 |
 | [luker-host.mjs](../tests/luker-host.mjs) | Luker 识别、静默传输分流、通信快照脱敏、当前聊天 integrity 更新和已移除适配检查 |
 | [ai-settings.mjs](../tests/ai-settings.mjs) | 规则工具栏、提示词草稿、API 预设保存差异、离页隐藏密钥、无密钥时的配置覆盖确认、正文范围迁移和切换隔离、回退风险去重、确认失效、数值恢复及错误展开 |
@@ -118,9 +118,9 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 | [deep-clean-v1-retry.mjs](../tests/deep-clean-v1-retry.mjs) | V1 迁移整档复核、无表记录楼层与跳层、密集检查点的楼层计数、混合版本与 V2 约束、拒写不重试、同版本临时失败仅重试一次、迁移和修改回执后同步失败不重试、停止与部分写入、本地 WASM |
 | [shujuku-replay.mjs](../tests/shujuku-replay.mjs) | Late-V1 种子行、V2 分区回放、SQLite 新旧文本模式、原生表无 DDL、SQL 列别名、Schema 迁移与列映射、批量定位、唯一和 CHECK 约束、追平临时根拒写、多候选 Swipe 归档、追加 revision 后重读 |
 | [shujuku-replay-timeline.mjs](../tests/shujuku-replay-timeline.mjs) | 表身份与别名、结构事件按表头和历史列名继承数据、损坏检查点与私有切换拒写、revision 继承 |
-| [shujuku-realtime-source.mjs](../tests/shujuku-realtime-source.mjs) | 历史上下文与默认区、未保存回调、零层保护、新帧继承版本与首次建档、跨聊天和跨隔离区保护、Swipe 归属、首次绑定和 Late-V1 消息替换 |
+| [shujuku-realtime-source.mjs](../tests/shujuku-realtime-source.mjs) | 历史上下文与默认区、未保存回调、零层保护、跨帧版本接续、日志尾部与完整检查点校验、首次建档、跨聊天和跨隔离区保护、Swipe 归属、首次绑定和 Late-V1 消息替换 |
 | [shujuku-realtime.mjs](../tests/shujuku-realtime.mjs) | 单表 SQL 新增和修改、候选收集和整表替换判重的读取次数、跨表分组、同名表与重复行 ID、行移动、锁与隐藏列重排后的逐行复核、写前与行间追平 |
-| [shujuku-realtime-retry.mjs](../tests/shujuku-realtime-retry.mjs) | 回调排队、首行失败重试、部分写入报告 `partial`、原生表追加版本后重试跳过已保存行，外部修改或重开聊天时中止 |
+| [shujuku-realtime-retry.mjs](../tests/shujuku-realtime-retry.mjs) | 回调排队、写入期间跨帧通知、首行失败重试、部分写入报告 `partial`、原生表追加版本后重试核对父版本并跳过已保存行，外部修改或重开聊天时中止 |
 
 ### UI、启动与产品边界
 
@@ -186,7 +186,8 @@ Shujuku 实时改写分别测无命中、全命中和整表替换。首次导出
 
 - 通过 [host.mjs](../tests/helpers/host.mjs) 的 `installFakeHost({ t, chat, settings })` 注入宿主。角色绑定放在 `context`，保存优先用 `context.saveChat`，再取顶层 `saveChat`。仅覆盖部分字段用 `installAppContext(t, overrides)`，多次初始化可先注册 `beforeEach(installAppContext)`。
 - 同一 `t` 登记的宿主与事件源按逆序恢复。临时宿主未传 `t` 时在 `finally` 调用 `restore()`。恢复只覆盖顶层，嵌套对象自行清理。临时全局用 [globals.mjs](../tests/helpers/globals.mjs) 的 `withGlobals` 或 `installGlobals(values)`，`undefined` 表示删除，按原描述符恢复。多层覆盖同一变量时，各层同步清理都用 `restoreAfter(t, restore)` 逆序执行。单独的 `t.after` 按登记顺序执行。
-- 宿主事件用 `await events.emit(...)`，派发开始时固定顺序，逐个等待监听器。普通 `on` 允许重复注册，`makeFirst` 和 `makeLast` 移动首个匹配项，找不到才新增。监听器出错后继续派发，最后向测试抛出汇总错误。模拟范围限两宿主的默认顺序，Luker 自定义插件优先级需实测。
+- `installHostEvents(t, names)` 默认按 Luker 的注册计数和移位顺序派发。连续 `makeLast` 后新增的监听器可能排在被移动的监听器之前。模拟 SillyTavern 时传第三个参数 `{ luker: false }`，按移位后的数组顺序派发。Luker 自定义插件优先级需实测。
+- 宿主事件用 `await events.emit(...)`，派发开始时固定顺序，逐个等待监听器。普通 `on` 允许重复注册，`makeFirst` 和 `makeLast` 移动首个匹配项，找不到才新增。监听器出错后继续派发，最后向测试抛出汇总错误。
 - 用 [async.mjs](../tests/helpers/async.mjs) 的 `deferred()` 控制响应，`t.after` 兜底释放。`waitForAbort(signal)` 保留取消原因。定时操作用 `t.mock.timers` 分步推进，读取当前时间时同时模拟 `Date`。等待具体任务或保存队列，避免轮询。仅等本轮微任务可用 `setImmediate`，恢复 DOM 前先完成显示回调。
 
 | 场景 | 复用入口 |
@@ -265,7 +266,7 @@ Shujuku 实时改写分别测无命中、全命中和整表替换。首次导出
 | Shujuku 2.2.2 | 在原生表和 SQLite 表分别试填，检查未保存通知、空隔离区、行列和单元格锁、切换 Swipe、同一行未更新的列和多语句 SQL。旧档及保留文本格式的存档分别检查前导零、尾随零和改名列的回放与读回 |
 | Shujuku 归档与保护 | 零层启用及退出准备中跳过正文与表格，确认退出后只处理普通表格和后续消息。分别在追平中及完成后试扫描。审核后加锁再保存应拒写。对单候选及多候选 Swipe 同批改正文和表格，重载后切换再切回，核对活动候选和其他候选 |
 | Shujuku | V1 样本、V2 同楼隐藏再恢复、跨键隐藏后检查旧表不可见、列重排后的隐藏状态、唯一值冲突拒写与同批交换、追加后用宿主重读、行/列/原值变化、登记后首次绑定、切换来源隔离区、两行间隐藏列变化 |
-| Shujuku 实时写入 | 首次建档和已有版本时分别试填新帧，核对父版本。首行写前或两行之间启动同区追平，分别核对零写入和 `partial`。在原生表用 `X → XX` 模拟次行失败，确认重试时首行仍为 `XX`，下次独立填表仍可改写该行 |
+| Shujuku 实时写入 | 首次建档和已有版本时分别试填新帧，核对父版本。旧帧更新后立即填新帧，分别合并通知、连续通知，确认两行各写一次。首行写前或两行之间启动同区追平，分别核对零写入和 `partial`。在原生表用 `X → XX` 模拟次行失败，确认重试时首行仍为 `XX`，下次独立填表仍可改写该行 |
 
 ### 界面与规则集
 

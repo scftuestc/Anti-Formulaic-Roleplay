@@ -50,6 +50,55 @@ async function checkPendingFollowUp(t, firstFails) {
 test('a callback during an active rewrite drains the pending follow-up', t => checkPendingFollowUp(t, false));
 test('failure of an old rewrite does not drop a newly armed callback', t => checkPendingFollowUp(t, true));
 
+for (const scenario of ['queued fill', 'before CRUD log', 'after CRUD log', 'retry', 'replaced parent on retry']) {
+    test(`a new frame follows the earlier frame's verified revision (${scenario})`, async t => {
+        const prior = makeFrame('r1');
+        const reply = makeMessage('iso', null);
+        const retry = scenario === 'retry' || scenario === 'replaced parent on retry';
+        const realtime = setupRealtimeRewrite(t, {
+            message: makeMessage('iso', prior), rows: [['a', '极其认真'], ['b', '极其安静']],
+            updateRow({ rowIndex, data }, count, table) {
+                if (retry && count === 2) return false;
+                if (count === 1 && scenario === 'before CRUD log') fillReply();
+                const row = table.sheet1.content[rowIndex];
+                row[1] = data.content;
+                // Native CRUD can append to an earlier floor after a later frame has already linked to it.
+                const index = rowIndex - 1;
+                const frame = index === 0 ? prior : reply.TavernDB_ACU_IsolatedData.iso.storageFrame;
+                appendFrameEntry(frame, index, row[0], row[1], 'saved-' + count);
+                frame.logEntries.at(-1).source = 'manual_crud';
+                if (count === 1 && scenario === 'after CRUD log') fillReply();
+                return true;
+            },
+        });
+        function fillReply() {
+            const fill = makeFrame(prior.headRevision);
+            appendFrameEntry(fill, 1, 'b', '极其安静', 'r3');
+            reply.TavernDB_ACU_IsolatedData.iso.storageFrame = fill;
+            realtime.notify();
+        }
+        realtime.chat.push(reply);
+        useHistoryContext('iso');
+        assert.equal(markLatestMessageShujukuRewritePending(1), true);
+        appendFrameEntry(prior, 0, 'a', '极其认真', 'r2');
+        if (!retry) realtime.notify();
+        if (retry || scenario === 'queued fill') fillReply();
+        await settle();
+        if (retry) {
+            assert.equal(findCheckEvent('partial').details.changedCount, 1);
+            if (scenario === 'replaced parent on retry') {
+                prior.logEntries[0].commitRevision = 'replacement';
+                prior.logEntries[1].parentRevision = 'replacement';
+            }
+            realtime.notify();
+            await settle();
+        }
+        assert.deepEqual(realtime.calls.map(call => call.rowIndex), scenario === 'retry' ? [1, 2, 2] : [1, 2]);
+        const second = scenario === 'replaced parent on retry' ? '极其安静' : '严肃安静';
+        assert.deepEqual(realtime.table.sheet1.content.slice(1), [['a', '严肃认真'], ['b', second]]);
+    });
+}
+
 test('a failed row update keeps the rewrite armed for the next callback', async t => {
     const commits = () => getAiRewriteRuntimeLog().filter(event => event.stage === 'shujuku-program-commit');
     const message = makeMessage('iso-a', initialFrame(0, 'row1', '极其认真'));

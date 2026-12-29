@@ -24,6 +24,26 @@ test('host events move one registration at a time and preserve duplicate on call
     assert.deepEqual(calls, ['first', 'last', 'other', 'other']);
 });
 
+for (const [host, expected] of [['Luker', ['a', 'c', 'b']], ['SillyTavern', ['a', 'b', 'c']]]) {
+    test(`${host} orders a late registration after two makeLast calls`, async t => {
+        const event = 'MESSAGE_RECEIVED';
+        const events = installHostEvents(t, [event], { luker: host === 'Luker' });
+        const calls = [];
+        const a = () => calls.push('a');
+        const b = () => calls.push('b');
+        const c = () => calls.push('c');
+        events.on(event, a);
+        events.on(event, b);
+        events.makeLast(event, a);
+        events.makeLast(event, b);
+        events.on(event, c);
+        await events.emit(event);
+        assert.deepEqual(calls, expected);
+        events.makeFirst(event, b);
+        assert.deepEqual(events.listeners(event), [b, a, c]);
+    });
+}
+
 test('host dispatch waits for each listener and uses the order captured at dispatch', async t => {
     const events = installHostEvents(t, ['MESSAGE_RECEIVED']);
     const gate = deferred();

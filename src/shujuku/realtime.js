@@ -316,15 +316,22 @@ function readFrameHeadRevision(frame) {
     return typeof revision === 'string' && revision ? revision : null;
 }
 
+function hasValidFrameHistory(frame) {
+    if (frame.checkpoint?.kind === 'full' && !isRecord(frame.checkpoint.data)) return false;
+    const head = readFrameHeadRevision(frame);
+    return !frame.logEntries.length || (head !== null && frame.logEntries.at(-1)?.commitRevision === head);
+}
+
 function captureShujukuFrameBoundaries(chat, isolationKey, lateV1MigrationExpected) {
     const boundaries = [];
-    let latestHead = null;
+    let latestHead = { messageIndex: -1, revision: null };
     for (let messageIndex = 0; messageIndex < chat.length; messageIndex++) {
         const message = chat[messageIndex];
         // The pinned slot can carry the isolation head even on a message owned by another slot.
         const frame = readV2FrameFromIsolation(message, isolationKey);
+        if (frame && !hasValidFrameHistory(frame)) return null;
         const headRevision = readFrameHeadRevision(frame);
-        latestHead = headRevision ?? latestHead;
+        if (headRevision) latestHead = { messageIndex, revision: headRevision };
         if (!isTrackableDiffMessage(message)) continue;
         // Read the same slot on both sides of the callback, even if it has no frame yet.
         const messageIsolationKey = readMessageIsolationKey(message);
@@ -339,40 +346,56 @@ function captureShujukuFrameBoundaries(chat, isolationKey, lateV1MigrationExpect
             logEntryCount: frame?.logEntries.length || 0,
         });
     }
-    for (const boundary of boundaries) {
-        if (!boundary.logEntryCount && !boundary.headRevision) {
-            boundary.inheritedHead = latestHead;
-        }
-    }
-    return boundaries;
+    return { boundaries, latestHead };
 }
 
-function readPostArmShujukuEntries(boundary, frame, initialCheckpointHead, lateV1MigrationExpected) {
-    const currentHeadRevision = readFrameHeadRevision(frame);
-    if (boundary.hadV2Frame && currentHeadRevision === boundary.headRevision) return null;
+function resolveInheritedRevision(boundary, latestHead, parentRevision, writtenRows) {
+    const { messageIndex, revision, entries } = latestHead;
+    const link = boundary.inheritedLink;
+    if (link) {
+        // A retry must find the original parent in the revalidated suffix of the same frame.
+        if (messageIndex !== link.messageIndex || entries?.[link.index]?.commitRevision !== link.revision) {
+            throw new Error(`Shujuku Program Rewrite 无法建立精确 revision 边界：message ${boundary.messageIndex} 的父版本已变化`);
+        }
+        return link.revision;
+    }
+    if (!entries?.length) return revision;
 
+    // A fill can arrive inside updateRow, just before our confirmed native write appends its log.
+    // Only those writes may follow the parent. Never walk back to the pre-registration head.
+    let index = entries.length - 1;
+    while (index > 0 && entries[index].commitRevision !== parentRevision) {
+        const { source, operations } = entries[index];
+        if (source !== 'manual_crud' || !operations?.length || !operations.every(operation =>
+            operation?.kind === 'row_upsert' && writtenRows.has(ownedRowKey(operation)))) break;
+        index--;
+    }
+    boundary.inheritedLink = { messageIndex, index, revision: entries[index].commitRevision };
+    return boundary.inheritedLink.revision;
+}
+
+function readPostArmShujukuEntries(boundary, frame, latestHead, pending) {
+    const currentHeadRevision = readFrameHeadRevision(frame);
     const entries = frame.logEntries;
     const startIndex = boundary.logEntryCount;
-    if (entries.length < startIndex) {
-        throw new Error(`Shujuku Program Rewrite 无法建立精确 revision 边界：message ${boundary.messageIndex} 的 V2 日志被截断`);
+    if (!hasValidFrameHistory(frame) || (startIndex && entries[startIndex - 1]?.commitRevision !== boundary.headRevision)) {
+        throw new Error(`Shujuku Program Rewrite 无法建立精确 revision 边界：message ${boundary.messageIndex} 的历史版本无效`);
     }
-
-    if (startIndex > 0) {
-        if (boundary.headRevision === null) {
-            throw new Error(`Shujuku Program Rewrite 无法建立精确 revision 边界：message ${boundary.messageIndex} 缺少 arm-time head`);
+    if (boundary.hadV2Frame && currentHeadRevision === boundary.headRevision) {
+        if (entries.length !== startIndex) {
+            throw new Error(`Shujuku Program Rewrite 无法建立精确 revision 边界：message ${boundary.messageIndex} 的新增日志未推进版本`);
         }
-        if (entries[startIndex - 1]?.commitRevision !== boundary.headRevision) {
-            throw new Error(`Shujuku Program Rewrite 无法建立精确 revision 边界：message ${boundary.messageIndex} 的 arm-time head 已变化`);
-        }
+        return null;
     }
 
     const postArmEntries = entries.slice(startIndex);
     if (postArmEntries.length === 0) return [];
 
-    let expectedParentRevision = boundary.headRevision ?? boundary.inheritedHead ?? initialCheckpointHead;
+    let expectedParentRevision = boundary.headRevision
+        ?? resolveInheritedRevision(boundary, latestHead, postArmEntries[0]?.parentRevision, pending.writtenRows);
     // Only a new checkpoint or a confirmed Late-V1 source can introduce a previously unknown parent.
     if (!boundary.hadV2Frame && expectedParentRevision === null
-        && (frame.checkpoint?.kind === 'full' || lateV1MigrationExpected)) {
+        && (frame.checkpoint?.kind === 'full' || pending.lateV1MigrationExpected)) {
         expectedParentRevision = postArmEntries[0]?.parentRevision;
         if (expectedParentRevision !== null && (typeof expectedParentRevision !== 'string' || !expectedParentRevision)) {
             throw new Error(`Shujuku Program Rewrite 无法建立精确 revision 边界：message ${boundary.messageIndex} 的新增日志 parentRevision 无效`);
@@ -386,9 +409,6 @@ function readPostArmShujukuEntries(boundary, frame, initialCheckpointHead, lateV
             throw new Error(`Shujuku Program Rewrite 无法建立精确 revision 边界：message ${boundary.messageIndex} 的新增日志不连续`);
         }
         expectedParentRevision = entry.commitRevision;
-    }
-    if (expectedParentRevision !== currentHeadRevision) {
-        throw new Error(`Shujuku Program Rewrite 无法建立精确 revision 边界：message ${boundary.messageIndex} 的 frame head 不匹配新增日志`);
     }
     return postArmEntries;
 }
@@ -421,7 +441,8 @@ async function replayNewSqlChanges(chat, isolationKey, sources) {
 
 async function collectPostArmShujukuCellTargets(pending, chat, api) {
     const sources = [];
-    let initialCheckpointHead = null;
+    const revisions = new Map();
+    let latestHead = pending.latestHead;
     const diagnostics = {
         persistenceTargetCount: 0,
         newEntryCount: 0,
@@ -430,7 +451,7 @@ async function collectPostArmShujukuCellTargets(pending, chat, api) {
         candidateCellCount: 0,
     };
 
-    for (const boundary of pending.frameBoundaries) {
+    for (const boundary of pending.boundaries) {
         const message = chat[boundary.messageIndex];
         if (!isTrackableDiffMessage(message)
             || (message !== boundary.messageRef && !pending.lateV1MigrationExpected)) continue;
@@ -443,19 +464,28 @@ async function collectPostArmShujukuCellTargets(pending, chat, api) {
         const slot = readIsolatedData(message)?.[pending.isolationKey];
         if (hasPendingShujukuCatchUp(slot)) return null;
         const frame = slot?.storageFrame;
-        if (frame?.version !== 2 || !Array.isArray(frame.logEntries)) continue;
-        const newEntries = readPostArmShujukuEntries(boundary, frame, initialCheckpointHead, pending.lateV1MigrationExpected);
+        if (frame?.version !== 2 || !Array.isArray(frame.logEntries)) {
+            if (boundary.hadV2Frame) return null;
+            continue;
+        }
+        const newEntries = readPostArmShujukuEntries(boundary, frame, latestHead, pending);
         if (!newEntries) continue;
-        // Initial creation can put the full checkpoint on an earlier message than the first fill.
-        if (!boundary.hadV2Frame && frame.checkpoint?.kind === 'full') {
-            initialCheckpointHead = readFrameHeadRevision(frame);
+        const revision = readFrameHeadRevision(frame);
+        if (newEntries.length) {
+            // The parent can be an unchanged frame or a checkpoint with no operations of its own.
+            if (!boundary.headRevision && latestHead.revision) revisions.set(latestHead.messageIndex, latestHead.revision);
+            revisions.set(boundary.messageIndex, revision);
+            sources.push({
+                message, index: boundary.messageIndex, messageIsolationKey, swipeId: boundary.swipeId,
+                entries: newEntries,
+            });
+        }
+        // Shujuku takes the last versioned slot in chat order when the destination has no head.
+        if (boundary.messageIndex >= latestHead.messageIndex && revision
+            && (newEntries.length || (!boundary.hadV2Frame && frame.checkpoint?.kind === 'full'))) {
+            latestHead = { messageIndex: boundary.messageIndex, revision, entries: newEntries };
         }
         diagnostics.persistenceTargetCount++;
-
-        if (newEntries.length) sources.push({
-            message, index: boundary.messageIndex, messageIsolationKey, swipeId: boundary.swipeId,
-            entries: newEntries, revision: readFrameHeadRevision(frame),
-        });
         diagnostics.newEntryCount += newEntries.length;
         for (const entry of newEntries) {
             if (!Array.isArray(entry?.operations)) continue;
@@ -485,7 +515,7 @@ async function collectPostArmShujukuCellTargets(pending, chat, api) {
     }
     const targets = collectShujukuCellTargetsFromOperations(operations, api.exportTableAsJson(), api);
 
-    return { targets, sources, diagnostics, hasPostArmEntries: diagnostics.newEntryCount > 0 };
+    return { targets, sources, revisions, diagnostics, hasPostArmEntries: diagnostics.newEntryCount > 0 };
 }
 
 function getLatestShujukuTarget(messageIndex, messageRef, chatIdentity, allowMigrationMessageReplacement = false) {
@@ -624,6 +654,8 @@ export function markLatestMessageShujukuRewritePending(messageIndex, source = 'm
     const lateV1MigrationExpected = pinnedIsolationKey !== null && isSupportedLateV1Isolation(chat, isolationKey);
     registerShujukuTableUpdateCallback();
     if (!lateV1MigrationExpected && messageIsolationKey !== null && messageIsolationKey !== isolationKey) return false;
+    const history = captureShujukuFrameBoundaries(chat, isolationKey, lateV1MigrationExpected);
+    if (!history) return false;
     pendingShujukuRewrite = {
         messageRef: message,
         messageIndex,
@@ -633,7 +665,7 @@ export function markLatestMessageShujukuRewritePending(messageIndex, source = 'm
         isolationKey,
         lateV1MigrationExpected,
         writtenRows: new Set(),
-        frameBoundaries: captureShujukuFrameBoundaries(chat, isolationKey, lateV1MigrationExpected),
+        ...history,
     };
     recordAiRewriteDebug('shujuku-pending-armed', { source, messageId: messageIndex });
     return true;
@@ -670,11 +702,14 @@ async function processPendingShujukuRewrite() {
         if (pendingShujukuRewrite === pending) pendingShujukuRewrite = null;
         return null;
     }
-    // Both SQL replay and ordinary collection yield before the first dispatch.
-    // Subsequent successful updateRow calls may themselves advance these heads.
-    if (collection.sources.some(source =>
-        readFrameHeadRevision(readV2FrameFromIsolation(source.message, pending.isolationKey)) !== source.revision)) {
-        return { pending, keepArmed: shujukuRewriteDrainRequested };
+    // Collection yields before dispatch. A queued notification can also add a new frame
+    // without changing any collected source. Collect both before our own writes advance the heads.
+    if (shujukuRewriteDrainRequested) return { pending, keepArmed: true };
+    for (const [index, revision] of collection.revisions) {
+        const frame = readV2FrameFromIsolation(chat[index], pending.isolationKey);
+        if (!frame || !hasValidFrameHistory(frame) || readFrameHeadRevision(frame) !== revision) {
+            return { pending, keepArmed: false };
+        }
     }
     const { targets, diagnostics, hasPostArmEntries } = collection;
     if (targets.length === 0) {

@@ -104,7 +104,7 @@ for (const hasHistory of [true, false]) {
     test(`a null revision can start a new log only when the registered frame was empty (history=${hasHistory})`, async t => {
         const frame = makeFrame(null, hasHistory ? [makeEntry(0, null, null, [])] : []);
         const realtime = setupRealtimeRewrite(t, { rows: [['row1', '极其认真']], message: makeMessage('iso', frame) });
-        assert.equal(markLatestMessageShujukuRewritePending(0), true);
+        assert.equal(markLatestMessageShujukuRewritePending(0), !hasHistory);
         appendFrameEntry(frame, 0, 'row1', '极其认真', 'r1');
         realtime.notify();
         await settle();
@@ -158,18 +158,70 @@ for (const [state, parent] of [
     });
 }
 
-for (const [checkpoint, parent, writes] of [
+for (const [state, parent, expected] of [
+    ['absent', 'r2', [1, 2]], ['empty', 'r2', [1, 2]],
+    ['absent', 'r1', []], ['empty', 'stale', []],
+]) {
+    test(`a single notification checks the ${state} frame against the preceding advance (parent=${parent})`, async t => {
+        const prior = initialFrame(0, 'old', 'prior');
+        const reply = makeMessage('iso', state === 'empty' ? makeFrame(null) : null);
+        const realtime = setupRealtimeRewrite(t, {
+            message: makeMessage('iso', prior), rows: [['a', '极其认真'], ['b', '极其安静']],
+        });
+        realtime.chat.push(reply);
+        useHistoryContext('iso');
+        assert.equal(markLatestMessageShujukuRewritePending(1), true);
+        appendFrameEntry(prior, 0, 'a', '极其认真', 'r2');
+        const fill = makeFrame(parent);
+        appendFrameEntry(fill, 1, 'b', '极其安静', 'r3');
+        reply.TavernDB_ACU_IsolatedData.iso.storageFrame = fill;
+        realtime.notify();
+        await settle();
+        assert.deepEqual(realtime.calls.map(call => call.rowIndex), expected);
+    });
+}
+
+for (const [defect, canArm] of [
+    ['missing head', false], ['mismatched tail', false], ['tail replaced after registration', true],
+    ['removed history', true], ['reused revision', true], ['tail replaced before dispatch', true],
+    ['parent replaced before dispatch', true],
+]) {
+    test(`a new frame cannot inherit a broken history (${defect})`, async t => {
+        const prior = initialFrame(0, 'old', 'prior');
+        if (defect === 'missing head') delete prior.headRevision;
+        if (defect === 'mismatched tail') prior.logEntries[0].commitRevision = 'wrong';
+        const reply = makeMessage('iso', null);
+        const realtime = setupRealtimeRewrite(t, { message: makeMessage('iso', prior), rows: [['b', '极其安静']] });
+        realtime.chat.push(reply);
+        useHistoryContext('iso');
+        assert.equal(markLatestMessageShujukuRewritePending(1), canArm);
+        if (defect === 'tail replaced after registration') prior.logEntries[0].commitRevision = 'wrong';
+        if (defect === 'removed history') delete realtime.chat[0].TavernDB_ACU_IsolatedData.iso.storageFrame;
+        if (defect === 'reused revision') appendFrameEntry(prior, 0, 'b', '极其安静', 'r1');
+        const fill = makeFrame(prior.headRevision ?? null);
+        appendFrameEntry(fill, 1, 'b', '极其安静', 'r2');
+        reply.TavernDB_ACU_IsolatedData.iso.storageFrame = fill;
+        realtime.notify();
+        if (defect === 'tail replaced before dispatch') fill.logEntries[0].commitRevision = 'wrong';
+        if (defect === 'parent replaced before dispatch') prior.logEntries[0].commitRevision = 'wrong';
+        await settle();
+        assert.deepEqual(realtime.calls, []);
+    });
+}
+
+for (const [checkpoint, parent, writes, broken = false] of [
     ['none', 'unknown', 0], ['same', 'checkpoint:init', 1],
     ['earlier', 'checkpoint:init', 1], ['earlier', 'stale', 0],
+    ['same', 'checkpoint:init', 0, true], ['earlier', 'checkpoint:init', 0, true],
 ]) {
-    test(`first fill checks a newly created checkpoint (root=${checkpoint}, parent=${parent})`, async t => {
+    test(`first fill checks a newly created checkpoint (root=${checkpoint}, parent=${parent}${broken ? ', broken' : ''})`, async t => {
         const root = makeMessage('iso', null);
         const realtime = setupRealtimeRewrite(t, { rows: [['a', '极其认真']], message: root });
         const reply = makeMessage('iso', null);
         realtime.chat.push(reply);
         assert.equal(markLatestMessageShujukuRewritePending(1), true);
         const frame = makeFrame('checkpoint:init');
-        frame.checkpoint = { kind: 'full', data: makeTable([]) };
+        frame.checkpoint = { kind: 'full', data: broken ? null : makeTable([]) };
         if (checkpoint === 'earlier') root.TavernDB_ACU_IsolatedData.iso.storageFrame = frame;
         const fill = checkpoint === 'same' ? frame : makeFrame(parent);
         appendFrameEntry(fill, 1, 'a', '极其认真', 'r1');

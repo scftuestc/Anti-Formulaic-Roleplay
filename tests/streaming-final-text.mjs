@@ -320,7 +320,7 @@ for (const [name, options] of [
 ]) {
     test(`${name} leaves the host final visible after an AI-only preview with automatic rewriting off`, async t => {
         const { chat, host, settings, processor, surface, rendered, paint } = previewFixture(t);
-        const events = installHostEvents(t, ['GENERATION_STARTED', 'STREAM_TOKEN_RECEIVED']);
+        const events = installHostEvents(t, ['GENERATION_STARTED', 'STREAM_TOKEN_RECEIVED'], { luker: name === 'Luker' });
         settings.aiRewrite.autoTriggerEnabled = false;
         host.updateMessageBlock = t.mock.fn();
         initAppContext({ getStreamingProcessor: () => processor });

@@ -78,25 +78,36 @@ export function installFakeHost({
     return { chat, settings, host, restore };
 }
 
-// Common host behavior without Luker's optional plugin priorities. Only moves remove a registration.
-function createHostEvents() {
+// Luker uses a shared registration counter and separate order hints for moves.
+function createHostEvents(luker) {
     const byName = new Map();
+    let registrations = 0, firstOrder = 0, lastOrder = 0;
     function listeners(name) {
         if (!byName.has(name)) byName.set(name, []);
         return byName.get(name);
     }
+    function register(listener) {
+        // A fresh registration resets Luker's upper hint, even after several makeLast calls.
+        lastOrder = ++registrations;
+        return { listener, order: registrations };
+    }
     function move(name, listener, first) {
         const list = listeners(name);
-        const index = list.indexOf(listener);
-        if (index !== -1) list.splice(index, 1);
-        if (first) list.unshift(listener);
-        else list.push(listener);
+        const index = list.findIndex(record => record.listener === listener);
+        const record = index < 0 ? register(listener) : list.splice(index, 1)[0];
+        record.order = first ? --firstOrder : ++lastOrder;
+        if (first) list.unshift(record);
+        else list.push(record);
     }
     return {
-        on(name, listener) { listeners(name).push(listener); },
+        on(name, listener) { listeners(name).push(register(listener)); },
         makeFirst(name, listener) { move(name, listener, true); },
         makeLast(name, listener) { move(name, listener, false); },
-        listeners(name) { return listeners(name).slice(); },
+        listeners(name) {
+            const records = listeners(name).slice();
+            if (luker) records.sort((a, b) => a.order - b.order);
+            return records.map(record => record.listener);
+        },
         async emit(name, ...args) {
             // Both hosts continue on errors. Surface them to the test after all listeners run.
             const errors = [];
@@ -109,9 +120,9 @@ function createHostEvents() {
     };
 }
 
-export function installHostEvents(t, names = []) {
+export function installHostEvents(t, names = [], { luker = true } = {}) {
     const { eventSource, event_types } = getAppContext();
-    const events = createHostEvents();
+    const events = createHostEvents(luker);
     restoreAfter(t, installGlobals({ window: new EventTarget() }));
     initAppContext({
         event_types: Object.fromEntries(names.map(name => [name, name])),

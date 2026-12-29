@@ -39,7 +39,9 @@ test('proxy does not inspect or stop TavernHelper generations', async t => {
 for (const [name, environment, transport] of rewriteHosts) {
     test(`${name} stops only the active Deep Clean request and leaves the main stream running`, async t => {
         const { host } = installFakeHost({ t });
-        const events = installHostEvents(t, ['GENERATION_STARTED', 'GENERATION_STOPPED', 'GENERATION_ENDED']);
+        const events = installHostEvents(t, ['GENERATION_STARTED', 'GENERATION_STOPPED', 'GENERATION_ENDED'], {
+            luker: Boolean(environment.luker),
+        });
         const stopped = [];
         let requests = 0, config, signal, body;
         const pendingReply = deferred();
