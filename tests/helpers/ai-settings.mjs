@@ -47,7 +47,7 @@ export function bindModelSettings(t) {
             }
             return this;
         },
-        find() { return this; }, remove() { return this; },
+        find() { return this; }, each() { return this; }, remove() { return this; },
         trigger() { document.activeElement = node; return this; },
         toggleClass() { return this; },
     });

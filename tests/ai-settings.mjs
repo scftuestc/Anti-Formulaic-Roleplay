@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { syncPresetPromptUI } from '../src/presets/view.js';
+import { showResponsivePage } from '../src/ui/shell.js';
 import { installGlobals } from './helpers/globals.mjs';
 import { ensureSettingsShape } from '../src/settings/migration.js';
 import { isActiveAiApiPresetDirty } from '../src/aiRewrite/apiPresets.js';
@@ -273,7 +274,12 @@ test('provider changes require approval to clear connection inputs and leave bot
     await ui.input('#blai-ai-provider', 'custom', 'change');
     assert.equal(url.readOnly, false);
     assert.equal(url.value, '');
-    await ui.input('#blai-ai-api-preset', 'test', 'change');
+    const restore = ui.input('#blai-ai-api-preset', 'test', 'change');
+    assert.equal(settings.aiRewrite.temperature, 0.8);
+    assert.equal(apiSelect.value, '');
+    ui.click('#blai-risk-confirm-ok');
+    await restore;
+    assert.equal(settings.aiRewrite.temperature, 0.3);
     assert.equal(key.value, original.apiKey);
     assert.equal(url.value, original.baseUrl);
     assert.equal(fetch.mock.callCount(), 0);
@@ -288,6 +294,65 @@ test('late provider confirmation cannot discard a replacement settings object', 
     await switching;
     assert.equal(settings.aiRewrite.providerId, 'custom');
     assert.deepEqual(settings.aiRewrite, original);
+});
+
+test('leaving the AI page masks a revealed credential without changing its value', t => {
+    const { ui, settings } = bindSavedSettings(t);
+    const key = ui.field('#blai-ai-api-key');
+    const original = structuredClone(settings.aiRewrite);
+    showResponsivePage('ai');
+    ui.click('#blai-ai-api-key-reveal');
+    assert.equal(key.type, 'text');
+    showResponsivePage('tools');
+    showResponsivePage('ai');
+    assert.equal(key.type, 'password');
+    assert.equal(ui.field('#blai-ai-api-key-reveal').class, 'fas fa-eye');
+    assert.equal(key.value, original.apiKey);
+    assert.deepEqual(settings.aiRewrite, original);
+});
+
+for (const [field, value] of [['temperature', '0.33'], ['model-manual', 'deepseek-flash'], ['additional-parameters', '{"a":1}']]) {
+    test('an unlinked connection without credentials protects edits to ' + field, async t => {
+        const { settings, ui, apiSelect } = bindSavedSettings(t);
+        const switching = ui.input('#blai-ai-provider', 'deepseek', 'change');
+        ui.click('#blai-risk-confirm-ok');
+        await switching;
+        ui.input('#blai-ai-' + field, value, 'change');
+        const draft = structuredClone(settings.aiRewrite);
+        assert.equal(draft.apiKey, '');
+        const cancel = ui.input('#blai-ai-api-preset', 'other', 'change');
+        assert.equal(apiSelect.value, '');
+        assert.match(ui.field('#blai-risk-confirm-text').text, /当前 API 连接.*放弃/u);
+        ui.click('#blai-risk-confirm-cancel');
+        await cancel;
+        assert.deepEqual(settings.aiRewrite, draft);
+        const stale = ui.input('#blai-ai-api-preset', 'other', 'change');
+        ui.input('#blai-ai-temperature', '0.41', 'change');
+        ui.click('#blai-risk-confirm-ok');
+        await stale;
+        assert.equal(settings.aiRewrite.temperature, 0.41);
+        assert.equal(settings.aiRewrite.activeApiPreset, '');
+        const accept = ui.input('#blai-ai-api-preset', 'other', 'change');
+        ui.click('#blai-risk-confirm-ok');
+        await accept;
+        assert.equal(settings.aiRewrite.model, 'beta');
+        assert.equal(apiSelect.value, 'other');
+    });
+}
+
+test('unlinked defaults and changes outside API presets do not require discard confirmation', async t => {
+    const { ui, settings } = bindSavedSettings(t);
+    const change = ui.input('#blai-ai-provider', 'deepseek', 'change');
+    ui.click('#blai-risk-confirm-ok');
+    await change;
+    ui.input('#blai-ai-temperature', '0.33', 'change');
+    ui.input('#blai-ai-temperature', '0.3', 'change');
+    ui.input('#blai-ai-xml-scope', 'story', 'change');
+    ui.input('#blai-ai-prompt', 'draft', 'change');
+    await ui.input('#blai-ai-api-preset', 'other', 'change');
+    assert.equal(settings.aiRewrite.activeApiPreset, 'other');
+    assert.equal(settings.aiRewrite.xmlScopeTag, 'story');
+    assert.equal(settings.aiRewrite.promptTemplate, 'draft');
 });
 
 test('restoring a preset after entering a new template key asks before dropping the unsaved connection', async t => {

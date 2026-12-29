@@ -419,7 +419,6 @@ export function bindDiffEvents() {
             $(button).attr('aria-pressed', String(selected)).toggleClass('is-active', selected);
         });
         diffRuntimeState.diffViewModeHint = hints[mode] || hints.snippet;
-        $('#blai-diff-nav-summary').text(`0 处改动 · ${diffRuntimeState.diffViewModeHint}`);
     };
 
     const syncDiffPositionMenuState = (settings) => {
@@ -528,32 +527,34 @@ export function bindDiffEvents() {
 
     async function renderDiffModalContent(index) {
         cancelComparison();
-        if (diffRuntimeState.diffSearchMode) {
-            clearDiffSearch();
-            syncDiffSearchUi();
-        }
-        syncDiffModeToggleState(['sentence', 'snippet', 'full'].includes(extension_settings[extensionName].diffViewMode)
-            ? extension_settings[extensionName].diffViewMode : 'snippet');
+        if (diffRuntimeState.diffSearchMode) clearDiffSearch();
         const contentEl = $('#blai-diff-modal-content');
+        const showContent = (html, searchable = false) => {
+            contentEl.html(html);
+            diffRuntimeState.diffNavIndex = -1;
+            searchHitMarks = [];
+            if (searchable && diffRuntimeState.diffSearchMode) runDiffSearch(diffRuntimeState.diffSearchQuery);
+            syncDiffSearchUi();
+        };
         const msg = getDiffMessageByIndex(index);
         if (!msg) { closeDiffModal(); return; }
         const meta = getMessageDiffMeta(msg);
         const mode = ['sentence', 'snippet', 'full'].includes(extension_settings[extensionName].diffViewMode)
             ? extension_settings[extensionName].diffViewMode : 'snippet';
+        syncDiffModeToggleState(mode);
         closeDiffRelatedModal();
         syncDiffPreferenceMenuState();
         syncDiffRevertToggleState(msg);
         syncDiffAiRewriteButtonState(msg);
         if (isMessageDiffReverted(msg)) {
             const current = !meta ? '历史对比文本已超出保留范围。' : msg.mes === meta.originalMes ? '当前显示为原始文本。' : '当前文本与保留原文不同。';
-            contentEl.html(`<div class="blai-diff-empty"><i class="fas fa-shield-halved blai-diff-reverted-icon"></i>此消息已撤回并处于原文保护状态，${current}点击 <i class="fas fa-wand-magic-sparkles blai-diff-inline-icon"></i> 重新改写文本。</div>`);
+            showContent(`<div class="blai-diff-empty"><i class="fas fa-shield-halved blai-diff-reverted-icon"></i>此消息已撤回并处于原文保护状态，${current}点击 <i class="fas fa-wand-magic-sparkles blai-diff-inline-icon"></i> 重新改写文本。</div>`);
             return;
         }
         if (!meta) {
-            contentEl.html('<div class="blai-diff-empty">当前消息未触发差异。</div>');
+            showContent('<div class="blai-diff-empty">当前消息未触发差异。</div>');
             return;
         }
-        contentEl.html('<div class="blai-diff-empty"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i>正在比较文本…</div>');
         const buildPairs = () => ['ai', 'program', 'manual'].flatMap(section => {
             const visibleSections = getVisibleDiffSections();
             if (visibleSections && !visibleSections.includes(section)) return [];
@@ -576,12 +577,7 @@ export function bindDiffEvents() {
                 ? '<div class="blai-diff-empty">当前消息与记录的处理结果不同；下方展示记录的改写阶段。</div>' : '';
             const empty = visibleSections ? '<div class="blai-diff-empty">当前筛选下没有改写内容，请更换来源或清空筛选。</div>'
                 : '<div class="blai-diff-empty">当前消息未触发差异。</div>';
-            contentEl.html(rendered.length ? notice + rendered.join('') : empty);
-            diffRuntimeState.diffNavIndex = -1;
-            syncDiffNavCount();
-            searchHitMarks = [];
-            if (rendered.length && diffRuntimeState.diffSearchMode) runDiffSearch(diffRuntimeState.diffSearchQuery);
-            syncDiffSearchUi();
+            showContent(rendered.length ? notice + rendered.join('') : empty, rendered.length > 0);
         };
         const cached = getCachedDiffRender(msg, { branchKey, mode, visibleSections, pairs });
         if (cached) {
@@ -594,13 +590,13 @@ export function bindDiffEvents() {
         }
         const controller = new AbortController();
         comparisonController = controller;
-        contentEl.html('<div class="blai-diff-empty"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i>正在比较文本…</div>');
+        showContent('<div class="blai-diff-empty"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i>正在比较文本…</div>');
         let rendered;
         try {
             rendered = await renderDiffDocumentInBackground(pairs, mode, { signal: controller.signal, visibleSections });
         } catch (error) {
             if (controller.signal.aborted || !isCurrent(controller)) return;
-            contentEl.html(`<div class="blai-diff-empty">文本比较失败：${escapeHtml(error.message)}</div>`);
+            showContent(`<div class="blai-diff-empty">文本比较失败：${escapeHtml(error.message)}</div>`);
             return;
         } finally {
             if (comparisonController === controller) comparisonController = null;

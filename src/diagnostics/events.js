@@ -95,11 +95,7 @@ export function bindDiagnosticsEvents() {
     });
 
     $(document).off('click', '[data-diagnostics-expand]').on('click', '[data-diagnostics-expand]', function() {
-        const slot = String($(this).attr('data-diagnostics-expand') || '');
-        const record = getDeepCleanDiagnosticSlots()[slot];
-        if (!record) return;
-        const expanded = $(this).attr('aria-expanded') !== 'true';
-        showDeepCleanDiagnosticJson(slot, record, expanded);
+        showDeepCleanDiagnosticJson(this);
     });
 
     $(document).off('click', '#blai-diagnostics-clear-deep-clean').on('click', '#blai-diagnostics-clear-deep-clean', async () => {

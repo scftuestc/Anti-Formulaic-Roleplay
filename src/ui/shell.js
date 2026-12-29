@@ -9,6 +9,11 @@ import { openModal, resetModalState } from './modal.js';
 import { dismissInlineHelp } from './inlineHelp.js';
 import { motionMs } from './motion.js';
 
+export function setApiKeyVisible(visible) {
+    $('#blai-ai-api-key').attr('type', visible ? 'text' : 'password');
+    $('#blai-ai-api-key-reveal').find('i').attr('class', visible ? 'fas fa-eye-slash' : 'fas fa-eye');
+}
+
 export function openPurifierWindow(onRequestClose) {
     const $popup = $('#blai-purifier-popup').stop(true, true);
     openModal('#blai-purifier-popup', {
@@ -17,6 +22,7 @@ export function openPurifierWindow(onRequestClose) {
         guardClose: true,
         focusSelector: '#blai-close-btn',
         onRequestClose,
+        onDispose: () => setApiKeyVisible(false),
         hide: () => $popup.stop(true, true).fadeOut(motionMs(200)),
     });
     $popup.hide().fadeIn(motionMs(200));
@@ -50,6 +56,7 @@ export function showResponsivePage(pageId = 'overview') {
     if (!$popup.length) return;
 
     dismissInlineHelp($popup[0]);
+    if (normalizedPage !== 'ai' && $popup.find('#blai-ai-api-key[type="text"]').length) setApiKeyVisible(false);
     $popup.find('.page-panel').each(function() {
         $(this).toggleClass('active', String($(this).attr('data-page') || '') === normalizedPage);
     });

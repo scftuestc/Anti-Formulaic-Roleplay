@@ -141,8 +141,8 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/aiRewrite/settingsEvents.js` | 供应商、站点及 Vertex 鉴权切换。清空已有连接输入前确认，成功切换退出当前 API 预设。同步表单、参数帮助、保存提示与错误展开 | `bindAiSettingsEvents`、`updateAiRewriteSetting`、`syncAiRewriteSettingsUI` |
 | `src/aiRewrite/connectionTest.js` | 测试连接的确认、固定示例、超时和状态隔离。复用生成路由和响应校验（C-28） | `bindConnectionTest` |
 | `src/aiRewrite/modelList.js` | 模型列表与手填。按序号、连接和 Vertex 身份过滤迟到响应。切换 API 预设使旧请求失效 | `runAiModelsHealthCheck`、`resetAiApiCheckState`、`syncAiModelControl` |
-| `src/aiRewrite/apiPresetEvents.js` | API 预设增删改与选择，异步确认后复核设置、当前选择和目标 | `bindAiApiPresetEvents`、`syncAiApiPresetSelect` |
-| `src/aiRewrite/apiPresets.js` | API 预设与模型列表归一、独立保存状态提示（C-19） | `normalizeAiApiPresetEntry`、`normalizeAiModelOptions`、`syncAiApiPresetLabel` |
+| `src/aiRewrite/apiPresetEvents.js` | API 预设增删改与选择，异步确认后复核设置、当前选择、目标和连接草稿 | `bindAiApiPresetEvents`、`syncAiApiPresetSelect` |
+| `src/aiRewrite/apiPresets.js` | API 预设与模型列表归一、切换确认与独立保存状态提示（C-19） | `normalizeAiApiPresetEntry`、`normalizeAiModelOptions`、`syncAiApiPresetLabel` |
 | `src/aiRewrite/requestOptions.js` | 附加/排除参数、YAML/JSON、原型污染防护和实际输出上限 | `parseAiRequestOptions`、`getAiRequestLimits` |
 | `src/aiRewrite/response.js` | 严格 JSON 响应协议；识别宿主 `[API 错误]` 文本，不把错误当改写结果 | `parseAiResponse`、`validateAiRewriteResponse` |
 | `src/aiRewrite/finalization.js` | 终稿归属、延迟提交、失败与取消时的 Program 回退。需要新请求时交回调度层 | `resolveAiRewriteFinalCleanse`、`finishAiRewriteRequest`、`failAiRewriteRequest` |
@@ -185,7 +185,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/deepClean/batches.js` | 按原文 `length` 分批，审核上限 90,000，纯程序直接应用 100,000。单条超限独占。同角色、聊天和隔离区的 V1 单元格不得跨批 | `planDeepCleanBatch`、`assertLateV1FitsOneApplyBatch`、`processDeepCleanBatch` |
 | `src/deepClean/summary.js` | 应用单元与跨批汇总（C-17）。按回执去重，在释放运行前生成按资源分组的位置和状态，不保留正文、候选或审核会话 | `getDeepCleanUnitBatchStage`、`shouldAbortDeepCleanDirectApply`、`deriveDeepCleanCompletionSummary` |
 | `src/deepClean/diagnostics.js` | 安全字段投影、本地读写和清除，保留最近一次正常和两次异常记录（P-11） | `projectDeepCleanSafeDiagnostic`、`recordDeepCleanSuccess`、`recordDeepCleanFailure` |
-| `src/deepClean/view.js` | 运行设置始终展开，按处理模式显示对应选项。资源勾选同步四页签、总数和扫描按钮，搜索局部刷新 | `renderDeepCleanInitialSelection`、`updateDeepCleanSelectionProjection` |
+| `src/deepClean/view.js` | 运行设置始终展开，按处理模式显示对应选项。资源勾选同步四页签、总数和扫描按钮，搜索局部刷新，聊天分支也匹配角色显示名 | `renderDeepCleanInitialSelection`、`updateDeepCleanSelectionProjection` |
 | `src/deepClean/workspaceView.js` | 工作区开闭、标题、共用问号和文本转义 | `openDeepCleanInitialSelection`、`setDeepCleanWorkspaceHeader`、`renderOptionHelpButton` |
 | `src/deepClean/itemIdentity.js` | 处理、审核和保存明细共用的位置标签。按角色区分同名聊天，条目附带编号 | `deepCleanBatchIdentity`、`deepCleanReceiptIdentity` |
 | `src/deepClean/progressView.js` | 扫描、处理与保存共用步骤视图，按冻结顺序合并相邻同源标题，缓存批次列表。运行、阶段、批次或字段不匹配时重建进度 | `renderDeepCleanScanProgress`、`renderDeepCleanBatchProgress`、`renderDeepCleanLookaheadProgress`、`renderDeepCleanApplyProgress` |
@@ -224,7 +224,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/presets/builtin.js` | 默认预设身份、构造、补建、原厂版本核验与升级、删除和重命名保护 | `builtinPresetName`、`builtinRulesVersion`、`buildBuiltinPresetEntry`、`ensureBuiltinPreset`、`upgradeBuiltinPreset`、`installBuiltinPreset`、`isBundledPresetPayload`、`getPresetMutationBlockReason` |
 | `src/presets/builtinPrompt.js` | 默认规则集附加约束，供预设构造和旧版提示词识别共用 | `withBuiltinPresetConstraints` |
 | `src/presets/builtinRules.js` | 由 `rule set/Default rule set.json` 生成的内置规则与提示词协议版本，不手改 | `builtinDefaultRules`、`builtinDefaultAiRewrite` |
-| `src/ui/shell.js` | 面板与页面切换。按 `--doc-height` 或 `100dvh` 及安全区布局。主窗口的关闭、Esc 和 Luker 返回共用未保存检查，取消后仍保留关闭回调 | `setupUI`、`openPurifierWindow`、`showResponsivePage` |
+| `src/ui/shell.js` | 面板与页面切换，离开 AI 配置或关闭主窗口时重新遮住密钥。按 `--doc-height` 或 `100dvh` 及安全区布局。主窗口的关闭、Esc 和 Luker 返回共用未保存检查，取消后仍保留关闭回调 | `setupUI`、`openPurifierWindow`、`showResponsivePage` |
 | `src/ui/modal.js` | 焦点、快捷键隔离和滚动锁。`onRequestClose` 处理返回，`onClose` 回调，`onDispose` 清理关闭或重置时的等待任务。工作区禁用背景关闭。返回顺序见 P-19 | `openModal`、`closeModal`、`closeAllModals` |
 | `src/ui/notifications.js` | 普通 toast 与共享确认队列，每次只显示并结算一个请求，程序关闭时取消全部等待 | `showToast`、`confirmAction`、`showRiskConfirmModal` |
 | `src/ui/tour.js`、`tourContent.js` | 主窗口完整与按页导览、独立深度清理导览。按页复用完整步骤，页名来自 `shell.js`。首次与重看分开，仅首次写已有的 `guidedTourSeen` 标志。Esc、Tab、Luker 返回只操作当前导览，关闭恢复入口焦点。教学数据固定，提示只读界面开关，不加载聊天、启动处理或写入资源 | `offerMainTourFirstUse`、`offerDeepCleanTourFirstUse`、`bindTourEvents`、`closeGuidedTour` |
@@ -233,7 +233,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/ui/inlineHelp.js` | 规则配置、AI 配置、改写配置、设置和深度清理共用的行内问号。静态插槽和动态标题复用同一按钮，样式由 `styles/foundation.css` 提供，弹窗负责 Esc 和 Luker 返回优先级 | `renderInlineHelpButton`、`bindInlineHelp`、`bindInlineHelpSlots`、`dismissInlineHelp` |
 | `src/ui/tools.js` | 设置页绑定与保留数量说明、AI 配置和 Shujuku 接口就绪提示、旧版维护可见性。仅投影视图，不请求模型、探查脚本或读写数据库 | `bindToolsHelp`、`refreshToolsAvailability` |
 | `src/ui/personaProtection.js` | 同步宿主人设抽屉与插件内的人设保护开关 | `syncPersonaDescriptionProtectionControl` |
-| `src/diagnostics/deepCleanView.js` | 深度清理记录按结束时间倒序展示，分列 AI 处理和保存回执，按原存储位置关联安全 JSON | `deepCleanPanel` |
+| `src/diagnostics/deepCleanView.js` | 深度清理记录按结束时间倒序展示，分列 AI 处理和保存回执，由 `view.js` 将安全 JSON 按钮绑定到卡片对应的脱敏记录 | `deepCleanPanel` |
 | `src/diagnostics/*` | 本地诊断、复制和导出。三个面板不挂载行内问号，保留上限和导出范围就地展示，结果说明随对应记录展开。`records.js` 按记录复用展开行，正文和技术详情按需填入纯文本。`logView.js` 分组筛选，`requestView.js` 区分收到回复和校验结果，`advice.js` 共用异常建议。分区确认清除。复制和下载由宿主注入，非 Luker 缺复制时回退助手。本地版本缺失时省略 | `bindDiagnosticsEvents`、`renderDiagnostics`、`renderDiagnosticList`、`copyDiagnosticText`、`downloadDiagnosticReport` |
 | `src/util/primitives.js`、`regex.js` | 纯共享工具 | `isRecord`、`cloneJson`、`stableStringify`、`createId`、`escapeRegExp` |
 
@@ -260,7 +260,7 @@ index.js（唯一直接导入宿主模块的组合根）
 
 ### 供应商与请求参数
 
-「改写配置」管理日常改写开关、自动触发与全局正文标签（P-30）。`scope/view.js` 按当前启用的 AI 子规则汇总空候选风险，按合集与子规则索引去重，不抽取候选。「AI 配置」保存当前连接与参数，写入具名 API 预设需显式操作。预设差异只展示字段名。
+「改写配置」管理日常改写开关、自动触发与全局正文标签（P-30）。`scope/view.js` 按当前启用的 AI 子规则汇总空候选风险，按合集与子规则索引去重，不抽取候选。「AI 配置」保存当前连接与参数，写入具名 API 预设需显式操作。未关联时，对照当前供应商的初始配置和目标预设，切换前确认已有凭据或将被覆盖的自定义项。预设差异只展示字段名。
 
 刷新列表和测试连接独立于日常开关。列表请求发出后最多等 15 秒。超时或切换连接时，Luker 取消代理请求，酒馆助手的迟到结果不再写回。刷新失败保留当前列表与手填模型，界面不回显请求地址或异常正文。测试先检查配置和宿主能力，用户确认后才发一条固定示例，要求返回非空 `probe`。不读取聊天或规则提示词，不进入终稿、保存或 AI 请求正文记录。请求沿用当前参数和超时，配置变更时取消旧测试，忽略迟到结果。拉取列表成功不能替代生成验证。
 
@@ -352,7 +352,7 @@ index.js（唯一直接导入宿主模块的组合根）
 
 完成时命中项分为已保存、保持原文和需复核。中断时无保存回执的项归入未确认。AI 计划组失败或部分成功仍进异常记录。完成页和诊断中心都按保存回执判断写入状态。AI 失败项分别与三类最终结果取交集，位置和原始异常仅供当前页面查看，不进入诊断或导出。
 
-诊断继续使用 v1 的 `lastSuccess` 和 `recentFailures`。`summary` 只增补可选的非负整数 `unconfirmedItemCount` 和 `aiFailedReviewItemCount`，缺字段不补零。展示时合并三个位置，按 `endedAt` 倒序，时间无效的排在末尾。安全 JSON 按原位置读取。导出沿用 `deep-clean-failures`、原文件名前缀和 `recentFailures` 顺序，重新读取安全投影并去除模型名。
+诊断继续使用 v1 的 `lastSuccess` 和 `recentFailures`。`summary` 只增补可选的非负整数 `unconfirmedItemCount` 和 `aiFailedReviewItemCount`，缺字段不补零。展示时合并三个位置，按 `endedAt` 倒序，时间无效的排在末尾。展开安全 JSON 复用展示时的脱敏记录，避免存储轮换后摘要与明细错位。导出沿用 `deep-clean-failures`、原文件名前缀和 `recentFailures` 顺序，重新读取安全投影并去除模型名。
 
 审核会话只在工作区显示对应项时按索引去重计数，每批独立。查看状态不代表同意修改，也不筛选写入项。有未查看项时先确认，取消保留当前审核状态。确认返回后复核会话，整项重选还要复核当前索引，避免过期操作影响新内容。
 
@@ -417,7 +417,7 @@ Program、AI 和回退共用槽位检查。新 Swipe 数组已扩展、槽仍为
 | C-26 | 内置提示词按位置判定，事实、意愿与实指保护优先，存疑处保留。普通、深度清理及边界纠正请求都要遵守保留例外。升级时递增 `aiRewritePromptProtocolVersion` 并保留旧文本，按规范化全文分别匹配基础版与带附加约束版。未决自定义提示词须一次性确认 | `settings/defaults.js`、`settings/migration.js`、`presets/model.js`、`presets/builtinPrompt.js`、`aiRewrite/planning.js`、`aiRewrite/boundaryRepair.js` | `tests/ai-prompt.mjs`、`tests/builtin-preset.mjs`、`tests/boundary-writeback.mjs` |
 | C-27 | `默认规则集` 禁删禁改名。新装激活，缺失补建。自动升级须匹配原厂提示词、无本预设草稿。规则已是新版时只补版本号，替换旧规则须核验原厂摘要。手动恢复需确认，可分别备份已保存内容和草稿。详见[推荐规则升级](development.md#推荐规则升级) | `presets/builtin.js`、`settings/migration.js`、`presets/events.js`、`presets/view.js` | `tests/builtin-preset.mjs`、`tests/preset-save-state.mjs` |
 | C-28 | 助手须具备 `generateRaw` 和 `stopGenerationById`。后台请求静默且 ID 独立非空，仅传输层按 ID 取消一次。测试连接用 `veridis-ai-rewrite-probe-*`。后台停止不影响主流式，Luker 不探测也不等待助手 | `aiRewrite/connectionTest.js`、`aiRewrite/generation.js`、`integrations/tavernHelper.js`、`host/lifecycleEvents.js` | `tests/ai-transport.mjs`、`tests/sillytavern-lifecycle.mjs`、`tests/tavern-helper-boundary.mjs`、`tests/ai-model-list.mjs` |
-| C-29 | 改写明细的搜索、筛选和手改展示不写消息或阶段。缓存复用与异步结果须匹配消息、分支、模式、来源和完整比较输入。派生 HTML 仅存内存 | `diff/state.js`、`diff/events.js`、`diff/search.js`、`diff/renderCache.js` | `tests/diff-search-viewer.mjs`、`tests/diff-modal-cache-integration.mjs`、`tests/diff-render-cache.mjs` |
+| C-29 | 改写明细的搜索、筛选和手改展示不写消息或阶段。缓存复用与异步结果须匹配消息、分支、模式、来源和完整比较输入。派生 HTML 仅存内存。撤回、加载、缺记录或比较失败时同步清空来源统计与导航 | `diff/state.js`、`diff/events.js`、`diff/search.js`、`diff/renderCache.js` | `tests/diff-search-viewer.mjs`、`tests/diff-modal-cache-integration.mjs`、`tests/diff-render-cache.mjs` |
 
 ## 共享工具与 canonical 入口
 

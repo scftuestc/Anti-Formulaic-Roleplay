@@ -6,7 +6,7 @@ import { diffRuntimeState } from '../src/diff/state.js';
 import { getAppContext, initAppContext } from '../src/host/appContext.js';
 import { extensionName } from '../src/settings/defaults.js';
 import { installFakeHost } from './helpers/host.mjs';
-import { getMessageDiffMeta, isMessageDiffReverted, writeMessageDiffProgram } from '../src/diff/messageMeta.js';
+import { clearMessageDiffMeta, getMessageDiffMeta, isMessageDiffReverted, writeMessageDiffProgram } from '../src/diff/messageMeta.js';
 import { flushIncrementalChatSave, resetIncrementalChatSaveState } from '../src/chat/persistence.js';
 import { getMessageDiffBranchKey } from '../src/chat/messageBranch.js';
 import { installDiffViewer, installMessage } from './helpers/diff-viewer.mjs';
@@ -40,6 +40,59 @@ test('Difference reverts only the selected Swipe and does not overwrite a manual
     assert.equal(await flushIncrementalChatSave(), false);
     assert.deepEqual(msg, edited);
     assert.equal(saves.length, 1);
+});
+
+function assertEmptyViewer(viewer) {
+    const field = name => viewer.elements.get('blai-diff-' + name);
+    assert.equal(field('nav-count').textContent, '0 / 0');
+    assert.match(field('nav-summary').textContent, /^0 处改动/u);
+    assert.equal(field('nav-prev').disabled, true);
+    for (const source of ['program', 'manual', 'ai']) assert.equal(field('stat-' + source).textContent, '0');
+    assert.equal(field('search-count').textContent, '0 / 0');
+    assert.equal(field('search-next').disabled, true);
+    assert.equal(diffRuntimeState.diffNavIndex, -1);
+}
+
+test('reverting a visible comparison clears navigation, search and source counts with one save', async t => {
+    const viewer = installDiffViewer(t);
+    const save = t.mock.fn();
+    const msg = installMessage('old', 'new', save);
+    t.after(resetIncrementalChatSaveState);
+    bindDiffEvents();
+    diffRuntimeState.currentMessage = msg;
+    diffRuntimeState.diffModalRefresh(0);
+    await viewer.waitForComparison(1);
+    assert.equal(viewer.elements.get('blai-diff-stat-program').textContent, '1');
+    viewer.handlers.get('#blai-diff-search-toggle')();
+    viewer.handlers.get('#blai-diff-revert-toggle')();
+    await flushIncrementalChatSave();
+    assert.match(viewer.content.html, /已撤回/u);
+    assertEmptyViewer(viewer);
+    assert.equal(viewer.elements.get('blai-diff-search-row').hidden, true);
+    assert.equal(save.mock.callCount(), 1);
+});
+
+test('loading, failed comparisons and missing metadata do not retain the previous counts', async t => {
+    const { viewer, save } = openEditedMessage(t);
+    await viewer.waitForComparison(1);
+    const msg = diffRuntimeState.currentMessage;
+    assert.ok(Number(viewer.elements.get('blai-diff-stat-manual').textContent) > 0);
+    msg.mes = msg.swipes[0] = 'second edit';
+    diffRuntimeState.diffModalRefresh(0);
+    assert.match(viewer.content.html, /正在比较/u);
+    assertEmptyViewer(viewer);
+    viewer.jobs[1].onmessage({ data: { error: 'fixture' } });
+    await settle();
+    assert.match(viewer.content.html, /比较失败/u);
+    assertEmptyViewer(viewer);
+    diffRuntimeState.diffModalRefresh(0);
+    await viewer.waitForComparison(3);
+    assert.equal(viewer.elements.get('blai-diff-stat-program').textContent, '1');
+    clearMessageDiffMeta(msg);
+    diffRuntimeState.diffModalRefresh(0);
+    assert.match(viewer.content.html, /未触发差异/u);
+    assertEmptyViewer(viewer);
+    assert.equal(save.mock.callCount(), 0);
 });
 
 test('Difference modal reuses a cached render without another Worker', async t => {

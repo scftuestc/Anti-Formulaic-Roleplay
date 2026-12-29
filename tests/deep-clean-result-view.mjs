@@ -11,7 +11,7 @@ import {
 } from '../src/deepClean/view.js';
 import { bindDiagnosticsEvents } from '../src/diagnostics/events.js';
 import { beginAiCommunication, clearAiCommunicationRecords } from '../src/aiRewrite/communicationMonitor.js';
-import { deepCleanDiagnosticsStorageKey } from '../src/deepClean/diagnostics.js';
+import { deepCleanDiagnosticsStorageKey, getDeepCleanDiagnosticSlots } from '../src/deepClean/diagnostics.js';
 import { renderDiagnostics } from '../src/diagnostics/view.js';
 import { installViewFixture } from './helpers/deep-clean-view.mjs';
 import { installGlobals } from './helpers/globals.mjs';
@@ -530,7 +530,7 @@ test('diagnostics show retention limits up front and keep the model warning with
     }
 });
 
-test('local JSON expands the requested projected slot as text and clears it on collapse', t => {
+test('local JSON follows the displayed record across storage rotation and clears it on collapse', t => {
     const { register, handlers } = installResultDiagnostics(t);
     const record = { schemaVersion: 1, outcome: 'failure', mode: { model: 'local-model' }, body: '<private>' };
     const store = { schemaVersion: 1, recentFailures: [record, { ...record, durationMs: 550 }] };
@@ -540,6 +540,8 @@ test('local JSON expands the requested projected slot as text and clears it on c
     const output = register('#json-output', 'pre');
     output.setAttribute('data-diagnostics-json', 'previousFailure');
     bindDiagnosticsEvents();
+    renderDiagnostics(getDeepCleanDiagnosticSlots());
+    store.recentFailures = [{ ...record, durationMs: 990 }, { ...record, durationMs: 880 }];
     const toggle = () => handlers.get('click:[data-diagnostics-expand]').call(button);
     toggle();
     assert.equal(JSON.parse(output.textContent).durationMs, 550);
@@ -550,4 +552,7 @@ test('local JSON expands the requested projected slot as text and clears it on c
     assert.equal(output.textContent, '');
     assert.equal(output.hidden, true);
     assert.equal(button.textContent, '查看安全 JSON');
+    renderDiagnostics(getDeepCleanDiagnosticSlots());
+    toggle();
+    assert.equal(JSON.parse(output.textContent).durationMs, 880);
 });

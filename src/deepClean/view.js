@@ -20,13 +20,13 @@ function deepCleanSearchValue(name) {
     return String($(`[data-deep-clean-search="${name}"]`).val() || '');
 }
 
-function deepCleanMatchesSearch(item, query) {
-    const normalizedQuery = query.trim().toLocaleLowerCase();
-    if (!normalizedQuery) return true;
-    return String(item.displayLabel || '').toLocaleLowerCase().includes(normalizedQuery)
-        || String(item.characterKey || item.personaKey || item.worldBookKey || item.chatId || '')
-            .toLocaleLowerCase()
-            .includes(normalizedQuery);
+function filterDeepCleanResources({ items, searchName, detailFor }, query) {
+    const term = query.trim().toLocaleLowerCase();
+    if (!term) return items;
+    const matches = value => String(value || '').toLocaleLowerCase().includes(term);
+    return items.filter(item => matches(item.displayLabel)
+        || matches(item.characterKey || item.personaKey || item.worldBookKey)
+        || (searchName === 'chats' && (matches(item.chatId) || matches(detailFor(item)))));
 }
 
 function renderDeepCleanChoice({ value, checked, title, detail, kind }) {
@@ -105,7 +105,7 @@ function renderDeepCleanResourcePanel(options) {
         </section>`;
     }
     const query = deepCleanSearchValue(searchName);
-    const visibleItems = items.filter((item) => deepCleanMatchesSearch(item, query));
+    const visibleItems = filterDeepCleanResources(options, query);
     return `
         <section id="blai-deep-clean-${kind}-panel" class="blai-deep-clean-resource-panel" data-deep-clean-resource-panel="${kind}" role="tabpanel" aria-labelledby="blai-deep-clean-${kind}-tab">
             <div class="blai-deep-clean-resource-toolbar">
@@ -138,7 +138,7 @@ export function updateDeepCleanSelectionProjection(selection, { kind = deepClean
     const focusedValue = document.activeElement?.getAttribute('data-deep-clean-value');
     const focusedSource = document.activeElement?.getAttribute('data-deep-clean-resource');
     const query = deepCleanSearchValue(options.searchName);
-    const items = options.items.filter(item => deepCleanMatchesSearch(item, query));
+    const items = filterDeepCleanResources(options, query);
     panel.find('.blai-deep-clean-resource-list').html(renderDeepCleanResourceList({ ...options, items, kind }));
     panel.find('.blai-deep-clean-search-selection-actions').prop('hidden', !query.trim() || !items.length);
     if (focusedSource === kind && focusedValue !== null) {

@@ -2,7 +2,7 @@
 import { extensionName } from '../settings/defaults.js';
 import { getAppContext } from '../host/appContext.js';
 import { confirmAction, showToast } from '../ui/notifications.js';
-import { isActiveAiApiPresetDirty, normalizeAiApiPresetEntry, syncAiApiPresetLabel } from './apiPresets.js';
+import { isActiveAiApiPresetDirty, needsApiPresetSwitchConfirmation, normalizeAiApiPresetEntry, syncAiApiPresetLabel } from './apiPresets.js';
 
 export function syncAiApiPresetSelect(aiSettings) {
     const $select = $('#blai-ai-api-preset');
@@ -33,10 +33,12 @@ export function bindAiApiPresetEvents(onApplied) {
     async function confirmPresetChange(aiSettings, name, message) {
         const activeName = aiSettings.activeApiPreset;
         const target = aiSettings.apiPresets[name];
+        const draft = normalizeAiApiPresetEntry(aiSettings);
         if (!await confirmAction(message)) return false;
         return settings.aiRewrite === aiSettings
             && aiSettings.activeApiPreset === activeName
-            && aiSettings.apiPresets[name] === target;
+            && aiSettings.apiPresets[name] === target
+            && !isActiveAiApiPresetDirty(aiSettings, draft);
     }
 
     async function saveCurrentAiApiPreset({ forceNew = false } = {}) {
@@ -86,7 +88,7 @@ export function bindAiApiPresetEvents(onApplied) {
             $(this).val(aiSettings.activeApiPreset);
             return;
         }
-        if (isActiveAiApiPresetDirty(aiSettings) || (!aiSettings.activeApiPreset && aiSettings.apiKey)) {
+        if (needsApiPresetSwitchConfirmation(aiSettings, preset)) {
             $(this).val(aiSettings.activeApiPreset);
             const label = aiSettings.activeApiPreset ? `API 预设“${aiSettings.activeApiPreset}”` : '当前 API 连接';
             if (!await confirmPresetChange(aiSettings, nextName, `${label}有未保存修改，是否放弃并切换？`)) return;

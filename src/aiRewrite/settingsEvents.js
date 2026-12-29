@@ -9,6 +9,7 @@ import { parseScopeTagInput } from '../scope/model.js';
 import { buildBuiltinPresetPrompt, isBuiltinPreset } from '../presets/builtin.js';
 import { confirmAction, showRiskConfirmModal, showRiskInfoModal, showToast } from '../ui/notifications.js';
 import { closeModal, openModal } from '../ui/modal.js';
+import { setApiKeyVisible } from '../ui/shell.js';
 import { injectDiffButtons } from '../diff/view.js';
 import { syncPresetPromptUI, syncPresetSaveStateUI } from '../presets/view.js';
 import { formatAiSamplingPreview } from './samplingPreview.js';
@@ -103,10 +104,6 @@ export function bindAiSettingsEvents() {
         const configure = issue && issue !== 'disabled';
         $('#blai-rule-settings-link').text(configure ? '去 AI 配置' : '改写配置')
             .attr('data-page-target', configure ? 'ai' : 'clean');
-    };
-    const setApiKeyVisible = (visible) => {
-        $('#blai-ai-api-key').attr('type', visible ? 'text' : 'password');
-        $('#blai-ai-api-key-reveal').find('i').attr('class', visible ? 'fas fa-eye-slash' : 'fas fa-eye');
     };
     const syncProviderOptions = (aiSettings) => {
         const provider = getAiProvider(aiSettings.providerId);

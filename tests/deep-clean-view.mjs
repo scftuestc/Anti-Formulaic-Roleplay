@@ -299,6 +299,25 @@ test('resource selection updates only the active list and preserves search', t =
     assert.equal(dom.content.htmlWrites, contentWrites);
 });
 
+test('chat search matches the displayed character name as well as the underlying filename and chat ID', t => {
+    const fixture = installViewFixture(t);
+    const selection = makeSelection();
+    for (const chat of selection.inventory.chats) chat.displayLabel = chat.chatId;
+    const { search, list, content } = fixture.render(selection, 'chat');
+    bindDeepCleanEvents();
+    for (const term of ['char&b', 'chat&b', '  BeTA  ']) {
+        search.value = term;
+        fixture.handlers.get('input:[data-deep-clean-search]').call(search);
+        assert.match(list.html, /chat&amp;b/u);
+        assert.doesNotMatch(list.html, /chat-a/u);
+    }
+    renderDeepCleanInitialSelection(selection);
+    assert.match(content.html, /char%26b%2Fchat%26b/u);
+    assert.doesNotMatch(content.html, /char-a%2Fchat-a/u);
+    assert.deepEqual(selection.chatKeys, []);
+    assert.deepEqual(selection.characterKeys, []);
+});
+
 test('manual chat selection preserves the filter without expanding the scope', t => {
     const fixture = installViewFixture(t);
     const selection = { ...makeSelection(), presetName: 'p' };

@@ -39,7 +39,7 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 | [diff-search-viewer.mjs](../tests/diff-search-viewer.mjs) | 跨节点和条目定位、大小写转换扩长后的 UTF-16 偏移、仅匹配与空查询、排除提示。切换时清理搜索，正文、元数据和保存次数不变 |
 | [diff-source-filter.mjs](../tests/diff-source-filter.mjs) | 手改阶段派生、来源集合归一、空筛选、不可变输入和手改来源标注 |
 | [diff-render-cache.mjs](../tests/diff-render-cache.mjs) | 按消息、分支、模式和输入签名隔离缓存。容量、阶段失效、旧记录按需迁移与重复迁移 |
-| [diff-modal-cache-integration.mjs](../tests/diff-modal-cache-integration.mjs) | 按 Swipe 撤回和手改保护，模式切换、来源计数及空筛选。区分命中缓存、中断重算和过期 Worker，手改不查规则，程序改动仍可查 |
+| [diff-modal-cache-integration.mjs](../tests/diff-modal-cache-integration.mjs) | 按 Swipe 撤回和手改保护，模式切换、来源计数及空筛选。撤回、加载、缺记录和比较失败时清空统计与导航。区分命中缓存、中断重算和过期 Worker，手改不查规则，程序改动仍可查 |
 | [diff-related-rules.mjs](../tests/diff-related-rules.mjs) | 相关规则评分、简易规则管道字面量 |
 | [unchanged-targets.mjs](../tests/unchanged-targets.mjs) | `aiUnchanged` 区间、琥珀标记、重载/撤回/裁剪 |
 | [util-primitives.mjs](../tests/util-primitives.mjs) | 共享 record/JSON/ID/正则/HTML 工具 |
@@ -73,7 +73,7 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 | [sillytavern-lifecycle.mjs](../tests/sillytavern-lifecycle.mjs) | 后台停止事件保留主流式状态，其他或无 ID 的停止事件沿用原行为 |
 | [privacy.mjs](../tests/privacy.mjs) | 异常、日志、DOM 与通信快照中的正文和凭据脱敏，全局日志清空及 HTTP 状态保留 |
 | [luker-host.mjs](../tests/luker-host.mjs) | Luker 识别、静默传输分流、通信快照脱敏、当前聊天 integrity 更新和已移除适配检查 |
-| [ai-settings.mjs](../tests/ai-settings.mjs) | 规则工具栏、提示词草稿、API 预设保存差异、正文范围迁移和切换隔离、回退风险去重、确认失效、数值恢复及错误展开 |
+| [ai-settings.mjs](../tests/ai-settings.mjs) | 规则工具栏、提示词草稿、API 预设保存差异、离页隐藏密钥、无密钥时的配置覆盖确认、正文范围迁移和切换隔离、回退风险去重、确认失效、数值恢复及错误展开 |
 | [ai-provider-controls.mjs](../tests/ai-provider-controls.mjs) | 供应商分组与切换、模型对应的思考控件、站点凭据隔离、DeepSeek 输出方式、GLM 与自定义配置恢复 |
 | [ai-model-list.mjs](../tests/ai-model-list.mjs) | 四种宿主环境的模型列表路由、手填焦点和空列表、Vertex 认证、刷新超时与状态码提示、跨预设和连接的迟到响应、测试连接的确认、固定示例、取消、超时和脱敏错误 |
 | [tavern-helper-boundary.mjs](../tests/tavern-helper-boundary.mjs) | Luker 不读取助手，普通宿主在本窗口或父窗口发现助手，等待就绪、超时与取消，原生按钮与脚本接口隔离 |
@@ -100,10 +100,10 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 | [deep-clean-planning.mjs](../tests/deep-clean-planning.mjs) | 审核与直接应用分批、V1 同归属不跨批、四档请求规模、跨供应商默认稳定、旧连接兼容、示例 ID、提示词与输出预算、自定义上限字段切换与省略、超长回退 |
 | [deep-clean-execution.mjs](../tests/deep-clean-execution.mjs) | 空候选命中后同批成功、失败和超限的实际结果。冻结参数、响应分类与通信记录、部分恢复与跨批预算、截断二分、拒答和仅推理不重试、401/403 拦截、429 退避、超时、停止立即释放等待和校验前取消、稀疏审核 |
 | [deep-clean-summary.mjs](../tests/deep-clean-summary.mjs) | 空目录与取消、审核替换、EJS、跨批去重、资源位置与首批保存前停止、AI 改动与写入分计、恢复次数、旧诊断兼容及隐私 |
-| [deep-clean-view.mjs](../tests/deep-clean-view.mjs) | 运行设置始终展开、批次摘要随布局折叠、资源选择与搜索、人设保护、请求规模与消息范围提示、五处问号交互、扫描取消与阶段隔离、缺标签提醒与返回焦点、切换规则集与冻结 |
+| [deep-clean-view.mjs](../tests/deep-clean-view.mjs) | 运行设置始终展开、批次摘要随布局折叠、资源选择与搜索、按角色显示名和文件名查找聊天分支、人设保护、请求规模与消息范围提示、五处问号交互、扫描取消与阶段隔离、缺标签提醒与返回焦点、切换规则集与冻结 |
 | [deep-clean-review-view.mjs](../tests/deep-clean-review-view.mjs) | 四个视图、差异图例、整项重选和手改保护、按批查看计数、未查看确认与过期操作、比较任务取消、切换与应用前刷新、锁定、停止时的待写入状态和已有回执 |
 | [deep-clean-progress-view.mjs](../tests/deep-clean-progress-view.mjs) | 扫描检查点、分组和长标题转义、直接应用的成功与失败播报、进度节点复用、预取和跨批次隔离 |
-| [deep-clean-result-view.mjs](../tests/deep-clean-result-view.mjs) | 扫描三项统计、折叠明细、模式与空回退删除提醒。完成与中断回执、按资源分页与收起、明确拒写和待确认、AI 回退与重试、思考耗尽提示。诊断跨位置排序、旧记录、异常建议、面板无问号、保留上限与安全 JSON 隐私提示 |
+| [deep-clean-result-view.mjs](../tests/deep-clean-result-view.mjs) | 扫描三项统计、折叠明细、模式与空回退删除提醒。完成与中断回执、按资源分页与收起、明确拒写和待确认、AI 回退与重试、思考耗尽提示。诊断跨位置排序、旧记录、异常建议、面板无问号、保留上限、安全 JSON 隐私提示与记录轮换后卡片和详情一致 |
 | [deep-clean-write-safety.mjs](../tests/deep-clean-write-safety.mjs) | 世界书、人设和角色卡的重读、指纹与条件写入，四类资源写前停止。世界书缓存、等待编辑器同步与部分写入 |
 | [world-info-editor.mjs](../tests/world-info-editor.mjs) | 世界书写后同步、同 uid 切书、渲染身份、已选与未选草稿、重绘替换控件后再次编辑、重绘后旧值及重绘失败 |
 | [deep-clean-write-chat.mjs](../tests/deep-clean-write-chat.mjs) | 聊天整档重读与写回，跨角色同名聊天隔离、并发编辑与切换、Swipe 形态与无效槽、Luker integrity 和回执 |
@@ -128,7 +128,7 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 | [rules-editor.mjs](../tests/rules-editor.mjs) | 开启计数、备注与原编号、风险提示、嵌套草稿与重复 Escape、来源变化、候选删除后索引、切换语法与候选时保护输入、原样应用不写入、样例转义、捕获组、占位保护与退出清空 |
 | [rules-batch.mjs](../tests/rules-batch.mjs) | 批选与单独启停、展示排序与实际反转、选中对象、复制和移动顺序、删除及确认期间的目标变化 |
 | [rules-search.mjs](../tests/rules-search.mjs) | 最近回复的 Swipe、程序与 AI 联合命中、缺失 XML、跨组重叠与只读定位、组名去重与空组、中文选词、组合筛选及编辑返回 |
-| [ui-flows.mjs](../tests/ui-flows.mjs) | 弹窗确认队列、单次按钮文案与关闭清理、焦点恢复、折叠标题的 Tab 顺序、快捷键隔离、工作区 Escape 和 Luker 返回先收起行内帮助 |
+| [ui-flows.mjs](../tests/ui-flows.mjs) | 弹窗确认队列、单次按钮文案、关闭清理与密钥遮挡、焦点恢复、折叠标题的 Tab 顺序、快捷键隔离、工作区 Escape 和 Luker 返回先收起行内帮助 |
 | [guided-tour.mjs](../tests/guided-tour.mjs) | 完整及四条按页路线、首次与手动重看、动态开关和三种清理路径、审核示例与保存回执、窄屏定位、Esc 与 Luker 返回协调、已读隔离和焦点恢复 |
 | [event-bindings.mjs](../tests/event-bindings.mjs) | 重复绑定后单次点击和 Swipe 重排，提示词保存、导入与保留数量快捷键、调小预览与取消、聊天或分支变化、问号互斥和重复绑定、双宿主就绪提示，范围切换、主窗口关闭三选一与确认后草稿复核，旧入口移除 |
 | [ui-motion.mjs](../tests/ui-motion.mjs) | `prefers-reduced-motion` |
@@ -286,6 +286,7 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 | 火山方舟 | Seed 2.0 Pro 关闭、2.2 Turbo 最高，检查采样过滤。`ep-` 保留手填强度。总上限与回答上限互斥，标准站与套餐站不转移密钥 |
 | xAI（Grok） | 切站重填。4.3 可关、4.5 可选高、4.6 可选极高，固定推理型号用默认。两宿主验证列表和请求，排除惩罚与停止字段 |
 | 供应商模板 | 自定义置顶，三组按首字母排序。恢复 GLM 国际站和旧自定义预设，核对站点、模型与档位。旧 `gemini` 显示 Google AI Studio，Anthropic 显示 Claude API。地址只读、空凭据不请求、拉取后手选。核对两宿主协议与凭据隔离 |
+| API 配置保护 | 显示密钥后分别切页和关闭主窗口，返回确认密钥已遮住且值不变。未关联预设且没有密钥时修改模型或温度，切换预设先取消再确认，核对配置保留与切换结果 |
 | AI 设置交互 | OpenAI GPT-5、5.4、o3-mini 核对上限和强度，旧连接保持默认。DeepSeek 检查关闭、三档思考、两种 JSON、流式和预设恢复。悬停、点击或 Tab 聚焦数字项时不弹提示、行高不变。思考模式和输出方式仍能单独查看说明。窄屏大字号下检查各页短说明的末行和遮挡 |
 | 模型列表 | 拉取中编辑提示词和手填模型，检查焦点、选择提示与过期响应。让列表请求超时，确认 15 秒后可再次刷新，原列表与手填模型保留。检查 401、403 和 429 提示不带地址或响应正文。保存零与非零上限的 API 预设，核对普通和深度清理预览及规则集隔离。Esc 或移动端返回可取消覆盖或放弃 |
 

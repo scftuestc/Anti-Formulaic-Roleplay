@@ -61,9 +61,20 @@ function aiContextPanel() {
     `;
 }
 
+// A new run can rotate the storage slots while an older card is still visible.
+const displayedRecords = new WeakMap();
+
+function rememberDisplayedRecords(slots) {
+    for (const [slot, record] of Object.entries(slots)) {
+        const button = document.querySelector(`[data-diagnostics-expand="${slot}"]`);
+        if (button) displayedRecords.set(button, record);
+    }
+}
+
 export function renderDeepCleanDiagnostics(slots) {
     const panel = document.getElementById('blai-diagnostics-deep-clean-title').closest('section');
     panel.outerHTML = deepCleanPanel(slots);
+    rememberDisplayedRecords(slots);
     document.getElementById('blai-diagnostics-close').focus({ preventScroll: true });
 }
 
@@ -77,6 +88,7 @@ export function renderDiagnostics(slots = {}) {
             ${deepCleanPanel(slots)}
         </div>
     `;
+    rememberDisplayedRecords(slots);
     renderRuntimeLog(content.querySelector('#blai-ai-debug-log'));
     renderAiCommunicationMonitor();
 }
@@ -98,10 +110,13 @@ export function closeDiagnosticsWorkspace() {
     closeModal('#blai-diagnostics-workspace');
 }
 
-export function showDeepCleanDiagnosticJson(slot, record, expanded) {
+export function showDeepCleanDiagnosticJson(button) {
+    const record = displayedRecords.get(button);
+    if (!record) return;
+    const slot = button.getAttribute('data-diagnostics-expand');
     const output = document.querySelector(`[data-diagnostics-json="${slot}"]`);
-    const button = document.querySelector(`[data-diagnostics-expand="${slot}"]`);
-    if (!output || !button) return;
+    if (!output) return;
+    const expanded = button.getAttribute('aria-expanded') !== 'true';
     output.textContent = expanded ? JSON.stringify(record, null, 2) : '';
     output.hidden = !expanded;
     button.setAttribute('aria-expanded', String(expanded));

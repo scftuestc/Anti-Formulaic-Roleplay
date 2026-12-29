@@ -1,6 +1,6 @@
 // API presets include sampling settings shared with rulesets, but never own prompts or rules.
 import { normalizeAiGenerationSettings } from '../settings/defaults.js';
-import { getAiProviderIssue, normalizeAiModelId, snapshotAiConnection } from './providers.js';
+import { getAiProvider, getAiProviderIssue, normalizeAiModelId, snapshotAiConnection } from './providers.js';
 
 export function normalizeAiModelOptions(options, providerId) {
     if (!Array.isArray(options)) return [];
@@ -27,8 +27,7 @@ const fieldNames = {
     maxRetries: '失败重试次数', timeoutMs: '单次请求超时', maxItemsPerRequest: '单次改写目标上限', maxContextChars: '上下文参考长度',
 };
 
-function changedFields(ai) {
-    const preset = ai.apiPresets[ai.activeApiPreset];
+function changedFields(ai, preset = ai.apiPresets[ai.activeApiPreset]) {
     if (!preset) return [];
     return Object.keys(preset).filter(key => {
         if (key === 'xmlScopeTag') return false;
@@ -38,8 +37,22 @@ function changedFields(ai) {
     });
 }
 
-export function isActiveAiApiPresetDirty(aiSettings) {
-    return changedFields(aiSettings).length > 0;
+export function isActiveAiApiPresetDirty(aiSettings, baseline) {
+    return changedFields(aiSettings, baseline).length > 0;
+}
+
+export function needsApiPresetSwitchConfirmation(ai, target) {
+    if (ai.activeApiPreset) return isActiveAiApiPresetDirty(ai);
+    if (ai.apiKey) return true;
+    // A blank provider template can supply a site and auth mode. Retained
+    // sampling settings, including edits made before switching providers, are still user input.
+    const { providerId, baseUrl, vertexAuth } = ai;
+    const { endpoints } = getAiProvider(providerId);
+    const blank = normalizeAiApiPresetEntry({
+        providerId, vertexAuth, baseUrl: endpoints && Object.hasOwn(endpoints, baseUrl) ? baseUrl : '',
+    });
+    const edits = changedFields(ai, blank);
+    return changedFields(ai, target).some(key => edits.includes(key));
 }
 
 export function syncAiApiPresetLabel(aiSettings) {

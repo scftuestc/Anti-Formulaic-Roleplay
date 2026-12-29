@@ -154,6 +154,15 @@ test('a delayed focus task cannot pull focus away from the tour or a newer modal
     } finally { delete fixture.elements['blai-tour-layer']; }
 });
 
+test('disposing the main window remasks a revealed credential without clearing it', t => {
+    installFixture(t);
+    openPurifierWindow(closeAllModals);
+    const key = $('#blai-ai-api-key').val('fixture').attr('type', 'text');
+    closeAllModals();
+    assert.equal(key.attr('type'), 'password');
+    assert.equal(key.val(), 'fixture');
+});
+
 test('main window guards repeated Escape and Luker back after dismissing a close prompt', t => {
     const fixture = installFixture(t);
     t.after(installGlobals({ Luker: { getContext() {} } }));
