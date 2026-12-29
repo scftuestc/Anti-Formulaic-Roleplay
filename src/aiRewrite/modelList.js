@@ -9,7 +9,13 @@ import { normalizeAiModelOptions, syncAiApiPresetLabel } from './apiPresets.js';
 import { getAiEndpointIssue, getAiProvider, resolveAiEndpoint } from './providers.js';
 import { getVertexIssue, vertexSettings } from './vertex.js';
 
-let aiApiCheckSequence = 0;
+const modelListTimeoutMs = 15000;
+let activeModelCheck;
+
+function cancelModelCheck() {
+    activeModelCheck?.abort();
+    activeModelCheck = null;
+}
 
 function setAiApiCheckState(state, title = '') {
     const connectionLabels = {
@@ -57,7 +63,7 @@ function checkConnection(aiSettings) {
 }
 
 export function resetAiApiCheckState(aiSettings) {
-    aiApiCheckSequence += 1;
+    cancelModelCheck();
     if (checkConnection(aiSettings)) setAiApiCheckState('idle');
 }
 
@@ -95,14 +101,17 @@ export function syncAiModelControl(aiSettings, { rebuild = false } = {}) {
 }
 
 export async function runAiModelsHealthCheck(settings) {
+    cancelModelCheck();
     const connection = checkConnection(settings.aiRewrite);
     if (!connection) return false;
     const { providerId, apiurl, key } = connection;
     const usesNativeModelList = isLukerHost();
-    const requestId = ++aiApiCheckSequence;
+    const controller = new AbortController();
+    const { signal } = controller;
+    activeModelCheck = controller;
     // Ruleset switches can replace aiRewrite without changing the connection.
     const isCurrentCheck = () => {
-        if (requestId !== aiApiCheckSequence) return false;
+        if (activeModelCheck !== controller) return false;
         const current = settings.aiRewrite;
         const endpoint = resolveAiEndpoint(current);
         const vertex = vertexSettings(current);
@@ -113,17 +122,24 @@ export async function runAiModelsHealthCheck(settings) {
         resetAiApiCheckState(current);
         return false;
     };
-    setAiApiCheckState('checking', `正在${usesNativeModelList ? '通过宿主' : '通过酒馆助手'}从 ${apiurl} 拉取模型列表；不会发送聊天消息。`);
-    const tavernHelper = usesNativeModelList ? null : await waitForTavernHelperModelApi();
-    if (!isCurrentCheck()) return false;
-    if (!usesNativeModelList && !tavernHelper) {
-        setAiApiCheckState('failed', 'TavernHelper.getModelList 不可用，请更新或启用酒馆助手。');
-        return false;
-    }
+    setAiApiCheckState('checking', `正在通过${usesNativeModelList ? '宿主' : '酒馆助手'}拉取模型列表，不发送聊天消息。`);
+    let timer;
     try {
-        const options = usesNativeModelList
-            ? await requestAiModelListViaProxy(connection)
-            : await tavernHelper.getModelList({ apiurl: getAiProvider(providerId).compatibleUrl || apiurl, key });
+        const tavernHelper = usesNativeModelList ? null : await waitForTavernHelperModelApi({ signal });
+        if (!isCurrentCheck()) return false;
+        if (!usesNativeModelList && !tavernHelper) {
+            setAiApiCheckState('failed', 'TavernHelper.getModelList 不可用，请更新或启用酒馆助手。');
+            return false;
+        }
+        // TavernHelper cannot cancel getModelList. Stop waiting even if the host never settles.
+        const cancelled = new Promise((_, reject) => {
+            signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+        });
+        timer = setTimeout(() => controller.abort('timeout'), modelListTimeoutMs);
+        const request = usesNativeModelList
+            ? requestAiModelListViaProxy({ ...connection, signal })
+            : tavernHelper.getModelList({ apiurl: getAiProvider(providerId).compatibleUrl || apiurl, key });
+        const options = await Promise.race([request, cancelled]);
         if (!isCurrentCheck()) return false;
         const modelIds = normalizeAiModelOptions(options, providerId);
         if (!modelIds.length) {
@@ -138,9 +154,15 @@ export async function runAiModelsHealthCheck(settings) {
         return true;
     } catch (error) {
         if (!isCurrentCheck()) return false;
-        const reason = safeAiRequestError(error).message;
-        setAiApiCheckState('failed', `模型列表获取失败 · ${reason}，也可手填模型 ID`);
+        const { status, message } = safeAiRequestError(error);
+        const reason = signal.reason === 'timeout' ? '请求超时' : message;
+        const hint = status === 401 || status === 403 ? '请检查密钥和访问权限'
+            : status === 429 ? '请求受限，请稍后再试' : '请检查地址和网络，或手填模型 ID';
+        setAiApiCheckState('failed', `模型列表获取失败 · ${reason} · ${hint}`);
         logger.warn(`${usesNativeModelList ? '宿主' : '酒馆助手'}模型列表拉取失败`, reason);
         return false;
+    } finally {
+        clearTimeout(timer);
+        if (activeModelCheck === controller) activeModelCheck = null;
     }
 }

@@ -218,6 +218,7 @@ export async function requestAiModelListViaProxy(connection, context = getSillyT
             headers: getHostRequestHeaders(context),
             body: JSON.stringify(body),
             cache: 'no-cache',
+            signal: connection.signal,
         });
     } catch {
         throw new Error('模型列表拉取失败，请检查连接和宿主配置');

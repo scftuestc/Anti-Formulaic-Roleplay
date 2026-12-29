@@ -14,6 +14,7 @@ test('switching API presets with the same connection discards a pending Luker mo
     const refresh = ui.refresh();
     assert.equal(ui.state, 'checking');
     ui.input('#blai-ai-api-preset', 'other', 'change');
+    assert.equal(globalThis.fetch.mock.calls[0].arguments[1].signal?.aborted, true);
     pending.resolve(Response.json({ data: [{ id: 'stale' }] }));
     assert.equal(await refresh, false);
     assert.equal(ui.state, 'idle');
@@ -237,6 +238,58 @@ for (const [name, environment] of rewriteHosts) {
         }
     });
 }
+
+for (const luker of [true, false]) {
+    test((luker ? 'Luker' : 'TavernHelper') + ' model refresh times out, keeps the current choices and ignores late results', async t => {
+        const { ui, settings, host } = bindSavedSettings(t);
+        t.mock.timers.enable({ apis: ['setTimeout'] });
+        const late = deferred();
+        const getModelList = t.mock.fn(() => late.promise);
+        installRewriteHost(t, { luker, hasHelper: true }, host, { getModelList });
+        const fetch = t.mock.method(globalThis, 'fetch', () => late.promise);
+        ui.input('#blai-ai-model-manual', 'manual');
+        const refresh = ui.refresh();
+        await new Promise(resolve => setImmediate(resolve));
+        t.mock.timers.tick(14999);
+        assert.equal(ui.state, 'checking');
+        t.mock.timers.tick(1);
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(ui.state, 'failed');
+        assert.equal(await refresh, false);
+        assert.match(ui.title, /超时/u);
+        assert.equal(ui.field('#blai-ai-model-fetch').disabled, false);
+        assert.deepEqual(settings.aiRewrite.modelOptions, ['alpha', 'beta']);
+        assert.equal(settings.aiRewrite.model, 'manual');
+        if (luker) assert.equal(fetch.mock.calls[0].arguments[1].signal.aborted, true);
+        else assert.equal(fetch.mock.callCount(), 0);
+        fetch.mock.mockImplementation(async () => Response.json({ data: [{ id: 'new' }] }));
+        getModelList.mock.mockImplementation(async () => ['new']);
+        assert.equal(await ui.refresh(), true);
+        late.resolve(luker ? Response.json({ data: [{ id: 'old' }] }) : ['old']);
+        await new Promise(resolve => setImmediate(resolve));
+        assert.deepEqual(settings.aiRewrite.modelOptions, ['new']);
+        assert.equal(settings.aiRewrite.model, 'manual');
+        assert.equal(ui.state, 'ok');
+    });
+}
+
+test('model discovery gives status-specific help without displaying URLs, credentials or response bodies', async t => {
+    const { ui, host } = bindSavedSettings(t);
+    const getModelList = t.mock.fn();
+    installRewriteHost(t, { hasHelper: true }, host, { getModelList });
+    ui.input('#blai-ai-base-url', 'https://fixture.invalid/v1?private-url');
+    for (const [status, hint] of [[401, /密钥/u], [403, /权限/u], [429, /稍后/u]]) {
+        getModelList.mock.mockImplementationOnce(async () => {
+            throw Object.assign(new Error('private-body'), { response: { status } });
+        });
+        const pending = ui.refresh();
+        assert.doesNotMatch(ui.title, /private-url/u);
+        assert.equal(await pending, false);
+        assert.match(ui.title, new RegExp('HTTP ' + status));
+        assert.match(ui.title, hint);
+        assert.doesNotMatch(ui.title, /private-|fixture/u);
+    }
+});
 
 test('a late Luker model list cannot overwrite a newer connection or its status', async t => {
     const { host, settings } = installFakeHost({ t });

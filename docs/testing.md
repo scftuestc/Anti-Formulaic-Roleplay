@@ -75,7 +75,7 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 | [luker-host.mjs](../tests/luker-host.mjs) | Luker 识别、静默传输分流、通信快照脱敏、当前聊天 integrity 更新和已移除适配检查 |
 | [ai-settings.mjs](../tests/ai-settings.mjs) | 规则工具栏、提示词草稿、API 预设保存差异、正文范围迁移和切换隔离、回退风险去重、确认失效、数值恢复及错误展开 |
 | [ai-provider-controls.mjs](../tests/ai-provider-controls.mjs) | 供应商分组与切换、模型对应的思考控件、站点凭据隔离、DeepSeek 输出方式、GLM 与自定义配置恢复 |
-| [ai-model-list.mjs](../tests/ai-model-list.mjs) | 四种宿主环境的模型列表路由、手填焦点和空列表、Vertex 认证、跨预设和连接的迟到响应、测试连接的确认、固定示例、取消、超时和脱敏错误 |
+| [ai-model-list.mjs](../tests/ai-model-list.mjs) | 四种宿主环境的模型列表路由、手填焦点和空列表、Vertex 认证、刷新超时与状态码提示、跨预设和连接的迟到响应、测试连接的确认、固定示例、取消、超时和脱敏错误 |
 | [tavern-helper-boundary.mjs](../tests/tavern-helper-boundary.mjs) | Luker 不读取助手，普通宿主在本窗口或父窗口发现助手，等待就绪、超时与取消，原生按钮与脚本接口隔离 |
 | [diagnostics-clipboard.mjs](../tests/diagnostics-clipboard.mjs) | 核对复制、下载与本地版本查询的宿主来源，模拟原生复制、旧宿主回退与不可用错误 |
 | [diagnostics-export.mjs](../tests/diagnostics-export.mjs) | 分区清除、在途响应隔离、来源与计数、请求状态和正文按需显示。核对筛选与完整脱敏导出、隐私确认和记录轮换、最近两次异常、可选计数及下载失败 |
@@ -286,7 +286,7 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 | xAI（Grok） | 切站重填。4.3 可关、4.5 可选高、4.6 可选极高，固定推理型号用默认。两宿主验证列表和请求，排除惩罚与停止字段 |
 | 供应商模板 | 自定义置顶，三组按首字母排序。恢复 GLM 国际站和旧自定义预设，核对站点、模型与档位。旧 `gemini` 显示 Google AI Studio，Anthropic 显示 Claude API。地址只读、空凭据不请求、拉取后手选。核对两宿主协议与凭据隔离 |
 | AI 设置交互 | OpenAI GPT-5、5.4、o3-mini 核对上限和强度，旧连接保持默认。DeepSeek 检查关闭、三档思考、两种 JSON、流式和预设恢复。悬停、点击或 Tab 聚焦数字项时不弹提示、行高不变。思考模式和输出方式仍能单独查看说明。窄屏大字号下检查各页短说明的末行和遮挡 |
-| 模型列表 | 拉取中编辑提示词和手填模型，检查焦点、选择提示与过期响应。保存零与非零上限的 API 预设，核对普通和深度清理预览及规则集隔离。Esc 或移动端返回可取消覆盖或放弃 |
+| 模型列表 | 拉取中编辑提示词和手填模型，检查焦点、选择提示与过期响应。让列表请求超时，确认 15 秒后可再次刷新，原列表与手填模型保留。检查 401、403 和 429 提示不带地址或响应正文。保存零与非零上限的 API 预设，核对普通和深度清理预览及规则集隔离。Esc 或移动端返回可取消覆盖或放弃 |
 
 ### 宿主与诊断
 
