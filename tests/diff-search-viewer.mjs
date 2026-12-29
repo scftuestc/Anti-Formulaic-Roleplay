@@ -198,10 +198,12 @@ test('Difference search cycles hits in document order and exits with a live quer
     const before = readText(content);
     handlers.get('#blai-diff-search-toggle')();
     const input = elements.get('blai-diff-search-input');
+    const ranges = t.mock.method(document, 'createRange');
     input.value = 'old';
     handlers.get('#blai-diff-search-input').call(input);
     const hits = content.querySelectorAll('mark.blai-diff-search-hit');
     assert.deepEqual(hits.map(readText), ['old', 'OLD', 'Old']);
+    assert.equal(ranges.mock.callCount(), 1);
     assert.equal(other.hidden, true);
     for (const [direction, expected] of [[null, 0], ['next', 1], ['next', 2], ['next', 0], ['prev', 2], ['prev', 1]]) {
         if (direction) handlers.get(`#blai-diff-search-${direction}`)();

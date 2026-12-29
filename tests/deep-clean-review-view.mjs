@@ -281,6 +281,19 @@ test('confirming unviewed items applies the current batch once through the exist
     assert.equal(deepCleanRuntimeState.deepCleanPhase, 'complete');
 });
 
+test('review reads plain text without layout and preserves visible line breaks around child elements', async t => {
+    const { workers, edit, click, equal, branch, session } = installReviewFixture(t);
+    Object.assign(equal, { childElementCount: 0, textContent: '  first\nsecond  ' });
+    Object.assign(branch, { childElementCount: 1, textContent: 'joinedlines' });
+    edit('collapsed');
+    edit('joined\nlines', branch);
+    const navigation = click('[data-deep-clean-review-nav]');
+    await settle();
+    for (const worker of workers) worker.finish();
+    await navigation;
+    assert.equal(resolveDeepCleanReviewedText(session, 0), '  first\nsecond  joined\nlines');
+});
+
 test('rapid edits compare only the latest text after a pause and keep manual runs', async t => {
     const { workers, edit, blocks } = installReviewFixture(t);
     for (let i = 1; i <= 24; i++) {

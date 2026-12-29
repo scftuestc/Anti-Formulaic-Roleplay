@@ -228,7 +228,14 @@ test('ruleset download keeps prompts and rules but excludes live, saved and nest
     };
     Object.assign(settings.aiRewrite, connection, { apiPresets: { Private: connection }, activeApiPreset: 'Private' });
     const rule = { targets: ['old'], replacements: ['new'], rewriteMode: 'ai', aiPromptTemplate: 'Rule prompt' };
-    settings.rules[0].subRules.push({ ...rule, ...connection, apiPresets: { Private: connection }, activeApiPreset: 'Private' });
+    const legacy = {
+        provider: 'custom', providerThinking: 'enabled', manualModels: ['fixture-model'], independentApiPreset: true,
+        customIncludeHeaders: 'fixture-header', customIncludeBody: 'fixture-body', customExcludeBody: 'fixture-field',
+        custom_include_headers: { Authorization: 'fixture-only' }, custom_include_body: {}, custom_exclude_body: [],
+        beforeIndependent: { promptTemplate: 'fixture-prompt' }, custom_api: { key: 'fixture-only' },
+        proxy_password: 'fixture-only', custom_url: 'https://fixture.invalid',
+    };
+    settings.rules[0].subRules.push({ ...rule, ...connection, ...legacy, apiPresets: { Private: connection }, activeApiPreset: 'Private' });
     const before = structuredClone(settings);
     const link = { click: t.mock.fn() };
     document.createElement = () => link;

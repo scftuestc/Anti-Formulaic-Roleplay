@@ -174,6 +174,46 @@ test('DONE without finish_reason and JSON fallback are supported', async () => {
     assert.equal(await request(), '{}');
 });
 
+test('untyped proxy responses preserve split JSON and SSE without accepting a partial stream', async () => {
+    const untyped = { splitBytes: 1, contentType: '' };
+    const diagnostics = {};
+    respond('\uFEFF  \n' + JSON.stringify({ choices: [{ message: { content: '完整' } }] }), untyped);
+    assert.equal(await request(undefined, diagnostics), '完整');
+    assert.equal(diagnostics.streaming, false);
+    assert.equal(parserLoads, 0);
+    respond(': ping\n\n' + chunk('完整') + 'data: [DONE]\n\n', { ...untyped, keepOpen: true });
+    assert.equal(await request(), '完整');
+    assert.equal(parserLoads, 1);
+    respond(chunk('partial'), untyped);
+    await assert.rejects(request(), { reason: 'stream_interrupted' });
+    respond('{"choices":', untyped);
+    await assert.rejects(request(), { reason: 'invalid_envelope' });
+    assert.equal(requests, 4);
+});
+
+test('abort during untyped response detection releases the source without loading the SSE parser', { timeout: 1000 }, async () => {
+    respond('  ', { contentType: '', keepOpen: true });
+    const controller = new AbortController();
+    const pending = request(controller.signal);
+    await settle();
+    controller.abort();
+    await assert.rejects(pending, { name: 'AbortError' });
+    await settle();
+    assert.equal(cancelled, true);
+    assert.equal(parserLoads, 0);
+});
+
+test('compatibility endpoints cannot pass truncated, refused or tool output as a completed rewrite', async () => {
+    for (const [finish_reason, reason] of [
+        ['max_tokens', 'output_truncated'], ['refusal', 'refusal'], ['tool_use', 'unsupported_response'],
+    ]) {
+        respond(JSON.stringify({ choices: [{ message: { content: '{}' }, finish_reason }] }), { contentType: 'application/json' });
+        await assert.rejects(request(), { reason });
+        respond(chunk('{}', { finish_reason }) + finish + 'data: [DONE]\n\n');
+        await assert.rejects(request(), { reason });
+    }
+});
+
 for (const streaming of [false, true]) {
     test((streaming ? 'SSE' : 'JSON') + ' reports only safe metadata, including usage after the last token', async () => {
         const usage = { completion_tokens: 7, completion_tokens_details: { reasoning_tokens: 0 }, private: 'secret' };

@@ -1,6 +1,6 @@
 # 当前架构与领域契约
 
-> 类型：手册 | 状态：current | 最后核对：2026-12-27 | 适用：本文所在分支
+> 类型：手册 | 状态：current | 最后核对：2026-12-29 | 适用：本文所在分支
 
 按[修改导航](#修改导航)查 owner、陷阱、契约和测试。以源码与可执行测试为准。
 
@@ -164,7 +164,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/diff/state.js`、`events.js` | 查看器状态、阶段选择、撤回、重新改写、手动 AI | `getDiffComparisonForMessage`、`refreshDiffViewer`、`bindDiffEvents`、`recleanseDiffMessageAtIndex` |
 | `src/diff/compare.js` | Myers diff、差异渲染、未修改目标投影 | `getTextDiffOperations`、`renderDiffDocument` |
 | `src/diff/sentenceBlocks.js` | 仅用于显示的逐句/段落切块与引号边界，不改变 AI 目标句语义 | `splitDisplayIntoSentenceUnits`、`splitDisplayIntoParagraphUnits` |
-| `src/diff/search.js` | 正文搜索、UTF-16 偏移还原与临时高亮 | `findSearchHitMarks`、`clearSearchMarks`、`clearSearchState` |
+| `src/diff/search.js` | 正文搜索、命中时还原 UTF-16 偏移。每次查询复用同一个 Range，逆序标记后按正文顺序导航 | `findSearchHitMarks`、`clearSearchMarks`、`clearSearchState` |
 | `src/diff/sourceFilter.js` | 归一程序、AI 和手改来源，区分未筛选与空集合 | `getVisibleDiffSections`、`sameVisibleSections` |
 | `src/diff/background.js`、`worker.js` | Difference 文档渲染和深度清理审核共用的 Worker 调度与取消 | `renderDiffDocumentInBackground`、`compareTextPairsInBackground` |
 | `src/diff/renderCache.js` | 按消息弱引用缓存有限份渲染结果（C-29） | `getCachedDiffRender`、`setCachedDiffRender`、`clearDiffRenderCache` |
@@ -219,7 +219,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/presets/bindings.js` | 检查绑定、按优先级选取规则集并清理无效引用 | `getPresetBindingResolution`、`getPresetForCharacter`、`cleanupInvalidPresetBindings` |
 | `src/presets/state.js` | 界面刷新标记、规则比较缓存、绑定签名和导入草稿。跳过自动切换的提示只保留在运行时 | `presetsRuntimeState`、`markPresetsUiDirty` |
 | `src/presets/model.js` | 规则集序列化、提示词归一、规则和提示词快照比较、导入格式兼容 | `buildPresetEntry`、`hasPresetContentChanges`、`normalizePresetAiRewriteSettings`、`applyPresetAiSettings` |
-| `src/presets/events.js` | 规则集保存、导入导出、绑定与推荐配置恢复。更换默认、改绑或移除另一类绑定需确认并复核目标（P-20）。新建前确认保存具名改动，临时规则另存（C-19、C-27） | `bindPresetEvents`、`saveCurrentPreset` |
+| `src/presets/events.js` | 规则集保存、导入导出、绑定与推荐配置恢复。导入导出递归清除当前及上游旧版的连接字段、请求头与代理凭据。更换默认、改绑或移除另一类绑定需确认并复核目标（P-20）。新建前确认保存具名改动，临时规则另存（C-19、C-27） | `bindPresetEvents`、`saveCurrentPreset` |
 | `src/presets/view.js` | 区分已保存、未保存、临时规则和实际绑定。只改提示词可复用规则比较，切换或放弃前复核 | `syncPresetSaveStateUI`、`updateToolbarUI`、`refreshCharacterBindingUI` |
 | `src/presets/builtin.js` | 默认预设身份、构造、补建、原厂版本核验与升级、删除和重命名保护 | `builtinPresetName`、`builtinRulesVersion`、`buildBuiltinPresetEntry`、`ensureBuiltinPreset`、`upgradeBuiltinPreset`、`installBuiltinPreset`、`isBundledPresetPayload`、`getPresetMutationBlockReason` |
 | `src/presets/builtinPrompt.js` | 默认规则集附加约束，供预设构造和旧版提示词识别共用 | `withBuiltinPresetConstraints` |
@@ -286,6 +286,7 @@ index.js（唯一直接导入宿主模块的组合根）
 
 - Gemini 原生采样和 JSON MIME 类型写入 `generationConfig`。显式思考档位用 `thinkingConfig`，2.5 用预算，后续型号用强度。兼容接口用 `reasoning_effort`，Vertex 项目零预算和 XHIGH 用 `extra_body.google.thinking_config`。显式选择只保留一套控制，接口默认保留高级参数。
 - 原生流式只读 Gemini 首个候选或 Claude 文本块。均需结束原因，Claude 另需 `message_stop`。推理、工具、过滤、拒答和截断不能代替正文。两种输出方式均校验 JSON 与目标 ID。
+- 请求流式但代理未返回 `Content-Type` 时，最多探测前 1024 字节。首个非空白字符为 `{` 时按 JSON 解析，其他情况继续走 SSE。兼容接口在 `choices` 中返回的 `max_tokens`、`refusal` 和 `tool_use` 分别按截断、拒答和不支持的响应处理，后续结束帧不能将它们改判为成功。
 - 上限由 `providerOptions.js` 转换。OpenAI、非 M2 的 MiniMax 和适用的千问模板使用 `max_completion_tokens`。火山方舟与 OpenRouter 填入有效总上限时移除 `max_tokens`。自定义可选单字段或全部省略。合批和诊断见[深度清理](#6-深度清理)。
 
 ## 关键数据流

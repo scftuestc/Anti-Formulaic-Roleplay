@@ -114,6 +114,39 @@ function validateProxyContent(content, { streaming, finishReason, contentType })
     return content;
 }
 
+// Some proxies drop Content-Type even when a streaming request falls back to JSON.
+// Inspect only the prefix, leaving all bytes (including split UTF-8) for the selected parser.
+async function probeUntypedStream(response, signal) {
+    signal?.throwIfAborted();
+    const [probe, body] = response.body.tee();
+    const reader = probe.getReader();
+    const cancel = () => { void reader.cancel().catch(() => {}); };
+    signal?.addEventListener('abort', cancel, { once: true });
+    try {
+        const decoder = new TextDecoder();
+        let remaining = 1024;
+        while (remaining > 0) {
+            const { done, value } = await reader.read();
+            signal?.throwIfAborted();
+            if (done) break;
+            const prefix = value.subarray(0, remaining);
+            remaining -= prefix.length;
+            const first = decoder.decode(prefix, { stream: true }).trimStart()[0];
+            if (first === '{') return new Response(body, { headers: { 'Content-Type': 'application/json' } });
+            if (first) break;
+        }
+        return new Response(body);
+    } catch (error) {
+        void body.cancel().catch(() => {});
+        throw error;
+    } finally {
+        signal?.removeEventListener('abort', cancel);
+        // Waiting for the probe to cancel would also wait for the parser's branch.
+        cancel();
+        reader.releaseLock();
+    }
+}
+
 async function readStreamedRewrite(response, signal, diagnostics, source) {
     let reader;
     const cancel = () => { reader?.cancel().catch(() => {}); };
@@ -210,7 +243,7 @@ export async function requestAiRewriteViaProxy(requestConfig, signal, diagnostic
     const context = getSillyTavernContextSnapshot();
     const headers = getHostRequestHeaders(context);
     signal?.throwIfAborted();
-    const response = await fetch(aiRewriteProxyEndpoint, {
+    let response = await fetch(aiRewriteProxyEndpoint, {
         method: 'POST',
         headers,
         body: JSON.stringify(buildAiRewriteProxyBody(requestConfig)),
@@ -226,6 +259,9 @@ export async function requestAiRewriteViaProxy(requestConfig, signal, diagnostic
             if (Number.isFinite(ms) && ms > 0) error.retryAfterMs = ms;
         }
         throw error;
+    }
+    if (requestConfig.should_stream === true && !response.headers?.get?.('content-type') && response.body) {
+        response = await probeUntypedStream(response, signal);
     }
     const contentType = (response.headers?.get?.('content-type') || '').toLowerCase();
     diagnostics.streaming = contentType.includes('text/event-stream')

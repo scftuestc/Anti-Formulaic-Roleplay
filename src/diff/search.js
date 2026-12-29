@@ -51,11 +51,12 @@ export function findSearchHitMarks(contentEl, query) {
         const node = walker.currentNode;
         const source = node.nodeValue;
         const text = source.toLowerCase();
-        const offsets = text.length === source.length ? null : originalOffsets(source);
+        let offsets;
         let from = 0;
         while (from < text.length) {
             const at = text.indexOf(needle, from);
             if (at < 0) break;
+            if (text.length !== source.length) offsets ??= originalOffsets(source);
             from = at + needle.length;
             const start = offsets ? offsets[at] : at;
             const end = offsets ? offsets[from - 1] + 1 : from;
@@ -66,10 +67,11 @@ export function findSearchHitMarks(contentEl, query) {
     }
 
     // 按遍历的逆序包裹，避免切分文本节点使前面的偏移失效。导航仍使用正文顺序。
+    if (!hits.length) return [];
+    const range = document.createRange();
     const marks = [];
     for (const { node, start, end } of hits.reverse()) {
         if (!node.parentNode) continue;
-        const range = document.createRange();
         range.setStart(node, start);
         range.setEnd(node, end);
         const mark = document.createElement('mark');

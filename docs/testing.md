@@ -1,6 +1,6 @@
 # 测试与验收手册
 
-> 类型：手册 | 状态：current | 最后核对：2026-12-27 | 适用：本文所在分支
+> 类型：手册 | 状态：current | 最后核对：2026-12-29 | 适用：本文所在分支
 
 按[修改导航](architecture.md#修改导航)选回归，按[测试分类](#测试分类)查覆盖。用例写法与共享工具见[新增测试规范](#新增测试规范)，真实宿主另按[手工验收矩阵](#手工验收矩阵)验证。
 
@@ -68,7 +68,7 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 | [request-custom.mjs](../tests/request-custom.mjs) | 自定义接口的输出字段、模型匹配、第三方参数映射、GLM 与千问覆盖、JSON 回退及排除字段 |
 | [request-compatible.mjs](../tests/request-compatible.mjs) | GLM、Grok、豆包、OpenRouter、SiliconFlow、百炼、MiniMax 与 Kimi 的站点、模型、密钥隔离和请求参数 |
 | [host-fixtures.mjs](../tests/host-fixtures.mjs) | 宿主与事件源逆序恢复、清理临时字段、失败后还原 getter、取消原因 |
-| [streaming.mjs](../tests/streaming.mjs) | SSE 分片与编码、JSON 回退、中止与结束信号、推理隔离、用量和安全错误、CSRF、超时与 429 跨批等待 |
+| [streaming.mjs](../tests/streaming.mjs) | SSE 分片与编码、无响应类型时的 JSON 回退与取消、兼容接口异常结束信号、推理隔离、用量和安全错误、CSRF、超时与 429 跨批等待 |
 | [ai-transport.mjs](../tests/ai-transport.mjs) | 四种环境的单次路由与助手读取、模型发现及多站点鉴权、Vertex 分流、助手预检、按 ID 取消与主聊天隔离 |
 | [sillytavern-lifecycle.mjs](../tests/sillytavern-lifecycle.mjs) | 后台停止事件保留主流式状态，其他或无 ID 的停止事件沿用原行为 |
 | [privacy.mjs](../tests/privacy.mjs) | 异常、日志、DOM 与通信快照中的正文和凭据脱敏，全局日志清空及 HTTP 状态保留 |
@@ -140,7 +140,7 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 | [legacy-maintenance.mjs](../tests/legacy-maintenance.mjs) | 确认与取消、历史模板与停用副本、嵌套文件夹、同 ID 修改保护、并发编辑、写后重读、部分失败与无法核实、设置页绑定 |
 | [diff-button-live.mjs](../tests/diff-button-live.mjs) | 输入法、光标与 DOM 重建，空占位和多 Swipe 入口、布局后定位、多层独立行归属与清理、手机时钟避让、生成收尾、键盘访问、只读渲染与编辑失效 |
 | [presets.mjs](../tests/presets.mjs) | 规则集与 API 参数隔离、旧参数移除与提示词继承、Gemini 温度迁移、自动绑定时具名保存与临时草稿保护、确认失效 |
-| [preset-save-state.mjs](../tests/preset-save-state.mjs) | 导出保留当前规则与提示词，排除嵌套 API 字段且不改原设置。手动切换、另存与放弃、计数与草稿、匹配来源与跳过切换、改绑和更换默认时复核目标、独立解绑和回退、恢复推荐时分开备份 |
+| [preset-save-state.mjs](../tests/preset-save-state.mjs) | 导出保留当前规则与提示词，排除嵌套 API 字段、旧版自定义请求头与代理凭据且不改原设置。手动切换、另存与放弃、计数与草稿、匹配来源与跳过切换、改绑和更换默认时复核目标、独立解绑和回退、恢复推荐时分开备份 |
 | [builtin-preset.mjs](../tests/builtin-preset.mjs) | 内置数据与摘要、随包导入、原厂升级和自定义保护、新装补建与禁删改名。例句匹配、语境与 XML 保护、可选规则幂等。匹配不代表模型改写准确率 |
 | [settings-cleanup.mjs](../tests/settings-cleanup.mjs) | 已移除的中文变体设置字段和 OpenCC 词典本地缓存的清理 |
 | [docs-integrity.mjs](../tests/docs-integrity.mjs) | 文档结构、导航和测试清单，检查范围见[文档校验](README.md#校验) |
@@ -221,7 +221,7 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 |---|---|
 | 深度清理 | 初始零选中不能扫描。四类独立勾选，切换分类、过滤和批选后核对计数。窄屏核对导览能定位资源列表和运行设置，退出后可继续操作。核对部分失败与 V1 迁移提示。首批成功后让下批直接写入全失败，核对跨批回执与错误页关闭 |
 | 深度清理进度与审核布局 | 320、370 和 860px 下分别用 100% 和 160% 字号。批次摘要双栏展开、单栏收起。检查长名称、按钮、限流时间与组数、分支顺序和 Swipe。窄屏四个视图排为两列，「更多操作」可展开、收起，图例、导航及保存按钮不遮挡内容 |
-| 深度清理审核与整项重选 | 「对照编辑」中改选划线文字、编辑未变化段、删空并切换候选。核对图例和新增、删除提示。切到「原始内容」「改写结果」「保存预览」分别核对原文、初始结果和待存文本。两个整项操作取消后保留手改，确认只重置当前项，不重新调用 AI |
+| 深度清理审核与整项重选 | 「对照编辑」中改选划线文字、编辑未变化段、删空并切换候选。分别输入带首尾空格的多行文本和带换行元素的内容，立即翻页再返回，核对空格、换行和末次输入。核对图例和新增、删除提示。切到「原始内容」「改写结果」「保存预览」分别核对原文、初始结果和待存文本。两个整项操作取消后保留手改，确认只重置当前项，不重新调用 AI |
 | 深度清理查看与保存 | 隐藏工作区时不计查看，打开首项、反复翻页和切换视图不重复计数，新批重新计数。有未查看项时点「继续审核」或 Esc 保留当前编辑，确认保存应含未查看项。全部查看后直接保存。连点或切换批次不能重复保存或误改新项 |
 | 深度清理审查与聊天 | 连续编辑立即切换或应用，保留末次输入，应用中禁止编辑。对象 Swipe 和 `swipes: null` 保留格式与扩展字段。保存中编辑或切分支，核对正文、显示缓存与复核提示 |
 | 深度清理内容保护 | 分别启用人设保护、跳过用户消息，选择角色和聊天分支。核对排除项和写回位置，冻结后沿用扫描设置 |

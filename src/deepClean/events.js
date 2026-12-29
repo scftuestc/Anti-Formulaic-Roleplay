@@ -52,6 +52,11 @@ import {
 
 const pendingReviewConfirmations = new WeakSet();
 
+// Plain text preserves whitespace without a layout read. Elements such as <br> need visible text.
+function readReviewText(element) {
+    return element.childElementCount === 0 ? element.textContent : element.innerText;
+}
+
 export function bindDeepCleanEvents({ confirmReview = showRiskConfirmModal } = {}) {
 const confirmCurrentReview = async (session, message, confirmLabel) => {
     if (pendingReviewConfirmations.has(session)) return false;
@@ -213,14 +218,14 @@ $(document).off('input', '[data-deep-clean-review-block-branch].is-active').on('
     const session = getDeepCleanReviewSession();
     if (!session) return;
     const blockIndex = Number($(this).attr('data-deep-clean-review-block-index'));
-    setDeepCleanReviewBlockText(session, session.currentItemIndex, blockIndex, this.innerText).catch(error => showReviewError(error, session));
+    setDeepCleanReviewBlockText(session, session.currentItemIndex, blockIndex, readReviewText(this)).catch(error => showReviewError(error, session));
 });
 
 $(document).off('input', '[data-deep-clean-review-equal-block-index]').on('input', '[data-deep-clean-review-equal-block-index]', function() {
     const session = getDeepCleanReviewSession();
     if (!session) return;
     const blockIndex = Number($(this).attr('data-deep-clean-review-equal-block-index'));
-    setDeepCleanReviewEqualText(session, session.currentItemIndex, blockIndex, this.innerText).catch(error => showReviewError(error, session));
+    setDeepCleanReviewEqualText(session, session.currentItemIndex, blockIndex, readReviewText(this)).catch(error => showReviewError(error, session));
 });
 
 $(document).off('click', '[data-deep-clean-review-view]').on('click', '[data-deep-clean-review-view]', function() {

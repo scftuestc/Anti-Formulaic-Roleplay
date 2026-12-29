@@ -79,7 +79,14 @@ function normalizeImportedRuleList(rules) {
 }
 
 // Legacy rules can carry API settings even inside subrules. Follow the API profile schema.
-const apiFields = new Set(['apiPresets', 'activeApiPreset', 'xmlScopeTag', 'legacyXmlScopes', ...Object.keys(normalizeAiApiPresetEntry({}))]);
+const apiFields = new Set([
+    'apiPresets', 'activeApiPreset', 'xmlScopeTag', 'legacyXmlScopes', ...Object.keys(normalizeAiApiPresetEntry({})),
+    // Upstream and older rule files may also contain request overrides outside our API schema.
+    'provider', 'providerThinking', 'manualModels', 'independentApiPreset', 'beforeIndependent',
+    'customIncludeHeaders', 'customIncludeBody', 'customExcludeBody',
+    'custom_include_headers', 'custom_include_body', 'custom_exclude_body',
+    'custom_api', 'custom_url', 'proxy_password', 'reverse_proxy', 'base_url',
+]);
 
 function stripAiConnectionFields(value) {
     if (!value || typeof value !== 'object') return value;

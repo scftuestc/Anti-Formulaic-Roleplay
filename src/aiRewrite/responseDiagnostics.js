@@ -30,7 +30,14 @@ function classifyContent(message) {
 }
 
 export function collectAiResponseDiagnostics(fields, choice, message, usage) {
-    const finish = choice?.finish_reason;
+    // Compatibility endpoints can use native stop names even in a choices envelope.
+    let finish = choice?.finish_reason;
+    if (finish === 'max_tokens') finish = 'length';
+    if (finish === 'tool_use') finish = 'tool_calls';
+    if (finish === 'refusal') {
+        finish = 'content_filter';
+        fields.contentType = 'refusal';
+    }
     if (finish != null && (!fields.finishReason || fields.finishReason === 'stop' || fields.finishReason === 'unknown')) {
         fields.finishReason = finishReasons.has(finish) ? finish : 'unknown';
     }
