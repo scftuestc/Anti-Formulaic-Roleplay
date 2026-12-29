@@ -1,5 +1,6 @@
 // Owns Deep Clean cell projection for Late-V1 and V2, and validated V2 appends. Chat saving remains with the caller.
 import { parseShujukuIsolatedData } from '../storageEvidence.js';
+import { resolveHiddenColumnIndexes } from '../columnVisibility.js';
 import { DeepCleanWriteError } from '../../deepClean/writeErrors.js';
 import { cloneJson, isRecord } from '../../util/primitives.js';
 import { normalizeSqlStructure, parseDdlColumnComments } from './ddl.js';
@@ -10,22 +11,10 @@ import { assertCanonicalState, createInsertPlan, describeStateSchemas, indexCano
 function projectBusinessColumns(sheet, metadata) {
     if (!metadata) return null;
     const headers = sheet.content[0].map((value) => String(value ?? ''));
-    const rawHidden = sheet.sourceData?.hiddenPhysicalColumns;
-    if (rawHidden !== undefined && !Array.isArray(rawHidden)) return null;
-    const hidden = (rawHidden || []).map((value) => String(value ?? '').trim()).filter(Boolean);
-    const hiddenCanonical = hidden.map((value) => value.toLowerCase());
-    if (new Set(hiddenCanonical).size !== hiddenCanonical.length || hiddenCanonical.includes('row_id')) return null;
-    const ddlNames = metadata.schema.map(column => column.name.toLowerCase());
-    const headerNames = headers.map(header => header.toLowerCase());
-    const knownNames = new Set(ddlNames.length === headers.length ? ddlNames : ddlNames.concat(headerNames));
-    if (hiddenCanonical.some(name => !knownNames.has(name))) return null;
-    const hiddenSet = new Set(hiddenCanonical);
-    // Shujuku visibility checks the source slot and header. Also exclude the SQL
-    // identity when reordered headers make it differ from that slot.
+    const hidden = resolveHiddenColumnIndexes(sheet, metadata);
+    if (!hidden) return null;
     const columns = metadata.insertPlan
-        .filter(({ column, sourceIndex }) => sourceIndex > 0 && column.name !== 'row_id'
-            && !hiddenSet.has(ddlNames[sourceIndex]) && !hiddenSet.has(headerNames[sourceIndex])
-            && !hiddenSet.has(column.name.toLowerCase()))
+        .filter(({ column, sourceIndex }) => sourceIndex > 0 && column.name !== 'row_id' && !hidden.has(sourceIndex))
         .map(({ column, sourceIndex }) => ({ sourceIndex, physicalName: column.name, header: headers[sourceIndex] }))
         .sort((left, right) => left.sourceIndex - right.sourceIndex);
     const keys = columns.map((column) => column.physicalName.trim());

@@ -3,7 +3,7 @@
 import { getSillyTavernContextSnapshot } from '../../host/context.js';
 import { isLukerHost } from '../../integrations/luker.js';
 import { DeepCleanWriteError } from '../writeErrors.js';
-import { assertDeepCleanWriteAllowed, cloneJson, conditionalReplace, DeepCleanPartialWriteError, isRecord, postJson, postLukerPatch, postResponse, stableStringify } from './io.js';
+import { assertDeepCleanWriteAllowed, cloneJson, conditionalReplace, DeepCleanPartialWriteError, isRecord, postJson, postLukerPatch, postResponse, stableStringify, syncAfterConfirmedWrite } from './io.js';
 
 async function readCharacter(fetchImpl, context, characterKey) {
     const character = await postJson(
@@ -146,11 +146,13 @@ export async function applyCharacterUnit(fetchImpl, context, characterKey, chang
     } catch (cause) {
         throw new DeepCleanPartialWriteError('角色保存请求已被接受，但无法重新读取。请核对角色卡，不要重复应用。', { cause });
     }
-    if (changes.some(change => characterTarget(verified.data, change)?.value !== change.reviewedText)) {
-        throw new DeepCleanPartialWriteError('角色保存请求已被接受，但写后校验失败，未同步本地角色。请核对角色卡。');
-    }
-    if (!liveUnchanged()) {
-        throw new DeepCleanPartialWriteError('角色已写入，但实时内容已变化，未同步本地角色。请保留当前编辑并核对角色卡。');
-    }
-    syncCharacterLiveMirror(liveCharacter, kinds, verified);
+    syncAfterConfirmedWrite('角色', () => {
+        if (changes.some(change => characterTarget(verified.data, change)?.value !== change.reviewedText)) {
+            throw new DeepCleanPartialWriteError('角色保存请求已被接受，但写后校验失败，未同步本地角色。请核对角色卡。');
+        }
+        if (!liveUnchanged()) {
+            throw new DeepCleanPartialWriteError('角色已写入，但实时内容已变化，未同步本地角色。请保留当前编辑并核对角色卡。');
+        }
+        syncCharacterLiveMirror(liveCharacter, kinds, verified);
+    });
 }

@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { setImmediate as settle } from 'node:timers/promises';
 import { clearAiRewriteDebugLog, getAiRewriteRuntimeLog, getShareableRuntimeEvents } from '../src/aiRewrite/debug.js';
 import { bindHostLifecycleEvents } from '../src/host/lifecycleEvents.js';
+import { getAppContext } from '../src/host/appContext.js';
 import { clearPendingShujukuRewrite, markLatestMessageShujukuRewritePending } from '../src/shujuku/realtime.js';
 import { installGlobals } from './helpers/globals.mjs';
 import { deferred } from './helpers/async.mjs';
@@ -108,6 +109,141 @@ function findCheckEvent(result) {
     return getAiRewriteRuntimeLog().find((event) => (
         event.stage === 'shujuku-program-check' && event.details.result === result
     ));
+}
+
+function pinIsolation(key) {
+    getAppContext().extension_settings.__userscripts = {
+        shujuku_v120__userscript_settings_v1: {
+            shujuku_v120_globalMeta_v1: JSON.stringify({ activeIsolationCode: key }),
+        },
+    };
+}
+
+for (const latest of [true, false]) {
+    test(`a changed isolation cannot turn existing history into new work (latest=${latest})`, async t => {
+        const message = makeMessage('iso-a', null);
+        message.TavernDB_ACU_IsolatedData['iso-b'] = { storageFrame: initialFrame(0, 'row1', '极其认真') };
+        const ctx = setup({ rows: [['row1', '极其认真']], message });
+        t.after(ctx.restore);
+        pinIsolation('iso-a');
+        if (!latest) ctx.chat.push(makeMessage('iso-a', null));
+        assert.equal(markLatestMessageShujukuRewritePending(ctx.chat.length - 1), true);
+        message.TavernDB_ACU_Identity = 'iso-b';
+        ctx.callbacks[0]();
+        await settle();
+        assert.deepEqual(ctx.calls, []);
+        message.TavernDB_ACU_Identity = 'iso-a';
+        message.TavernDB_ACU_IsolatedData['iso-a'].storageFrame = initialFrame(0, 'row1', '极其认真');
+        ctx.callbacks[0]();
+        await settle();
+        assert.deepEqual(ctx.calls, []);
+    });
+}
+
+test('a pinned isolation excludes new entries from a different isolation with identical row data', async t => {
+    const message = makeMessage('iso-b', null);
+    const ctx = setup({ rows: [['row1', '极其认真']], message });
+    t.after(ctx.restore);
+    pinIsolation('iso-a');
+    ctx.chat.push(makeMessage('iso-a', null));
+    assert.equal(markLatestMessageShujukuRewritePending(1), true);
+    message.TavernDB_ACU_IsolatedData['iso-b'].storageFrame = initialFrame(0, 'row1', '极其认真');
+    ctx.callbacks[0]();
+    await settle();
+    assert.deepEqual(ctx.calls, []);
+    ctx.chat[1].TavernDB_ACU_IsolatedData['iso-a'].storageFrame = initialFrame(1, 'row1', '极其认真');
+    ctx.callbacks[0]();
+    await settle();
+    assert.equal(ctx.calls.length, 1);
+});
+
+test('the first assignment to the pinned isolation uses its previous log boundary', async t => {
+    const frame = initialFrame(0, 'row1', '极其认真');
+    const message = makeMessage('iso-a', frame);
+    delete message.TavernDB_ACU_Identity;
+    const ctx = setup({ rows: [['row1', '极其认真'], ['row2', '极其安静']], message });
+    t.after(ctx.restore);
+    pinIsolation('iso-a');
+    assert.equal(markLatestMessageShujukuRewritePending(0), true);
+    message.TavernDB_ACU_Identity = 'iso-a';
+    appendFrameEntry(frame, 0, 'row2', '极其安静', 'r2');
+    ctx.callbacks[0]();
+    await settle();
+    assert.deepEqual(ctx.calls.map(call => call.rowIndex), [2]);
+});
+
+test('a supported Late-V1 migration can still replace messages in the pinned isolation', async t => {
+    const message = makeMessage('iso-a', null);
+    message.TavernDB_ACU_IsolatedData['iso-a'] = {
+        _acu_storage_mode: 'checkpoint', _acu_storage_version: 1, independentData: { sheet_test: {} },
+    };
+    const ctx = setup({ rows: [['row1', '极其认真']], message });
+    t.after(ctx.restore);
+    pinIsolation('iso-a');
+    assert.equal(markLatestMessageShujukuRewritePending(0), true);
+    ctx.chat[0] = makeMessage('iso-a', initialFrame(0, 'row1', '极其认真'));
+    ctx.callbacks[0]();
+    await settle();
+    assert.equal(ctx.calls.length, 1);
+    assert.deepEqual(ctx.calls[0].data, { content: '严肃认真' });
+});
+
+for (const [hidden, ddl] of [
+    [' CONTENT ', ''],
+    ['MEMO', 'CREATE TABLE notes (\nrow_id INTEGER PRIMARY KEY,\nmemo TEXT, -- content\ntag TEXT\n);'],
+]) {
+    test(`the hidden column ${hidden} is excluded without dropping visible siblings`, async t => {
+        const message = makeMessage('iso-a', null);
+        const ctx = setup({ rows: [['row1', '极其认真', '极其安静']], message });
+        t.after(ctx.restore);
+        ctx.table.sheet1.content[0].push('tag');
+        ctx.table.sheet1.sourceData = { hiddenPhysicalColumns: [hidden], ddl };
+        assert.equal(markLatestMessageShujukuRewritePending(0), true);
+        const row = makeRowUpsert('sheet1', 'row1', ['row1', '极其认真', '极其安静']);
+        message.TavernDB_ACU_IsolatedData['iso-a'].storageFrame = makeFrame('r1', [makeEntry(0, null, 'r1', [row])]);
+        ctx.callbacks[0]();
+        await settle();
+        assert.deepEqual(ctx.calls.map(call => call.data), [{ tag: '严肃安静' }]);
+    });
+}
+
+test('reordered columns protect both the hidden physical slot and its display label', async t => {
+    const message = makeMessage('iso-a', null);
+    const row = ['row1', '极其认真', '极其安静', '极其冷静'];
+    const ctx = setup({ rows: [row], message });
+    t.after(ctx.restore);
+    ctx.table.sheet1.content[0] = ['row_id', 'memo', 'Title', 'tag'];
+    ctx.table.sheet1.sourceData = {
+        hiddenPhysicalColumns: ['LABEL'],
+        ddl: 'CREATE TABLE notes (\nrow_id INTEGER PRIMARY KEY,\nlabel TEXT, -- Title\nmemo TEXT,\ntag TEXT\n);',
+    };
+    assert.equal(markLatestMessageShujukuRewritePending(0), true);
+    const entry = makeEntry(0, null, 'r1', [makeRowUpsert('sheet1', row[0], row)]);
+    message.TavernDB_ACU_IsolatedData['iso-a'].storageFrame = makeFrame('r1', [entry]);
+    ctx.callbacks[0]();
+    await settle();
+    assert.deepEqual(ctx.calls.map(call => call.data), [{ tag: '严肃冷静' }]);
+});
+
+for (const reason of ['source isolation', 'hidden column']) {
+    test(`a changed ${reason} on a prior message stops the next row after a successful write`, async t => {
+        const message = makeMessage('iso-a', null);
+        const rows = [['row1', '极其认真'], ['row2', '极其安静']];
+        const ctx = setup({ rows, message, updateRow: (_payload, _count, table) => {
+            if (reason === 'source isolation') message.TavernDB_ACU_Identity = 'iso-b';
+            else table.sheet1.sourceData.hiddenPhysicalColumns = ['CONTENT'];
+            return true;
+        } });
+        t.after(ctx.restore);
+        ctx.chat.push(makeMessage('iso-a', null));
+        assert.equal(markLatestMessageShujukuRewritePending(1), true);
+        const operations = rows.map(row => makeRowUpsert('sheet1', row[0], row));
+        message.TavernDB_ACU_IsolatedData['iso-a'].storageFrame = makeFrame('r1', [makeEntry(0, null, 'r1', operations)]);
+        ctx.callbacks[0]();
+        await settle();
+        assert.equal(ctx.calls.length, 1);
+        assert.equal(findCheckEvent('partial').details.changedCount, 1);
+    });
 }
 
 async function checkPendingFollowUp(firstFails) {

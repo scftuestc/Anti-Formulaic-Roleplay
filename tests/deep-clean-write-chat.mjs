@@ -162,6 +162,42 @@ test('a live edit not yet mirrored into the active Swipe prevents saving', async
     assert.equal(fetchImpl.calls.length, 0);
 });
 
+for (const [name, breakSync] of [
+    ['read-only metadata', host => Object.freeze(host.chatMetadata)],
+    ['ignored version assignment', host => Object.defineProperty(host.chatMetadata, 'integrity', {
+        get: () => 'fixture-integrity', set() {}, enumerable: true,
+    })],
+    ['read-only Swipe', host => Object.freeze(host.chat[0].swipes)],
+    ['missing character context', host => { delete host.characters; }],
+]) {
+    test(`a confirmed save followed by ${name} reports a partial write without another request`, async t => {
+        const host = installLiveChat(t);
+        const fetchImpl = fakeFetch([() => {
+            breakSync(host);
+            return { ok: true, integrity: 'saved' };
+        }]);
+        const { unitResults: [unit] } = await persistDeepCleanProposedBatch({
+            contentItems: [chatChange],
+            programProposedResults: [{ itemIndex: 0, programCandidate: chatChange.reviewedText }],
+        }, [0], { context: host, fetchImpl });
+        assert.equal(unit.status, 'failed');
+        assert.equal(unit.partialWrite, true);
+        assert.equal(unit.failureReason, 'verification_failed');
+        assert.equal(fetchImpl.calls.length, 1);
+        assert.equal(fetchImpl.calls[0].body.chat[1].mes, 'new text');
+    });
+}
+
+test('SillyTavern can confirm a live save without returning a new integrity', async t => {
+    const host = installLiveChat(t, false);
+    Object.freeze(host.chatMetadata);
+    const fetchImpl = fakeFetch([{ ok: true }]);
+    await applyBranchUnit(fetchImpl, host, 'fixture.png', 'fixture-chat', [chatChange]);
+    assert.equal(host.chatMetadata.integrity, 'fixture-integrity');
+    assert.equal(host.chat[0].mes, 'new text');
+    assert.equal(fetchImpl.calls.length, 1);
+});
+
 test('an incomplete Luker receipt cannot advance the live chat or trigger a second write', async (t) => {
     const host = installLiveChat(t);
     const before = structuredClone(host);

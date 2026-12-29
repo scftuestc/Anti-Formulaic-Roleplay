@@ -3,7 +3,7 @@
 import { getDeepCleanHostOwnershipSnapshot, getSillyTavernContextSnapshot } from '../../host/context.js';
 import { isLukerHost } from '../../integrations/luker.js';
 import { DeepCleanWriteError } from '../writeErrors.js';
-import { assertDeepCleanWriteAllowed, conditionalReplace, DeepCleanPartialWriteError, escapePointerSegment, isRecord, postJson, postLukerPatch, stableStringify } from './io.js';
+import { assertDeepCleanWriteAllowed, conditionalReplace, DeepCleanPartialWriteError, escapePointerSegment, isRecord, postJson, postLukerPatch, stableStringify, syncAfterConfirmedWrite } from './io.js';
 
 export async function applyPersonaUnit(fetchImpl, context, changes, shouldStop) {
     const response = await postJson(
@@ -43,20 +43,21 @@ export async function applyPersonaUnit(fetchImpl, context, changes, shouldStop) 
         if (!isRecord(descriptor) || descriptor.description !== originalText) {
             throw new DeepCleanWriteError(isRecord(descriptor) ? 'conflict' : 'target_missing', `Deep Clean 人设描述在冻结后已变更: ${personaKey}`);
         }
+        const active = settings.user_avatar === personaKey;
+        const current = powerUser.persona_description;
+        if (active && current !== undefined && current !== originalText) {
+            throw new DeepCleanWriteError('conflict', 'Deep Clean 当前人设描述已变更');
+        }
         if (operations) {
             const path = `/power_user/persona_descriptions/${escapePointerSegment(personaKey)}/description`;
             operations.push(...conditionalReplace(path, originalText, reviewedText));
-            if (settings.user_avatar === personaKey) {
-                const current = powerUser.persona_description;
-                if (current !== undefined && current !== originalText) {
-                    throw new DeepCleanWriteError('conflict', 'Deep Clean 当前人设描述已变更');
-                }
+            if (active) {
                 // An omitted test value compares against a missing field in Luker.
                 operations.push(...conditionalReplace('/power_user/persona_description', current, reviewedText));
             }
         } else {
             descriptor.description = reviewedText;
-            if (settings.user_avatar === personaKey) powerUser.persona_description = reviewedText;
+            if (active) powerUser.persona_description = reviewedText;
         }
     }
 
@@ -87,13 +88,15 @@ export async function applyPersonaUnit(fetchImpl, context, changes, shouldStop) 
         if (saved?.result !== 'ok') throw new DeepCleanWriteError('unconfirmed', 'Deep Clean 人设设置保存未确认');
     }
 
-    const currentPersonaIdentity = getDeepCleanHostOwnershipSnapshot().currentPersonaIdentity;
-    if (!liveUnchanged(currentPersonaIdentity)) {
-        throw new DeepCleanPartialWriteError('人设已写入，但实时内容已变化，未同步本地人设。请保留当前编辑并核对人设。');
-    }
-    for (const change of changes) {
-        const personaKey = change.locator.personaKey;
-        livePowerUser.persona_descriptions[personaKey].description = change.reviewedText;
-        if (currentPersonaIdentity === personaKey) livePowerUser.persona_description = change.reviewedText;
-    }
+    syncAfterConfirmedWrite('人设', () => {
+        const currentPersonaIdentity = getDeepCleanHostOwnershipSnapshot().currentPersonaIdentity;
+        if (!liveUnchanged(currentPersonaIdentity)) {
+            throw new DeepCleanPartialWriteError('人设已写入，但实时内容已变化，未同步本地人设。请保留当前编辑并核对人设。');
+        }
+        for (const change of changes) {
+            const personaKey = change.locator.personaKey;
+            livePowerUser.persona_descriptions[personaKey].description = change.reviewedText;
+            if (currentPersonaIdentity === personaKey) livePowerUser.persona_description = change.reviewedText;
+        }
+    });
 }

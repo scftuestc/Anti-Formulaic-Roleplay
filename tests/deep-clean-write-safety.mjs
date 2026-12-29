@@ -398,6 +398,54 @@ test('Luker conditions persona writes on avatar, descriptor and active descripti
     assert.equal(live.persona_descriptions['a/b~'].description, 'updated');
 });
 
+test('SillyTavern refuses to overwrite a divergent active description in otherwise stable stored settings', async () => {
+    const { powerUserSettings: live } = installPersonaHost();
+    live.persona_description = 'old p1';
+    const settings = JSON.parse(personaSettings().settings);
+    settings.power_user.persona_description = 'newer persisted edit';
+    const stored = { settings: JSON.stringify(settings) };
+    const fetchImpl = fakeFetch([stored, stored, { result: 'ok' }]);
+    await assert.rejects(applyPersonaUnit(fetchImpl, context, [personaChange]), { reason: 'conflict' });
+    assert.deepEqual(fetchImpl.calls.map(call => call.path), ['/api/settings/get']);
+    assert.equal(live.persona_description, 'old p1');
+    assert.equal(live.persona_descriptions.p1.description, 'old p1');
+});
+
+test('editing an inactive persona preserves a divergent active description', async () => {
+    const { powerUserSettings: live } = installPersonaHost();
+    live.persona_description = 'active draft';
+    const settings = JSON.parse(personaSettings().settings);
+    settings.power_user.persona_description = 'stored active';
+    const stored = { settings: JSON.stringify(settings) };
+    const fetchImpl = fakeFetch([stored, stored, { result: 'ok' }]);
+    await applyPersonaUnit(fetchImpl, context, [{
+        locator: { personaKey: 'p2' }, originalText: 'old other', reviewedText: 'edited other',
+    }]);
+    assert.equal(fetchImpl.calls.at(-1).body.power_user.persona_description, 'stored active');
+    assert.equal(live.persona_description, 'active draft');
+    assert.equal(live.persona_descriptions.p2.description, 'edited other');
+});
+
+test('an accepted persona save with a read-only local descriptor is a partial write', async () => {
+    const { powerUserSettings: live } = installPersonaHost();
+    Object.freeze(live.persona_descriptions.p1);
+    const fetchImpl = fakeFetch([personaSettings(), personaSettings(), { result: 'ok' }]);
+    await assert.rejects(applyPersonaUnit(fetchImpl, context, [personaChange]), DeepCleanPartialWriteError);
+    assert.equal(fetchImpl.calls.length, 3);
+    assert.equal(live.persona_descriptions.p1.description, 'old p1');
+});
+
+test('a verified character save with a read-only local mirror is a partial write', async () => {
+    const live = installCharacterHost();
+    const verified = structuredClone(live);
+    verified.data.alternate_greetings[0] = 'new';
+    Object.freeze(live.data);
+    const fetchImpl = fakeFetch([live, live, {}, verified]);
+    await assert.rejects(applyCharacterUnit(fetchImpl, context, live.avatar, [greeting]), DeepCleanPartialWriteError);
+    assert.equal(fetchImpl.calls.length, 4);
+    assert.equal(live.data.alternate_greetings[0], 'old');
+});
+
 test('Luker preserves a divergent active persona description before and during a patch', async t => {
     useLuker(t);
     const { powerUserSettings: live } = installPersonaHost();

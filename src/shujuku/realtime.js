@@ -7,6 +7,7 @@ import { getAppContext } from '../host/appContext.js';
 import { recordAiRewriteDebug } from '../diagnostics/runtimeLog.js';
 import { getCurrentChatIdentity } from '../host/context.js';
 import { isRecord } from '../util/primitives.js';
+import { resolveHiddenColumnIndexes } from './columnVisibility.js';
 import {
     hasShujukuTopLevelLegacyTableEvidence,
     hasShujukuV1TableEvidence,
@@ -24,11 +25,11 @@ let shujukuRewriteEpoch = 0;
 function readMessageIsolationKey(message) {
     return typeof message?.TavernDB_ACU_Identity === 'string'
         ? message.TavernDB_ACU_Identity
-        : '';
+        : null;
 }
 
 function readCurrentV2Frame(message) {
-    return readV2FrameFromIsolation(message, readMessageIsolationKey(message));
+    return readV2FrameFromIsolation(message, readMessageIsolationKey(message) ?? '');
 }
 
 function readV2FrameFromIsolation(message, isolationKey) {
@@ -207,6 +208,7 @@ function collectShujukuCellTargetsFromOperations(operations, tableData) {
     if (!tableData || typeof tableData !== 'object' || Array.isArray(tableData)) return [];
 
     const targets = [];
+    const visibility = new Map();
     for (const operation of operations) {
         const sheet = tableData[operation.sheetKey];
         if (!sheet || typeof sheet !== 'object' || typeof sheet.name !== 'string' || !sheet.name) continue;
@@ -222,13 +224,13 @@ function collectShujukuCellTargetsFromOperations(operations, tableData) {
             && (!Array.isArray(operation.headers)
                 || operation.headers.length !== headers.length)) continue;
 
-        const hiddenColumns = Array.isArray(sheet.sourceData?.hiddenPhysicalColumns)
-            ? sheet.sourceData.hiddenPhysicalColumns
-            : [];
+        if (!visibility.has(sheet)) visibility.set(sheet, resolveHiddenColumnIndexes(sheet));
+        const hiddenColumns = visibility.get(sheet);
+        if (!hiddenColumns) continue;
         for (let columnIndex = 1; columnIndex < row.length; columnIndex++) {
             const header = headers[columnIndex];
             const currentValue = row[columnIndex];
-            if (typeof header !== 'string' || !header || hiddenColumns.includes(header)) continue;
+            if (typeof header !== 'string' || !header || hiddenColumns.has(columnIndex)) continue;
             if (operation.headers !== undefined && operation.headers[columnIndex] !== header) continue;
             if (typeof currentValue !== 'string' || operation.cells[columnIndex] !== currentValue) continue;
             targets.push({
@@ -255,18 +257,19 @@ function readFrameHeadRevision(frame) {
     return typeof frame?.headRevision === 'string' && frame.headRevision ? frame.headRevision : null;
 }
 
-function captureShujukuFrameBoundaries(chat, targetIsolationKey, lateV1MigrationExpected) {
+function captureShujukuFrameBoundaries(chat, isolationKey, lateV1MigrationExpected) {
     const boundaries = [];
     for (let messageIndex = 0; messageIndex < chat.length; messageIndex++) {
         const message = chat[messageIndex];
         if (!isAssistantMessage(message)) continue;
-        const frame = lateV1MigrationExpected
-            ? readV2FrameFromIsolation(message, targetIsolationKey)
-            : readCurrentV2Frame(message);
+        // Read the same slot on both sides of the callback, even if it has no frame yet.
+        const messageIsolationKey = readMessageIsolationKey(message);
+        if (!lateV1MigrationExpected && messageIsolationKey !== null && messageIsolationKey !== isolationKey) continue;
+        const frame = readV2FrameFromIsolation(message, isolationKey);
         boundaries.push({
             messageRef: message,
             messageIndex,
-            allowMigrationMessageReplacement: lateV1MigrationExpected,
+            messageIsolationKey,
             hadV2Frame: Boolean(frame),
             headRevision: readFrameHeadRevision(frame),
             logEntryCount: frame?.logEntries.length || 0,
@@ -320,6 +323,7 @@ function readPostArmShujukuEntries(boundary, frame) {
 
 function collectPostArmShujukuCellTargets(pending, chat, tableData) {
     const rows = new Map();
+    const sources = [];
     const diagnostics = {
         persistenceTargetCount: 0,
         newEntryCount: 0,
@@ -331,15 +335,18 @@ function collectPostArmShujukuCellTargets(pending, chat, tableData) {
     for (const boundary of pending.frameBoundaries) {
         const message = chat[boundary.messageIndex];
         if (!isAssistantMessage(message)
-            || (message !== boundary.messageRef && !boundary.allowMigrationMessageReplacement)) continue;
-
-        const frame = boundary.allowMigrationMessageReplacement
-            ? readV2FrameFromIsolation(message, pending.targetIsolationKey)
-            : readCurrentV2Frame(message);
+            || (message !== boundary.messageRef && !pending.lateV1MigrationExpected)) continue;
+        const messageIsolationKey = readMessageIsolationKey(message);
+        // A new reply may receive its first identity after registration. Only
+        // the already captured slot is eligible, never a newly selected one.
+        const firstBinding = boundary.messageIsolationKey === null && messageIsolationKey === pending.isolationKey;
+        if (!pending.lateV1MigrationExpected && !firstBinding && messageIsolationKey !== boundary.messageIsolationKey) return null;
+        const frame = readV2FrameFromIsolation(message, pending.isolationKey);
         if (!frame || (boundary.hadV2Frame && readFrameHeadRevision(frame) === boundary.headRevision)) continue;
         diagnostics.persistenceTargetCount++;
 
         const newEntries = readPostArmShujukuEntries(boundary, frame);
+        if (newEntries.length) sources.push({ message, index: boundary.messageIndex, messageIsolationKey });
         diagnostics.newEntryCount += newEntries.length;
         for (const entry of newEntries) {
             if (!Array.isArray(entry?.operations)) continue;
@@ -360,7 +367,7 @@ function collectPostArmShujukuCellTargets(pending, chat, tableData) {
     }
     const targets = collectShujukuCellTargetsFromOperations(operations, tableData);
 
-    return { targets, diagnostics, hasPostArmEntries: diagnostics.newEntryCount > 0 };
+    return { targets, sources, diagnostics, hasPostArmEntries: diagnostics.newEntryCount > 0 };
 }
 
 function findLatestAssistantMessageIndex(chat) {
@@ -399,16 +406,17 @@ function isAutomaticShujukuRewriteEnabled() {
     return getAppContext().extension_settings?.[extensionName]?.shujukuAutoProgramRewriteEnabled === true;
 }
 
-async function rewriteEligibleShujukuCells(api, targets, messageIndex, messageRef, progress) {
+async function rewriteEligibleShujukuCells(api, { targets, sources }, pending, messageRef, progress) {
     const chatRef = getAppContext().chat;
-    const chatIdentity = getCurrentChatIdentity();
-    const isolationKey = readPinnedShujukuActiveIsolationKey();
+    const { messageIndex, chatIdentity, pinnedIsolationKey } = pending;
     const messageIsolationKey = readMessageIsolationKey(messageRef);
     const epoch = shujukuRewriteEpoch;
     const isCurrent = () => epoch === shujukuRewriteEpoch
         && getAppContext().chat === chatRef
-        && readPinnedShujukuActiveIsolationKey() === isolationKey
+        && readPinnedShujukuActiveIsolationKey() === pinnedIsolationKey
         && readMessageIsolationKey(messageRef) === messageIsolationKey
+        && sources.every(source => chatRef[source.index] === source.message
+            && readMessageIsolationKey(source.message) === source.messageIsolationKey)
         && getCurrentLatestAssistantMessage(messageIndex, messageRef, chatIdentity) === messageRef;
     const rowBatches = [];
     for (const target of targets) {
@@ -450,10 +458,11 @@ async function rewriteEligibleShujukuCells(api, targets, messageIndex, messageRe
         }
         const rowIndex = findUniqueRowIndex(sheet.content, batch.rowId);
         const row = sheet.content[rowIndex];
-        if (rowIndex < 1 || batch.targets.some(target => (
+        const hiddenColumns = resolveHiddenColumnIndexes(sheet);
+        if (!hiddenColumns || rowIndex < 1 || batch.targets.some(target => (
             sheet.content[0][target.columnIndex] !== target.canonicalHeader
             || sheet.content[0].indexOf(target.canonicalHeader) !== target.columnIndex
-            || sheet.sourceData?.hiddenPhysicalColumns?.includes(target.canonicalHeader)
+            || hiddenColumns.has(target.columnIndex)
             || row[target.columnIndex] !== target.value
         ))) {
             stoppedReason = 'row-validation-failed';
@@ -480,18 +489,21 @@ export function markLatestMessageShujukuRewritePending(messageIndex, source = 'm
     const message = chat[messageIndex];
     if (!isAssistantMessage(message)) return false;
     if (messageIndex !== findLatestAssistantMessageIndex(chat)) return false;
-    const targetIsolationKey = readPinnedShujukuActiveIsolationKey();
-    const lateV1MigrationExpected = targetIsolationKey !== null
-        && isSupportedLateV1Isolation(chat, targetIsolationKey);
+    const pinnedIsolationKey = readPinnedShujukuActiveIsolationKey();
+    const messageIsolationKey = readMessageIsolationKey(message);
+    const isolationKey = pinnedIsolationKey ?? messageIsolationKey ?? '';
+    const lateV1MigrationExpected = pinnedIsolationKey !== null && isSupportedLateV1Isolation(chat, isolationKey);
     registerShujukuTableUpdateCallback();
     clearPendingShujukuRewrite();
+    if (!lateV1MigrationExpected && messageIsolationKey !== null && messageIsolationKey !== isolationKey) return false;
     pendingShujukuRewrite = {
         messageRef: message,
         messageIndex,
         chatIdentity: getCurrentChatIdentity(),
-        targetIsolationKey,
+        pinnedIsolationKey,
+        isolationKey,
         lateV1MigrationExpected,
-        frameBoundaries: captureShujukuFrameBoundaries(chat, targetIsolationKey, lateV1MigrationExpected),
+        frameBoundaries: captureShujukuFrameBoundaries(chat, isolationKey, lateV1MigrationExpected),
     };
     recordAiRewriteDebug('shujuku-pending-armed', { source, messageId: messageIndex });
     return true;
@@ -507,7 +519,7 @@ async function processPendingShujukuRewrite() {
         pending.chatIdentity,
         pending.lateV1MigrationExpected,
     );
-    if (!message || readPinnedShujukuActiveIsolationKey() !== pending.targetIsolationKey) {
+    if (!message || readPinnedShujukuActiveIsolationKey() !== pending.pinnedIsolationKey) {
         if (pendingShujukuRewrite === pending) pendingShujukuRewrite = null;
         return null;
     }
@@ -522,6 +534,10 @@ async function processPendingShujukuRewrite() {
     } catch (error) {
         if (pendingShujukuRewrite === pending) pendingShujukuRewrite = null;
         throw error;
+    }
+    if (!collection) {
+        if (pendingShujukuRewrite === pending) pendingShujukuRewrite = null;
+        return null;
     }
     const { targets, diagnostics, hasPostArmEntries } = collection;
     if (targets.length === 0) {
@@ -546,7 +562,7 @@ async function processPendingShujukuRewrite() {
         batchCount: 0,
     };
     try {
-        details.reason = await rewriteEligibleShujukuCells(api, targets, pending.messageIndex, message, details);
+        details.reason = await rewriteEligibleShujukuCells(api, collection, pending, message, details);
     } catch (error) {
         if (details.changedCount > 0) {
             recordAiRewriteDebug('shujuku-program-check', {

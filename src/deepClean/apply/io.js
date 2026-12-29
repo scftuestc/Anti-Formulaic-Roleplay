@@ -1,4 +1,4 @@
-// Owns only the local HTTP/JSON primitives shared by Deep Clean Apply writers.
+// Shared HTTP/JSON primitives and write-boundary checks for Deep Clean Apply.
 import { cloneJson, isRecord } from '../../util/primitives.js';
 import { DeepCleanPartialWriteError, DeepCleanWriteStopped } from '../writeErrors.js';
 
@@ -6,6 +6,18 @@ export { cloneJson, isRecord, DeepCleanPartialWriteError, DeepCleanWriteStopped 
 
 export function assertDeepCleanWriteAllowed(shouldStop) {
     if (shouldStop?.()) throw new DeepCleanWriteStopped('已停止后续写入。');
+}
+
+// Keep local mirror updates outside any request retry loop.
+export function syncAfterConfirmedWrite(resource, sync) {
+    try {
+        sync();
+    } catch (cause) {
+        if (cause instanceof DeepCleanPartialWriteError) throw cause;
+        throw new DeepCleanPartialWriteError(
+            `${resource}已写入，但本地同步未完成。请保留当前编辑，重新加载并核对，不要重复应用。`, { cause },
+        );
+    }
 }
 
 export { stableStringify } from '../../util/primitives.js';

@@ -278,6 +278,25 @@ test('V1 retry refuses a changed stored branch even if its integrity did not rot
     assert.equal(fetchImpl.calls.filter(call => call.path === '/api/chats/save').length, 2);
 });
 
+for (const phase of ['migration', 'mutation']) {
+    test(`V1 stops without retry when syncing the confirmed ${phase} version fails`, async t => {
+        const live = openV1Chat(t, true);
+        const receipt = () => {
+            Object.freeze(live.chatMetadata);
+            return { ok: true, integrity: 'unsynced' };
+        };
+        const fetchImpl = fakeFetch(phase === 'migration'
+            ? [receipt]
+            : [{ ok: true, integrity: 'migration' }, readSaved, readSaved, receipt]);
+        const { unitResults: [unit] } = await persistV1Batch(fetchImpl, { context: live });
+        assert.equal(unit.status, 'failed');
+        assert.equal(unit.partialWrite, true);
+        assert.equal(unit.failureReason, 'verification_failed');
+        assert.equal(fetchImpl.calls.length, phase === 'migration' ? 1 : 4);
+        assert.equal(live.chatMetadata.integrity, phase === 'migration' ? 'fixture-integrity' : 'migration');
+    });
+}
+
 test('Luker retries a transient failure on the same migration and publishes only the confirmed version', async t => {
     const live = openV1Chat(t, true);
     const fetchImpl = fakeFetch([
