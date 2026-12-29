@@ -8,10 +8,10 @@
 
 | 要改什么 | owner / 就近说明 | 相关契约与陷阱 | 必跑测试（均在 `tests/`） |
 |---|---|---|---|
-| 规则语法/替换 | `rules/engine.js`、`regex.js`、`model.js`、`events.js` | C-12～C-13，P-13、P-18 | `rules-input`、`diff-related-rules` |
+| 规则语法/替换 | `rules/engine.js`、`regex.js`、`model.js`、`events.js` | C-12～C-13，P-13、P-18 | `rules-input`、`util-primitives`、`diff-related-rules` |
 | 规则卡片、批量操作、编辑与搜索 | `rules/state.js`、`view.js`、`inspection.js`、`batch.js`、`editorView.js`、`replacementEditor.js`、`events.js`、`subruleEvents.js`、`search.js`、主页见 `styles/home.css`，编辑、搜索、转移与导入弹窗见 `styles/ruleEditor.css`，最近回复检查见 `aiRewrite/targets.js` | C-12、C-13、C-19，P-24 | `rules-editor`、`rules-batch`、`rules-search`、`rules-focus`、`rules-input`、`preset-save-state`、`diff-related-rules` |
 | 范围标签/正文保护 | `scope/model.js`、`scope/inspection.js`、`rules/engine.js`、`aiRewrite/matching.js`、`commentProtection.js`、`aiRewrite/planning.js`、`deepClean/aiPlanning.js`、`scope/events.js`、`scope/view.js`、`styles/clean.css`、`dom/protection.js`、`ui/personaProtection.js` | P-29、P-30、[缺测区](testing.md#已知缺测区) | `finalization`、`scope-tags`、`scope-inspection`、`rules-input`、`rewrite-targets`、`deep-clean-planning`、`diff-button-live` |
-| 句子切分/AI 目标 | `text/sentences.js`、`aiRewrite/matching.js` | C-05；P-14 | `text-sentences`、`manual-rebase`、`rewrite-targets`、`boundary-*` |
+| 句子切分/AI 目标 | `text/sentences.js`、`aiRewrite/matching.js` | C-05；P-14 | `text-sentences`、`util-primitives`、`manual-rebase`、`rewrite-targets`、`boundary-*` |
 | AI Prompt/响应协议 | `aiRewrite/planning.js`、`response.js`、`requestOptions.js`，默认全局提示词在 `settings/defaults.js`，默认规则集附加约束在 `presets/builtinPrompt.js` | C-14、C-26 | `request-options`、`boundary-writeback`、`privacy`、`ai-prompt`、`builtin-preset`、`deep-clean-planning`、`deep-clean-execution` |
 | 宿主识别、生成与模型列表 | `integrations/luker.js`、`tavernHelper.js`、`aiRewrite/generation.js`、`isolatedRequest.js`、`nativeResponse.js`、`modelList.js`、`connectionTest.js` | [硬边界](#硬边界) 6，C-25、C-28，P-21、P-23 | `luker-host`、`ai-model-list`、`tavern-helper-boundary`、`streaming`、`ai-transport`、`sillytavern-lifecycle` |
 | 供应商、请求参数与 API 预设 | `aiRewrite/providers.js`、`providerOptions.js`、`requestOptions.js`、`apiPresets.js`、`settingsEvents.js`、`connectionEvents.js`、`connectionView.js`、`apiPresetEvents.js`、`samplingPreview.js` | [供应商与请求参数](#供应商与请求参数)，C-19、C-25 | `request-*`、`ai-settings`、`ai-provider-controls`、`ai-model-list`、`ai-markup`、`ai-transport` |
@@ -247,7 +247,7 @@ index.js（唯一直接导入宿主模块的组合根）
 | `src/ui/personaProtection.js` | 同步宿主人设抽屉与插件内的人设保护开关 | `syncPersonaDescriptionProtectionControl` |
 | `src/diagnostics/deepCleanView.js` | 深度清理记录按结束时间倒序展示，分列 AI 处理和保存回执，由 `view.js` 将安全 JSON 按钮绑定到卡片对应的脱敏记录 | `deepCleanPanel` |
 | `src/diagnostics/*` | 本地诊断、复制和导出。三个面板不挂载行内问号，保留上限和导出范围就地展示，结果说明随对应记录展开。`records.js` 按记录复用展开行，正文和技术详情按需填入纯文本。`logView.js` 分组筛选，`requestView.js` 区分收到回复和校验结果，`advice.js` 共用异常建议。分区确认清除。复制和下载由宿主注入，非 Luker 缺复制时回退助手。本地版本缺失时省略 | `bindDiagnosticsEvents`、`renderDiagnostics`、`renderDiagnosticList`、`copyDiagnosticText`、`downloadDiagnosticReport` |
-| `src/util/primitives.js`、`regex.js` | 纯共享工具 | `isRecord`、`cloneJson`、`stableStringify`、`createId`、`escapeRegExp` |
+| `src/util/primitives.js`、`regex.js` | 纯共享工具 | `isRecord`、`cloneJson`、`stableStringify`、`createId`、`upperBoundByEnd`、`escapeRegExp` |
 
 ## 硬边界
 
@@ -317,12 +317,13 @@ index.js（唯一直接导入宿主模块的组合根）
 
 - 目标失效或用户已改动正文时，保留原有 Diff，丢弃本次自动任务。
 - 校验通过且 AI 不拥有终稿时，`performIncrementalCleanse` → `applyScopedReplacements` → `commitCurrentMessageText` → 写 Program 阶段元数据 → 裁剪 → 有变化时合并入队（C-10）。
-- 流式 `applyStreamingProgram` 仅预览，同帧合并取最新完整正文，缺少 `requestAnimationFrame` 则同步。AI 范围检测逐次执行。`isFinal` 撤销待绘帧，终帧保留宿主正文。
+- 程序规则按处理器串行执行。每轮按输入坐标记录变长替换和累计偏移，保护区按起点顺序检查。该轮结束后统一投影追踪区间和保护区。落在替换内部的边界向两侧展开，已删除的命中保持为空。
+- 流式 `applyStreamingProgram` 仅预览，同帧合并取最新完整正文，缺少 `requestAnimationFrame` 则同步。随机候选只从上一帧按处理器、范围起点和命中位置查找，命中文本一致才复用。AI 范围检测逐次执行。`isFinal` 撤销待绘帧，终帧保留宿主正文。
 - Luker 自动续写中间轮的 `suppressEmit` 限制该轮末帧只做预览。续写沿用同一消息和 Swipe，换用新的生成会话与流式处理器。末轮以宿主拼接的完整正文为准，随后收到的 `MESSAGE_RECEIVED` 不重复改写（P-01）。
 
 ### 3. 自动 AI 改写
 
-普通请求、边界纠正与深度清理按本次目标重建命中表，独立于保存的提示词模板。每条位置相对目标正文，使用从零开始、左闭右开的 UTF-16 区间。相同规则同一位置去重，重叠和重复出现分别保留。超过 80 个 UTF-16 单元只列区间。命中表计入请求预算，不改变响应或写回边界。
+普通请求、边界纠正与深度清理按本次目标重建命中表，独立于保存的提示词模板。可编辑范围、XML 正文段和句子各自有序且互不重叠。按区间终点二分定位后仍须检查起点，换行等间隙不属于相邻句子。每条位置相对目标正文，使用从零开始、左闭右开的 UTF-16 区间。相同规则同一位置去重，重叠和重复出现分别保留。超过 80 个 UTF-16 单元只列区间。命中表计入请求预算，不改变响应或写回边界。
 
 `GENERATION_STARTED` 时 `handleAiRewriteGenerationStarted` 清理旧任务。流式生成可在 XML 范围闭合时通过 `maybeNotifyAiRewriteReadyFromStreamingText` 提前调度。没有提前请求时（含非流式），`markAiRewriteFinalCleanseReady` 在终稿事件上检查任务并尝试调度。
 
@@ -356,7 +357,7 @@ index.js（唯一直接导入宿主模块的组合根）
 
 聊天消息改写范围由 `scan.js` 统一解析。仅「程序 + AI」可选择整条消息。「仅程序」的 AI 规则本地替换固定使用正文范围，普通程序规则仍遵守自身的范围设置（P-28）。正文标签沿用当前 AI 配置，留空时使用 `content`。
 
-程序替换后，`materializeProjectedRewriteItems` 去掉已删除的命中和失去全部命中的目标。投影后相交的目标合并并沿用首个 ID，相邻目标独立。命中表使用合并后目标内的相对坐标，回退使用完整程序候选上的坐标。
+程序替换后，`materializeProjectedRewriteItems` 按目标 ID 和命中序号索引投影区间，核对句子边界与命中归属后，去掉已删除的命中和失去全部命中的目标。投影后相交的目标合并并沿用首个 ID，相邻目标独立。命中表使用合并后目标内的相对坐标，回退使用完整程序候选上的坐标。
 
 仅发送 XML 正文时，`aiPlanning.js` 复用 `aiRewrite/planning.js` 的 `projectBodyRequestSource`。即使外层标签位于截取范围之外，`locked_context` 也会遮蔽受保护的内容。
 
@@ -392,7 +393,7 @@ index.js（唯一直接导入宿主模块的组合根）
 - 连续行操作在私有副本上按表复用有序索引，逐次校验行标识和宽度。遇非行操作、单表检查点或结束时写回并清索引。连续 SQL 复用内存库，表检查点、结构化操作或结束时导出并关闭，异常也释放。
 - 单表事件与整表替换按区解析，唯一匹配时沿用原键，日志和待生效事件跟随重定向。隐藏同名或显式别名直接命中的全部表。归属不明、仅部分关联表隐藏或需猜键时拒绝扫描与写入。历史帧不变。
 - 按 SQLite 物理列和源顺序定位，排除 DDL 位置、表头或映射物理名命中的隐藏列。`manual_crud` 的 `writeSet.columnKey` 用显示表头。仅索引目标表，逐格复核表、行、列和原值，每行合并一次。各区按最终值重建 SQLite 快照，允许同批交换唯一值。全区通过才更新分支副本的日志和版本。
-- Late-V1 只在一次重建内复用列映射和单元格。迁移前重新读取并重建证据，校验冻结目标后生成 V2 checkpoint。在迁移副本上预检整组修改，首次保存仅写迁移。随后按 C-16 校验分支，再应用修改。
+- Late-V1 只在一次重建内复用列映射和单元格。收集迁移证据时逐条累计 AI 楼层，计入没有表记录的助手消息，排除聊天头和用户消息，计至跳层设置选定的目标。迁移前重新读取并重建证据，校验冻结目标后生成 V2 checkpoint。在迁移副本上预检整组修改，首次保存仅写迁移。随后按 C-16 校验分支，再应用修改。
 - 实时路径在登记时固定隔离区。有全局设置时使用当前隔离区，否则取最新回复的隔离身份。逐条记录消息身份和该区日志边界，只处理登记后的新增日志。收集时身份变化或版本不连续会取消登记。首次绑定与 Late-V1 迁移见 P-17，逐行写入中断与重试见 C-24。
 
 ### 8. 保存
@@ -443,6 +444,7 @@ Program、AI 和回退共用槽位检查。新 Swipe 数组已扩展、槽仍为
 | 正则转义 | `src/util/regex.js` 的 `escapeRegExp` | 复制转义表 |
 | HTML 转义 | `src/ui/html.js` 的 `safeHtml`，需保留数字 0 时先转成字符串 | 各模块自写 replace 链 |
 | 句子边界 | `src/text/sentences.js` 的 `splitTextRangeIntoSentences` | 另起 `Intl.Segmenter` 或局部切句 |
+| 有序区间定位 | `src/util/primitives.js` 的 `upperBoundByEnd` 返回首个终点大于给定位置的索引，无结果时返回数组长度 | 对终点无序的区间直接二分，或为每次命中重扫整表 |
 | 变量块 | `src/text/variableUpdates.js` | 新写 `<UpdateVariable>` 正则 |
 | 宿主对象 | `src/host/appContext.js`、`context.js`；TavernHelper 全局对象经 `integrations/tavernHelper.js` | 直接 import 宿主文件、在功能层散查 TavernHelper |
 | 输入框手动 AI 改写 | `src/aiRewrite/composerButton.js` | 新写请求、共享 `#qr--bar`、同步助手脚本或监听旧脚本事件 |

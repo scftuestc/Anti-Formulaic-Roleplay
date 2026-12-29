@@ -12,6 +12,7 @@ import { bindHostLifecycleEvents } from '../src/host/lifecycleEvents.js';
 import { handleStreamingToken } from '../src/host/streaming.js';
 import { streamingRuntimeState } from '../src/host/streamingState.js';
 import { markRegexDirty } from '../src/rules/state.js';
+import { applyStreamingProgram } from '../src/rules/engine.js';
 import { defaultAiRewriteSettings } from '../src/settings/defaults.js';
 import { installGlobals } from './helpers/globals.mjs';
 import { installDocumentStub, installFakeHost, installHostEvents, installTavernHelper, makeAssistantMessage, makeSettings } from './helpers/host.mjs';
@@ -46,6 +47,56 @@ test('Luker auto-continue suppresses intermediate finalization but not a deferre
         await current.finalizeIntermediaryMessage(0, 'complete', finishOptions);
         assert.deepEqual(finals.splice(0), ['complete']);
     }
+});
+
+test('stream choices are local to the previous frame, processor, scope, offset and matched text', t => {
+    const settings = makeSettings({
+        scopeTags: [{ startTag: '<keep>' }],
+        rules: [{ subRules: [
+            { mode: 'regex', targets: ['[xy]'], replacements: ['x', 'x!'] },
+            { mode: 'regex', rewriteMode: 'ai', targets: ['x'], replacements: ['M', 'N'] },
+        ] }],
+    });
+    installFakeHost({ t, settings });
+    markRegexDirty();
+    t.after(() => markRegexDirty());
+    const draws = [0, 0.9, 0.9, 0, 0.9];
+    const random = t.mock.method(Math, 'random', () => draws.shift() ?? 0);
+    const choices = [];
+    const preview = text => applyStreamingProgram(text, choices);
+    const frame = 'x<keep>x</keep>x';
+    assert.equal(preview(frame), 'N<keep>x</keep>M!');
+    assert.equal(preview(frame), 'N<keep>x</keep>M!');
+    assert.equal(random.mock.callCount(), 4);
+    assert.equal(preview('y<keep>x</keep>x'), 'N!<keep>x</keep>M!');
+    assert.equal(random.mock.callCount(), 5);
+    assert.equal(preview('y'), 'N!');
+    assert.equal(choices.length, 2);
+    assert.equal(preview('y<keep>x</keep>x'), 'N!<keep>x</keep>M');
+    assert.equal(random.mock.callCount(), 7);
+    markRegexDirty();
+    assert.equal(preview('y'), 'M');
+    assert.equal(random.mock.callCount(), 9);
+});
+
+test('dense streaming frames reuse each offset without scanning the full previous frame per hit', t => {
+    const rules = [{ subRules: [{ targets: ['x'], replacements: ['A', 'B'] }] }];
+    installFakeHost({ t, settings: makeSettings({ rules }) });
+    markRegexDirty();
+    t.after(() => markRegexDirty());
+    let draws = 0, reads = 0;
+    t.mock.method(Math, 'random', () => draws++ % 2 ? 0.9 : 0);
+    const source = 'xx'.repeat(128);
+    const choices = [];
+    const expected = 'AB'.repeat(128);
+    assert.equal(applyStreamingProgram(source, choices), expected);
+    for (const choice of choices) {
+        const { processor } = choice;
+        Object.defineProperty(choice, 'processor', { get() { reads++; return processor; } });
+    }
+    assert.equal(applyStreamingProgram(source, choices), expected);
+    assert.equal(draws, source.length);
+    assert.ok(reads <= source.length * 4, 'previous choices should be visited a bounded number of times');
 });
 
 test('final cleanup applies only program rules and never AI replacements', t => {

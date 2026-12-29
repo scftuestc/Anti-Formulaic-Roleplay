@@ -4,6 +4,7 @@ import { programRuntimeState } from './state.js';
 import { logger } from '../log.js';
 import { buildSimpleWildcardPattern, compileRegexTarget, iterateRuleMatches } from './regex.js';
 import { escapeRegExp } from '../util/regex.js';
+import { upperBoundByEnd } from '../util/primitives.js';
 import { collectMvuStatusPlaceholderRanges, getEnabledScopeTags, resolveScopeRanges } from '../scope/model.js';
 
 // Final Program and temporary streaming replacement owner; callers own mutation and persistence.
@@ -236,8 +237,19 @@ function renderRegexReplacementTemplate(template, captures) {
     return output;
 }
 
-// Only the current Original -> temporary streaming stage supplies choice memory.
-// Coordinates belong to this processor's input in this scope segment, never AI/Diff.
+// A position belongs to one processor's input within one scope segment.
+function indexStreamingChoices(choices) {
+    const byProcessor = new Map();
+    for (const choice of choices) {
+        const { processor, scopeStart, start } = choice;
+        if (!byProcessor.has(processor)) byProcessor.set(processor, new Map());
+        const scopes = byProcessor.get(processor);
+        if (!scopes.has(scopeStart)) scopes.set(scopeStart, new Map());
+        scopes.get(scopeStart).set(start, choice);
+    }
+    return byProcessor;
+}
+
 function pickProgramCandidate(replacements, processor, match, options = {}) {
     if (replacements.length <= 1) return replacements[0] ?? '';
     const choices = options.streamingChoices;
@@ -245,10 +257,8 @@ function pickProgramCandidate(replacements, processor, match, options = {}) {
     const start = options.occurrenceStart;
     const scopeStart = options.scopeStart || 0;
     const matchedText = String(match);
-    const existing = choices.previous.find((choice) => choice.processor === processor
-        && choice.scopeStart === scopeStart && choice.start === start
-        && choice.matchedText === matchedText);
-    const choice = existing || {
+    const existing = choices.previous.get(processor)?.get(scopeStart)?.get(start);
+    const choice = existing?.matchedText === matchedText ? existing : {
         processor, scopeStart, start, matchedText, candidate: pickReplacement(replacements),
     };
     choices.next.push(choice);
@@ -259,7 +269,7 @@ export function applyStreamingProgram(originalText, choices) {
     buildProcessors();
     const { extension_settings } = getAppContext();
     const settings = extension_settings[extensionName] || {};
-    const frameChoices = { previous: choices, next: [] };
+    const frameChoices = { previous: indexStreamingChoices(choices), next: [] };
     const programText = applyScopedCompiledReplacements(
         originalText,
         programRuntimeState.streamingProcessors,
@@ -267,7 +277,8 @@ export function applyStreamingProgram(originalText, choices) {
         { streamingChoices: frameChoices },
     );
     // Retain only actual occurrences in the latest frame, not historical choices.
-    choices.splice(0, choices.length, ...frameChoices.next);
+    choices.length = 0;
+    for (const choice of frameChoices.next) choices.push(choice);
     return programText;
 }
 
@@ -292,23 +303,23 @@ export function resolveProcessorReplacement(proc, match, args = [], options = {}
     return rep;
 }
 
-function projectTrackedRangesThroughReplacement(ranges, start, end, replacementLength) {
-    const delta = replacementLength - (end - start);
-    if (delta === 0 || ranges.length === 0) return ranges;
-    return ranges.map((range) => {
-        if (range.end <= start) return range;
-        if (range.start >= end) return { ...range, start: range.start + delta, end: range.end + delta };
-        // A later replacement spanning a deletion must not revive the deleted match.
-        if (range.start === range.end) return { ...range, start, end: start };
+// Each processor reports disjoint matches in input order. Find the first edit
+// ending after the boundary and apply the cumulative shift from earlier edits.
+function projectBoundary(edits, position, isEnd) {
+    const index = upperBoundByEnd(edits, position);
+    const shift = index ? edits[index - 1].shift : 0;
+    const edit = edits[index];
+    if (!edit || position <= edit.start) return position + shift;
+    return isEnd ? edit.end + edit.shift : edit.start + shift;
+}
 
-        return {
-            ...range,
-            start: range.start < start ? range.start : start,
-            end: end < range.end
-                ? start + replacementLength + (range.end - end)
-                : start + replacementLength,
-        };
-    });
+function projectRanges(ranges, edits) {
+    for (const range of ranges) {
+        const { start, end } = range;
+        range.start = projectBoundary(edits, start, false);
+        // A later edit spanning a deletion must not revive the deleted match.
+        range.end = start === end ? range.start : projectBoundary(edits, end, true);
+    }
 }
 
 function getReplaceCallbackOffset(args = []) {
@@ -322,11 +333,12 @@ export function applyCompiledReplacementsWithTrackedRanges(originalText, process
     if (!source) return { text: source, ranges: [...ranges], valid: true };
 
     let text = source;
-    let trackedRanges = (Array.isArray(ranges) ? ranges : []).map((range) => ({ ...range }));
-    let protectedRanges = [
+    const trackedRanges = (Array.isArray(ranges) ? ranges : []).map((range) => ({ ...range }));
+    const protectedRanges = [
         ...collectMvuStatusPlaceholderRanges(source),
         ...(options.protectedRanges || []).map((range) => ({ ...range })),
-    ];
+    ].sort((a, b) => a.start - b.start);
+    const trackOffsets = trackedRanges.length > 0 || protectedRanges.length > 0;
     let valid = trackedRanges.every((range) => Number.isInteger(range.start)
         && Number.isInteger(range.end)
         && range.start >= 0
@@ -336,7 +348,9 @@ export function applyCompiledReplacementsWithTrackedRanges(originalText, process
 
     (Array.isArray(processors) ? processors : []).forEach((proc) => {
         if (!proc?.regex) return;
-        let priorReplacementDelta = 0;
+        const edits = [];
+        let shift = 0;
+        let protectedIndex = 0;
         text = text.replace(proc.regex, (match, ...args) => {
             if (!match) {
                 valid = false;
@@ -347,18 +361,26 @@ export function applyCompiledReplacementsWithTrackedRanges(originalText, process
                 valid = false;
                 return String(resolveProcessorReplacement(proc, match, args) ?? '');
             }
-            const start = sourceStart + priorReplacementDelta;
-            const end = start + String(match).length;
-            if (protectedRanges.some((range) => start < range.end && range.start < end)) return match;
+            const end = sourceStart + match.length;
+            // Both matches and protection are still in this processor's input coordinates.
+            while (protectedIndex < protectedRanges.length && protectedRanges[protectedIndex].end <= sourceStart) {
+                protectedIndex++;
+            }
+            if (protectedIndex < protectedRanges.length && protectedRanges[protectedIndex].start < end) return match;
             const replacement = String(resolveProcessorReplacement(proc, match, args, {
                 ...options,
                 occurrenceStart: sourceStart,
             }) ?? '');
-            protectedRanges = projectTrackedRangesThroughReplacement(protectedRanges, start, end, replacement.length);
-            trackedRanges = projectTrackedRangesThroughReplacement(trackedRanges, start, end, replacement.length);
-            priorReplacementDelta += replacement.length - String(match).length;
+            if (trackOffsets && replacement.length !== match.length) {
+                shift += replacement.length - match.length;
+                edits.push({ start: sourceStart, end, shift });
+            }
             return replacement;
         });
+        if (edits.length) {
+            projectRanges(trackedRanges, edits);
+            projectRanges(protectedRanges, edits);
+        }
     });
     return { text, ranges: trackedRanges, valid };
 }
@@ -476,16 +498,17 @@ export function applyScopedCompiledReplacementsWithTrackedRanges(originalText, p
 
     let output = '';
     let cursor = 0;
-    let trackedRanges = [];
+    const trackedRanges = [];
     const appendRange = (start, end, shouldTransform) => {
         const result = transformRange(start, end, shouldTransform);
         const outputStart = output.length;
         output += result.text;
-        trackedRanges.push(...result.ranges.map((range) => ({
-            ...range,
-            start: range.start + outputStart,
-            end: range.end + outputStart,
-        })));
+        // Segment ranges are private copies. Avoid spreading a whole segment into one call.
+        for (const range of result.ranges) {
+            range.start += outputStart;
+            range.end += outputStart;
+            trackedRanges.push(range);
+        }
     };
 
     for (const { start, end } of resolveScopeRanges(source, scopeSettings).editable) {

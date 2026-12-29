@@ -29,7 +29,7 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 
 | 文件 | 覆盖重点 |
 |---|---|
-| [rules-input.mjs](../tests/rules-input.mjs) | 替换列表与空候选、简易规则 `\|`、`?`、`{}`、正则校验、跨段捕获、sticky 与 Unicode 零宽保护 |
+| [rules-input.mjs](../tests/rules-input.mjs) | 替换列表与空候选、简易规则 `\|`、`?`、`{}`、正则校验、跨段捕获、sticky 与 Unicode 零宽保护、串行变长替换、空区间与保护区投影、14 万个区间的分段合并 |
 | [scope-tags.mjs](../tests/scope-tags.mjs) | 标签双名编辑、部分启用、恢复与组操作。切换模式确认、过期拒绝、冲突提醒和检查结果转义。嵌套、未闭合、深度清理扫描、变长投影、XML 提示词遮蔽及注释、变量、代码和 MVU 保护 |
 | [scope-inspection.mjs](../tests/scope-inspection.mjs) | 最近助手回复的本地范围检查，区分缺正文、保护、空选择和未命中。合并计数、不返回正文、不抽候选、不保存或请求模型 |
 | [text-sentences.mjs](../tests/text-sentences.mjs) | 句末标点、闭合引号/括号、换行和省略号 |
@@ -42,7 +42,7 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 | [diff-modal-cache-integration.mjs](../tests/diff-modal-cache-integration.mjs) | 按 Swipe 撤回和手改保护，模式切换、首次渲染与缓存命中时导航和来源计数共用一次扫描、空筛选。换消息清除来源筛选，关闭后保留仅匹配偏好，换聊天重置。撤回、加载、缺记录和比较失败时清空统计与导航。区分命中缓存、中断重算和过期 Worker，手改不查规则，程序改动仍可查 |
 | [diff-related-rules.mjs](../tests/diff-related-rules.mjs) | 相关规则评分、简易规则管道字面量 |
 | [unchanged-targets.mjs](../tests/unchanged-targets.mjs) | `aiUnchanged` 区间、琥珀标记、重载/撤回/裁剪 |
-| [util-primitives.mjs](../tests/util-primitives.mjs) | 共享 record/JSON/ID/正则/HTML 工具 |
+| [util-primitives.mjs](../tests/util-primitives.mjs) | 共享 record/JSON/ID/正则/HTML 工具、有序区间二分边界及访问次数 |
 
 ### AI 边界、回抄与终稿
 
@@ -52,11 +52,11 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 | [adjacent-continuation.mjs](../tests/adjacent-continuation.mjs) | 相邻句/逗号连接补充的复制裁剪 |
 | [narration-copies.mjs](../tests/narration-copies.mjs) | 叙述复制、引语后缀、源范围不变 |
 | [boundary-writeback.mjs](../tests/boundary-writeback.mjs) | 回抄边界纠正请求仅含越界目标，失败后只写回安全部分并更新 Diff |
-| [rewrite-targets.mjs](../tests/rewrite-targets.mjs) | 多 XML 内容段的改写目标不跨段、目标缓存结果与原文范围一致 |
+| [rewrite-targets.mjs](../tests/rewrite-targets.mjs) | 多 XML 内容段的改写目标不跨段、跨句与换行间隙、乱序投影索引、重复和缺失区间、查找次数 |
 | [finalization.mjs](../tests/finalization.mjs) | 流式 XML 外层保护与未闭合标签、变量块偏移、边界纠正和终稿保护复核、终稿归属与延迟回退、编辑和过期保护、调度后切换 Swipe、已发出的手动任务隔离、目标消失时单次提交、删除 Swipe 后的取消与 Diff 重排、裁剪后的分支保护与旧版整条消息保护、主动重新改写使用当前正文 |
 | [finalization-requests.mjs](../tests/finalization-requests.mjs) | 调度前与在途取消、助手超时回退和迟到结果隔离、编辑后禁止回退、分组重试、格式错误回退及原样响应日志 |
 | [finalization-progress.mjs](../tests/finalization-progress.mjs) | 多规则及重叠目标计数、关闭与终止分离、旧通知失效、Luker 最小化与重试、传统 toastr 布局 |
-| [streaming-final-text.mjs](../tests/streaming-final-text.mjs) | 同帧合并与过期帧、延迟刷新 Diff 按钮时合并重复请求、分段标签与正则锚点、捕获组和跨保护区匹配、XML 提前调度、AI 预览不落终稿、关闭自动改写、Luker 续写仅保存一次 |
+| [streaming-final-text.mjs](../tests/streaming-final-text.mjs) | 同帧合并与过期帧、跨帧随机候选复用和失效、密集命中的读取次数、延迟刷新 Diff 按钮时合并重复请求、分段标签与正则锚点、捕获组和跨保护区匹配、XML 提前调度、AI 预览不落终稿、关闭自动改写、Luker 续写仅保存一次 |
 | [manual-rebase.mjs](../tests/manual-rebase.mjs) | 手动改写、编辑后 rebase、取消/过期、空正文、三种 Swipe 形态 |
 
 ### 传输、参数、隐私与日志
@@ -108,7 +108,7 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 | [world-info-editor.mjs](../tests/world-info-editor.mjs) | 世界书写后同步、同 uid 切书、渲染身份、已选与未选草稿、重绘替换控件后再次编辑、重绘后旧值及重绘失败 |
 | [deep-clean-write-chat.mjs](../tests/deep-clean-write-chat.mjs) | 聊天整档重读与写回，跨角色同名聊天隔离、并发编辑与切换、Swipe 形态与无效槽、两种宿主的版本回执、写后上下文失效与本地同步失败 |
 | [deep-clean-write-lifecycle.mjs](../tests/deep-clean-write-lifecycle.mjs) | 审核和直接应用的停止、运行隔离、部分写入与跨批回执、预处理异常、存储受限 |
-| [deep-clean-v1-retry.mjs](../tests/deep-clean-v1-retry.mjs) | V1 迁移整档复核、混合版本与 V2 约束、拒写不重试、同版本临时失败仅重试一次、迁移和修改回执后同步失败不重试、停止与部分写入、本地 WASM |
+| [deep-clean-v1-retry.mjs](../tests/deep-clean-v1-retry.mjs) | V1 迁移整档复核、无表记录楼层与跳层、密集检查点的楼层计数、混合版本与 V2 约束、拒写不重试、同版本临时失败仅重试一次、迁移和修改回执后同步失败不重试、停止与部分写入、本地 WASM |
 | [shujuku-replay.mjs](../tests/shujuku-replay.mjs) | Late-V1 种子行、V2 分区回放、SQL、Schema 迁移与列映射、批量定位、唯一和 CHECK 约束、追加 revision 后重读 |
 | [shujuku-replay-timeline.mjs](../tests/shujuku-replay-timeline.mjs) | 表身份与别名、时间线结构事件、损坏检查点与私有切换拒写、revision 继承 |
 | [shujuku-realtime.mjs](../tests/shujuku-realtime.mjs) | 新增日志与回调排队、跨聊天与跨隔离区保护、首次绑定和 Late-V1 消息替换、隐藏列重排与逐行复核、首行失败重试、后续行拒写或抛错报告 `partial` 并复核原值、外部修改中止 |
@@ -165,6 +165,8 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 ## 新增测试规范
 
 测试名写可观察行为，同时断言结果与副作用。优先触发真实监听器。边界裁剪覆盖证据不足、幂等和原文偏移，保存与分支覆盖流式、非流式、字符串和对象 Swipe、待创建的槽位。仅用合成数据，默认套件不引入浏览器自动化、YAML 依赖或真实凭据。
+
+高密度样本用读取次数检查重复扫描，不把墙钟耗时作为通过条件。手工复测可将 `aX。` 重复 1,000、2,000、4,000 次，程序规则将 `a` 换成 `aa`，AI 规则匹配 `X` 并配置两个候选。分别计时目标构建、区间投影和目标重建。流式预览再测 8,000、16,000 次命中，分别用空候选记录和上一帧记录。预热后取多次中位数。
 
 **隔离与等待**
 

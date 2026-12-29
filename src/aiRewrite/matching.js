@@ -13,6 +13,7 @@ import { collectMvuStatusPlaceholderRanges, normalizeOptionalXmlTagNameInput, re
 import { collectXmlCommentRanges, maskXmlCommentRanges } from './commentProtection.js';
 import { collectVariableUpdateRanges, omitVariableUpdates } from '../text/variableUpdates.js';
 import { escapeRegExp } from '../util/regex.js';
+import { upperBoundByEnd } from '../util/primitives.js';
 
 export { escapeRegExp };
 
@@ -191,6 +192,12 @@ export function compileAiMatchers(settings) {
     return matchers;
 }
 
+// Editable spans, XML bodies and sentences are ordered and disjoint, with possible gaps.
+function containingRange(ranges, start, end = start + 1) {
+    const range = ranges[upperBoundByEnd(ranges, start)];
+    return range && range.start <= start && end <= range.end ? range : null;
+}
+
 export function collectAiMatches(text, settings, aiSettings, options = {}) {
     const source = String(text || '');
     const messageScoped = options.messageScoped !== false;
@@ -212,7 +219,6 @@ export function collectAiMatches(text, settings, aiSettings, options = {}) {
     if (options.streamingSnapshot && (hasUnclosedScope
         || /<UpdateVariable\b/iu.test(scopeScanText)
         || (aiSettings.protectXmlComments === true && scopeScanText.includes('<!--')))) return [];
-    const isAllowedByScope = (start, end) => editable.some(range => start >= range.start && end <= range.end);
     const matches = [];
 
     const matchers = Array.isArray(options.compiledMatchers)
@@ -224,7 +230,7 @@ export function collectAiMatches(text, settings, aiSettings, options = {}) {
                 const matchedText = match[0];
                 const start = match.index;
                 const end = start + matchedText.length;
-                if (isAllowedByScope(start, end)
+                if (containingRange(editable, start, end)
                     && !rangeOverlapsAny(start, end, placeholderRanges)
                     && !rangeOverlapsAny(start, end, codeRanges)
                     && !rangeOverlapsAny(start, end, commentRanges)) {
@@ -366,15 +372,8 @@ function collectSentenceWrappers(text, range) {
 
 function getSentenceSpan(text, match, range, wrappers = [], sentenceList = null) {
     const sentences = sentenceList || splitEditableRangeIntoSentences(text, range);
-    const first = sentences.find((sentence) => match.start >= sentence.start && match.start < sentence.end);
-    let last = null;
-    for (let index = sentences.length - 1; index >= 0; index -= 1) {
-        const sentence = sentences[index];
-        if (match.end > sentence.start && match.end <= sentence.end) {
-            last = sentence;
-            break;
-        }
-    }
+    const first = containingRange(sentences, match.start);
+    const last = containingRange(sentences, match.end - 1);
     if (!first || !last) return { start: match.start, end: match.end };
 
     let start = first.start;
@@ -494,7 +493,7 @@ export function buildRewriteItems(text, matches, settings, aiSettings, options =
     const targets = [];
 
     for (const match of matches) {
-        const editableRange = editableRanges.find((range) => match.start >= range.start && match.end <= range.end);
+        const editableRange = containingRange(editableRanges, match.start, match.end);
         if (!editableRange) continue;
         const target = getRewriteTargetRange(source, match, editableRange, rangeCache);
         if (target.start > match.start || target.end < match.end || target.start >= target.end) continue;
@@ -503,7 +502,7 @@ export function buildRewriteItems(text, matches, settings, aiSettings, options =
 
     return coalesceOverlappingRewriteTargets(targets)
         .map((target, index) => {
-            const segment = segments.find((entry) => target.start >= entry.start && target.end <= entry.end);
+            const segment = containingRange(segments, target.start, target.end);
             if (!segment) return null;
             return {
                 id: typeof options.createId === 'function'
@@ -582,22 +581,35 @@ export function resolveRewriteTrackedRanges(sourceText, items, aiSettings, scope
     return { valid: true, ranges, failedItemId: '' };
 }
 
+function indexProjectedRanges(ranges) {
+    const byItem = new Map();
+    for (const range of ranges) {
+        if (range?.rangeType !== 'sentence' && range?.rangeType !== 'occurrence') continue;
+        const { itemId, occurrenceIndex } = range;
+        if (!byItem.has(itemId)) byItem.set(itemId, { occurrences: new Map() });
+        const entry = byItem.get(itemId);
+        // Preserve the first range for each identity even if a later duplicate is valid.
+        if (range.rangeType === 'sentence') entry.sentence ??= range;
+        else if (!entry.occurrences.has(occurrenceIndex)) entry.occurrences.set(occurrenceIndex, range);
+    }
+    return byItem;
+}
+
 export function materializeProjectedRewriteItems(programText, items, projectedRanges) {
     const source = String(programText || '');
-    const ranges = Array.isArray(projectedRanges) ? projectedRanges : [];
+    const byItem = indexProjectedRanges(Array.isArray(projectedRanges) ? projectedRanges : []);
     const materialized = [];
 
     for (const item of Array.isArray(items) ? items : []) {
         const itemId = String(item?.id || '');
-        const sentenceRange = ranges.find((range) => range?.rangeType === 'sentence' && range.itemId === itemId);
+        const entry = byItem.get(itemId);
+        const sentenceRange = entry?.sentence;
         if (!isValidTrackedRange(sentenceRange, source.length)) {
             return { valid: false, items: [], failedItemId: itemId };
         }
         const projectedMatches = [];
         for (const [occurrenceIndex, occurrence] of (item.matches || []).entries()) {
-            const occurrenceRange = ranges.find((range) => range?.rangeType === 'occurrence'
-                && range.itemId === itemId
-                && range.occurrenceIndex === occurrenceIndex);
+            const occurrenceRange = entry.occurrences.get(occurrenceIndex);
             if (!isValidTrackedRange(occurrenceRange, source.length)
                 || occurrenceRange.start < sentenceRange.start
                 || occurrenceRange.end > sentenceRange.end) {

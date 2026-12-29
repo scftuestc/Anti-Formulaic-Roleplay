@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildRewriteItems } from '../src/aiRewrite/matching.js';
+import { buildRewriteItems, materializeProjectedRewriteItems } from '../src/aiRewrite/matching.js';
 import { makeSettings } from './helpers/host.mjs';
 
 function makeMatch(text, needle, occurrence) {
@@ -20,6 +20,53 @@ function makeMatch(text, needle, occurrence) {
         captures: [],
     };
 }
+
+test('projected sentences and occurrences are indexed once even when supplied out of order', () => {
+    const items = Array.from({ length: 128 }, (_, i) => ({ id: String(i), matches: [{}, {}] }));
+    let reads = 0;
+    const ranges = items.flatMap(({ id }, i) => {
+        const start = 2 * i;
+        return [
+            { rangeType: 'sentence', start, end: start + 2 },
+            { rangeType: 'occurrence', occurrenceIndex: 0, start, end: start + 1 },
+            { rangeType: 'occurrence', occurrenceIndex: 1, start: start + 1, end: start + 2 },
+        ].map(range => ({ ...range, get itemId() { reads++; return id; } }));
+    }).reverse();
+    const source = 'xy'.repeat(items.length);
+    const result = materializeProjectedRewriteItems(source, items, ranges);
+    assert.equal(result.valid, true);
+    assert.equal(result.items.length, items.length);
+    assert.deepEqual(result.items.at(-1).matches.map(m => [m.relativeStart, m.matchedText]), [[0, 'x'], [1, 'y']]);
+    assert.ok(reads <= ranges.length * 4, 'lookup must not rescan the ranges for each match');
+    ranges.shift();
+    assert.deepEqual(materializeProjectedRewriteItems(source, items, ranges),
+        { valid: false, items: [], failedItemId: items.at(-1).id });
+});
+
+test('the first projected range wins and invalid or missing occurrences still fail closed', () => {
+    const items = [{ id: 'one', matches: [{}] }];
+    const sentence = { itemId: 'one', rangeType: 'sentence', start: 0, end: 2 };
+    const hit = { ...sentence, rangeType: 'occurrence', occurrenceIndex: 0, end: 1 };
+    const invalid = { ...hit, end: 3 };
+    const projected = ranges => materializeProjectedRewriteItems('xyz', items, ranges);
+    assert.equal(projected([sentence, hit, invalid]).valid, true);
+    for (const ranges of [[sentence, invalid, hit], [sentence, { ...hit, occurrenceIndex: '0' }], [hit]]) {
+        assert.deepEqual(projected(ranges), { valid: false, items: [], failedItemId: 'one' });
+    }
+});
+
+test('sentence lookup respects exclusive ends, spanning matches and gaps between lines', () => {
+    const text = '甲一。乙二！\r\n丙三。丁四。';
+    const settings = makeSettings();
+    const targets = (...needles) => buildRewriteItems(
+        text, needles.map(needle => makeMatch(text, needle, 0)), settings, { xmlScopeTag: '' },
+    ).map(item => item.text);
+    assert.deepEqual(targets('乙', '一。', '丁', '丙'), ['甲一。', '乙二！', '丙三。', '丁四。']);
+    assert.deepEqual(targets('一。乙'), ['甲一。乙二！']);
+    assert.deepEqual(targets('二！\r\n丙'), ['乙二！\r\n丙三。']);
+    assert.deepEqual(targets('\n丙'), ['\n丙']);
+    assert.deepEqual(targets('二！\r'), ['二！\r']);
+});
 
 test('rewrite targets stay inside their own XML content segment', () => {
     const first = '他极其认真地检查桌面。';

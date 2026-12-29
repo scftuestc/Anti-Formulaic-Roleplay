@@ -1,6 +1,17 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+test('range upper bound skips equal ends and searches long ordered lists logarithmically', async () => {
+    const { upperBoundByEnd } = await import('../src/util/primitives.js');
+    let reads = 0;
+    const ranges = Array.from({ length: 4096 }, (_, i) => ({ get end() { reads++; return Math.floor(i / 2); } }));
+    assert.equal(upperBoundByEnd([], 0), 0);
+    assert.equal(upperBoundByEnd(ranges, -1), 0);
+    assert.equal(upperBoundByEnd(ranges, 1000), 2002);
+    assert.equal(upperBoundByEnd(ranges, 2047), ranges.length);
+    assert.ok(reads < 50);
+});
+
 test('shared JSON primitives clone values and generate unique ids', async () => {
     const { cloneJson, createId, isRecord } = await import('../src/util/primitives.js');
     const source = { nested: { value: 1 }, list: [1, 2] };

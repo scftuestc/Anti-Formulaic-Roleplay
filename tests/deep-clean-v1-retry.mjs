@@ -135,6 +135,37 @@ test('V2 constraint failure prevents the branch save including ordinary message 
     assert.deepEqual(fetchImpl.calls.map(call => call.path), ['/api/chats/get']);
 });
 
+test('V1 counts assistant floors through gaps and stops at the configured target even without evidence there', async () => {
+    const branch = v1Branch();
+    const grouped = structuredClone(branch[1]);
+    grouped.TavernDB_ACU_IsolatedData[isolationKey].updateGroupKeys = [sheetKey];
+    branch.push({ is_user: true }, { is_user: false }, grouped, { is_user: true }, { is_user: false }, { is_user: false });
+    const profile = { extensionSettings: structuredClone(context.extensionSettings) };
+    profile.extensionSettings.__userscripts[settingsNamespace][`${profilePrefix}__${isolationKey}__settings`] =
+        JSON.stringify({ skipUpdateFloors: 1 });
+    await prepareLateShujukuV1Migration(branch, [change], { chatId, context: profile });
+    const { checkpoint } = branch[6].TavernDB_ACU_IsolatedData[isolationKey].storageFrame;
+    const audit = checkpoint.migrationProvenance;
+    assert.equal(audit.targetMessageIndex, 5);
+    assert.equal(audit.targetAiFloor, 4);
+    assert.deepEqual(audit.legacySourceMessageIndices, [0, 3]);
+    assert.deepEqual(audit.legacySourceAiFloors, [1, 3]);
+    assert.deepEqual(checkpoint.scheduleSummary[sheetKey], { lastFilledAiFloor: 3, lastChangedAiFloor: 1 });
+});
+
+test('V1 migration does not recount prior assistant messages for each checkpoint', async () => {
+    const branch = v1Branch();
+    for (let i = 1; i < 96; i++) branch.push(structuredClone(branch[1]));
+    let reads = 0;
+    for (const msg of branch.slice(1)) {
+        Object.defineProperty(msg, 'is_user', { get() { reads++; return false; } });
+    }
+    await prepareLateShujukuV1Migration(branch, [change], { chatId, context });
+    const { checkpoint } = branch.at(-1).TavernDB_ACU_IsolatedData[isolationKey].storageFrame;
+    assert.deepEqual(checkpoint.migrationProvenance.legacySourceAiFloors, Array.from({ length: 96 }, (_, i) => i + 1));
+    assert.ok(reads < branch.length * 10, 'assistant floor scans must stay linear');
+});
+
 test('V1 checks the proposed values against the Guide before persisting the migration', async t => {
     installChatHost(t);
     const branch = v1Branch();

@@ -4,6 +4,7 @@ import { parseInputToWords } from '../src/rules/model.js';
 import {
     applyCompiledReplacements,
     applyCompiledReplacementsWithTrackedRanges,
+    applyScopedCompiledReplacementsWithTrackedRanges,
     buildSimpleTargetPattern,
     compileProcessors,
     countProcessorMatches,
@@ -148,6 +149,48 @@ test('runtime replacement refuses zero-width matches even without validation', (
     }]);
     assert.equal(result.text, 'a');
     assert.equal(result.valid, false);
+});
+
+test('projection keeps unsorted, nested and collapsed ranges through adjacent and serial edits', () => {
+    const processors = [
+        { kind: 'text', regex: /ab|X|cd|Y|ef/g, replacerMap: { ab: ['LONG'], X: [], cd: ['12'], Y: [], ef: ['z'] } },
+        { kind: 'regex', regex: /(?<part>G1)2z/g, replacements: ['@'] },
+    ];
+    const spans = [[8, 9], [2, 3], [0, 9], [1, 2], [1, 1], [3, 5], [5, 6], [6, 8], [8, 8]];
+    const ranges = spans.map(([start, end], id) => Object.freeze({ id, start, end }));
+    const first = applyCompiledReplacementsWithTrackedRanges('abXcdYefQ', processors.slice(0, 1), ranges);
+    assert.equal(first.text, 'LONG12zQ');
+    assert.deepEqual(first.ranges.map(({ start, end }) => [start, end]),
+        [[7, 8], [4, 4], [0, 8], [0, 4], [0, 0], [4, 6], [6, 6], [6, 7], [7, 7]]);
+    const result = applyCompiledReplacementsWithTrackedRanges('abXcdYefQ', processors, ranges);
+    assert.equal(result.valid, true);
+    assert.equal(result.text, 'LON@Q');
+    assert.deepEqual(result.ranges, [[4, 5], [3, 3], [0, 5], [0, 4], [0, 0], [3, 4], [3, 3], [3, 4], [4, 4]]
+        .map(([start, end], id) => ({ id, start, end })));
+});
+
+test('protection follows length changes between processors and blocks overlapping matches', () => {
+    const protectedRanges = [{ start: 5, end: 6 }, { start: 2, end: 4 }, { start: 3, end: 4 }];
+    const processors = [
+        { kind: 'regex', regex: /a/g, replacements: ['AA'] },
+        { kind: 'regex', regex: /aX|X|AA/g, replacements: ['b'] },
+    ];
+    const result = applyCompiledReplacementsWithTrackedRanges('aaaXaXa', processors,
+        [{ start: 5, end: 6 }], { protectedRanges });
+    assert.deepEqual(result, { valid: true, text: 'bbaXbXb', ranges: [{ start: 5, end: 6 }] });
+    assert.equal(applyCompiledReplacements('aaaXaXa', processors, { protectedRanges }), result.text);
+    assert.deepEqual(protectedRanges.map(range => range.start), [5, 2, 3]);
+});
+
+test('scoped projection can append more ranges than a single call accepts as arguments', () => {
+    const source = 'a<keep>b</keep>c';
+    const anchor = Object.freeze({ start: source.length - 1, end: source.length });
+    const ranges = Array(140_000).fill(anchor);
+    const result = applyScopedCompiledReplacementsWithTrackedRanges(source,
+        [{ kind: 'regex', regex: /a/g, replacements: ['aa'] }], { scopeTags: [{ startTag: '<keep>' }] }, ranges);
+    assert.equal(result.valid, true);
+    assert.equal(result.ranges.length, ranges.length);
+    assert.deepEqual(result.ranges.at(-1), { start: source.length, end: source.length + 1 });
 });
 
 test('tracked ranges project through replacements with unchanged and changed lengths', () => {

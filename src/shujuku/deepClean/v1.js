@@ -551,14 +551,6 @@ function fingerprint(value) {
     return `fnv1a:${(hash >>> 0).toString(16).padStart(8, '0')}`;
 }
 
-function countAiFloor(chat, branchMessageIndex) {
-    let count = 0;
-    for (let index = 1; index <= branchMessageIndex && index < chat.length; index += 1) {
-        if (isRecord(chat[index]) && chat[index].is_user !== true) count += 1;
-    }
-    return count;
-}
-
 function normalizeSkip(value) {
     const number = Number(value);
     return Number.isFinite(number) && number > 0 ? Math.trunc(number) : 0;
@@ -616,9 +608,12 @@ function collectMigrationEvidence(chat, isolationKey, state, targetMessageIndex)
     const scheduleSummary = {};
     const sourceMessageIndices = [];
     const sourceAiFloors = [];
+    let aiFloor = 0;
     for (let messageIndex = 1; messageIndex <= targetMessageIndex; messageIndex += 1) {
         const message = chat[messageIndex];
         if (!isRecord(message) || message.is_user === true) continue;
+        // Floors include assistant messages without migration evidence.
+        aiFloor++;
         const slot = readIsolatedData(message)?.[isolationKey];
         if (!isRecord(slot) || hasShujukuV2TableEvidence(slot)) continue;
         const dataKeys = isRecord(slot.independentData) ? Object.keys(slot.independentData).filter((key) => allowed.has(key)) : [];
@@ -626,7 +621,6 @@ function collectMigrationEvidence(chat, isolationKey, state, targetMessageIndex)
         const modified = Array.isArray(slot.modifiedKeys) ? [...new Set(slot.modifiedKeys.filter((key) => allowed.has(key)))] : [];
         const groups = Array.isArray(slot.updateGroupKeys) ? [...new Set(slot.updateGroupKeys.filter((key) => allowed.has(key)))] : [];
         if (dataKeys.length + deltaKeys.length + modified.length + groups.length === 0) continue;
-        const aiFloor = countAiFloor(chat, messageIndex);
         groups.forEach((key) => noteSchedule(scheduleSummary, key, aiFloor, false));
         modified.forEach((key) => noteSchedule(scheduleSummary, key, aiFloor, true));
         deltaKeys.forEach((key) => noteSchedule(scheduleSummary, key, aiFloor, true));
@@ -639,7 +633,7 @@ function collectMigrationEvidence(chat, isolationKey, state, targetMessageIndex)
     if (sourceMessageIndices.length === 0) {
         throw new Error('Deep Clean Shujuku V1 migration target precedes all authoritative V1 source evidence');
     }
-    return { scheduleSummary, sourceMessageIndices, sourceAiFloors };
+    return { scheduleSummary, sourceMessageIndices, sourceAiFloors, targetAiFloor: aiFloor };
 }
 
 function validateFrozenTargets(cells, changes, isolationKey) {
@@ -703,7 +697,6 @@ export async function prepareLateShujukuV1Migration(chat, changes, options = {})
     const targetMessageIndex = migrationTarget(chat, effectiveSkip);
     const evidence = collectMigrationEvidence(chat, replay.isolationKey, replay.state, targetMessageIndex);
     const migratedAt = Date.now();
-    const targetAiFloor = countAiFloor(chat, targetMessageIndex);
     const dataFingerprint = fingerprint(replay.state);
     const migrationProvenance = {
         version: 1,
@@ -716,7 +709,7 @@ export async function prepareLateShujukuV1Migration(chat, changes, options = {})
                 .map(([sheetKey, value]) => [sheetKey, value.lastChangedAiFloor]),
         ),
         targetMessageIndex: targetMessageIndex - 1,
-        targetAiFloor,
+        targetAiFloor: evidence.targetAiFloor,
         isolationKey: replay.isolationKey,
         migratedAt,
     };
