@@ -159,20 +159,14 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 
 ## 已知缺测区
 
-以下区分缺少的自动回归和需在宿主核验的场景。改动前先补可模拟的回归，已有覆盖见[测试分类](#测试分类)。
+**可补的自动化回归**　规则集文件导入后从编辑到保存的完整流程、旧 AI 阶段的迁移组合、多资源与 AI 审核联动。已有的 [世界书审核流程](../tests/deep-clean-selection.mjs) 使用模拟 Luker，仅覆盖部分路径。
 
-1. **Shujuku**　真实存档中模板切换、多代别名与复杂 SQL 的组合。
-2. **预设**　导入后的完整 UI 编辑器流程、真实宿主中角色和补全预设切换事件的先后顺序。
-3. **范围与保护**　带保护标签的正则已覆盖分段预览与终稿。真实宿主分段回调和第三方标签解析的先后顺序仍需实测。
-4. **DOM 保护**　真实输入事件顺序、第三方控件挂载位置与 Theater 重建。
-5. **深度清理编排**　模拟流程已覆盖程序处理世界书。多资源与 AI 审核联动、真实宿主网络中断或长时间无回执仍需验收。
-6. **角色卡写入**　真实宿主代理对象与服务端写入竞态。
-7. **后台比较**　模拟 Worker 已覆盖审核编辑、查看器缓存与迟到结果。浏览器加载、消息传递和取消仍需实测。
-8. **终稿与保存**　自动测试只统计插件发起的保存。宿主存盘、第三方监听器、切换分支与关闭页面的相对时序需实测。
-9. **Diff 元数据**　旧 AI 阶段的完整迁移矩阵，以及真实宿主在快速切换或删除 Swipe 时的刷新和存盘时序。
-10. **事件绑定**　其他扩展使用相同选择器时的冲突和真实传播顺序。
-11. **宿主集成**　输入表单重建后的真实布局、快捷回复共存、事件顺序和旧脚本清理全流程。
-12. **诊断隐私**　真实浏览器升级、清空后的存储、控制台、复制和移动端下载。
+**仍需宿主验证**　按下列风险选择[验收场景](#手工验收矩阵)。
+
+- **聊天与保存**　插件测试只统计模拟保存。核对宿主存盘、第三方监听器、快速切换或删除 Swipe、关闭页面的时序，以及分段回调与第三方标签解析的先后。
+- **深度清理**　真实角色卡代理对象和服务端并发修改、网络中断或长时间无回执。Shujuku 用存档副本验证模板切换、多代别名与复杂 SQL 的组合。
+- **界面与宿主事件**　角色和补全预设切换顺序、第三方选择器与事件冲突、输入法、表单和 Theater 重建、快捷回复共存、旧脚本清理。模拟 Worker 无法验证浏览器加载、传递和取消。
+- **诊断**　浏览器升级与清除后的本地存储、控制台、剪贴板和移动端下载。
 
 ## 新增测试规范
 
@@ -182,27 +176,29 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 
 Shujuku 实时改写分别测无命中、全命中和整表替换。首次导出内的行 ID 读取次数应随行数线性增长。每次写入前须重新导出并核对行 ID 唯一性，单独统计这部分开销。不能为了降低总读取次数而跨写入复用行号。
 
-**隔离与等待**
+### 隔离与等待
 
-- 通过 [host.mjs](../tests/helpers/host.mjs) 的 `installFakeHost({ t, chat, settings })` 注入宿主。角色绑定放在 `context`，保存优先用 `context.saveChat`，再取顶层 `saveChat`。仅覆盖部分字段用 `installAppContext(t, overrides)`，多次初始化可先注册 `beforeEach(installAppContext)`。
-- 同一 `t` 登记的宿主与事件源按逆序恢复。临时宿主未传 `t` 时在 `finally` 调用 `restore()`。恢复只覆盖顶层，嵌套对象自行清理。临时全局用 [globals.mjs](../tests/helpers/globals.mjs) 的 `withGlobals` 或 `installGlobals(values)`，`undefined` 表示删除，按原描述符恢复。多层覆盖同一变量时，各层同步清理都用 `restoreAfter(t, restore)` 逆序执行。单独的 `t.after` 按登记顺序执行。
-- `installHostEvents(t, names)` 默认按 Luker 的注册计数和移位顺序派发。连续 `makeLast` 后新增的监听器可能排在被移动的监听器之前。模拟 SillyTavern 时传第三个参数 `{ luker: false }`，按移位后的数组顺序派发。Luker 自定义插件优先级需实测。
-- 宿主事件用 `await events.emit(...)`，派发开始时固定顺序，逐个等待监听器。普通 `on` 允许重复注册，`makeFirst` 和 `makeLast` 移动首个匹配项，找不到才新增。监听器出错后继续派发，最后向测试抛出汇总错误。
-- 用 [async.mjs](../tests/helpers/async.mjs) 的 `deferred()` 控制响应，`t.after` 兜底释放。`waitForAbort(signal)` 保留取消原因。定时操作用 `t.mock.timers` 分步推进，读取当前时间时同时模拟 `Date`。等待具体任务或保存队列，避免轮询。`setImmediate` 只用于让出本轮执行，不保证异步任务已完成。恢复 DOM 前先执行显示回调。
+- **宿主**　[host.mjs](../tests/helpers/host.mjs) 的 `installFakeHost({ t, chat, settings })` 注入宿主，角色绑定放在 `context`。保存优先用 `context.saveChat`，缺失才用顶层入口。局部覆盖用 `installAppContext(t, overrides)`，也可 `beforeEach(installAppContext)`。
+- **恢复**　同一 `t` 的宿主与事件源逆序恢复，仅恢复顶层。未传 `t` 时在 `finally` 调用 `restore()`。临时全局用 [globals.mjs](../tests/helpers/globals.mjs) 的 `withGlobals` 或 `installGlobals(values)`，`undefined` 表示删除，按原描述符恢复。嵌套覆盖统一用 `restoreAfter(t, restore)` 逆序清理，独立 `t.after` 按登记顺序执行。
+- **顺序**　`installHostEvents(t, names)` 默认模拟 Luker，按注册计数和移位顺序派发。连续 `makeLast` 后新增的监听器可能先执行。第三个参数传 `{ luker: false }` 模拟 SillyTavern，按移动后的数组顺序执行。Luker 自定义插件优先级未实测。
+- **派发**　`on` 允许重复注册，`makeFirst`、`makeLast` 移动首个匹配项，缺失才新增。`await events.emit(...)` 按派发开始时的顺序逐个等待，出错仍继续，最后抛出汇总错误。
+- **等待**　用 [async.mjs](../tests/helpers/async.mjs) 的 `deferred()` 控制响应，`t.after` 兜底释放。`waitForAbort(signal)` 保留取消原因。定时操作用 `t.mock.timers` 推进，涉及当前时间时同时模拟 `Date`。等待具体任务或保存队列，别用轮询或单次 `setImmediate` 代替。恢复 DOM 前先执行显示回调。
+
+### 共享测试工具
 
 | 场景 | 复用入口 |
 |---|---|
-| 宿主事件与改写 | `restoreAfter(t, installDocumentStub())` 安装最小 DOM。随后用 `installDisplayFrames(t)` 取得执行显示及后续布局回调的函数，拆除时自动执行剩余回调。`installHostEvents` 配合 `bindHostLifecycleEvents`，切聊用 `installChatChangeEvents`。`makeRewriteSettings` 默认不重试 |
+| 宿主事件与改写 | `restoreAfter(t, installDocumentStub())` 安装最小 DOM。`installDisplayFrames(t)` 控制显示与布局回调，拆除时执行剩余回调。事件配合 `bindHostLifecycleEvents`，切聊用 `installChatChangeEvents`。`makeRewriteSettings` 默认不重试 |
 | 传输 | `rewriteHosts` 与 `installRewriteHost` 模拟四种环境，列表另按[硬边界](architecture.md#硬边界)第 6 条选路。`trackTavernHelperReads` 统计读取，`installTavernHelper` 的停止方法为空，验证取消须单独计数 |
 | 终稿 | [finalization.mjs](../tests/helpers/finalization.mjs) 的 `installFinalizationHost` 供宿主事件驱动的测试使用，`setupFinalization` 另建并绑定会话。两者在恢复宿主前重置改写、释放会话与流式回执并等待保存队列。`startScheduledRewrite` 触发零延迟任务 |
-| 手动改写 | [manual-rewrite.mjs](../tests/helpers/manual-rewrite.mjs) 的 `setupManualRewrite(t, kind, text, previousAi)` 构造主消息、字符串或对象 Swipe，`assertUntouched()` 核对相邻楼层和其他分支。`installManualProxy(t, respond)` 返回捕获的提示词列表，在任务结束后断言，避免请求层把断言异常当成传输失败 |
+| 手动改写 | [manual-rewrite.mjs](../tests/helpers/manual-rewrite.mjs) 的 `setupManualRewrite` 构造主消息、字符串或对象 Swipe。`assertUntouched()` 核对相邻楼层和其他分支。用 `installManualProxy` 捕获提示词，结束后再断言，避免被当成传输失败 |
 | AI 设置 | [ai-settings.mjs](../tests/helpers/ai-settings.mjs) 绑定模型、Luker 表单或已存预设。[request-options.mjs](../tests/helpers/request-options.mjs) 构造连接与请求 |
 | 改写明细 | [diff-viewer.mjs](../tests/helpers/diff-viewer.mjs) 的 `deferFirst` 延迟首次比较。`waitForComparison(n)` 核对总数，等最后一个 Worker 完成并确认释放。搜索另模拟文本树和 Range |
 | 聊天 DOM | [chat-dom.mjs](../tests/helpers/chat-dom.mjs) 的 `installChatDom` 构造消息和 Swipe 节点，`observeChatDom` 安装真实观察逻辑，供发送框与改写明细入口共用 |
 | 深度清理 | [deep-clean.mjs](../tests/helpers/deep-clean.mjs) 提供聊天、世界书和候选。`installDeepCleanLiveChat` 默认 Luker，`fakeFetch` 按角色、聊天和目录标记区分请求 |
 | 规划与页面 | [deep-clean-planning.mjs](../tests/helpers/deep-clean-planning.mjs) 按原文或内置规则目标数构造批次。[deep-clean-view.mjs](../tests/helpers/deep-clean-view.mjs) 复用节点与清理 |
 | 深度清理请求 | [deep-clean-execution.mjs](../tests/helpers/deep-clean-execution.mjs) 的 `recoveryRun` 生成带重试预算的请求计划，`installProxyReplies` 按顺序提供代理响应并收集请求体 |
-| Shujuku | [shujuku.mjs](../tests/helpers/shujuku.mjs) 构造合成存档，用例指定日志与版本变化。实时改写用 [shujuku-realtime.mjs](../tests/helpers/shujuku-realtime.mjs) 的 `setupRealtimeRewrite(t, options)`，用 `notify()` 触发表更新回调。导出返回同一可变表，写入效果与日志推进由用例的 `updateRow` 模拟 |
+| Shujuku | [shujuku.mjs](../tests/helpers/shujuku.mjs) 构造存档和日志。[shujuku-realtime.mjs](../tests/helpers/shujuku-realtime.mjs) 的 `setupRealtimeRewrite` 返回 `notify()` 触发回调。导出复用可变表，用例通过 `updateRow` 模拟写入和日志推进 |
 | 规则与弹窗 | [ui-flows.mjs](../tests/helpers/ui-flows.mjs) 的 `installUiFlowFixture` 按需创建并复用节点，查询未注册且未创建的节点返回 `null`，传 `t` 自动清理。[markup.mjs](../tests/helpers/markup.mjs) 核对唯一 ID、标签和属性，仅在顺序有要求时比较位置 |
 | 规则集 | [preset-ui.mjs](../tests/helpers/preset-ui.mjs) 的 `installPresetUi` 提供规则和保存状态节点，调用返回的 `bindActions(name)` 绑定监听器并取得按选择器与事件类型触发操作的函数。带角色与补全预设时直接用 `installBindingActions` |
 | 脚本与诊断 | [legacy-composer.mjs](../tests/helpers/legacy-composer.mjs) 模拟旧脚本库与提示。[diagnostics.mjs](../tests/helpers/diagnostics.mjs) 模拟记录增删与详情收放 |
