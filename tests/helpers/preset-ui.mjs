@@ -10,8 +10,8 @@ import * as presetView from '../../src/presets/view.js';
 
 function makeProjectionDom() {
     const nodes = new Map([
-        ['#blai-preset-save', { attrs: {}, classes: new Set(), props: {}, text: '' }],
-        ['#blai-preset-save-state', { attrs: { role: 'status' }, classes: new Set(), props: {}, text: '' }],
+        ['#blai-preset-save', { attrs: {}, props: {}, text: '' }],
+        ['#blai-preset-save-state', { attrs: { role: 'status' }, props: {}, text: '' }],
     ]);
     const project = selector => {
         const node = nodes.get(selector);
@@ -19,9 +19,6 @@ function makeProjectionDom() {
         return {
             length: 1,
             children() { return []; },
-            filter() { return []; },
-            find(child) { return $(selector + ' ' + child); },
-            hasClass(name) { return node.classes.has(name); },
             html(value) { node.html = value; return this; },
             is() { return false; },
             val(value) {
@@ -42,11 +39,6 @@ function makeProjectionDom() {
             text(value) {
                 if (arguments.length === 0) return node.text;
                 node.text = String(value);
-                return this;
-            },
-            toggleClass(name, force) {
-                if (force) node.classes.add(name);
-                else node.classes.delete(name);
                 return this;
             },
         };
@@ -84,25 +76,20 @@ function bindActions(t, project, name) {
     };
     const generic = {
         length: 0,
-        addClass() { return this; },
         append() { return this; },
         appendTo() { return this; },
-        closest() { return this; },
         empty() { return this; },
         is() { return false; },
         prop() { return this; },
-        toggleClass() { return this; },
         val() { return this; },
         attr(name, value) {
             if (arguments.length === 1) return '';
             return this;
         },
-        detach() { return this; },
         find() { return this; },
         off() { return this; },
         on() { return this; },
         remove() { return this; },
-        removeClass() { return this; },
         text(value) {
             if (arguments.length === 0) return '';
             return this;
@@ -151,7 +138,7 @@ export function installBindingActions(t, active, saveSettingsDebounced) {
     restoreAfter(t, installGlobals({ HTMLSelectElement: class {} }));
     const completion = Object.assign(new HTMLSelectElement(), { selectedIndex: 0, options: [{ textContent: 'Completion' }] });
     document.querySelector = selector => selector === '#settings_preset_openai' ? completion : null;
-    const register = (selector, attrs = {}) => nodes.set(selector, { attrs, classes: new Set(), props: {} });
+    const register = selector => nodes.set(selector, { attrs: {}, props: {} });
     for (const selector of [presetSelect, mutationButtons, '#blai-home-rule-grid', '#blai-ai-prompt',
         '#blai-builtin-update', '#blai-builtin-summary', '#blai-builtin-actions',
         '#blai-risk-confirm-text', '#blai-default-toggle', '#blai-bind-current-character', '#blai-bind-current-chat-preset']) register(selector);

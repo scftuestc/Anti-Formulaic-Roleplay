@@ -7,11 +7,11 @@ import { closeEditModal, closeSingleRuleModal, openEditModal, openRuleEditTarget
 import { renderRuleGrid } from '../src/rules/view.js';
 import { testRuleSample } from '../src/rules/inspection.js';
 import { installGlobals } from './helpers/globals.mjs';
-import { FakeElement, getElement, installFixture } from './helpers/ui-flows.mjs';
+import { FakeElement, getElement, installUiFlowFixture } from './helpers/ui-flows.mjs';
 
 function checkDismissals(cancel, check) {
     for (const dismiss of [cancel, fixture => fixture.escape()]) {
-        const fixture = installFixture();
+        const fixture = installUiFlowFixture();
         try { check(() => dismiss(fixture)); }
         finally { fixture.restore(); }
     }
@@ -66,7 +66,7 @@ test('cancel and Escape both preserve the Difference source', () => {
 });
 
 test('rule cards bind the live toolbar without retired single-group actions', t => {
-    const fixture = installFixture(t);
+    const fixture = installUiFlowFixture(t);
     bindRuleEvents();
     for (const selector of ['.blai-rule-move-up', '.blai-rule-move-down', '.blai-rule-del', '.blai-rule-transfer']) {
         assert.equal(fixture.hasClick(selector), false, selector);
@@ -77,7 +77,7 @@ test('rule cards bind the live toolbar without retired single-group actions', t 
 });
 
 test('rule cards identify random program choices and distinguish AI fallback candidates', t => {
-    const fixture = installFixture(t);
+    const fixture = installUiFlowFixture(t);
     const { rules } = fixture.settings;
     rules[0].subRules[0].replacements = ['<first>', 'second'];
     rules.push({ name: 'AI', subRules: [{ rewriteMode: 'ai', targets: ['old'], replacements: ['fallback', ''] }] });
@@ -91,7 +91,7 @@ test('rule cards identify random program choices and distinguish AI fallback can
 });
 
 test('group counts load escaped previews on demand and never toggle the group or save', t => {
-    const fixture = installFixture(t);
+    const fixture = installUiFlowFixture(t);
     const { rules } = fixture.settings;
     const [rule] = rules;
     rule.subRules.push({ mode: 'regex', targets: ['<later>'], replacements: ['<value>'], enabled: false },
@@ -120,7 +120,7 @@ test('group counts load escaped previews on demand and never toggle the group or
 });
 
 test('switching processing modes explains local candidates without changing the draft', t => {
-    const fixture = installFixture(t);
+    const fixture = installUiFlowFixture(t);
     bindRuleEvents();
     openEditModal(0);
     openSingleRuleModal(0);
@@ -150,7 +150,7 @@ test('switching processing modes explains local candidates without changing the 
 });
 
 function regexCandidates(t) {
-    const fixture = installFixture();
+    const fixture = installUiFlowFixture();
     const jquery = globalThis.$;
     const main = '.blai-regex-replacement-chip-main';
     const remove = '.blai-regex-replacement-chip-remove';
@@ -233,7 +233,7 @@ test('pending new and edited regex candidates survive changing syntax and select
 });
 
 test('group and search previews distinguish local AI fallback from direct replacement', t => {
-    const fixture = installFixture(t);
+    const fixture = installUiFlowFixture(t);
     const [rule] = fixture.settings.rules;
     rule.subRules.push(
         { mode: 'simple', rewriteMode: 'ai', targets: ['old'], replacements: ['<value>'] },
@@ -258,7 +258,7 @@ test('group and search previews distinguish local AI fallback from direct replac
 });
 
 test('a mapping preview edits the selected subrule through the existing group draft', async t => {
-    const fixture = installFixture(t);
+    const fixture = installUiFlowFixture(t);
     const [rule] = fixture.settings.rules;
     rule.subRules.push({ targets: ['second'], replacements: ['example'], mode: 'simple' });
     bindRuleEvents();
@@ -279,7 +279,7 @@ test('a mapping preview edits the selected subrule through the existing group dr
 });
 
 test('toggling a named subrule keeps its focused checkbox in place and only edits the draft', async t => {
-    const fixture = installFixture(t);
+    const fixture = installUiFlowFixture(t);
     bindRuleEvents();
     openEditModal(0);
     const list = $('#blai-edit-subrules-container');
@@ -310,7 +310,7 @@ test('toggling a named subrule keeps its focused checkbox in place and only edit
 });
 
 test('the subrule list uses the card stylesheet and only saves reordered mappings with the group', t => {
-    const fixture = installFixture(t);
+    const fixture = installUiFlowFixture(t);
     bindRuleEvents();
     const [rule] = fixture.settings.rules;
     rule.subRules.push({ targets: ['second'], replacements: ['next'], mode: 'simple' });
@@ -328,7 +328,7 @@ test('the subrule list uses the card stylesheet and only saves reordered mapping
 });
 
 test('an enabled rule warning renders a named keyboard focus target', t => {
-    const fixture = installFixture(t);
+    const fixture = installUiFlowFixture(t);
     const [rule] = fixture.settings.rules;
     rule.activationWarning = 'warning';
     rule.activationWarningEnabled = true;
@@ -345,7 +345,7 @@ test('an enabled rule warning renders a named keyboard focus target', t => {
 });
 
 test('collapsed cards choose the first enabled remark, keep source index and count both processing modes', t => {
-    const { settings } = installFixture(t);
+    const { settings } = installUiFlowFixture(t);
     settings.rules = [{ name: '测试（AI）', subRules: [
         { enabled: false, remark: 'disabled-first', targets: ['old'] },
         { remark: '<active>', targets: ['complex'], rewriteMode: 'ai', replacements: [] },
@@ -363,98 +363,98 @@ test('collapsed cards choose the first enabled remark, keep source index and cou
 });
 
 test('local rule tester uses unsaved text, escapes input and never saves or draws random choices', t => {
-    const f = installFixture(t);
+    const fixture = installUiFlowFixture(t);
     bindRuleEvents();
     openEditModal(0);
     openSingleRuleModal(0);
     const random = t.mock.method(Math, 'random', () => 0.5);
-    const before = structuredClone(f.settings);
+    const before = structuredClone(fixture.settings);
     $('#blai-modal-sub-mode').val('text');
     $('#blai-modal-sub-target').val('foo');
     $('#blai-modal-sub-rep').val('a b,c');
     $('#blai-match-sample').val('<img>foo foo');
-    f.click('#blai-test-rule');
+    fixture.click('#blai-test-rule');
     assert.match($('#blai-match-count').text(), /2 次/u);
     assert.match($('#blai-match-highlight').html(), /&lt;img&gt;<mark>foo<\/mark>/u);
     assert.equal($('#blai-match-preview').text(), '<img>a b a b');
     $('#blai-modal-sub-rewrite-mode').val('ai');
     $('#blai-modal-sub-rep').val('');
-    f.click('#blai-test-rule');
+    fixture.click('#blai-test-rule');
     assert.match($('#blai-match-count').text(), /回退.*删除/u);
     assert.equal(random.mock.callCount(), 0);
-    assert.deepEqual(f.settings, before);
-    assert.deepEqual(f.saves, []);
+    assert.deepEqual(fixture.settings, before);
+    assert.deepEqual(fixture.saves, []);
 });
 
 test('nested drafts keep protecting Escape after cancellation and clear the private sample on exit', async t => {
-    const f = installFixture(t);
+    const fixture = installUiFlowFixture(t);
     bindRuleEvents();
     openEditModal(0);
     openSingleRuleModal(0);
     $('#blai-modal-sub-target').val('edited');
     $('#blai-match-sample').val('private');
-    f.escape();
+    fixture.escape();
     getElement('blai-risk-confirm-cancel').click();
     await Promise.resolve();
     assert.equal($('#blai-modal-sub-target').val(), 'edited');
-    f.escape();
+    fixture.escape();
     assert.equal(isModalOpen('#blai-risk-confirm-modal'), true);
     getElement('blai-risk-confirm-ok').click();
     await Promise.resolve();
     assert.equal(isModalOpen('#blai-subrule-edit-modal'), false);
     assert.equal(isModalOpen('#blai-rule-edit-modal'), true);
     assert.equal($('#blai-match-sample').val(), '');
-    assert.deepEqual(f.saves, []);
+    assert.deepEqual(fixture.saves, []);
 });
 
 test('applying unchanged groups and nested rules preserves their original fields and enabled state', t => {
-    const f = installFixture(t);
+    const fixture = installUiFlowFixture(t);
     bindRuleEvents();
-    const [group] = f.settings.rules;
+    const [group] = fixture.settings.rules;
     Object.assign(group, { enabled: true, activationWarning: 'risk', activationWarningEnabled: true });
     const original = structuredClone(group);
     for (const nested of [false, true]) {
         openEditModal(0);
         if (nested) {
             openSingleRuleModal(0);
-            f.click('#blai-modal-sub-save');
+            fixture.click('#blai-modal-sub-save');
         }
-        f.click('#blai-edit-save');
+        fixture.click('#blai-edit-save');
         assert.equal(isModalOpen('#blai-rule-edit-modal'), false);
-        assert.equal(f.settings.rules[0], group);
+        assert.equal(fixture.settings.rules[0], group);
         assert.deepEqual(group, original);
-        assert.deepEqual(f.saves, []);
+        assert.deepEqual(fixture.saves, []);
     }
 });
 
 test('real group edits save once without editor flags and still disable high-risk rules', t => {
-    const f = installFixture(t);
+    const fixture = installUiFlowFixture(t);
     bindRuleEvents();
-    const [group] = f.settings.rules;
+    const [group] = fixture.settings.rules;
     Object.assign(group, { enabled: true, activationWarning: 'risk', activationWarningEnabled: true });
     group.subRules[0].isEditing = false;
     openEditModal(0);
     $('#blai-edit-name').val('renamed');
-    f.click('#blai-edit-save');
-    assert.equal(f.saves.length, 1);
-    const [saved] = f.saves[0].rules;
+    fixture.click('#blai-edit-save');
+    assert.equal(fixture.saves.length, 1);
+    const [saved] = fixture.saves[0].rules;
     assert.equal(saved.name, 'renamed');
     assert.equal(saved.enabled, false);
     assert.equal(Object.hasOwn(saved.subRules[0], 'isEditing'), false);
 });
 
 test('an open group cannot overwrite another active preset or changed rule', t => {
-    const f = installFixture(t);
+    const fixture = installUiFlowFixture(t);
     bindRuleEvents();
-    for (const change of [() => { f.settings.activePreset = 'next'; }, () => { f.settings.rules[0].name = 'changed'; }]) {
+    for (const change of [() => { fixture.settings.activePreset = 'next'; }, () => { fixture.settings.rules[0].name = 'changed'; }]) {
         openEditModal(0);
         $('#blai-edit-name').val('old-draft');
         change();
-        f.click('#blai-edit-save');
-        assert.notEqual(f.settings.rules[0].name, 'old-draft');
+        fixture.click('#blai-edit-save');
+        assert.notEqual(fixture.settings.rules[0].name, 'old-draft');
         assert.equal(isModalOpen('#blai-rule-edit-modal'), true);
     }
-    assert.deepEqual(f.saves, []);
+    assert.deepEqual(fixture.saves, []);
 });
 
 test('local samples resolve captures, skip protected placeholders and limit output', () => {

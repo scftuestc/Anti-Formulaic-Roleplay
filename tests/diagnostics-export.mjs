@@ -7,7 +7,7 @@ import { extensionName } from '../src/settings/defaults.js';
 import { beginAiCommunication, clearAiCommunicationRecords, getAiCommunicationRecords, recordAiCommunicationFailure, recordAiCommunicationSuccess } from '../src/aiRewrite/communicationMonitor.js';
 import { deepCleanDiagnosticsStorageKey, recordDeepCleanFailure, recordDeepCleanSuccess } from '../src/deepClean/diagnostics.js';
 import { diagnosticList } from './helpers/diagnostics.mjs';
-import { installGlobals } from './helpers/globals.mjs';
+import { installGlobals, restoreAfter } from './helpers/globals.mjs';
 import { installFakeHost, installTavernHelper } from './helpers/host.mjs';
 import { deferred } from './helpers/async.mjs';
 import { requestAiRewrite } from '../src/aiRewrite/generation.js';
@@ -15,8 +15,8 @@ import { requestAiRewrite } from '../src/aiRewrite/generation.js';
 const originalLuker = Object.getOwnPropertyDescriptor(globalThis, 'Luker');
 after(() => assert.deepEqual(Object.getOwnPropertyDescriptor(globalThis, 'Luker'), originalLuker));
 
-function setup(t, host = 'Luker') {
-    const { restore: restoreHost } = installFakeHost();
+function installDiagnosticsExport(t, host = 'Luker') {
+    installFakeHost({ t });
     const files = [], copies = [], messages = [];
     const handlers = new Map();
     const confirmations = [];
@@ -30,7 +30,7 @@ function setup(t, host = 'Luker') {
         remove() {}, attr() {}, append() {}, find() { return this; },
         text(value) { messages.push(value); return this; },
     };
-    const restore = installGlobals({
+    restoreAfter(t, installGlobals({
         document: { querySelector: () => null }, window: { setTimeout() {} }, $: selector => {
             if (selector === '#blai-risk-confirm-text') return { text(value) { confirmations.push(value); } };
             if (selector === '#blai-risk-confirm-ok' || selector === '#blai-risk-confirm-cancel') {
@@ -44,19 +44,17 @@ function setup(t, host = 'Luker') {
             getItem: key => store.get(key), setItem: (key, value) => store.set(key, value),
             removeItem: key => store.delete(key),
         },
-    });
+    }));
     initAppContext({
         copyText: value => copies.push(JSON.parse(value)),
         download: (text, name, type) => files.push({ data: JSON.parse(text), name, type }),
         getExtensionVersion: () => '3.10.3',
     });
-    t.after(() => {
+    restoreAfter(t, () => {
         clearAiRewriteDebugLog();
         clearAiCommunicationRecords();
         clearAiCommunicationRecords('deep-clean');
-        restoreHost();
     });
-    t.after(restore);
     clearAiRewriteDebugLog();
     bindDiagnosticsEvents();
     const click = (id, accept = true) => {
@@ -70,7 +68,7 @@ function setup(t, host = 'Luker') {
 }
 
 test('runtime export and clipboard keep the same ordered safe events, excluding AI context and identities', async t => {
-    const { files, copies, click } = setup(t);
+    const { files, copies, click } = installDiagnosticsExport(t);
     recordAiCommunicationSuccess({ startedAt: 1, endedAt: 2, requestJson: 'privatePrompt', response: 'privateResponse' });
     recordAiRewriteDebug('fetch-start', {
         generationId: 'generation-3', chatId: 'privateChat', index: 0, promptLength: 25, model: 'privateModel',
@@ -111,7 +109,7 @@ test('runtime export and clipboard keep the same ordered safe events, excluding 
 });
 
 test('cancelling a clear keeps both the current log and the named context source', async t => {
-    const { click, confirmations } = setup(t);
+    const { click, confirmations } = installDiagnosticsExport(t);
     recordAiRewriteDebug('fetch-start');
     recordAiCommunicationSuccess({ startedAt: 1, endedAt: 2, requestJson: '{}', response: 'sample' });
     await click('clear-log', false);
@@ -123,7 +121,7 @@ test('cancelling a clear keeps both the current log and the named context source
 });
 
 test('confirming clears only runtime logs, including the visible output and pending writes', async t => {
-    const { files, copies, messages, store, click } = setup(t);
+    const { files, copies, messages, store, click } = installDiagnosticsExport(t);
     const output = diagnosticList();
     const attributes = new Map();
     document.getElementById = id => id === 'blai-ai-debug-log' ? output : null;
@@ -158,7 +156,7 @@ test('confirming clears only runtime logs, including the visible output and pend
 });
 
 test('clearing logs warns when local deletion is denied and keeps old events out of exports', async t => {
-    const { files, messages, click } = setup(t);
+    const { files, messages, click } = installDiagnosticsExport(t);
     recordAiRewriteDebug('run-start');
     await Promise.resolve();
     t.mock.method(localStorage, 'removeItem', () => { throw new Error('private'); });
@@ -170,7 +168,7 @@ test('clearing logs warns when local deletion is denied and keeps old events out
 });
 
 test('an in-flight request can be cleared before the first reply, without enabling export', async t => {
-    const { click } = setup(t);
+    const { click } = installDiagnosticsExport(t);
     const clear = {}, download = {};
     const nodes = {
         'blai-diagnostics-workspace': { getAttribute: () => 'false' },
@@ -191,7 +189,7 @@ test('an in-flight request can be cleared before the first reply, without enabli
 });
 
 test('clearing AI context updates only its panel without touching either diagnostic log', async t => {
-    const { store, messages, click } = setup(t);
+    const { store, messages, click } = installDiagnosticsExport(t);
     const output = diagnosticList();
     const workspace = { getAttribute: () => 'false' };
     document.getElementById = id => id === 'blai-ai-monitor-output' ? output : id === 'blai-diagnostics-workspace' ? workspace : null;
@@ -224,7 +222,7 @@ test('clearing AI context updates only its panel without touching either diagnos
 
 for (const status of [200, 429]) {
     test(`clearing AI context ignores late HTTP ${status} without cancelling the rewrite or hiding new requests`, async t => {
-        const { click } = setup(t);
+        const { click } = installDiagnosticsExport(t);
         const pending = deferred();
         const reply = text => Response.json({ choices: [{ message: { content: text } }] });
         const fetch = t.mock.method(globalThis, 'fetch', async () => reply('new'));
@@ -242,7 +240,7 @@ for (const status of [200, 429]) {
 
 for (const host of ['Luker', 'SillyTavern Web']) {
     test(host + ' AI context export keeps prompt and reply separate from settings, logs and storage', async t => {
-        const { files, copies, store, click } = setup(t, host);
+        const { files, copies, store, click } = installDiagnosticsExport(t, host);
         const prompt = 'fixture prompt\n第二行';
         const response = '{"id":"fixture reply"}';
         if (host === 'Luker') {
@@ -287,7 +285,7 @@ for (const host of ['Luker', 'SillyTavern Web']) {
 }
 
 test('AI context export keeps the newest ten records, then reports empty after clearing', async t => {
-    const { files, messages, click } = setup(t);
+    const { files, messages, click } = installDiagnosticsExport(t);
     for (let i = 0; i < 11; i++) {
         recordAiCommunicationSuccess({ startedAt: i, endedAt: i, requestJson: '{}', response: String(i) });
     }
@@ -300,7 +298,7 @@ test('AI context export keeps the newest ten records, then reports empty after c
 });
 
 test('Deep Clean context has its own log, view, download and clear revision', async t => {
-    const { files, store, click, change, messages } = setup(t);
+    const { files, store, click, change, messages } = installDiagnosticsExport(t);
     const output = diagnosticList();
     const source = { checked: false };
     const deepCount = {};
@@ -373,7 +371,7 @@ test('Deep Clean context has its own log, view, download and clear revision', as
 });
 
 test('provider error text and unexpected helper payloads never become exported replies', async t => {
-    const { files, click } = setup(t, 'SillyTavern Web');
+    const { files, click } = installDiagnosticsExport(t, 'SillyTavern Web');
     let result = '  [API 错误] https://private.invalid/?key=private';
     t.after(installTavernHelper(async () => result));
     assert.equal(await requestAiRewrite('first', {}), result);
@@ -385,7 +383,7 @@ test('provider error text and unexpected helper payloads never become exported r
 });
 
 test('unexpected legacy labels do not prevent opening diagnostics or expose unknown fields', async t => {
-    const { files, store, click } = setup(t);
+    const { files, store, click } = installDiagnosticsExport(t);
     store.set(`${extensionName}_ai_rewrite_debug_events`, JSON.stringify([
         { time: 'private', stage: 'constructor', details: { source: 'constructor' } },
         { time: 'private', stage: 'fetch-start', details: { result: 'toString', source: 'private' } },
@@ -397,7 +395,7 @@ test('unexpected legacy labels do not prevent opening diagnostics or expose unkn
 });
 
 test('Deep Clean export rereads only the two latest failures and removes local model names', async t => {
-    const { files, click, store } = setup(t);
+    const { files, click, store } = installDiagnosticsExport(t);
     const record = {
         schemaVersion: 1, outcome: 'failure', failureCode: 'completed_with_failures', terminalStage: 'complete',
         mode: { processingMode: 'program-ai', aiBatchMode: 'balanced', model: 'privateModel' },
@@ -436,7 +434,7 @@ test('Deep Clean export rereads only the two latest failures and removes local m
 });
 
 test('empty, unavailable and failed exports notify locally without sending or copying anything', async t => {
-    const { files, copies, messages, click } = setup(t);
+    const { files, copies, messages, click } = installDiagnosticsExport(t);
     await click('export-log');
     await click('export-failures');
     assert.equal(messages.length, 2);
@@ -454,7 +452,7 @@ test('empty, unavailable and failed exports notify locally without sending or co
 });
 
 test('private downloads need consent for the exact source and requests, including a full rolling log', async t => {
-    const { files, confirmations, click, messages } = setup(t);
+    const { files, confirmations, click, messages } = installDiagnosticsExport(t);
     const source = { checked: true };
     document.getElementById = id => id === 'blai-ai-monitor-deep' ? source : null;
     const append = n => recordAiCommunicationSuccess({ source: 'deep-clean', startedAt: n, endedAt: n,
@@ -482,7 +480,7 @@ test('private downloads need consent for the exact source and requests, includin
 });
 
 test('request overview distinguishes cancellation, timeout, validation, retries and pending calls', t => {
-    setup(t);
+    installDiagnosticsExport(t);
     const output = diagnosticList(), pending = {}, source = { checked: false };
     const nodes = { 'blai-ai-monitor-output': output, 'blai-ai-monitor-pending': pending,
         'blai-ai-monitor-deep': source, 'blai-diagnostics-workspace': { getAttribute: () => 'false' } };
@@ -521,7 +519,7 @@ test('request overview distinguishes cancellation, timeout, validation, retries 
 });
 
 test('ordinary request timeouts and stops have distinct labels and never expose transport errors', async t => {
-    setup(t, 'SillyTavern Web');
+    installDiagnosticsExport(t, 'SillyTavern Web');
     const output = diagnosticList();
     const nodes = { 'blai-ai-monitor-output': output, 'blai-diagnostics-workspace': { getAttribute: () => 'false' } };
     document.getElementById = id => nodes[id];
@@ -542,7 +540,7 @@ test('ordinary request timeouts and stops have distinct labels and never expose 
 });
 
 test('filter event updates the list while clipboard and download still use the complete safe log', async t => {
-    const { files, copies, change, click } = setup(t);
+    const { files, copies, change, click } = installDiagnosticsExport(t);
     const panel = diagnosticList();
     document.getElementById = id => id === 'blai-ai-debug-log' ? panel : null;
     recordAiRewriteDebug('incremental-save', { outcome: 'unconfirmed' });

@@ -56,7 +56,6 @@ export function installViewFixture(t) {
             closest(selector) { return wrap(list[0]?.closestNode?.[selector] || []); },
             next(selector) { return wrap(list[0]?.next?.[selector] || []); },
             trigger(event) { if (event === 'focus') list[0]?.focus(); return api; },
-            map(callback) { const values = list.map((node, index) => callback(index, node)); return { get: () => values }; },
         };
         return api;
     }

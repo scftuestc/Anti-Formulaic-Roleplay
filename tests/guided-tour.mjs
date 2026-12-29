@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { installGlobals, restoreAfter } from './helpers/globals.mjs';
-import { readFileSync } from 'node:fs';
+import { page as pageMarkup, tagById } from './helpers/markup.mjs';
 import { calculateTourPopoverPlacement, bindTourEvents, closeGuidedTour, offerMainTourFirstUse, offerDeepCleanTourFirstUse } from '../src/ui/tour.js';
 import { isModalOpen, openModal, resetModalState } from '../src/ui/modal.js';
 import { installAppContext } from './helpers/host.mjs';
@@ -85,7 +85,7 @@ let documentListeners = [];
 let delegatedHandlers;
 let documentStub;
 
-function installFixture({ firstUse = false, back } = {}) {
+function installTourFixture(t, { firstUse = false, back } = {}) {
     elements.clear();
     documentListeners = [];
     delegatedHandlers = new Map();
@@ -150,8 +150,10 @@ function installFixture({ firstUse = false, back } = {}) {
         };
     };
     const settings = { guidedTourSeen: { main: false, deepClean: !firstUse } };
-    const restoreGlobals = installGlobals({ document: documentStub, window: windowStub, Element: FakeElement, $ });
-    const restoreContext = installAppContext(null, { extension_settings: { [extensionName]: settings }, saveSettingsDebounced() {} });
+    restoreAfter(t, installGlobals({ document: documentStub, window: windowStub, Element: FakeElement, $ }));
+    installAppContext(t, { extension_settings: { [extensionName]: settings }, saveSettingsDebounced() {} });
+    restoreAfter(t, () => resetModalState());
+    restoreAfter(t, () => closeGuidedTour({ restore: false }));
     resetModalState();
     openModal('#blai-deep-clean-workspace');
     bindTourEvents();
@@ -190,20 +192,11 @@ function installFixture({ firstUse = false, back } = {}) {
             const layer = elements.get('blai-tour-layer');
             layer.listeners.get('click')({ target: layer.card.nextButton });
         },
-        restore() {
-            closeGuidedTour({ restore: false });
-            resetModalState();
-            restoreContext();
-            restoreGlobals();
-        },
     };
 }
 
-const template = readFileSync(new URL('../templates/purifier.html', import.meta.url), 'utf8');
-
-function mainFixture(t, page = 'tools') {
-    const fixture = installFixture();
-    restoreAfter(t, fixture.restore);
+function installMainTour(t, page = 'tools') {
+    const fixture = installTourFixture(t);
     const launcher = new FakeElement('button', 'blai-tour-help');
     elements.set(launcher.id, launcher);
     const panel = new FakeElement();
@@ -214,8 +207,7 @@ function mainFixture(t, page = 'tools') {
         if (selector === '#blai-purifier-popup .page-panel.active') return panel;
         if (/^#blai-[\w-]+$/u.test(selector)) {
             const id = selector.slice(1);
-            const section = template.split('data-page="' + panel.getAttribute('data-page') + '"')[1]?.split('data-page="')[0];
-            assert.ok(section?.includes('id="' + id + '"'), selector);
+            tagById(id, pageMarkup(panel.getAttribute('data-page')));
             const target = new FakeElement('button', id);
             target.closest = key => key === '#blai-purifier-popup .page-panel' ? panel : null;
             target.scrollIntoView = () => targets.push(id);
@@ -249,9 +241,9 @@ function choose(action) {
 
 test('first tour teaches a complete workflow and returns to rules without changing deep-clean history', t => {
     const previous = Object.getOwnPropertyDescriptor(globalThis, '$');
-    const f = mainFixture(t);
+    const fixture = installMainTour(t);
     t.after(() => assert.deepEqual(Object.getOwnPropertyDescriptor(globalThis, '$'), previous));
-    f.settings.guidedTourSeen.deepClean = false;
+    fixture.settings.guidedTourSeen.deepClean = false;
     offerMainTourFirstUse();
     assert.match(card(), /无需.*AI/u);
     choose('start');
@@ -275,20 +267,20 @@ test('first tour teaches a complete workflow and returns to rules without changi
     assert.match(steps[10], /角色.*对话补全预设.*全局默认.*脱敏日志/su);
     assert.match(steps[11], /改写明细.*撤回改写.*AI 改写/su);
     assert.match(steps[12], /指南针/u);
-    assert.deepEqual(f.targets, ['blai-preset-select', 'blai-program-rule-count', 'blai-check-ai-rules',
+    assert.deepEqual(fixture.targets, ['blai-preset-select', 'blai-program-rule-count', 'blai-check-ai-rules',
         'blai-ai-test', 'blai-ai-api-preset', 'blai-scope-mode-protect', 'blai-ai-enabled',
         'blai-clean-body-only', 'blai-deep-clean-btn', 'blai-tools-binding-title', 'blai-diff-limit-input']);
     choose('finish');
-    assert.equal(f.page(), 'overview');
-    assert.deepEqual(f.settings.guidedTourSeen, { main: true, deepClean: false });
+    assert.equal(fixture.page(), 'overview');
+    assert.deepEqual(fixture.settings.guidedTourSeen, { main: true, deepClean: false });
     offerMainTourFirstUse();
     assert.ok(!elements.has('blai-tour-layer'));
 });
 
 test('manual menu limits each route, supports backtracking and restores page, focus and both seen flags', t => {
-    const f = mainFixture(t, 'ai');
+    const fixture = installMainTour(t, 'ai');
     for (const [page, count] of Object.entries({ overview: 3, ai: 2, clean: 4, tools: 2 })) {
-        f.menu();
+        fixture.menu();
         assert.match(card(), /完整导览.*规则配置.*AI 配置.*改写配置.*设置/su);
         choose(page);
         const first = card();
@@ -296,34 +288,33 @@ test('manual menu limits each route, supports backtracking and restores page, fo
         choose('previous');
         assert.equal(card(), first);
         for (let i = 1; i <= count; i++) {
-            assert.equal(f.page(), page);
+            assert.equal(fixture.page(), page);
             assert.ok(card().includes('步骤 ' + i + ' / ' + count));
             choose(i < count ? 'next' : 'finish');
         }
-        assert.equal(f.page(), 'ai');
-        assert.equal(document.activeElement, f.launcher);
+        assert.equal(fixture.page(), 'ai');
+        assert.equal(document.activeElement, fixture.launcher);
     }
-    f.menu();
+    fixture.menu();
     choose('all');
     choose('next');
-    f.escape();
-    assert.equal(f.page(), 'ai');
-    f.menu();
-    f.escape();
-    assert.deepEqual(f.settings.guidedTourSeen, { main: false, deepClean: true });
+    fixture.escape();
+    assert.equal(fixture.page(), 'ai');
+    fixture.menu();
+    fixture.escape();
+    assert.deepEqual(fixture.settings.guidedTourSeen, { main: false, deepClean: true });
     assert.ok(!elements.has('blai-tour-layer'));
 });
 
 test('deep tour previews all paths, reads only the selected controls and never starts a real scan', t => {
-    const f = installFixture();
-    t.after(f.restore);
+    const fixture = installTourFixture(t);
     const lookup = document.querySelector;
     const selected = { processingMode: 'program', programApplyPolicy: 'direct' };
     document.querySelector = key => {
         const option = key.match(/^\[data-deep-clean-option="(\w+)"\]:checked$/u)?.[1];
         return option ? { value: selected[option] } : lookup(key);
     };
-    f.startTour();
+    fixture.startTour();
     assert.match(card(), /仅程序.*直接应用.*审核后应用.*程序 \+ AI/su);
     choose('next');
     assert.match(card(), /角色卡.*聊天分支.*用户人设.*世界书/su);
@@ -369,18 +360,18 @@ test('deep tour previews all paths, reads only the selected controls and never s
 });
 
 test('the finish shortcut is explicit and manual replay never marks the first-use flags', t => {
-    const f = mainFixture(t);
-    f.menu();
+    const fixture = installMainTour(t);
+    fixture.menu();
     choose('all');
     for (let i = 1; i < 13; i++) choose('next');
     choose('go-ai');
-    assert.equal(f.page(), 'ai');
-    assert.deepEqual(f.settings.guidedTourSeen, { main: false, deepClean: true });
+    assert.equal(fixture.page(), 'ai');
+    assert.deepEqual(fixture.settings.guidedTourSeen, { main: false, deepClean: true });
     assert.ok(!elements.has('blai-tour-layer'));
 });
 
 test('daily switch hints reflect the two controls without changing either one', t => {
-    const f = mainFixture(t);
+    const fixture = installMainTour(t);
     const enabled = new FakeElement(), auto = new FakeElement();
     elements.set('blai-ai-enabled', enabled);
     elements.set('blai-ai-auto-trigger-enabled', auto);
@@ -388,7 +379,7 @@ test('daily switch hints reflect the two controls without changing either one', 
         [false, false, '日常 AI 规则已关闭'], [true, true, '自动和手动']]) {
         enabled.checked = on;
         auto.checked = trigger;
-        f.menu();
+        fixture.menu();
         choose('clean');
         choose('next');
         assert.ok(card().includes('当前开关 · ' + label));
@@ -398,28 +389,26 @@ test('daily switch hints reflect the two controls without changing either one', 
 });
 
 test('the daily switches share one spotlight even when stacked at larger text sizes', t => {
-    const f = mainFixture(t);
+    const fixture = installMainTour(t);
     const row = new FakeElement();
     row.getBoundingClientRect = () => ({ bottom: 440 });
     const auto = new FakeElement('input');
     auto.closest = selector => selector === '.blai-ai-setting-row' ? row : null;
     elements.set('blai-ai-auto-trigger-enabled', auto);
-    f.menu();
+    fixture.menu();
     choose('clean');
     choose('next');
     const spot = elements.get('blai-tour-layer').spotlight.style;
     assert.equal(parseFloat(spot.top) + parseFloat(spot.height), 448);
 });
 
-test('Escape dismisses only the Deep Clean tour and restores its launcher', () => {
-    const fixture = installFixture();
-    try {
-        fixture.startTour();
-        fixture.escape();
-        assert.equal(fixture.elements.has('blai-tour-layer'), false);
-        assert.equal(isModalOpen('#blai-deep-clean-workspace'), true);
-        assert.equal(document.activeElement, fixture.launcher);
-    } finally { fixture.restore(); }
+test('Escape dismisses only the Deep Clean tour and restores its launcher', t => {
+    const fixture = installTourFixture(t);
+    fixture.startTour();
+    fixture.escape();
+    assert.equal(fixture.elements.has('blai-tour-layer'), false);
+    assert.equal(isModalOpen('#blai-deep-clean-workspace'), true);
+    assert.equal(document.activeElement, fixture.launcher);
 });
 
 test('narrow screens keep enough horizontal room for a long card and clamp the spotlight to the viewport', t => {
@@ -427,12 +416,11 @@ test('narrow screens keep enough horizontal room for a long card and clamp the s
     const placement = calculateTourPopoverPlacement(target, { width: 296, height: 440 }, { width: 320, height: 360 });
     assert.equal(placement.side, 'bottom');
     assert.equal(placement.maxHeight, 121);
-    const f = installFixture();
-    t.after(f.restore);
+    const fixture = installTourFixture(t);
     window.innerWidth = 320;
     window.matchMedia = () => ({ matches: true });
-    f.tabs.getBoundingClientRect = () => ({ left: 4, right: 318, top: 44, bottom: 94, width: 314, height: 50 });
-    f.startTour();
+    fixture.tabs.getBoundingClientRect = () => ({ left: 4, right: 318, top: 44, bottom: 94, width: 314, height: 50 });
+    fixture.startTour();
     choose('next');
     const spot = elements.get('blai-tour-layer').spotlight.style;
     assert.equal(parseFloat(spot.left) + parseFloat(spot.width), 320);
@@ -440,8 +428,7 @@ test('narrow screens keep enough horizontal room for a long card and clamp the s
 });
 
 test('the phone tour scrolls to resources below the permanent settings and returns to the controls', t => {
-    const fixture = installFixture();
-    t.after(fixture.restore);
+    const fixture = installTourFixture(t);
     window.matchMedia = () => ({ matches: true });
     window.innerWidth = 390;
     const body = new FakeElement();
@@ -472,35 +459,32 @@ test('the phone tour scrolls to resources below the permanent settings and retur
 });
 
 test('leaving a welcome directly keeps the other tour available and older seen flags suppress both prompts', t => {
-    const f = mainFixture(t);
-    f.settings.guidedTourSeen.deepClean = false;
+    const fixture = installMainTour(t);
+    fixture.settings.guidedTourSeen.deepClean = false;
     offerMainTourFirstUse();
     choose('direct');
-    assert.deepEqual(f.settings.guidedTourSeen, { main: true, deepClean: false });
+    assert.deepEqual(fixture.settings.guidedTourSeen, { main: true, deepClean: false });
     offerDeepCleanTourFirstUse();
     choose('direct');
     offerMainTourFirstUse();
     offerDeepCleanTourFirstUse();
-    assert.deepEqual(f.settings.guidedTourSeen, { main: true, deepClean: true });
+    assert.deepEqual(fixture.settings.guidedTourSeen, { main: true, deepClean: true });
     assert.ok(!elements.has('blai-tour-layer'));
 });
 
-test('Escape dismisses the first-use welcome without closing its workspace', () => {
-    const fixture = installFixture({ firstUse: true });
-    try {
-        fixture.offerFirstUse();
-        assert.match(fixture.elements.get('blai-tour-layer').innerHTML, /深度清理导览/u);
-        fixture.escape();
-        assert.equal(fixture.elements.has('blai-tour-layer'), false);
-        assert.equal(isModalOpen('#blai-deep-clean-workspace'), true);
-    } finally { fixture.restore(); }
+test('Escape dismisses the first-use welcome without closing its workspace', t => {
+    const fixture = installTourFixture(t, { firstUse: true });
+    fixture.offerFirstUse();
+    assert.match(fixture.elements.get('blai-tour-layer').innerHTML, /深度清理导览/u);
+    fixture.escape();
+    assert.equal(fixture.elements.has('blai-tour-layer'), false);
+    assert.equal(isModalOpen('#blai-deep-clean-workspace'), true);
 });
 
 test('Luker back dismisses the welcome and records first use before closing the workspace', t => {
     t.after(installGlobals({ Luker: { getContext() {} } }));
     const back = t.mock.fn(() => 'unhandled');
-    const fixture = installFixture({ firstUse: true, back });
-    t.after(fixture.restore);
+    const fixture = installTourFixture(t, { firstUse: true, back });
     fixture.offerFirstUse();
     assert.equal(window.__lukerHandleBack(), 'consumed');
     assert.equal(fixture.elements.has('blai-tour-layer'), false);
@@ -512,16 +496,14 @@ test('Luker back dismisses the welcome and records first use before closing the 
     assert.equal(back.mock.callCount(), 0);
 });
 
-test('a tour target error retains Escape handling and launcher focus', () => {
-    const fixture = installFixture();
-    try {
-        fixture.removeMissingTarget();
-        fixture.startTour();
-        fixture.advanceTour();
-        assert.match(fixture.elements.get('blai-tour-layer').innerHTML, /导览无法继续/u);
-        fixture.escape();
-        assert.equal(fixture.elements.has('blai-tour-layer'), false);
-        assert.equal(isModalOpen('#blai-deep-clean-workspace'), true);
-        assert.equal(document.activeElement, fixture.launcher);
-    } finally { fixture.restore(); }
+test('a tour target error retains Escape handling and launcher focus', t => {
+    const fixture = installTourFixture(t);
+    fixture.removeMissingTarget();
+    fixture.startTour();
+    fixture.advanceTour();
+    assert.match(fixture.elements.get('blai-tour-layer').innerHTML, /导览无法继续/u);
+    fixture.escape();
+    assert.equal(fixture.elements.has('blai-tour-layer'), false);
+    assert.equal(isModalOpen('#blai-deep-clean-workspace'), true);
+    assert.equal(document.activeElement, fixture.launcher);
 });

@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { bindRuleEvents } from '../src/rules/events.js';
 import { isModalOpen } from '../src/ui/modal.js';
-import { getElement, installFixture } from './helpers/ui-flows.mjs';
+import { getElement, installUiFlowFixture } from './helpers/ui-flows.mjs';
 
 function installBatchFixture(t) {
-    const fixture = installFixture(t);
+    const fixture = installUiFlowFixture(t);
     const settings = fixture.settings;
     settings.rules = ['A', 'B', 'C'].map(name => ({ name, subRules: [] }));
     settings.presets = { Other: { rules: [], aiRewrite: { promptTemplate: 'Other instructions', temperature: 0.6 } } };

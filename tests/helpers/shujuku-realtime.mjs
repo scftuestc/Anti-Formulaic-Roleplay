@@ -75,7 +75,7 @@ export function setupRealtimeRewrite(t, { rows, message, updateRow, rule = progr
     const table = makeTable(rows);
     const chat = [message];
     const { host } = installFakeHost({ t, chat, settings });
-    const callbacks = [];
+    let onTableUpdate;
     const calls = [];
     const api = {
         exportTableAsJson: () => table,
@@ -84,7 +84,7 @@ export function setupRealtimeRewrite(t, { rows, message, updateRow, rule = progr
             return updateRow ? updateRow(payload, calls.length, table) : true;
         },
         registerTableUpdateCallback(callback) {
-            callbacks[0] = callback;
+            onTableUpdate = callback;
         },
     };
     restoreAfter(t, installGlobals({ window: { AutoCardUpdaterAPI: api } }));
@@ -93,7 +93,7 @@ export function setupRealtimeRewrite(t, { rows, message, updateRow, rule = progr
         clearAiRewriteDebugLog();
         markProcessorsDirty();
     });
-    return { chat, host, table, callbacks, calls };
+    return { chat, host, table, calls, notify: (...args) => onTableUpdate(...args) };
 }
 
 export function findCheckEvent(result) {

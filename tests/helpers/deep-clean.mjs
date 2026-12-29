@@ -67,7 +67,7 @@ export function makeLiveChat() {
     };
 }
 
-export function installLiveChat(t, luker = true) {
+export function installDeepCleanLiveChat(t, luker = true) {
     return installChatHost(t, makeLiveChat(), luker);
 }
 

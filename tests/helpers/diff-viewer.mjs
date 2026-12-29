@@ -16,14 +16,10 @@ export class DiffElement {
     text = '';
     style = {};
     attributes = {};
-    classList = { contains: () => false, add() {}, remove() {} };
-    getClientRects() { return this.visible ? [{}] : []; }
     setAttribute(name, value) { this.attributes[name] = String(value); }
     getAttribute(name) { return this.attributes[name] ?? null; }
     addEventListener() {}
     removeEventListener() {}
-    focus() {}
-    contains() { return true; }
     querySelector(selector) { return this.querySelectorAll(selector)[0] || null; }
     querySelectorAll(selector) {
         if (selector !== 'del.blai-diff-change, ins.blai-diff-change, mark.blai-diff-ai-unchanged'
@@ -72,15 +68,13 @@ export function installDiffViewer(t, { Element = DiffElement, deferFirst = false
             prop(key, value) { if (value === undefined) return element[key]; element[key] = value; return api; },
             is(key) { return key === ':visible' && element.visible; },
             toggle(value) { if (value !== undefined) element.visible = value; return api; },
-            hasClass(name) { return element.classList.contains(name); },
             removeClass(name) {
-                const child = typeof selector === 'string' && selector.split(' ')[1];
-                if (child) element.querySelectorAll(child).forEach(node => node.classList.remove(name));
-                else element.classList.remove(name);
+                const child = selector.split(' ')[1];
+                element.querySelectorAll(child).forEach(node => node.classList.remove(name));
                 return api;
             },
         };
-        for (const method of ['empty', 'off', 'on', 'toggleClass', 'addClass', 'removeData', 'removeAttr', 'css', 'trigger']) {
+        for (const method of ['empty', 'off', 'on', 'toggleClass', 'addClass', 'trigger']) {
             api[method] = () => api;
         }
         return api;

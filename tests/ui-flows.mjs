@@ -9,10 +9,10 @@ import { closeAllModals, closeModal, isModalOpen, openModal, resetModalState } f
 import { confirmAction, showRiskConfirmModal } from '../src/ui/notifications.js';
 import { openPurifierWindow } from '../src/ui/shell.js';
 import { openEditModal, openSingleRuleModal } from '../src/rules/editorView.js';
-import { FakeElement, getElement, installFixture } from './helpers/ui-flows.mjs';
+import { FakeElement, getElement, installUiFlowFixture } from './helpers/ui-flows.mjs';
 
 test('user cancellation is single-shot while programmatic close preserves onClose semantics', t => {
-    const fixture = installFixture(t);
+    const fixture = installUiFlowFixture(t);
     let cancellations = 0;
     openModal('#blai-diff-modal', {
         onClose: () => closeModal('#blai-diff-modal'),
@@ -33,7 +33,7 @@ test('user cancellation is single-shot while programmatic close preserves onClos
 });
 
 test('batch confirmation labels stay with their own dialog and Escape continues review', async t => {
-    const fixture = installFixture(t);
+    const fixture = installUiFlowFixture(t);
     const batch = showRiskConfirmModal('未查看', { cancelLabel: '继续审核', confirmLabel: '确认保存' });
     const next = confirmAction('next');
     assert.equal($('#blai-risk-confirm-cancel').text(), '继续审核');
@@ -47,7 +47,7 @@ test('batch confirmation labels stay with their own dialog and Escape continues 
 });
 
 test('each shared confirmation needs a separate answer in request order', async t => {
-    const fixture = installFixture(t);
+    const fixture = installUiFlowFixture(t);
     const answers = [];
     const pending = ['first', 'second', 'third', 'fourth'].map(message =>
         confirmAction(message).then(answer => answers.push([message, answer])));
@@ -68,7 +68,7 @@ test('each shared confirmation needs a separate answer in request order', async 
 });
 
 test('closing or resetting the shared dialog cancels the active and queued confirmations', async t => {
-    const fixture = installFixture(t);
+    const fixture = installUiFlowFixture(t);
     for (const close of [() => closeModal('#blai-risk-confirm-modal'), closeAllModals, resetModalState]) {
         const answers = [];
         showRiskConfirmModal('current').then(answer => answers.push(answer));
@@ -85,7 +85,7 @@ test('closing or resetting the shared dialog cancels the active and queued confi
 });
 
 test('the main window keeps grid layout, traps focus and uses the close action only after child dialogs', t => {
-    const fixture = installFixture(t);
+    const fixture = installUiFlowFixture(t);
     const opener = getElement('blai-wand-btn-panel');
     opener.focus();
     let closes = 0;
@@ -108,7 +108,7 @@ test('the main window keeps grid layout, traps focus and uses the close action o
 });
 
 test('modal blocks chat shortcuts without cancelling native editing or swallowing local actions', t => {
-    const fixture = installFixture(t);
+    const fixture = installUiFlowFixture(t);
     openModal('#blai-rule-edit-modal');
     for (const [key, fields] of [
         ['Enter', { ctrlKey: true }], ['Enter', { altKey: true }], ['ArrowLeft'], ['ArrowRight'],
@@ -135,7 +135,7 @@ test('modal blocks chat shortcuts without cancelling native editing or swallowin
 });
 
 test('a delayed focus task cannot pull focus away from the tour or a newer modal', t => {
-    const fixture = installFixture(t);
+    const fixture = installUiFlowFixture(t);
     const deferred = [];
     window.setTimeout = callback => deferred.push(callback);
     openModal('#blai-rule-edit-modal');
@@ -155,7 +155,7 @@ test('a delayed focus task cannot pull focus away from the tour or a newer modal
 });
 
 test('disposing the main window remasks a revealed credential without clearing it', t => {
-    installFixture(t);
+    installUiFlowFixture(t);
     openPurifierWindow(closeAllModals);
     const key = $('#blai-ai-api-key').val('fixture').attr('type', 'text');
     closeAllModals();
@@ -164,7 +164,7 @@ test('disposing the main window remasks a revealed credential without clearing i
 });
 
 test('main window guards repeated Escape and Luker back after dismissing a close prompt', t => {
-    const fixture = installFixture(t);
+    const fixture = installUiFlowFixture(t);
     t.after(installGlobals({ Luker: { getContext() {} } }));
     window.__lukerHandleBack = () => 'unhandled';
     openPurifierWindow(() => showRiskConfirmModal('close?', { cancelLabel: '继续编辑' }));
@@ -179,7 +179,7 @@ test('main window guards repeated Escape and Luker back after dismissing a close
 });
 
 test('Luker back consumes one layer at a time and restores the host when the main window closes', async t => {
-    const fixture = installFixture(t);
+    const fixture = installUiFlowFixture(t);
     t.after(installGlobals({ Luker: { getContext() {} } }));
     const original = window.__lukerHandleBack = t.mock.fn(() => 'unhandled');
     const close = t.mock.fn(() => closeAllModals());
@@ -201,7 +201,7 @@ test('Luker back consumes one layer at a time and restores the host when the mai
 });
 
 test('Luker back yields to native dialogs, survives reset and respects a later extension hook', t => {
-    const fixture = installFixture(t);
+    const fixture = installUiFlowFixture(t);
     t.after(installGlobals({ Luker: { getContext() {} } }));
     const original = window.__lukerHandleBack = function (key) { return this[key]; };
     const receiver = { result: 'noop' };
@@ -224,7 +224,7 @@ test('Luker back yields to native dialogs, survives reset and respects a later e
 });
 
 test('non-Luker hosts and missing native back handlers are left untouched', t => {
-    const fixture = installFixture(t);
+    const fixture = installUiFlowFixture(t);
     t.after(installGlobals({ Luker: undefined }));
     const original = window.__lukerHandleBack = () => 'unhandled';
     openDiagnosticsWorkspace();
@@ -237,7 +237,7 @@ test('non-Luker hosts and missing native back handlers are left untouched', t =>
 });
 
 test('Tab reaches the advanced request summary when its fields are collapsed', t => {
-    const fixture = installFixture(t);
+    const fixture = installUiFlowFixture(t);
     const panel = new FakeElement('blai-purifier-popup');
     const first = new FakeElement('theme');
     const lastField = new FakeElement('blai-ai-max-context');
@@ -258,7 +258,7 @@ test('Tab reaches the advanced request summary when its fields are collapsed', t
 });
 
 test('diagnostics traps Tab and restores the opener after Escape', t => {
-    const fixture = installFixture(t);
+    const fixture = installUiFlowFixture(t);
     const opener = getElement('blai-tools-diagnostics-open');
     opener.focus();
     openDiagnosticsWorkspace();
@@ -281,7 +281,7 @@ test('diagnostics traps Tab and restores the opener after Escape', t => {
 });
 
 test('workspace Escape dismisses only the top dialog and keeps the source focused', t => {
-    const fixture = installFixture(t);
+    const fixture = installUiFlowFixture(t);
     openDiagnosticsWorkspace();
     openModal('#blai-risk-confirm-modal', { focusSelector: '#blai-risk-confirm-cancel' });
     fixture.escape();
@@ -294,7 +294,7 @@ test('workspace Escape dismisses only the top dialog and keeps the source focuse
 test('Deep Clean Escape clears initial selection but never stops a frozen run', t => {
     const previous = { ...deepCleanRuntimeState };
     t.after(() => Object.assign(deepCleanRuntimeState, previous));
-    const fixture = installFixture(t);
+    const fixture = installUiFlowFixture(t);
     const openSelection = () => openDeepCleanInitialSelection({
         onRequestClose() { cancelDeepCleanInitialSelection(); closeDeepCleanWorkspace(); },
     });
@@ -322,7 +322,7 @@ test('Deep Clean Escape clears initial selection but never stops a frozen run', 
 });
 
 test('closing the main window dismisses all registered child dialogs', t => {
-    const fixture = installFixture(t);
+    const fixture = installUiFlowFixture(t);
     openModal('#blai-diff-modal');
     openEditModal(0);
     openSingleRuleModal(0);
@@ -333,7 +333,7 @@ test('closing the main window dismisses all registered child dialogs', t => {
 });
 
 test('Escape and Luker back dismiss a preview before leaving the active workspace', t => {
-    const fixture = installFixture(t);
+    const fixture = installUiFlowFixture(t);
     t.after(installGlobals({ Luker: { getContext() {} } }));
     window.__lukerHandleBack = () => 'unhandled';
     openPurifierWindow(closeAllModals);

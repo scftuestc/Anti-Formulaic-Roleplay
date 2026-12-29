@@ -9,7 +9,8 @@ import { presetsRuntimeState } from '../src/presets/state.js';
 import { bindToolsHelp, refreshToolsAvailability } from '../src/ui/tools.js';
 import { bindScopeHelp } from '../src/scope/view.js';
 import { installViewFixture } from './helpers/deep-clean-view.mjs';
-import { installDocumentStub, installFakeHost, installHostEvents } from './helpers/host.mjs';
+import { installDocumentStub, installFakeHost, installHostEvents, trackTavernHelperReads } from './helpers/host.mjs';
+import { makeHelper, makeLegacyScript } from './helpers/legacy-composer.mjs';
 import { installGlobals } from './helpers/globals.mjs';
 import { attribute, markup, tagById } from './helpers/markup.mjs';
 
@@ -48,7 +49,8 @@ function bindControls(t, options = {}) {
             is() { return false; },
         };
         node.text = function(value) { if (!arguments.length) return this.label; this.label = value; return this; };
-        for (const method of ['attr', 'find', 'prop', 'toggleClass', 'empty', 'append', 'remove', 'removeClass', 'removeAttr', 'closest']) {
+        for (const method of ['attr', 'find', 'prop', 'toggleClass', 'empty', 'append', 'remove', 'removeClass',
+            'removeAttr', 'closest', 'detach', 'addClass']) {
             node[method] = () => node;
         }
         controls.set(selector, node);
@@ -91,6 +93,27 @@ test('rebinding top-level events toggles once per click and renumbers Swipe hist
     assert.equal(getMessageDiffMeta(msg, 'swipe:1'), null);
     assert.deepEqual(saves, [msg]);
 });
+
+for (const answer of ['cancel', 'ok']) {
+    test(`tools cleanup reads the legacy script library only after confirmation (${answer})`, async t => {
+        const script = makeLegacyScript();
+        const helper = makeHelper([script]);
+        const reads = trackTavernHelperReads(t, helper);
+        const { fire } = bindControls(t);
+        assert.equal(reads(), 0);
+
+        const pending = fire('click', '#blai-legacy-composer-cleanup').result;
+        assert.match($('#blai-risk-confirm-text').text(), /全局脚本库/u);
+        assert.equal(reads(), 0);
+        fire('click', '#blai-risk-confirm-' + answer);
+        await pending;
+
+        const confirmed = answer === 'ok';
+        assert.equal(reads() > 0, confirmed);
+        assert.equal(helper.updates.length, Number(confirmed));
+        assert.deepEqual(helper.getScriptTrees(), confirmed ? [] : [script]);
+    });
+}
 
 test('Ctrl+S and Command+S apply the prompt once while plain keys and Escape leave the draft alone', t => {
     const { fire, settings, save } = bindControls(t);

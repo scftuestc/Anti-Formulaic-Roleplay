@@ -30,7 +30,7 @@
 | P-20 | 自动预设绑定不得绕过未保存检查 | `presets`、`preset-*` |
 | P-21 | 遵守请求超时，按 ID 停止助手请求后立即结束等待 | `streaming`、`ai-transport-cancellation`、`deep-clean-failures`、`finalization-requests` |
 | P-22 | 消息栏原生 button 会带出浏览器默认外观 | `diff-button-live` |
-| P-23 | SillyTavern 后台 AI 请求不得占用或干扰宿主生成状态 | `ai-transport*`、`sillytavern-lifecycle`、`tavern-helper-boundary`、`composer-button`、`legacy-maintenance`、`ai-model-list` |
+| P-23 | SillyTavern 后台 AI 请求不得占用或干扰宿主生成状态 | `ai-transport*`、`sillytavern-lifecycle`、`tavern-helper-boundary`、`composer-button`、`legacy-maintenance`、`event-bindings`、`ai-model-list` |
 | P-24 | 滚动后点击规则组，透明复选框获得焦点使整窗滚出视口 | `rules-focus` |
 | P-25 | 净化结果保留多层时，旧楼层的改动明细按钮行挤窄正文 | `diff-button-live` |
 | P-26 | 手机端改动明细弹窗上半部越过屏幕顶端 | `ui-markup` |

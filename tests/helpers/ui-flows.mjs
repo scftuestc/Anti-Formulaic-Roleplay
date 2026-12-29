@@ -136,7 +136,7 @@ function jquery(selector) {
     return api;
 }
 
-export function installFixture(t) {
+export function installUiFlowFixture(t) {
     elements = Object.create(null);
     const keydownListeners = new Set();
     function keydown(key, fields = {}) {

@@ -17,10 +17,10 @@ test('persisted SQL fill rewrites only changed visible cells verified against th
     const frame = makeFrame('r0');
     frame.checkpoint = { kind: 'full', data: { [sheetKey]: data } };
     const message = makeMessage('', frame);
-    const ctx = setupRealtimeRewrite(t, { rows: [], message });
+    const realtime = setupRealtimeRewrite(t, { rows: [], message });
     useHistoryContext();
     const live = structuredClone(data);
-    ctx.table[sheetKey] = live;
+    realtime.table[sheetKey] = live;
     assert.equal(markLatestMessageShujukuRewritePending(0), true);
     const sql = (statements, params) => ({ kind: 'sql_sheet_batch', sheetKey, tableName: 'log', statements, params });
     frame.logEntries.push({ seq: 1, changedSheetKeys: [sheetKey], ...makeEntry(0, 'r0', 'r1', [
@@ -32,9 +32,9 @@ test('persisted SQL fill rewrites only changed visible cells verified against th
     live.content = [live.content[0], ['2', '极其不变', '极其新'], ['1', '极其旧', '外部改动'], ['4', '极其新增', '极其隐藏']];
     const history = message.TavernDB_ACU_IsolatedData;
     window.AutoCardUpdaterAPI.getTableLockState = () => ({ rows: [], cols: [], cells: ['2:1'] });
-    ctx.callbacks[0](ctx.table, { persisted: true });
+    realtime.notify(realtime.table, { persisted: true });
     await settle();
-    assert.deepEqual(ctx.calls, [
+    assert.deepEqual(realtime.calls, [
         { tableName: 'Log', rowIndex: 1, data: { memo: '严肃新' }, skipNotify: true },
         { tableName: 'Log', rowIndex: 3, data: { label: '严肃新增' }, skipNotify: true },
     ]);
@@ -45,24 +45,24 @@ test('row, column and cell locks use zero-based data positions, skip locked targ
     const message = makeMessage('iso', null);
     const rows = ['a', 'b', 'c'].map(id => [id, '极其认真', '极其安静', '极其冷静']);
     const locks = { rows: [0], cols: [1], cells: ['1:2'] };
-    const ctx = setupRealtimeRewrite(t, { rows, message, updateRow() { locks.cells.push('2:0'); return true; } });
-    ctx.table.sheet1.content[0].push('level', 'note');
+    const realtime = setupRealtimeRewrite(t, { rows, message, updateRow() { locks.cells.push('2:0'); return true; } });
+    realtime.table.sheet1.content[0].push('level', 'note');
     window.AutoCardUpdaterAPI.getTableLockState = key => key === 'sheet1' ? locks : null;
     assert.equal(markLatestMessageShujukuRewritePending(0), true);
     const entry = makeEntry(0, null, 'r1', rows.map(row => makeRowUpsert('sheet1', row[0], row)));
     message.TavernDB_ACU_IsolatedData.iso.storageFrame = makeFrame('r1', [entry]);
-    ctx.callbacks[0]();
+    realtime.notify();
     await settle();
-    assert.deepEqual(ctx.calls, [{ tableName: 'Sheet One', rowIndex: 2, data: { content: '严肃认真' }, skipNotify: true }]);
+    assert.deepEqual(realtime.calls, [{ tableName: 'Sheet One', rowIndex: 2, data: { content: '严肃认真' }, skipNotify: true }]);
     assert.equal(findCheckEvent('partial').details.changedCount, 1);
 });
 
-async function submitTableChanges(ctx, operations) {
+async function submitTableChanges(realtime, operations) {
     assert.equal(markLatestMessageShujukuRewritePending(0), true);
     const entry = makeEntry(0, null, 'r1', operations);
     entry.changedSheetKeys = [...new Set(operations.map(operation => operation.sheetKey))];
-    ctx.chat[0].TavernDB_ACU_IsolatedData.iso.storageFrame = makeFrame('r1', [entry]);
-    ctx.callbacks[0]();
+    realtime.chat[0].TavernDB_ACU_IsolatedData.iso.storageFrame = makeFrame('r1', [entry]);
+    realtime.notify();
     await settle();
 }
 
@@ -78,26 +78,26 @@ for (const scenario of ['no matches', 'all matches', 'sheet_replace']) {
         const size = 256;
         const matches = scenario === 'all matches';
         const rows = Array.from({ length: size }, (_, i) => [String(i), matches ? '极其认真' : 'unchanged']);
-        const ctx = setupRealtimeRewrite(t, { rows, message: makeMessage('iso', null) });
+        const realtime = setupRealtimeRewrite(t, { rows, message: makeMessage('iso', null) });
         let exports = 0, collectionReads = 0, replacementReads = 0, nameReads = 0;
-        window.AutoCardUpdaterAPI.exportTableAsJson = () => { exports++; return ctx.table; };
+        window.AutoCardUpdaterAPI.exportTableAsJson = () => { exports++; return realtime.table; };
         // Only the first export belongs to collection. Every dispatch needs a separate live check.
-        observeRowIds(ctx.table.sheet1.content.slice(1), () => { if (exports === 1) collectionReads++; });
-        const name = ctx.table.sheet1.name;
-        Object.defineProperty(ctx.table.sheet1, 'name', { get() { if (exports === 1) nameReads++; return name; } });
+        observeRowIds(realtime.table.sheet1.content.slice(1), () => { if (exports === 1) collectionReads++; });
+        const name = realtime.table.sheet1.name;
+        Object.defineProperty(realtime.table.sheet1, 'name', { get() { if (exports === 1) nameReads++; return name; } });
         if (scenario === 'sheet_replace') {
             const sheet = makeTable(rows).sheet1;
             observeRowIds(sheet.content.slice(1), () => replacementReads++);
-            await submitTableChanges(ctx, [{ kind: 'sheet_replace', sheetKey: 'sheet1', sheet }]);
+            await submitTableChanges(realtime, [{ kind: 'sheet_replace', sheetKey: 'sheet1', sheet }]);
             assert.ok(replacementReads > 0 && replacementReads <= 4 * size, 'replacement ID reads: ' + replacementReads);
         } else {
-            await submitTableChanges(ctx, rows.map(row => makeRowUpsert('sheet1', row[0], row)));
+            await submitTableChanges(realtime, rows.map(row => makeRowUpsert('sheet1', row[0], row)));
         }
         const event = matches ? getAiRewriteRuntimeLog().find(event => event.stage === 'shujuku-program-commit')
             : findCheckEvent('no-changes');
         assert.equal(event.details.targetCount, size);
-        assert.equal(ctx.calls.length, matches ? size : 0);
-        assert.equal(exports, 1 + ctx.calls.length);
+        assert.equal(realtime.calls.length, matches ? size : 0);
+        assert.equal(exports, 1 + realtime.calls.length);
         assert.ok(collectionReads > 0 && collectionReads <= 2 * size, 'exported ID reads: ' + collectionReads);
         assert.ok(nameReads > 0 && nameReads <= 4, 'collection table name reads: ' + nameReads);
     });
@@ -106,27 +106,27 @@ for (const scenario of ['no matches', 'all matches', 'sheet_replace']) {
 for (const conflict of ['duplicate export ID', 'duplicate replacement ID', 'duplicate table name']) {
     test(`realtime collection rejects ambiguous targets (${conflict})`, async t => {
         const rows = [['a', '极其认真'], ['b', '极其安静']];
-        const ctx = setupRealtimeRewrite(t, { rows, message: makeMessage('iso', null) });
+        const realtime = setupRealtimeRewrite(t, { rows, message: makeMessage('iso', null) });
         const sheet = makeTable(rows).sheet1;
-        if (conflict === 'duplicate export ID') ctx.table.sheet1.content.push([...rows[0]], [...rows[0]]);
+        if (conflict === 'duplicate export ID') realtime.table.sheet1.content.push([...rows[0]], [...rows[0]]);
         if (conflict === 'duplicate replacement ID') sheet.content.push([...rows[0]]);
-        if (conflict === 'duplicate table name') ctx.table.sheet2 = makeTable(rows).sheet1;
-        await submitTableChanges(ctx, [{ kind: 'sheet_replace', sheetKey: 'sheet1', sheet }]);
-        assert.deepEqual(ctx.calls.map(call => call.rowIndex), conflict === 'duplicate export ID' ? [2] : []);
+        if (conflict === 'duplicate table name') realtime.table.sheet2 = makeTable(rows).sheet1;
+        await submitTableChanges(realtime, [{ kind: 'sheet_replace', sheetKey: 'sheet1', sheet }]);
+        assert.deepEqual(realtime.calls.map(call => call.rowIndex), conflict === 'duplicate export ID' ? [2] : []);
     });
 }
 
 test('one write per sheet and row preserves first-seen order and batches all changed columns', async t => {
     const rows = [['a', '极其认真', '极其安静'], ['b', '极其冷静', 'unchanged']];
-    const ctx = setupRealtimeRewrite(t, { rows, message: makeMessage('iso', null) });
-    ctx.table.sheet1.content[0].push('note');
-    ctx.table.sheet2 = { ...makeTable([['a', '极其专注']]).sheet1, name: 'Sheet Two' };
-    await submitTableChanges(ctx, [
+    const realtime = setupRealtimeRewrite(t, { rows, message: makeMessage('iso', null) });
+    realtime.table.sheet1.content[0].push('note');
+    realtime.table.sheet2 = { ...makeTable([['a', '极其专注']]).sheet1, name: 'Sheet Two' };
+    await submitTableChanges(realtime, [
         makeRowUpsert('sheet1', 'b', rows[1]),
         makeRowUpsert('sheet2', 'a', ['a', '极其专注']),
         makeRowUpsert('sheet1', 'a', rows[0]),
     ]);
-    assert.deepEqual(ctx.calls, [
+    assert.deepEqual(realtime.calls, [
         { tableName: 'Sheet One', rowIndex: 2, data: { content: '严肃冷静' }, skipNotify: true },
         { tableName: 'Sheet Two', rowIndex: 1, data: { content: '严肃专注' }, skipNotify: true },
         { tableName: 'Sheet One', rowIndex: 1, data: { content: '严肃认真', note: '严肃安静' }, skipNotify: true },
@@ -139,7 +139,7 @@ test('one write per sheet and row preserves first-seen order and batches all cha
 for (const change of ['row moved', 'duplicate ID', 'duplicate table name']) {
     test(`each dispatch rechecks an export mutated in place (${change})`, async t => {
         const rows = [['a', '极其认真'], ['b', '极其安静']];
-        const ctx = setupRealtimeRewrite(t, {
+        const realtime = setupRealtimeRewrite(t, {
             rows, message: makeMessage('iso', null),
             updateRow(_payload, count, table) {
                 if (count === 1) {
@@ -150,8 +150,8 @@ for (const change of ['row moved', 'duplicate ID', 'duplicate table name']) {
                 return true;
             },
         });
-        await submitTableChanges(ctx, rows.map(row => makeRowUpsert('sheet1', row[0], row)));
-        assert.deepEqual(ctx.calls.map(call => call.rowIndex), change === 'row moved' ? [1, 3] : [1]);
+        await submitTableChanges(realtime, rows.map(row => makeRowUpsert('sheet1', row[0], row)));
+        assert.deepEqual(realtime.calls.map(call => call.rowIndex), change === 'row moved' ? [1, 3] : [1]);
         if (change !== 'row moved') assert.equal(findCheckEvent('partial').details.changedCount, 1);
     });
 }
@@ -176,7 +176,7 @@ for (const [when, expected] of [
             if (serialized) root.TavernDB_ACU_IsolatedData = JSON.stringify(slots);
         }
         const betweenRows = when === 'after first write' || serialized;
-        const ctx = setupRealtimeRewrite(t, {
+        const realtime = setupRealtimeRewrite(t, {
             rows, message: root,
             updateRow(_payload, count) {
                 if (count === 1 && betweenRows) beginCatchUp();
@@ -185,14 +185,14 @@ for (const [when, expected] of [
         });
         useHistoryContext('iso');
         const frame = makeFrame('r1');
-        ctx.chat.push(makeMessage('iso', frame));
+        realtime.chat.push(makeMessage('iso', frame));
         assert.equal(markLatestMessageShujukuRewritePending(1), true);
         frame.logEntries.push(makeEntry(1, 'r1', 'r2', rows.map(row => makeRowUpsert('sheet1', row[0], row))));
         frame.headRevision = 'r2';
-        ctx.callbacks[0](ctx.table, { persisted: true });
+        realtime.notify(realtime.table, { persisted: true });
         if (!betweenRows) beginCatchUp();
         await settle();
-        assert.deepEqual(ctx.calls.map(call => call.rowIndex), expected);
+        assert.deepEqual(realtime.calls.map(call => call.rowIndex), expected);
         const partial = findCheckEvent('partial');
         if (betweenRows) {
             assert.equal(partial.details.changedCount, 1);
@@ -216,51 +216,51 @@ for (const [hidden, ddl] of [
 ]) {
     test(`the hidden column ${hidden} is excluded without dropping visible siblings`, async t => {
         const message = makeMessage('iso-a', null);
-        const ctx = setupRealtimeRewrite(t, { rows: [['row1', '极其认真', '极其安静']], message });
-        ctx.table.sheet1.content[0].push('tag');
-        ctx.table.sheet1.sourceData = { hiddenPhysicalColumns: [hidden], ddl };
+        const realtime = setupRealtimeRewrite(t, { rows: [['row1', '极其认真', '极其安静']], message });
+        realtime.table.sheet1.content[0].push('tag');
+        realtime.table.sheet1.sourceData = { hiddenPhysicalColumns: [hidden], ddl };
         assert.equal(markLatestMessageShujukuRewritePending(0), true);
         const row = makeRowUpsert('sheet1', 'row1', ['row1', '极其认真', '极其安静']);
         message.TavernDB_ACU_IsolatedData['iso-a'].storageFrame = makeFrame('r1', [makeEntry(0, null, 'r1', [row])]);
-        ctx.callbacks[0]();
+        realtime.notify();
         await settle();
-        assert.deepEqual(ctx.calls.map(call => call.data), [{ tag: '严肃安静' }]);
+        assert.deepEqual(realtime.calls.map(call => call.data), [{ tag: '严肃安静' }]);
     });
 }
 
 test('reordered columns protect both the hidden physical slot and its display label', async t => {
     const message = makeMessage('iso-a', null);
     const row = ['row1', '极其认真', '极其安静', '极其冷静'];
-    const ctx = setupRealtimeRewrite(t, { rows: [row], message });
-    ctx.table.sheet1.content[0] = ['row_id', 'memo', 'Title', 'tag'];
-    ctx.table.sheet1.sourceData = {
+    const realtime = setupRealtimeRewrite(t, { rows: [row], message });
+    realtime.table.sheet1.content[0] = ['row_id', 'memo', 'Title', 'tag'];
+    realtime.table.sheet1.sourceData = {
         hiddenPhysicalColumns: ['LABEL'],
         ddl: 'CREATE TABLE notes (\nrow_id INTEGER PRIMARY KEY,\nlabel TEXT, -- Title\nmemo TEXT,\ntag TEXT\n);',
     };
     assert.equal(markLatestMessageShujukuRewritePending(0), true);
     const entry = makeEntry(0, null, 'r1', [makeRowUpsert('sheet1', row[0], row)]);
     message.TavernDB_ACU_IsolatedData['iso-a'].storageFrame = makeFrame('r1', [entry]);
-    ctx.callbacks[0]();
+    realtime.notify();
     await settle();
-    assert.deepEqual(ctx.calls.map(call => call.data), [{ tag: '严肃冷静' }]);
+    assert.deepEqual(realtime.calls.map(call => call.data), [{ tag: '严肃冷静' }]);
 });
 
 for (const reason of ['source isolation', 'hidden column']) {
     test(`a changed ${reason} on a prior message stops the next row after a successful write`, async t => {
         const message = makeMessage('iso-a', null);
         const rows = [['row1', '极其认真'], ['row2', '极其安静']];
-        const ctx = setupRealtimeRewrite(t, { rows, message, updateRow: (_payload, _count, table) => {
+        const realtime = setupRealtimeRewrite(t, { rows, message, updateRow: (_payload, _count, table) => {
             if (reason === 'source isolation') message.TavernDB_ACU_Identity = 'iso-b';
             else table.sheet1.sourceData.hiddenPhysicalColumns = ['CONTENT'];
             return true;
         } });
-        ctx.chat.push(makeMessage('iso-a', null));
+        realtime.chat.push(makeMessage('iso-a', null));
         assert.equal(markLatestMessageShujukuRewritePending(1), true);
         const operations = rows.map(row => makeRowUpsert('sheet1', row[0], row));
         message.TavernDB_ACU_IsolatedData['iso-a'].storageFrame = makeFrame('r1', [makeEntry(0, null, 'r1', operations)]);
-        ctx.callbacks[0]();
+        realtime.notify();
         await settle();
-        assert.equal(ctx.calls.length, 1);
+        assert.equal(realtime.calls.length, 1);
         assert.equal(findCheckEvent('partial').details.changedCount, 1);
     });
 }

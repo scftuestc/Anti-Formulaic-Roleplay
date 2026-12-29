@@ -15,7 +15,7 @@ import {
 async function checkPendingFollowUp(t, firstFails) {
     const firstGate = deferred();
     const message = makeMessage('iso-a', initialFrame(0, 'row1', '极其认真'));
-    const ctx = setupRealtimeRewrite(t, {
+    const realtime = setupRealtimeRewrite(t, {
         rows: [['row1', '极其认真'], ['row2', '极其认真2']],
         message,
         updateRow: async (payload, count) => {
@@ -26,22 +26,22 @@ async function checkPendingFollowUp(t, firstFails) {
     try {
         assert.equal(markLatestMessageShujukuRewritePending(0), true);
         appendFrameEntry(message.TavernDB_ACU_IsolatedData['iso-a'].storageFrame, 0, 'row1', '极其认真', 'r2');
-        ctx.callbacks[0]();
+        realtime.notify();
         await settle();
-        assert.equal(ctx.calls.length, 1);
+        assert.equal(realtime.calls.length, 1);
 
         const nextMessage = makeMessage('iso-b', initialFrame(1, 'row2', '极其认真2'));
-        ctx.chat.push(nextMessage);
+        realtime.chat.push(nextMessage);
         assert.equal(markLatestMessageShujukuRewritePending(1), true);
         appendFrameEntry(nextMessage.TavernDB_ACU_IsolatedData['iso-b'].storageFrame, 1, 'row2', '极其认真2', 'r2');
-        ctx.callbacks[0]();
+        realtime.notify();
         await settle();
-        assert.equal(ctx.calls.length, 1);
+        assert.equal(realtime.calls.length, 1);
         firstGate.resolve();
 
         await settle();
-        assert.equal(ctx.calls.length, 2);
-        assert.deepEqual(ctx.calls[1].data, { content: '严肃认真2' });
+        assert.equal(realtime.calls.length, 2);
+        assert.deepEqual(realtime.calls[1].data, { content: '严肃认真2' });
     } finally {
         firstGate.resolve();
     }
@@ -53,7 +53,7 @@ test('failure of an old rewrite does not drop a newly armed callback', t => chec
 test('a failed row update keeps the rewrite armed for the next callback', async t => {
     const commits = () => getAiRewriteRuntimeLog().filter(event => event.stage === 'shujuku-program-commit');
     const message = makeMessage('iso-a', initialFrame(0, 'row1', '极其认真'));
-    const ctx = setupRealtimeRewrite(t, {
+    const realtime = setupRealtimeRewrite(t, {
         rows: [['row1', '极其认真']],
         message,
         updateRow: async (_payload, count) => {
@@ -64,15 +64,15 @@ test('a failed row update keeps the rewrite armed for the next callback', async 
     assert.equal(markLatestMessageShujukuRewritePending(0), true);
     appendFrameEntry(message.TavernDB_ACU_IsolatedData['iso-a'].storageFrame, 0, 'row1', '极其认真', 'r2');
 
-    ctx.callbacks[0]();
+    realtime.notify();
     await settle();
-    assert.equal(ctx.calls.length, 1);
+    assert.equal(realtime.calls.length, 1);
     assert.equal(commits().length, 0);
 
-    ctx.callbacks[0]();
+    realtime.notify();
     await settle();
-    assert.equal(ctx.calls.length, 2);
-    assert.deepEqual(ctx.calls[1], ctx.calls[0]);
+    assert.equal(realtime.calls.length, 2);
+    assert.deepEqual(realtime.calls[1], realtime.calls[0]);
     assert.equal(commits().length, 1);
 });
 
@@ -81,7 +81,7 @@ test('a retry skips successful native rows even when updateRow appends a matchin
     const message = makeMessage('iso', frame);
     const rows = [['a', 'X1'], ['b', 'X2'], ['c', 'X3']];
     const rule = { ...programRule, subRules: [{ ...programRule.subRules[0], targets: ['X'], replacements: ['XX'] }] };
-    const ctx = setupRealtimeRewrite(t, {
+    const realtime = setupRealtimeRewrite(t, {
         rows, message, rule,
         updateRow({ rowIndex, data }, count, table) {
             if (count === 2) return false;
@@ -97,28 +97,28 @@ test('a retry skips successful native rows even when updateRow appends a matchin
     assert.equal(markLatestMessageShujukuRewritePending(0), true);
     frame.logEntries.push(makeEntry(0, 'r1', 'r2', rows.map(row => makeRowUpsert('sheet1', row[0], row))));
     frame.headRevision = 'r2';
-    ctx.callbacks[0]();
+    realtime.notify();
     await settle();
     assert.equal(findCheckEvent('partial').details.changedCount, 1);
     assert.equal(frame.headRevision, 'saved-1');
-    ctx.callbacks[0]();
+    realtime.notify();
     await settle();
-    assert.deepEqual(ctx.calls.map(call => call.rowIndex), [1, 2, 2, 3]);
-    assert.deepEqual(ctx.table.sheet1.content.slice(1), [['a', 'XX1'], ['b', 'XX2'], ['c', 'XX3']]);
+    assert.deepEqual(realtime.calls.map(call => call.rowIndex), [1, 2, 2, 3]);
+    assert.deepEqual(realtime.table.sheet1.content.slice(1), [['a', 'XX1'], ['b', 'XX2'], ['c', 'XX3']]);
 
     assert.equal(markLatestMessageShujukuRewritePending(0), true);
-    ctx.table.sheet1.content[1][1] = 'X4';
+    realtime.table.sheet1.content[1][1] = 'X4';
     appendFrameEntry(frame, 0, 'a', 'X4', 'new-fill');
-    ctx.callbacks[0]();
+    realtime.notify();
     await settle();
-    assert.equal(ctx.table.sheet1.content[1][1], 'XX4');
+    assert.equal(realtime.table.sheet1.content[1][1], 'XX4');
 });
 
 for (const failure of ['throws', 'returns false']) {
     test(`a second row that ${failure} reports partial and retries only unchanged targets`, async t => {
         const message = makeMessage('iso-a', initialFrame(0, 'row1', '极其认真'));
         const rows = [['row1', '极其认真'], ['row2', '极其认真2'], ['row3', '极其认真3']];
-        const ctx = setupRealtimeRewrite(t, {
+        const realtime = setupRealtimeRewrite(t, {
             rows, message,
             updateRow({ rowIndex, data }, count, table) {
                 if (count === 2) {
@@ -133,9 +133,9 @@ for (const failure of ['throws', 'returns false']) {
         const frame = message.TavernDB_ACU_IsolatedData['iso-a'].storageFrame;
         frame.logEntries.push(makeEntry(0, 'r1', 'r2', rows.map(row => makeRowUpsert('sheet1', row[0], row))));
         frame.headRevision = 'r2';
-        ctx.callbacks[0]();
+        realtime.notify();
         await settle();
-        assert.deepEqual(ctx.calls.map(call => call.rowIndex), [1, 2]);
+        assert.deepEqual(realtime.calls.map(call => call.rowIndex), [1, 2]);
         const partial = findCheckEvent('partial');
         assert.ok(partial);
         assert.equal(partial.details.reason, 'row-write-failed');
@@ -147,9 +147,9 @@ for (const failure of ['throws', 'returns false']) {
         assert.doesNotMatch(JSON.stringify(shared), /private fixture failure/);
         assert.equal(findCheckEvent('no-changes'), undefined);
         assert.ok(!getAiRewriteRuntimeLog().some(event => event.stage === 'shujuku-program-commit'));
-        ctx.callbacks[0]();
+        realtime.notify();
         await settle();
-        assert.deepEqual(ctx.calls.map(call => call.rowIndex), [1, 2, 2, 3]);
+        assert.deepEqual(realtime.calls.map(call => call.rowIndex), [1, 2, 2, 3]);
         assert.equal(getAiRewriteRuntimeLog().find(event => event.stage === 'shujuku-program-commit').details.changedCount, 2);
     });
 }
@@ -165,7 +165,7 @@ function bindChatChanges(t) {
 for (const [cause, reason] of [['external edit', 'row-validation-failed'], ['chat reopened', 'stale']]) {
     test(`partial row updates stop after the first write (${cause})`, async t => {
         const message = makeMessage('iso-a', initialFrame(0, 'row1', '极其认真'));
-        const ctx = setupRealtimeRewrite(t, {
+        const realtime = setupRealtimeRewrite(t, {
             rows: [['row1', '极其认真'], ['row2', '极其认真2']],
             message,
             updateRow: async (payload, count, table) => {
@@ -173,7 +173,7 @@ for (const [cause, reason] of [['external edit', 'row-validation-failed'], ['cha
                 if (events) {
                     // Reopen the same chat and reuse the message before the first write resolves.
                     for (const chatId of ['other-chat', 'fixture-chat']) {
-                        ctx.host.chatId = chatId;
+                        realtime.host.chatId = chatId;
                         await events.emit('CHAT_CHANGED', chatId);
                     }
                 } else {
@@ -192,9 +192,9 @@ for (const [cause, reason] of [['external edit', 'row-validation-failed'], ['cha
         ]));
         frame.headRevision = 'r2';
 
-        ctx.callbacks[0]();
+        realtime.notify();
         await settle();
-        assert.equal(ctx.calls.length, 1);
+        assert.equal(realtime.calls.length, 1);
         const event = findCheckEvent('partial');
         assert.ok(event);
         assert.equal(event.details.reason, reason);

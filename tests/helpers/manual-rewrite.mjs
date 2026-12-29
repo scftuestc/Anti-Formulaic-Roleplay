@@ -19,34 +19,53 @@ export function setupManualRewrite(t, kind = 'main', text = edited, previousAi =
         { enabled: true, mode: 'text', rewriteMode: 'ai', targets: ['极其'], replacements: [''], aiPromptTemplate: 'Remove excess intensity; preserve meaning.' },
         { enabled: true, mode: 'regex', rewriteMode: 'program', targets: ['—+'], replacements: ['，'] },
     ]);
-    const neighbor = { is_user: false, mes: '其他楼层。', __blai_diff_branch_meta: { main: {
-        originalMes: '其他楼层。', programMes: '其他楼层。', aiMes: null, reverted: false } } };
-    const msg = makeAssistantMessage(text, { fixture: true });
+    const neighbor = makeAssistantMessage('其他楼层。');
+    writeMessageDiffProgram(neighbor, 'main', neighbor.mes, neighbor.mes);
+    const message = makeAssistantMessage(text, { fixture: true });
     if (kind !== 'main') {
-        msg.swipe_id = 1;
-        msg.swipes = ['另一个分支。', kind === 'object' ? { mes: text, custom: 'preserve' } : text];
-        writeMessageDiffProgram(msg, 'swipe:0', '另一个分支。', '另一个分支。');
+        message.swipe_id = 1;
+        message.swipes = ['另一个分支。', kind === 'object' ? { mes: text, custom: 'preserve' } : text];
+        writeMessageDiffProgram(message, 'swipe:0', '另一个分支。', '另一个分支。');
     }
-    const { chat } = installFakeHost({ t, chat: [neighbor, msg], settings, chatId: 'fixture' });
+    const { chat } = installFakeHost({ t, chat: [neighbor, message], settings, chatId: 'fixture' });
     restoreAfter(t, () => resetAiRewriteRuntimeState());
-    const key = getMessageDiffBranchKey(msg);
-    if (previousAi) writeMessageDiffAiStage(msg, key, oldOriginal, oldProgram, oldProgram);
-    else writeMessageDiffProgram(msg, key, oldOriginal, oldProgram);
+    const branchKey = getMessageDiffBranchKey(message);
+    if (previousAi) writeMessageDiffAiStage(message, branchKey, oldOriginal, oldProgram, oldProgram);
+    else writeMessageDiffProgram(message, branchKey, oldOriginal, oldProgram);
     const unchangedNeighbor = structuredClone(neighbor);
-    const otherBranch = structuredClone(msg.__blai_diff_branch_meta['swipe:0']);
-    const build = () => {
+    // Compare the stored branch, including fields the normalized reader might omit.
+    const otherBranch = structuredClone(message.__blai_diff_branch_meta['swipe:0']);
+    const buildTask = () => {
         const result = buildAiRewriteTaskCheck(1, { manual: true });
         assert.ok(result.task, result.reason);
         return result.task;
     };
     const reply = task => new Map(task.items.map(item => [item.id, rewritten]));
     const assertUntouched = () => {
+        assert.equal(chat[0], neighbor);
+        assert.equal(chat[1], message);
         assert.deepEqual(neighbor, unchangedNeighbor);
         if (kind !== 'main') {
-            assert.equal(msg.swipes[0], '另一个分支。');
-            assert.deepEqual(msg.__blai_diff_branch_meta['swipe:0'], otherBranch);
-            if (kind === 'object') assert.equal(msg.swipes[1].custom, 'preserve');
+            assert.equal(message.swipes[0], '另一个分支。');
+            assert.deepEqual(message.__blai_diff_branch_meta['swipe:0'], otherBranch);
+            if (kind === 'object') assert.equal(message.swipes[1].custom, 'preserve');
         }
     };
-    return { msg, chat, settings, key, build, reply, assertUntouched, meta: () => getMessageDiffMeta(msg, key) };
+    const metadata = () => getMessageDiffMeta(message, branchKey);
+    return { message, chat, settings, branchKey, buildTask, reply, assertUntouched, metadata };
+}
+
+// Inspect captured prompts after the task settles so request error handling cannot swallow assertions.
+export function installManualProxy(t, respond) {
+    const prompts = [];
+    restoreAfter(t, installGlobals({
+        async fetch(_url, options) {
+            const prompt = JSON.parse(options.body).messages[0].content;
+            prompts.push(prompt);
+            const reply = respond(prompt, prompts.length);
+            const content = typeof reply === 'string' ? reply : JSON.stringify(reply);
+            return Response.json({ choices: [{ message: { content } }] });
+        },
+    }));
+    return prompts;
 }

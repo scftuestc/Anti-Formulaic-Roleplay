@@ -4,7 +4,7 @@ import { initAppContext } from '../src/host/appContext.js';
 import { applyBranchUnit } from '../src/deepClean/apply/chat.js';
 import { persistDeepCleanProposedBatch } from '../src/deepClean/apply/index.js';
 import { readDeepCleanContentItems } from '../src/deepClean/contentItems.js';
-import { chatBranch, chatChange, fakeFetch, installChatHost, installLiveChat, writeContext as context } from './helpers/deep-clean.mjs';
+import { chatBranch, chatChange, fakeFetch, installChatHost, installDeepCleanLiveChat, writeContext as context } from './helpers/deep-clean.mjs';
 import { change, frame, loadReplaySql, message, sheet, sheetKey } from './helpers/shujuku.mjs';
 import { shujukuFingerprint } from '../src/shujuku/storageEvidence.js';
 
@@ -12,7 +12,7 @@ const chatInput = { characterKeys: [], chats: [{ characterKey: 'fixture.png', ch
 
 test('Shujuku native Swipe binding follows a joint text and cell edit in the saved and live message', async t => {
     await loadReplaySql();
-    const host = installLiveChat(t);
+    const host = installDeepCleanLiveChat(t);
     const current = host.chat[0];
     Object.assign(current, message(frame(sheet())));
     current.TavernDB_ACU_NativeSwipeState = {
@@ -32,7 +32,7 @@ test('Shujuku native Swipe binding follows a joint text and cell edit in the sav
 });
 
 test('a native multi-Swipe archive requires a matching storage fingerprint even for body-only changes', async t => {
-    const host = installLiveChat(t);
+    const host = installDeepCleanLiveChat(t);
     const current = host.chat[0];
     Object.assign(current, message(frame(sheet())));
     current.swipes.push('other');
@@ -75,7 +75,7 @@ test('Shujuku parallel lock changes stop a prepared chat save even if integrity 
 
 test('Deep Clean skips zero-layer physical history and inactive table data and checks the prefix again before saving', async t => {
     await loadReplaySql();
-    const host = installLiveChat(t);
+    const host = installDeepCleanLiveChat(t);
     const envelope = { schemaVersion: 1, enabled: true, activationMessageCount: 1 };
     Object.assign(host.chat[0], message(frame(sheet())), { _acu_zero_layer_v1: envelope });
     const read = () => readDeepCleanContentItems(chatInput, {
@@ -99,7 +99,7 @@ test('Deep Clean skips zero-layer physical history and inactive table data and c
 
 test('Deep Clean respects stored Shujuku locks by chat, isolation and identity and rejects a new lock', async t => {
     await loadReplaySql();
-    const host = installLiveChat(t);
+    const host = installDeepCleanLiveChat(t);
     const snapshot = sheet();
     snapshot.content.push(['3', 'C', 'D'], ['2', 'E', 'F']);
     Object.assign(host.chat[0], message(frame(snapshot)));
@@ -130,7 +130,7 @@ for (const [name, edit] of [
     ['a newer integrity', host => { host.chatMetadata.integrity = 'newer'; }],
 ]) {
     test(`live chat preserves ${name} during a successful save and reports the conflict`, async (t) => {
-        const host = installLiveChat(t);
+        const host = installDeepCleanLiveChat(t);
         Object.assign(host.chat[0], { swipes: ['old text', 'other'], swipe_id: 1, mes: 'other' });
         let expected;
         const fetchImpl = fakeFetch([() => {
@@ -145,7 +145,7 @@ for (const [name, edit] of [
 }
 
 test('live and saved messages invalidate only the edited Swipe display override', async (t) => {
-    const host = installLiveChat(t);
+    const host = installDeepCleanLiveChat(t);
     const message = host.chat[0];
     message.extra = { display_text: 'cached', keep: true };
     message.swipes.push('other');
@@ -163,7 +163,7 @@ test('live and saved messages invalidate only the edited Swipe display override'
 
 for (const active of [true, false]) {
     test(`editing an ${active ? 'active' : 'inactive'} object Swipe preserves its identity and unrelated metadata`, async t => {
-        const host = installLiveChat(t);
+        const host = installDeepCleanLiveChat(t);
         const message = host.chat[0];
         const swipe = { mes: 'old text', id: 42, extra: { display_text: 'cached', keep: true } };
         Object.assign(message, {
@@ -186,7 +186,7 @@ for (const active of [true, false]) {
 
 for (const hostName of ['Luker', 'SillyTavern']) {
     test(`${hostName} Deep Clean isolates same-named chats across owners on every read and save`, async t => {
-        const live = installLiveChat(t, hostName === 'Luker');
+        const live = installDeepCleanLiveChat(t, hostName === 'Luker');
         const chats = [
             { characterKey: 'fixture.png', chatId: 'fixture-chat' },
             { characterKey: 'other.png', chatId: 'fixture-chat' },
@@ -256,7 +256,7 @@ test('Deep Clean reads and saves null main branches and object Swipes together w
 });
 
 test('stale or unmaterialized object Swipe targets and newly allocated main branches cannot be overwritten', async t => {
-    const host = installLiveChat(t);
+    const host = installDeepCleanLiveChat(t);
     const message = host.chat[0];
     const fetchImpl = fakeFetch([]);
     for (const slot of [null, {}, { mes: 1 }, { mes: 'edited' }, { mes: 'old text' }]) {
@@ -271,7 +271,7 @@ test('stale or unmaterialized object Swipe targets and newly allocated main bran
 });
 
 test('a live edit not yet mirrored into the active Swipe prevents saving', async (t) => {
-    const host = installLiveChat(t);
+    const host = installDeepCleanLiveChat(t);
     host.chat[0].mes = 'pending edit';
     const fetchImpl = fakeFetch([{ ok: true, integrity: 'saved' }]);
     await assert.rejects(applyBranchUnit(fetchImpl, host, 'fixture.png', 'fixture-chat', [chatChange]), /冻结后已变更/);
@@ -287,7 +287,7 @@ for (const [name, breakSync] of [
     ['missing character context', host => { delete host.characters; }],
 ]) {
     test(`a confirmed save followed by ${name} reports a partial write without another request`, async t => {
-        const host = installLiveChat(t);
+        const host = installDeepCleanLiveChat(t);
         const fetchImpl = fakeFetch([() => {
             breakSync(host);
             return { ok: true, integrity: 'saved' };
@@ -305,7 +305,7 @@ for (const [name, breakSync] of [
 }
 
 test('SillyTavern can confirm a live save without returning a new integrity', async t => {
-    const host = installLiveChat(t, false);
+    const host = installDeepCleanLiveChat(t, false);
     Object.freeze(host.chatMetadata);
     const fetchImpl = fakeFetch([{ ok: true }]);
     await applyBranchUnit(fetchImpl, host, 'fixture.png', 'fixture-chat', [chatChange]);
@@ -315,7 +315,7 @@ test('SillyTavern can confirm a live save without returning a new integrity', as
 });
 
 test('an incomplete Luker receipt cannot advance the live chat or trigger a second write', async (t) => {
-    const host = installLiveChat(t);
+    const host = installDeepCleanLiveChat(t);
     const before = structuredClone(host);
     const fetchImpl = fakeFetch([{ ok: true }]);
     await assert.rejects(applyBranchUnit(fetchImpl, host, 'fixture.png', 'fixture-chat', [chatChange]), /已写入.*版本标识/);
@@ -324,7 +324,7 @@ test('an incomplete Luker receipt cannot advance the live chat or trigger a seco
 });
 
 test('switching chats while saving does not apply the receipt to the old or new live context', async (t) => {
-    const host = installLiveChat(t);
+    const host = installDeepCleanLiveChat(t);
     const next = structuredClone(host);
     next.chatMetadata.integrity = 'another';
     next.chatId = 'other';
@@ -388,7 +388,7 @@ test('a full chat save rejects non-target changes even with the same integrity',
 });
 
 test('an edited inactive Swipe keeps the active text and its display override', async (t) => {
-    const host = installLiveChat(t);
+    const host = installDeepCleanLiveChat(t);
     const message = host.chat[0];
     Object.assign(message, {
         swipes: ['old text', 'other'], swipe_id: 1, mes: 'other', extra: { display_text: 'other' },
@@ -427,7 +427,7 @@ test('live chat write rejects a message edited during apply', async t => {
 });
 
 test('Luker chat writes explain how to restore a missing integrity value', async t => {
-    const chatContext = installLiveChat(t);
+    const chatContext = installDeepCleanLiveChat(t);
     delete chatContext.chatMetadata.integrity;
     const fetchImpl = fakeFetch([{ ok: true, integrity: 'new-integrity' }]);
     await assert.rejects(

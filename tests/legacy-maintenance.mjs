@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readFileSync } from 'node:fs';
+import { assertControl, markup } from './helpers/markup.mjs';
 import { requestLegacyComposerButtonCleanup } from '../src/integrations/legacyMaintenance.js';
 import { installGlobals } from './helpers/globals.mjs';
 import { trackTavernHelperReads } from './helpers/host.mjs';
@@ -163,11 +163,7 @@ for (const failure of ['no-op', 'false', 'skipped updater', 'rejected', 'invalid
 }
 
 test('legacy maintenance is an explicit tools action rather than an automatic helper dependency', () => {
-    const markup = readFileSync(new URL('../templates/purifier.html', import.meta.url), 'utf8');
-    const events = readFileSync(new URL('../src/events.js', import.meta.url), 'utf8');
-    assert.match(markup, /id="blai-legacy-composer-cleanup"/u);
+    assertControl('blai-legacy-composer-cleanup', 'button', { type: 'button' });
     assert.match(markup, /不会在启动时自动检查/u);
     assert.match(markup, /确认后.*停用.*不影响内置.*按钮/u);
-    assert.match(events, /#blai-legacy-composer-cleanup/u);
-    assert.match(events, /requestLegacyComposerButtonCleanup\(\)/u);
 });

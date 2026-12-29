@@ -58,7 +58,7 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 | [finalization-progress.mjs](../tests/finalization-progress.mjs) | 多规则及重叠目标计数、关闭与终止分离、旧通知失效、Luker 最小化与重试、传统 toastr 布局 |
 | [streaming-final-text.mjs](../tests/streaming-final-text.mjs) | 文本规则变更后终稿和流式缓存同时失效、同帧合并与过期帧、跨帧随机候选复用和失效、密集命中的读取次数、延迟刷新 Diff 按钮时合并重复请求、分段标签与正则锚点、捕获组和跨保护区匹配、XML 提前调度、AI 预览不落终稿、关闭自动改写、Luker 续写仅保存一次 |
 | [manual-rebase.mjs](../tests/manual-rebase.mjs) | 手动改写、编辑后 rebase、取消/过期、空正文、三种 Swipe 形态 |
-| [manual-boundary.mjs](../tests/manual-boundary.mjs) | 手动改写写回时裁剪引语、旁白与术语回抄，保留独立编辑和相邻分支。边界纠正的请求次数、部分成功、取消、过期与无效响应 |
+| [manual-boundary.mjs](../tests/manual-boundary.mjs) | 手动改写写回时裁剪引语、旁白与术语回抄，保留独立编辑和相邻分支。边界纠正只重发被拒的目标，核对请求次数、部分成功、取消、过期与无效响应 |
 
 ### 传输、参数、隐私与日志
 
@@ -139,7 +139,7 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 | [rules-search.mjs](../tests/rules-search.mjs) | 最近回复的 Swipe、程序与 AI 联合命中、缺失 XML、跨组重叠与只读定位、组名去重与空组、中文选词、组合筛选及编辑返回 |
 | [ui-flows.mjs](../tests/ui-flows.mjs) | 弹窗确认队列、单次按钮文案、关闭清理与密钥遮挡、焦点恢复、折叠标题的 Tab 顺序、快捷键隔离、工作区 Escape 和 Luker 返回先收起行内帮助 |
 | [guided-tour.mjs](../tests/guided-tour.mjs) | 完整及四条按页路线、首次与手动重看、动态开关和三种清理路径、审核示例与保存回执、窄屏定位、Esc 与 Luker 返回协调、已读隔离和焦点恢复 |
-| [event-bindings.mjs](../tests/event-bindings.mjs) | 重复绑定后单次点击和 Swipe 重排，全屏提示词应用前复核来源、导入切换保留连接、临时导入保护新修改，提示词保存、导入与保留数量快捷键、调小预览与取消、聊天或分支变化、问号互斥和重复绑定、双宿主就绪提示，范围切换、主窗口关闭三选一与确认后草稿复核，旧入口移除 |
+| [event-bindings.mjs](../tests/event-bindings.mjs) | 重复绑定后单次点击和 Swipe 重排，全屏提示词应用前复核来源、导入切换保留连接、临时导入保护新修改，提示词保存、导入与保留数量快捷键、调小预览与取消、聊天或分支变化、问号互斥和重复绑定、双宿主就绪提示，范围切换、主窗口关闭三选一与确认后草稿复核，旧脚本清理按钮的点击、取消和确认后才读取脚本库，旧入口移除 |
 | [ui-motion.mjs](../tests/ui-motion.mjs) | `prefers-reduced-motion` |
 | [boot-guard.mjs](../tests/boot-guard.mjs) | 启动失败重试、并发与重复启动拦截、迁移独立导入、启动入口不重复规范化设置、启动时不清理旧脚本 |
 | [ai-prompt.mjs](../tests/ai-prompt.mjs) | 内置协议 11、事实保护、命中位置与重叠、长片段和转义、普通与多条目绑定、候选隔离、旧版 8–10 迁移及自定义保留 |
@@ -147,7 +147,7 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 | [display-notification-identity.mjs](../tests/display-notification-identity.mjs) | 延迟显示通知复核聊天、消息、Swipe、正文及生成身份，分两次回调验证通知和快照释放，释放后再挂载 Diff 按钮，异步失败后只释放一次 |
 | [composer-button.mjs](../tests/composer-button.mjs) | 双宿主原生按钮、表单延迟挂载与外层容器重建、重复节点与卸载、最近助手消息选择、助手延迟就绪后的手动改写与单次保存、挂载失败保护、旧脚本清理后刷新与切换开关 |
 | [composer-input.mjs](../tests/composer-input.mjs) | 输入法组词与提交去重、受保护正文与选区、跳过用户消息、重复输入框 ID 和发送表单重建后的编辑保护 |
-| [legacy-maintenance.mjs](../tests/legacy-maintenance.mjs) | 确认与取消、历史模板与停用副本、嵌套文件夹、同 ID 修改保护、并发编辑、写后重读、部分失败与无法核实、设置页绑定 |
+| [legacy-maintenance.mjs](../tests/legacy-maintenance.mjs) | 确认与取消、历史模板与停用副本、嵌套文件夹、同 ID 修改保护、并发编辑、写后重读、部分失败与无法核实、设置页按钮和风险提示 |
 | [diff-button-live.mjs](../tests/diff-button-live.mjs) | 消息 DOM 重建与观察，空占位和多 Swipe 入口、布局后定位、多层独立行归属与清理、手机时钟避让、生成收尾、键盘访问、只读渲染与编辑失效 |
 | [presets.mjs](../tests/presets.mjs) | 规则集与 API 参数隔离、旧参数移除与提示词继承、Gemini 温度迁移、自动绑定时具名保存与临时草稿保护、确认期间同名来源或目标被修改时跳过切换 |
 | [preset-save-state.mjs](../tests/preset-save-state.mjs) | 规则与提示词的保存状态、单项和批量启停计数、手动保存、状态提示、切换时保护具名和临时草稿 |
@@ -194,15 +194,15 @@ Shujuku 实时改写分别测无命中、全命中和整表替换。首次导出
 | 宿主事件与改写 | `restoreAfter(t, installDocumentStub())` 安装最小 DOM。随后用 `installDisplayFrames(t)` 取得执行显示及后续布局回调的函数，拆除时自动执行剩余回调。`installHostEvents` 配合 `bindHostLifecycleEvents`，切聊用 `installChatChangeEvents`。`makeRewriteSettings` 默认不重试 |
 | 传输 | `rewriteHosts` 与 `installRewriteHost` 模拟四种环境，列表另按[硬边界](architecture.md#硬边界)第 6 条选路。`trackTavernHelperReads` 统计读取，`installTavernHelper` 的停止方法为空，验证取消须单独计数 |
 | 终稿 | [finalization.mjs](../tests/helpers/finalization.mjs) 的 `installFinalizationHost` 供宿主事件驱动的测试使用，`setupFinalization` 另建并绑定会话。两者在恢复宿主前重置改写、释放会话与流式回执并等待保存队列。`startScheduledRewrite` 触发零延迟任务 |
-| 手动改写 | [manual-rewrite.mjs](../tests/helpers/manual-rewrite.mjs) 的 `setupManualRewrite(t, kind, text, previousAi)` 构造主消息、字符串或对象 Swipe，`assertUntouched()` 核对相邻楼层和其他分支 |
+| 手动改写 | [manual-rewrite.mjs](../tests/helpers/manual-rewrite.mjs) 的 `setupManualRewrite(t, kind, text, previousAi)` 构造主消息、字符串或对象 Swipe，`assertUntouched()` 核对相邻楼层和其他分支。`installManualProxy(t, respond)` 返回捕获的提示词列表，在任务结束后断言，避免请求层把断言异常当成传输失败 |
 | AI 设置 | [ai-settings.mjs](../tests/helpers/ai-settings.mjs) 绑定模型、Luker 表单或已存预设。[request-options.mjs](../tests/helpers/request-options.mjs) 构造连接与请求 |
 | Difference | [diff-viewer.mjs](../tests/helpers/diff-viewer.mjs) 的 `deferFirst` 延迟首次比较。`waitForComparison(n)` 核对总数，等最后一个 Worker 完成并确认释放。搜索另模拟文本树和 Range |
 | 聊天 DOM | [chat-dom.mjs](../tests/helpers/chat-dom.mjs) 的 `installChatDom` 构造消息和 Swipe 节点，`observeChatDom` 安装真实观察逻辑，供发送框与改动明细入口共用 |
-| 深度清理 | [deep-clean.mjs](../tests/helpers/deep-clean.mjs) 提供聊天、世界书和候选。`installLiveChat` 默认 Luker，`fakeFetch` 按角色、聊天和目录标记区分请求 |
+| 深度清理 | [deep-clean.mjs](../tests/helpers/deep-clean.mjs) 提供聊天、世界书和候选。`installDeepCleanLiveChat` 默认 Luker，`fakeFetch` 按角色、聊天和目录标记区分请求 |
 | 规划与页面 | [deep-clean-planning.mjs](../tests/helpers/deep-clean-planning.mjs) 按原文或内置规则目标数构造批次。[deep-clean-view.mjs](../tests/helpers/deep-clean-view.mjs) 复用节点与清理 |
 | 深度清理请求 | [deep-clean-execution.mjs](../tests/helpers/deep-clean-execution.mjs) 的 `recoveryRun` 生成带重试预算的请求计划，`installProxyReplies` 按顺序提供代理响应并收集请求体 |
-| Shujuku | [shujuku.mjs](../tests/helpers/shujuku.mjs) 构造合成存档，用例指定日志与版本变化。实时改写用 [shujuku-realtime.mjs](../tests/helpers/shujuku-realtime.mjs) 的 `setupRealtimeRewrite(t, options)`，导出返回同一可变表，写入效果与日志推进由用例的 `updateRow` 模拟 |
-| 规则与弹窗 | [ui-flows.mjs](../tests/helpers/ui-flows.mjs) 按需创建并复用节点，查询未注册且未创建的节点返回 `null`，传 `t` 自动清理。[markup.mjs](../tests/helpers/markup.mjs) 核对唯一 ID、标签和属性，仅在顺序有要求时比较位置 |
+| Shujuku | [shujuku.mjs](../tests/helpers/shujuku.mjs) 构造合成存档，用例指定日志与版本变化。实时改写用 [shujuku-realtime.mjs](../tests/helpers/shujuku-realtime.mjs) 的 `setupRealtimeRewrite(t, options)`，用 `notify()` 触发表更新回调。导出返回同一可变表，写入效果与日志推进由用例的 `updateRow` 模拟 |
+| 规则与弹窗 | [ui-flows.mjs](../tests/helpers/ui-flows.mjs) 的 `installUiFlowFixture` 按需创建并复用节点，查询未注册且未创建的节点返回 `null`，传 `t` 自动清理。[markup.mjs](../tests/helpers/markup.mjs) 核对唯一 ID、标签和属性，仅在顺序有要求时比较位置 |
 | 规则集 | [preset-ui.mjs](../tests/helpers/preset-ui.mjs) 的 `installPresetUi` 提供规则和保存状态节点，调用返回的 `bindActions(name)` 绑定监听器并取得按选择器与事件类型触发操作的函数。带角色与补全预设时直接用 `installBindingActions` |
 | 脚本与诊断 | [legacy-composer.mjs](../tests/helpers/legacy-composer.mjs) 模拟旧脚本库与提示。[diagnostics.mjs](../tests/helpers/diagnostics.mjs) 模拟记录增删与详情收放 |
 

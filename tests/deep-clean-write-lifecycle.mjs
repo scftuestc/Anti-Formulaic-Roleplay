@@ -9,11 +9,11 @@ import { scanDeepCleanContentItems } from '../src/deepClean/scan.js';
 import { installAppContext } from './helpers/host.mjs';
 import { installGlobals } from './helpers/globals.mjs';
 import {
-    bookItem, chatChange, fakeFetch, installLiveChat, makeLiveChat, useLuker, worldBook, writeContext as context,
+    bookItem, chatChange, fakeFetch, installDeepCleanLiveChat, makeLiveChat, useLuker, worldBook, writeContext as context,
 } from './helpers/deep-clean.mjs';
 
 async function setupDirectApply(t, items = [chatChange]) {
-    const host = installLiveChat(t);
+    const host = installDeepCleanLiveChat(t);
     t.after(() => {
         deepCleanRuntimeState.deepCleanInitialController = null;
         deepCleanRuntimeState.activeRun = null;

@@ -344,12 +344,8 @@ test('latest empty or placeholder replies hide only their own Difference entries
     settings.diffTrackedMessageLimit = 1;
     const secondNode = makeElement('mes', { mesid: '1' });
     const secondButtons = secondNode.appendChild(makeElement('mes_buttons'));
-    const secondSwipe = secondNode.appendChild(makeElement('swipeRightBlock'));
+    secondNode.appendChild(makeElement('swipeRightBlock'));
     fixture.chatEl.appendChild(secondNode);
-    fixture.chatEl.querySelector = selector => {
-        const match = selector.match(/^\.mes\[(?:data-)?(?:mesid|messageid|data-message-id)="(\d+)"\]$/);
-        return match ? (match[1] === '0' ? fixture.messageNode : secondNode) : null;
-    };
     host.chat.push(second);
 
     ensureMessageDiffButton(0, fixture.messageNode);
