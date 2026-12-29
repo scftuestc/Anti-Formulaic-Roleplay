@@ -19,6 +19,12 @@ function readDoc(name) {
     return read(`docs/${name}`);
 }
 
+function section(markdown, title) {
+    const parts = markdown.replaceAll('\r\n', '\n').split(`\n## ${title}\n`);
+    assert.equal(parts.length, 2, `expected one section: ${title}`);
+    return parts[1].split('\n## ')[0];
+}
+
 function tableCells(row) {
     return row.trim().replace(/^\||\|$/gu, '').split(/(?<!\\)\|/u);
 }
@@ -167,8 +173,8 @@ function filesInCell(cell) {
 }
 
 test('module ownership lists each source once and names declared entries', () => {
-    const section = readDoc('architecture.md').split('## 模块所有权')[1].split('\n## ')[0];
-    const rows = section.split('\n').filter((line) => line.startsWith('| `'));
+    const owners = section(readDoc('architecture.md'), '模块所有权');
+    const rows = owners.split('\n').filter((line) => line.startsWith('| `'));
     const owned = new Set();
     for (const row of rows) {
         const [paths, , entries] = tableCells(row);
@@ -189,19 +195,14 @@ test('module ownership lists each source once and names declared entries', () =>
     assert.deepEqual([...owned].sort(), ['index.js', ...sources].sort(), 'check module ownership against index.js and src/');
 });
 
-test('task navigation resolves file names in their documented directories', () => {
-    const navigation = readDoc('architecture.md').split('## 修改导航')[1].split('\n## ')[0];
-    for (const row of navigation.split('\n').filter((line) => line.startsWith('| '))) {
-        for (const file of filesInCell(tableCells(row)[1])) {
-            assert.ok(existsSync(path.join(root, file)), `missing navigation target ${file} in ${row}`);
-        }
-    }
-});
-
-test('the testing manual lists each default test file once', () => {
-    const catalog = readDoc('testing.md').split('## 测试分类')[1].split('\n## ')[0];
+test('the testing manual indexes default tests and shared helpers separately', () => {
+    const manual = readDoc('testing.md');
+    const catalog = section(manual, '测试分类');
     const links = relativeLinks(catalog).filter((target) => /^\.\.\/tests\/[^/]+\.mjs$/u.test(target));
     assert.deepEqual(links.sort(), testFiles.map((name) => `../tests/${name}`));
+    const helpers = readdirSync(path.join(root, 'tests/helpers')).filter((name) => name.endsWith('.mjs'));
+    const linked = new Set(relativeLinks(section(manual, '新增测试规范')));
+    for (const name of helpers) assert.ok(linked.has(`../tests/helpers/${name}`), `missing helper: ${name}`);
 });
 
 test('agent entry and existing READMEs expose the documentation entry points', () => {
@@ -216,9 +217,7 @@ test('agent entry and existing READMEs expose the documentation entry points', (
 });
 
 test('task routing exposes section-level paths and stable lookup indexes', () => {
-    const index = readDoc('README.md').split('## 任务路由')[1].split('\n## ')[0];
-    const architecture = readDoc('architecture.md');
-    const pitfalls = readDoc('pitfalls.md');
+    const index = section(readDoc('README.md'), '任务路由');
 
     for (const target of [
         'architecture.md#修改导航',
@@ -234,24 +233,39 @@ test('task routing exposes section-level paths and stable lookup indexes', () =>
     }
     assert.match(index, /普通修复不读历史和决策全文/u, 'cold records must stay out of routine reading');
 
-    const navigation = architecture.split('## 修改导航')[1].split('\n## ')[0];
-    const indexEntry = pitfalls.split('## 陷阱索引')[1].split('\n## ')[0];
-    for (const row of [...navigation.split('\n'), ...indexEntry.split('\n')]) {
-        if (!row.startsWith('|')) continue;
-        const tests = tableCells(row).at(-1);
-        for (const [, name] of tests.matchAll(/`([\w-]+\*?)`/g)) {
+    const architecture = readDoc('architecture.md');
+    const pitfalls = readDoc('pitfalls.md');
+    const manuals = manualDocs.map(readDoc).join('\n');
+    const indexEntry = section(pitfalls, '陷阱索引');
+    const contracts = section(architecture, '不可破坏的领域契约');
+    const pitfallIds = [...new Set(manuals.match(/\bP-\d{2}\b/g))].sort();
+    const contractIds = [...new Set(manuals.match(/\bC-\d{2}\b/g))].sort();
+    const tableIds = (table) => [...table.matchAll(/^\| ([CP]-\d{2}) \|/gm)].map((m) => m[1]).sort();
+    assert.deepEqual(tableIds(indexEntry), pitfallIds, 'missing or duplicate pitfall index entry');
+    assert.deepEqual(tableIds(contracts), contractIds, 'missing or duplicate contract');
+    assert.deepEqual([...pitfalls.matchAll(/^## (P-\d{2})\b/gm)].map((m) => m[1]).sort(), pitfallIds);
+});
+
+function checkReferences(table, fileColumn) {
+    const rows = table.split('\n').filter((line) => line.startsWith('| ')).slice(1);
+    assert.ok(rows.length, 'missing reference rows');
+    for (const row of rows) {
+        const cells = tableCells(row);
+        for (const file of filesInCell(fileColumn === undefined ? '' : cells[fileColumn])) {
+            assert.ok(existsSync(path.join(root, file)), `missing navigation target ${file} in ${row}`);
+        }
+        for (const [, name] of cells.at(-1).matchAll(/`([^`]+)`/g)) {
             const found = name.endsWith('*')
                 ? testFiles.some((file) => file.startsWith(name.slice(0, -1)))
                 : testFiles.includes(`${name}.mjs`);
             assert.ok(found, `manual navigation references missing test: ${name}`);
         }
     }
-    const manuals = architecture + '\n' + pitfalls;
-    for (const id of new Set(manuals.match(/\bP-\d{2}\b/g))) {
-        assert.match(pitfalls, new RegExp(`^## ${id}\\b`, 'm'), `missing ${id}`);
-        assert.ok(indexEntry.includes(`\n| ${id} |`), `pitfall index is missing ${id}`);
-    }
-    for (const id of new Set(manuals.match(/\bC-\d{2}\b/g))) {
-        assert.ok(architecture.includes(`\n| ${id} |`), `missing ${id}`);
-    }
+}
+
+test('navigation, contracts and pitfalls reference existing files and regression tests', () => {
+    const architecture = readDoc('architecture.md');
+    checkReferences(section(architecture, '修改导航'), 1);
+    checkReferences(section(architecture, '不可破坏的领域契约'), 2);
+    checkReferences(section(readDoc('pitfalls.md'), '陷阱索引'));
 });

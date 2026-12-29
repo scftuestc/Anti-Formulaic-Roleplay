@@ -11,10 +11,11 @@
 | 任务 | 只读这些入口，再沿链接定位 |
 |---|---|
 | 局部修复、功能与重构 | [修改导航](architecture.md#修改导航) → 对应模块、P-xx 陷阱、C-xx 契约与测试 |
-| 跨模块设计、消息或资源写入 | [硬边界](architecture.md#硬边界) → 相关[数据流](architecture.md#关键数据流)与[契约](architecture.md#不可破坏的领域契约) |
+| 跨模块设计、消息或资源写入 | [硬边界](architecture.md#硬边界) → 对应[数据流](architecture.md#关键数据流)与[契约](architecture.md#不可破坏的领域契约) |
+| 深度清理与 Shujuku | 按需选[扫描](architecture.md#选择与扫描)、[合批](architecture.md#ai-合批与恢复)、[回执](architecture.md#写入与回执)、[离线回放](architecture.md#离线回放与保存)或[实时改写](architecture.md#实时改写)，再查[验收场景](testing.md#深度清理与-shujuku) |
 | 新增或修改测试 | [运行方式](testing.md#运行方式) → [测试分类](testing.md#测试分类) → [新增测试规范与共享工具](testing.md#新增测试规范)。修改宿主模拟时加跑 [host-fixtures](../tests/host-fixtures.mjs) |
 | 评估覆盖与宿主验收 | [已知缺测区](testing.md#已知缺测区) → [手工验收矩阵](testing.md#手工验收矩阵)，按受影响的场景选组 |
-| 推荐规则与供应商配置 | 内置规则查[推荐规则升级](development.md#推荐规则升级)。模型连接查[供应商与请求参数](architecture.md#供应商与请求参数)与[对应验收](testing.md#供应商与模型) |
+| 规则集、API 预设与模型连接 | 先分清[设置归属](development.md#设置与持久数据兼容)。按需查[推荐规则升级](development.md#推荐规则升级)、[供应商与请求参数](architecture.md#供应商与请求参数)与[模型验收](testing.md#供应商与模型) |
 | 分支、提交、发布或本地加载 | 按需选读[分支模型](development.md#分支模型)、[提交规范](development.md#提交规范)、[发布流程](development.md#发布流程)或[本地开发](development.md#本地开发) |
 | 修复复发问题 | [pitfalls「陷阱索引」](pitfalls.md#陷阱索引) → 指定 P-xx，不通读其他条目 |
 | 在 test 吸收 main、评估产品边界变更 | [分支模型](development.md#分支模型) → [决策索引](decisions.md#决策索引)中的 D-020/D-013 等相关条目 → [总体时间线](history.md#总体时间线)对应阶段 |
@@ -61,13 +62,15 @@
 ### 更新触发
 
 - 按[文档地图](#文档地图)随改动更新受影响的条目。用户步骤、限制或风险改变时同步[项目首页](../README.md)。
-- 拆分测试时核对[测试分类](testing.md#测试分类)、导航和相关契约、陷阱。仅重构或补用例且说明仍准确时，无需改手册或刷新日期。普通修复不逐条记入历史和决策。
+- 新增或拆分用例文件时核对[测试分类](testing.md#测试分类)、导航与相关契约、陷阱。共享模拟列在[新增测试规范](testing.md#新增测试规范)。仅重构或补用例且说明仍准确时无需刷新日期，普通修复不逐条记入历史和决策。
 - 增删、移动或改名时核对索引、路由和完整性测试。改标题须检查引用。只追加的记录仍指向旧标题时，在新标题前单独保留一行 `<a name="旧锚点"></a>`。
 
 ## 校验
 
 先运行 `node --test tests/docs-integrity.mjs`，再按 [AGENTS.md](../AGENTS.md) 执行完整检查。
 
-[文档完整性测试](../tests/docs-integrity.mjs) 检查索引、元信息、表格、路由、契约与陷阱编号、测试清单和本机盘符路径。相对链接和锚点覆盖 Markdown 及带引号的 HTML `a href`、`img src`。
+[文档完整性测试](../tests/docs-integrity.mjs) 检查索引、元信息、表格、路由、本机盘符路径、相对链接与锚点（包括带引号的 HTML `a href`、`img src`）。
 
-[模块所有权](architecture.md#模块所有权)逐一列出 `index.js` 和 `src/` 下的 JS 文件。校验会查漏、查重，检查同一行的具名入口有声明或方法，并按目录核对[修改导航](architecture.md#修改导航)的文件路径。行为与实际覆盖仍需核对源码和断言。
+- [模块所有权](architecture.md#模块所有权)中的 `index.js` 和 `src/` 下的 JS 文件各列一次。具名入口须在同行文件中有声明或方法。
+- 核对导航与契约中的文件路径、现行手册引用的契约和陷阱编号、三处索引的回归名。默认测试逐文件列一次，辅助模块另列。
+- 静态检查不能判断行为或测试覆盖是否属实，还需对照源码和断言。

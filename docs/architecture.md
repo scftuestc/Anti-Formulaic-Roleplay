@@ -271,7 +271,7 @@
 
 ### 供应商与请求参数
 
-「改写配置」管理日常改写开关、自动触发与全局正文标签（P-30）。`scope/view.js` 按当前启用的 AI 子规则汇总空候选风险，按合集与子规则索引去重，不抽取候选。「AI 配置」保存当前连接与参数，写入具名 API 预设需显式操作。未关联时，对照当前供应商的初始配置和目标预设，切换前确认已有凭据或将被覆盖的自定义项。预设差异只展示字段名。
+各类设置的保存范围见[设置与持久数据兼容](development.md#设置与持久数据兼容)（C-19）。`scope/view.js` 按启用的 AI 子规则汇总空候选风险，按组和子规则索引去重，不抽取候选。连接未关联 API 预设时，对照当前供应商初始配置和目标预设，切换前确认已有凭据或将被覆盖的自定义项。预设差异只展示字段名。
 
 刷新列表和测试连接独立于日常开关。列表请求发出后最多等 15 秒。超时或切换连接时，Luker 取消代理请求，酒馆助手的迟到结果不再写回。刷新失败保留当前列表与手填模型，界面不回显请求地址或异常正文。测试先检查配置和宿主能力，用户确认后才发一条固定示例，要求返回非空 `probe`。不读取聊天或规则提示词，不进入终稿、保存或 AI 请求正文记录。请求沿用当前参数和超时，配置变更时取消旧测试，忽略迟到结果。拉取列表成功不能替代生成验证。
 
@@ -352,7 +352,7 @@
 
 #### 选择与扫描
 
-`beginDeepCleanSelection` 解除旧运行的归属。「程序 + AI」使用助手时先等待生成和取消能力，代理路径无需等待助手。预检失败保留选择，不读所选正文。通过后清空可编辑选择，交给 `activeRun`（C-18、C-25、C-28）。
+`beginDeepCleanSelection` 解除旧运行的归属。「程序 + AI」使用助手时先等待生成和取消能力，代理路径无需等待助手。`getDeepCleanAiTransportIssue` 同时检查供应商配置，优先报告配置错误。预检失败保留选择，不读所选正文。通过后清空可编辑选择，交给 `activeRun`（C-18、C-25、C-28）。
 
 `selection.js` 冻结规则集、提示词与全局改写范围。两条改写路径共用 `normalizeAiGenerationSettings`。深度清理把参数与连接冻结在 `aiConnection`，后续不重读表单。
 
@@ -420,37 +420,39 @@ Program、AI 和回退共用槽位检查。新 Swipe 数组已扩展、槽仍为
 
 ## 不可破坏的领域契约
 
-| ID | 契约 | 实现 owner | 回归证据 |
+文件路径与回归名沿用[修改导航](#修改导航)的写法。下表列关键入口，按任务选择回归时以导航为准。
+
+| ID | 契约 | 主要入口 | 回归证据 |
 |---|---|---|---|
-| C-01 | 分支 key 只能是 `main`、`swipe:<n>` 或 `null`；`null` 不得被当作可写分支 | `chat/messageBranch.js` | `tests/message-branch.mjs`、`tests/host-order.mjs` |
-| C-02 | 阶段记录必须 canonical；`aiUnchanged` 只接受合法区间和 `boundary-risk`/`unchanged` | `diff/messageMeta.js` | `tests/unchanged-targets.mjs` |
-| C-03 | 阶段来源不可混用；Program 终稿从源文本重算，流式 AI 候选不得落盘 | `chat/cleanse.js`、`aiRewrite/apply.js`、`rules/engine.js` | `tests/streaming-final-text.mjs` |
-| C-04 | 延迟结果以实际提交判定归属，部分提交不重复写。自动任务接管终稿后失败或主动取消时尝试程序回退，用户已编辑则放弃 | `aiRewrite/finalization.js`、`host/messageEvents.js` | `tests/finalization.mjs`、`tests/finalization-requests.mjs`、`tests/finalization-progress.mjs` |
-| C-05 | 写回前必须校验消息、分支、当前正文和前一阶段；任一不符即 stale | `aiRewrite/apply.js`、`aiRewrite/task.js` | `tests/finalization.mjs`、`tests/boundary-writeback.mjs`、`tests/manual-rebase.mjs`、`tests/manual-boundary.mjs` |
-| C-06 | 用户编辑后自动任务必须 stale；不能只靠宿主尾部追加判断 | `host/messageEvents.js`、`aiRewrite/task.js` | `tests/finalization.mjs`、`tests/finalization-requests.mjs` |
-| C-07 | 撤回后跳过程序替换和 AI 改写。用户主动重新改写以当前正文为源，成功写入新阶段后解除当前分支及旧版消息级保护 | `diff/messageMeta.js`、`diff/events.js`、`chat/cleanse.js`、`aiRewrite/targets.js` | `tests/unchanged-targets.mjs`、`tests/diff-modal-cache-integration.mjs`、`tests/finalization.mjs`、`tests/manual-rebase.mjs` |
-| C-08 | 保存队列按聊天身份合并，不同聊天不得互相覆盖或静默丢弃。卸载时 flush 包括延迟 Swipe 保存。失败最多重试一次，日志不输出宿主异常原文或对象 | `chat/persistence.js` | `tests/persistence.mjs`、`tests/host-order.mjs` |
-| C-09 | Luker 新 Swipe 槽未物化时正文只写 `mes`，同步清除过期的消息显示缓存。禁止补建槽位或写 `swipe_info`，保存要等宿主填充 | `chat/messageBranch.js`、`chat/persistence.js` | `tests/host-order.mjs`、`tests/finalization-requests.mjs` |
-| C-10 | 聊天维护先迁移 Diff 再裁剪。维护、增量改写和 AI 写回各自合并裁剪结果，每次操作最多入队一次。独立调整保留窗口时，裁剪有变化可自行入队 | `chat/cleanse.js`、`aiRewrite/apply.js`、`diff/retention.js` | `tests/incremental-save-count.mjs`（统计插件发起的模拟保存） |
-| C-11 | EJS 模板内容必须跳过；任意完整 `<% ... %>` 都算模板 | `deepClean/contentItems.js`、`deepClean/programProcessing.js` | `tests/deep-clean-summary.mjs` |
-| C-12 | Program、AI、Diff 直接使用各自编译器校验过的正则。简易规则统一由 `compileSimpleTargetPattern` 拒绝空匹配。`\|` 和未闭合的 `{` 按字面匹配，`?` 保留可选量词语义 | `rules/engine.js`、`rules/regex.js` | `tests/rules-input.mjs` |
-| C-13 | 正则移除 sticky `y` 并补齐 `g`。编译时拒绝匹配空串或在探测文本上产生零宽匹配的规则。运行时仍须跳过零宽替换并标记追踪结果无效 | `rules/regex.js`、`rules/engine.js` | `tests/rules-input.mjs` |
-| C-14 | AI 响应必须是单个 JSON 对象，id 数量/未知 id/值类型严格校验；宿主 `[API 错误]` 文本必须识别为格式错误，不得当作改写结果 | `aiRewrite/response.js` | `tests/boundary-writeback.mjs`、`tests/privacy.mjs` |
-| C-15 | 写前重读并核对资源指纹。Luker 的世界书、人设、角色只允许条件更新。聊天复核分支或存档，保留 Swipe 格式，Luker 要求 integrity。世界书须等待缓存和编辑器同步。已写入后校验或同步失败须保留本地修改、报告部分写入，不得自动重发（P-09） | `deepClean/apply/*`、`host/worldInfoEditor.js` | `tests/deep-clean-write-safety.mjs`、`tests/deep-clean-write-chat.mjs`、`tests/world-info-editor.mjs` |
-| C-16 | V1 迁移只写一次。按迁移快照与回执版本重读整分支并复核实时聊天。指纹不符或 400/409 停止，仅后续修改的保存请求失败时最多重试一次。任一步收到成功回执后若同步失败，报告部分写入并停止。已迁移但修改未确认须提示核对 | `deepClean/apply/chat.js`、`shujuku/deepClean/v1Replay.js`、`shujuku/deepClean/v1.js` | `tests/deep-clean-v1-retry.mjs` |
-| C-17 | AI 计划组结果、实际调用与最终写入分开统计。按程序候选判定 AI 是否改动，不依赖审核和保存结果。超限、鉴权跳过和恢复见 P-11。直接应用遇整批写入全失败时中止。停止或异常时按跨批回执汇总，无回执项不得推算为保留原文 | `deepClean/aiProcessing.js`、`deepClean/aiRequest.js`、`deepClean/summary.js`、`deepClean/lifecycle.js` | `tests/deep-clean-execution.mjs`、`tests/deep-clean-recovery.mjs`、`tests/deep-clean-failures.mjs`、`tests/deep-clean-review-results.mjs`、`tests/deep-clean-summary.mjs`、`tests/deep-clean-progress-view.mjs`、`tests/deep-clean-result-view.mjs` |
-| C-18 | 取消或替换初始选择时中止目录读取和预检。冻结前核对选择，各阶段与每次保存前复核运行归属，含 V1 迁移与重试。旧任务不得继续写入或更新工作区 | `deepClean/selection.js`、`deepClean/state.js`、`deepClean/lifecycle.js`、`deepClean/apply/*` | `tests/deep-clean-summary.mjs`、`tests/deep-clean-selection.mjs`、`tests/deep-clean-write-safety.mjs`、`tests/deep-clean-write-lifecycle.mjs`、`tests/deep-clean-v1-retry.mjs` |
-| C-19 | 规则集只存规则和提示词，导入导出递归清除规则内的 API 预设字段。连接、模型、采样与请求限制归 API 预设，旧规则集生成参数移除而不转入。`aiRewrite.xmlScopeTag` 属于全局改写配置，旧 API 预设范围仅供迁移和对照（P-30）。自动绑定依次查角色、补全预设、全局默认，可分别解绑。当前工作配置与具名快照独立，自动绑定、手动切换、导入、备份、恢复及删除须在确认后复核草稿、来源和目标的内容。切换保护见 P-20 | `settings/migration.js`、`presets/model.js`、`presets/events.js`、`presets/draft.js`、`presets/importExport.js`、`presets/bindings.js`、`presets/application.js`、`aiRewrite/apiPresets.js` | `tests/presets.mjs`、`tests/preset-save-state.mjs`、`tests/preset-bindings.mjs`、`tests/preset-actions.mjs`、`tests/ai-settings.mjs` |
-| C-20 | 已移除的 TauriTavern、匿名反馈、版本检查、manifest helper 不得重新出现 | 产品边界 | `tests/removed-features.mjs`、`tests/luker-host.mjs` |
-| C-21 | 普通消息正文变更时清除消息和已落槽的当前 Swipe 的 `display_text`。仅修正 Swipe 时保留消息显示并同步 `swipe_info`。仅改元数据时保留缓存。不得覆盖其他分支和扩展字段 | `chat/messageBranch.js` | `tests/message-branch.mjs`、`tests/incremental-save-count.mjs` |
-| C-22 | 用户或角色的渲染通知与 `MESSAGE_UPDATED` 共用延迟调度，渲染通知优先。发送前复核聊天、消息、Swipe、正文和生成身份。过期跳过发送，监听器失败也要释放显示 | `chat/display.js` | `tests/display-notification-identity.mjs` |
-| C-23 | UI 建立后、迁移确认前统一应用持久主题。弹层复用主题 class。`auto` 使用不透明宿主 tint，强调、辅助与状态色按正文及实色背景保证对比 | 根目录 `index.js`、`src/ui/theme.js`、`styles/foundation.css` | `tests/theme-surfaces.mjs`、`tests/ui-contrast.mjs`、`tests/theme.mjs` |
-| C-24 | Shujuku 实时登记与回调均校验历史，派发前复核来源及父版本。逐行写前重查身份、同区追平状态、锁、隐藏列与原值。中断前有成功写入才记 `partial`。同次登记的重试跳过已确认行，旧任务失败不得丢失新登记回调（P-17） | `shujuku/realtime.js` | `tests/shujuku-realtime-source.mjs`、`tests/shujuku-realtime.mjs`、`tests/shujuku-realtime-retry.mjs` |
-| C-25 | 深度清理使用冻结的 `timeoutMs`。缺连接、请求失败或超时回退，主动停止丢弃响应。每次请求使用独立非空 `generation_id`（C-28） | `deepClean/aiRequest.js`、`aiRewrite/generation.js` | `tests/streaming.mjs`、`tests/ai-transport-cancellation.mjs`、`tests/deep-clean-execution.mjs`、`tests/deep-clean-failures.mjs` |
-| C-26 | 内置提示词按位置判定，事实、意愿与实指保护优先，存疑处保留。普通、深度清理及边界纠正请求都要遵守保留例外。升级时递增 `aiRewritePromptProtocolVersion` 并保留旧文本，按规范化全文分别匹配基础版与带附加约束版。未决自定义提示词须一次性确认 | `settings/defaults.js`、`settings/migration.js`、`presets/model.js`、`presets/builtinPrompt.js`、`aiRewrite/planning.js`、`aiRewrite/boundaryRepair.js` | `tests/ai-prompt.mjs`、`tests/builtin-preset.mjs`、`tests/boundary-writeback.mjs` |
-| C-27 | `默认规则集` 禁删禁改名。新装激活，缺失补建。自动升级须匹配原厂提示词、无本预设草稿。规则已是新版时只补版本号，替换旧规则须核验原厂摘要。手动恢复需确认，可分别备份已保存内容和草稿。详见[推荐规则升级](development.md#推荐规则升级) | `presets/builtin.js`、`settings/migration.js`、`presets/events.js`、`presets/view.js` | `tests/builtin-preset.mjs`、`tests/preset-actions.mjs` |
-| C-28 | 助手须具备 `generateRaw` 和 `stopGenerationById`。后台请求静默且 ID 独立非空，同一毫秒内的重试也使用不同 ID。超时或取消后立即结束本地等待，仅传输层按 ID 停止一次，忽略迟到响应。测试连接用 `veridis-ai-rewrite-probe-*`。后台停止不影响主流式，Luker 不探测也不等待助手 | `aiRewrite/connectionTest.js`、`aiRewrite/generation.js`、`integrations/tavernHelper.js`、`host/lifecycleEvents.js` | `tests/ai-transport.mjs`、`tests/ai-transport-cancellation.mjs`、`tests/sillytavern-lifecycle.mjs`、`tests/tavern-helper-boundary.mjs`、`tests/ai-model-list.mjs` |
-| C-29 | 改写明细的搜索、筛选和手改展示不写消息或阶段。缓存复用与异步结果须匹配消息、分支、模式、来源和完整比较输入。派生 HTML 仅存内存。撤回、加载、缺记录或比较失败时同步清空来源统计与导航 | `diff/state.js`、`diff/viewer.js`、`diff/navigation.js`、`diff/sourceFilter.js`、`diff/search.js`、`diff/renderCache.js` | `tests/diff-search-viewer.mjs`、`tests/diff-modal-cache-integration.mjs`、`tests/diff-render-cache.mjs` |
+| C-01 | 分支键为 `main`、`swipe:<n>` 或 `null`。`null` 不可写 | `src/chat/messageBranch.js` | `message-branch`、`host-order` |
+| C-02 | 阶段记录必须符合存储格式。`aiUnchanged` 只接受合法区间和 `boundary-risk` / `unchanged` | `src/diff/messageMeta.js` | `unchanged-targets` |
+| C-03 | 程序终稿从源文本重算，不得保存流式 AI 候选 | `src/chat/cleanse.js`、`src/aiRewrite/apply.js`、`src/rules/engine.js` | `streaming-final-text` |
+| C-04 | 延迟结果以实际提交判定归属，部分提交不重复写。自动任务接管终稿后失败或主动取消时尝试程序回退，用户已编辑则放弃 | `src/aiRewrite/finalization.js`、`src/host/messageEvents.js` | `finalization`、`finalization-requests`、`finalization-progress` |
+| C-05 | 写回前核对消息、分支、当前正文与前一阶段，任一不符即 `stale` | `src/aiRewrite/apply.js`、`task.js` | `finalization`、`boundary-writeback`、`manual-rebase`、`manual-boundary` |
+| C-06 | 用户编辑正文后，自动任务失效。不能仅凭尾部追加推断是宿主操作 | `src/host/messageEvents.js`、`src/aiRewrite/task.js` | `finalization`、`finalization-requests` |
+| C-07 | 撤回后跳过程序替换和 AI 改写。用户主动重新改写以当前正文为源，成功写入新阶段后解除当前分支及旧版消息级保护 | `src/diff/messageMeta.js`、`events.js`、`src/chat/cleanse.js`、`src/aiRewrite/targets.js` | `unchanged-targets`、`diff-modal-cache-integration`、`finalization`、`manual-rebase` |
+| C-08 | 保存队列按聊天身份合并，不同聊天不得互相覆盖或静默丢弃。卸载时 flush 包括延迟 Swipe 保存。失败最多重试一次，日志不输出宿主异常原文或对象 | `src/chat/persistence.js` | `persistence`、`host-order` |
+| C-09 | Luker 新 Swipe 槽未物化时正文只写 `mes`，同步清除过期的消息显示缓存。禁止补建槽位或写 `swipe_info`，保存要等宿主填充 | `src/chat/messageBranch.js`、`persistence.js` | `host-order`、`finalization-requests` |
+| C-10 | 聊天维护先迁移 Diff 再裁剪。维护、增量改写和 AI 写回各自合并裁剪结果，每次操作最多入队一次。独立调整保留窗口时，裁剪有变化可自行入队 | `src/chat/cleanse.js`、`src/aiRewrite/apply.js`、`src/diff/retention.js` | `incremental-save-count`（统计插件发起的模拟保存） |
+| C-11 | 跳过含任意完整 `<% ... %>` 的 EJS 模板 | `src/deepClean/contentItems.js`、`programProcessing.js` | `deep-clean-summary` |
+| C-12 | Program、AI、Diff 直接使用各自编译器校验过的正则。简易规则统一由 `compileSimpleTargetPattern` 拒绝空匹配。`\|` 和未闭合的 `{` 按字面匹配，`?` 保留可选量词语义 | `src/rules/engine.js`、`regex.js` | `rules-input` |
+| C-13 | 正则移除 sticky `y` 并补齐 `g`。编译时拒绝匹配空串或在探测文本上产生零宽匹配的规则。运行时仍须跳过零宽替换并标记追踪结果无效 | `src/rules/regex.js`、`engine.js` | `rules-input` |
+| C-14 | AI 响应须为单个 JSON 对象，严格校验 ID 数量、归属和值类型。宿主 `[API 错误]` 文本按格式错误处理 | `src/aiRewrite/response.js` | `boundary-writeback`、`privacy` |
+| C-15 | 写前重读并核对资源指纹。Luker 的世界书、人设、角色只允许条件更新。聊天复核分支或存档，保留 Swipe 格式，Luker 要求 integrity。世界书须等待缓存和编辑器同步。已写入后校验或同步失败须保留本地修改、报告部分写入，不得自动重发（P-09） | `src/deepClean/apply/index.js`、`src/host/worldInfoEditor.js` | `deep-clean-write-safety`、`deep-clean-write-chat`、`world-info-editor` |
+| C-16 | V1 迁移只写一次。按迁移快照与回执版本重读整分支并复核实时聊天。指纹不符或 400/409 停止，仅后续修改的保存请求失败时最多重试一次。任一步收到成功回执后若同步失败，报告部分写入并停止。已迁移但修改未确认须提示核对 | `src/deepClean/apply/chat.js`、`src/shujuku/deepClean/v1Replay.js`、`v1.js` | `deep-clean-v1-retry` |
+| C-17 | AI 计划组、实际调用和写入分别计数。AI 改动与程序候选比较。直接应用整批写入全失败即中止，跨批汇总回执，无回执不算保留原文（P-11） | `src/deepClean/aiProcessing.js`、`aiRequest.js`、`summary.js`、`lifecycle.js` | `deep-clean-execution`、`deep-clean-recovery`、`deep-clean-failures`、`deep-clean-review-results`、`deep-clean-summary`、`deep-clean-progress-view`、`deep-clean-result-view` |
+| C-18 | 取消或替换初始选择时中止目录读取和预检。冻结前核对选择，各阶段与每次保存前复核运行归属，含 V1 迁移与重试。旧任务不得继续写入或更新工作区 | `src/deepClean/selection.js`、`state.js`、`lifecycle.js`、`src/deepClean/apply/index.js` | `deep-clean-summary`、`deep-clean-selection`、`deep-clean-write-safety`、`deep-clean-write-lifecycle`、`deep-clean-v1-retry` |
+| C-19 | [规则集、API 预设与全局范围](development.md#设置与持久数据兼容)分开保存。自动绑定依次查角色、补全预设、全局默认，可分别解除。异步确认后复核草稿、来源与目标（P-20、P-30） | `src/presets/model.js`、`bindings.js`、`importExport.js`、`src/aiRewrite/apiPresets.js` | `presets`、`preset-save-state`、`preset-bindings`、`preset-actions`、`ai-settings` |
+| C-20 | 已移除的 TauriTavern、匿名反馈、版本检查、manifest helper 不得重新出现 | [产品边界](development.md#产品边界与隐私) | `removed-features`、`luker-host` |
+| C-21 | 普通消息正文变更时清除消息和已落槽的当前 Swipe 的 `display_text`。仅修正 Swipe 时保留消息显示并同步 `swipe_info`。仅改元数据时保留缓存。不得覆盖其他分支和扩展字段 | `src/chat/messageBranch.js` | `message-branch`、`incremental-save-count` |
+| C-22 | 用户或角色的渲染通知与 `MESSAGE_UPDATED` 共用延迟调度，渲染通知优先。发送前复核聊天、消息、Swipe、正文和生成身份。过期跳过发送，监听器失败也要释放显示 | `src/chat/display.js` | `display-notification-identity` |
+| C-23 | UI 建立后、迁移确认前统一应用持久主题。弹层复用主题 class。`auto` 使用不透明宿主 tint，强调、辅助与状态色按正文及实色背景保证对比 | `index.js`、`src/ui/theme.js`、`styles/foundation.css` | `theme-surfaces`、`ui-contrast`、`theme` |
+| C-24 | Shujuku 实时登记与回调均校验历史，派发前复核来源及父版本。逐行写前重查身份、同区追平状态、锁、隐藏列与原值。中断前有成功写入才记 `partial`。同次登记的重试跳过已确认行，旧任务失败不得丢失新登记回调（P-17） | `src/shujuku/realtime.js` | `shujuku-realtime-source`、`shujuku-realtime`、`shujuku-realtime-retry` |
+| C-25 | 预检通过后使用冻结的 `timeoutMs`。执行时缺连接、请求失败或超时按恢复策略回退，主动停止丢弃响应。每次请求使用独立非空 `generation_id`（C-28） | `src/deepClean/aiRequest.js`、`src/aiRewrite/generation.js` | `streaming`、`ai-transport-cancellation`、`deep-clean-execution`、`deep-clean-failures` |
+| C-26 | 内置提示词按位置判定，事实、意愿与实指保护优先，存疑处保留。普通、深度清理及边界纠正请求都要遵守保留例外。升级时递增 `aiRewritePromptProtocolVersion` 并保留旧文本，按规范化全文分别匹配基础版与带附加约束版。未决自定义提示词须一次性确认 | `src/settings/defaults.js`、`migration.js`、`src/presets/builtinPrompt.js`、`src/aiRewrite/planning.js`、`boundaryRepair.js` | `ai-prompt`、`builtin-preset`、`boundary-writeback` |
+| C-27 | `默认规则集` 禁删禁改名。新装激活，缺失补建。自动升级须匹配原厂提示词、无本预设草稿。规则已是新版时只补版本号，替换旧规则须核验原厂摘要。手动恢复需确认，可分别备份已保存内容和草稿。详见[推荐规则升级](development.md#推荐规则升级) | `src/presets/builtin.js`、`src/settings/migration.js`、`src/presets/events.js`、`view.js` | `builtin-preset`、`preset-actions` |
+| C-28 | 助手须有 `generateRaw` 和 `stopGenerationById`。后台静默，ID 独立非空，同毫秒重试也换 ID，连接测试使用 `veridis-ai-rewrite-probe-*`。超时或取消立即结束本地等待，仅传输层按 ID 停止一次，忽略迟到回复，不影响主流式。Luker 不探测或等待助手 | `src/aiRewrite/connectionTest.js`、`generation.js`、`src/integrations/tavernHelper.js`、`src/host/lifecycleEvents.js` | `ai-transport`、`ai-transport-cancellation`、`sillytavern-lifecycle`、`tavern-helper-boundary`、`ai-model-list` |
+| C-29 | 改写明细的搜索、筛选和手改展示不写消息或阶段。缓存复用与异步结果须匹配消息、分支、模式、来源和完整比较输入。派生 HTML 仅存内存。撤回、加载、缺记录或比较失败时同步清空来源统计与导航 | `src/diff/state.js`、`viewer.js`、`navigation.js`、`sourceFilter.js`、`search.js`、`renderCache.js` | `diff-search-viewer`、`diff-modal-cache-integration`、`diff-render-cache` |
 
 ## 共享工具与 canonical 入口
 

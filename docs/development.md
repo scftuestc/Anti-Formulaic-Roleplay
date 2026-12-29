@@ -1,6 +1,6 @@
 # 开发、分支与发布手册
 
-> 类型：手册 | 状态：current | 最后核对：2026-12-27 | 适用：本文所在分支
+> 类型：手册 | 状态：current | 最后核对：2026-12-30 | 适用：本文所在分支
 
 本页只维护开发工作流。代码任务先走 [README 的任务路由](README.md#任务路由)，产品硬约束以根目录 AGENTS 和当前代码/测试为准。
 
@@ -37,16 +37,21 @@
 
 ## 代码组织与风格
 
-- 按[修改导航](architecture.md#修改导航)定位职责和[共享工具](architecture.md#共享工具与-canonical-入口)。沿用 `src/<feature>/`，每个文件一个主要职责，新文件顶部用 `Owns ...` 说明边界。新增行为先补测试，不跨层写资源。
-- 使用 ESM，源码 `.js`、测试 `.mjs`，4 空格、单引号、分号。文件名沿用 lowerCamelCase 或功能名，函数前缀沿用相邻模块的语义。
+- 用[修改导航](architecture.md#修改导航)定位职责，优先复用[共享工具](architecture.md#共享工具与-canonical-入口)。按 `src/<feature>/` 组织，每个文件一个主要职责，新文件顶部用 `Owns ...` 说明边界。新增行为先补测试，不跨层写资源。
+- 使用 ESM、4 空格、单引号和分号。源码和样式文件用 lowerCamelCase（`.js`、`.css`），测试和共享模拟用 kebab-case（`.mjs`）。函数名沿用相邻模块的动词和领域名，写入手册时保留大小写。
 - 界面文案用中文，技术注释和测试名可用英文，保留已有职责注释。保持局部风格，不做无关格式化或批量重排。
 
 ## 设置与持久数据兼容
 
-- 用户可见名称可以变化；内部设置 `ultimate_purifier*`、DOM id `blai-*`、消息 key `__blai_*` 不随意改名。
-- 默认值集中在 `src/settings/defaults.js`，旧设置迁移和形状修复集中在 `src/settings/migration.js`。
-- 新设置字段要考虑缺省值、旧预设归一、导出脱敏和 fake settings。规则集归属、提示词与推荐规则升级见[领域契约](architecture.md#不可破坏的领域契约) C-19、C-26、C-27。
-- 修改 Diff 持久字段时按[硬边界](architecture.md#硬边界)第 4 条核对读写与迁移，回归范围见[陷阱索引](pitfalls.md#陷阱索引) P-15。
+默认值见 `src/settings/defaults.js`，迁移和形状修复见 `src/settings/migration.js`。新增字段先确定归属，再核对缺省值、旧数据、导出脱敏与测试模拟（C-19）。
+
+| 归属 | 保存与切换边界 |
+|---|---|
+| 规则集 | 自有规则和 AI 提示词配置。`normalizePresetAiRewriteSettings` 只保留 `promptTemplate` 与 `promptProtocolVersion`。旧规则集的生成参数不迁入 API 预设。导入纯规则数组沿用当前提示词，文件导入导出递归移除已知连接、请求和旧范围字段 |
+| API 预设 | `normalizeAiApiPresetEntry` 保存连接、模型及列表、采样和请求限制。工作配置与具名快照分开，显式保存才更新快照。切换不改规则和提示词 |
+| 全局改写配置 | `aiRewrite.enabled`、`autoTriggerEnabled`、`xmlScopeTag` 不随预设切换。旧 API 预设标签仅用于迁移和对照，空字符串有效（P-30） |
+
+界面文案变化时保留设置命名空间 `ultimate_purifier*`、DOM ID `blai-*` 与消息键 `__blai_*`。提示词与推荐规则升级见[领域契约](architecture.md#不可破坏的领域契约) C-26、C-27。修改 Diff 持久字段按[硬边界](architecture.md#硬边界)第 4 条核对读写与迁移，回归见[陷阱索引](pitfalls.md#陷阱索引) P-15。
 
 ## 产品边界与隐私
 
