@@ -24,7 +24,7 @@
 | 聊天保存 | `src/host/context.js`、`lifecycleEvents.js`、`src/chat/persistence.js` | C-08～C-10；P-05～P-08 | `persistence`、`incremental-save-count`、`host-order`、`finalization-requests` |
 | [改写明细与撤回](#5-改写明细与撤回) | `src/diff/events.js`、`viewer.js`、`messageMeta.js`、`retention.js`、`background.js`、`renderCache.js`、`relatedRules.js`、`src/ui/searchInput.js` | C-02、C-07、C-10、C-29，P-07、P-15 | `diff-*`、`finalization`、`unchanged-targets`、`manual-*`、`incremental-save-count` |
 | 深度清理 | `src/deepClean/lifecycle.js`、`selectionEvents.js`、`batches.js`、`src/deepClean/apply/index.js`、`styles/deepClean.css`。分阶段查[模块所有权](#深度清理与-shujuku) | C-11、C-15～C-18、C-25、C-28，P-09～P-12、P-21、P-23、P-28 | `deep-clean-*`、`world-info-editor`、`streaming`、`ai-transport*`、`diagnostics-deep-clean` |
-| Shujuku | `src/shujuku/storageEvidence.js`、`realtime.js`、`columnVisibility.js`、`src/shujuku/deepClean/replay.js`。回放、锁与迁移见[模块所有权](#深度清理与-shujuku) | C-16、C-24，P-10、P-17 | `deep-clean-v1-retry`、`shujuku-realtime*`、`shujuku-replay*` |
+| Shujuku | `src/shujuku/storageEvidence.js`、`realtime.js`、`columnVisibility.js`、`src/shujuku/deepClean/replay.js`。回放、锁与迁移见[模块所有权](#深度清理与-shujuku) | C-16、C-24，P-10、P-17 | `deep-clean-v1-retry`、`deep-clean-write-chat`、`message-branch`、`shujuku-realtime*`、`shujuku-replay*` |
 | 启动/设置迁移 | `index.js`、`src/host/bootGuard.js`、`extensionIdentity.js`、`src/settings/defaults.js`、`migration.js` | C-23、C-26、C-27，[兼容规则](development.md#设置与持久数据兼容) | `boot-guard`、`settings-cleanup`、`request-options`、`ai-prompt`、`builtin-preset`、`theme` |
 | 世界书编辑器写后同步 | `index.js`、`src/host/worldInfoEditor.js`、`src/deepClean/apply/worldBook.js` | C-15、P-09，[硬边界](#硬边界) 1、7 | `world-info-editor`、`deep-clean-write-safety`、`deep-clean-write-lifecycle` |
 | 规则集与自动绑定 | `src/presets/application.js`、`bindings.js`、`state.js`、`draft.js`、`importExport.js`、`src/aiRewrite/promptEditor.js` | C-19、C-27，P-20 | `presets`、`builtin-preset`、`preset-*`、`event-bindings`、`ai-settings` |
@@ -348,37 +348,41 @@
 
 ### 6. 深度清理
 
-`startDeepCleanRun` 加载资源目录 → 选择资源 → 预检 → 冻结输入 → 读取所选正文与扫描 → 程序处理（可选 AI）→ 审核或直接应用 → 分单元写入 → 汇总。
+`startDeepCleanRun` → 选择与预检 → 冻结输入 → 扫描 → 程序处理（可选 AI）→ 审核或直接应用 → 分单元写入 → 汇总。
 
-开始选择或从扫描结果返回时，`beginDeepCleanSelection` 解除旧运行的归属。预检通过后清空可编辑选择，交给 `activeRun`。缺少正文标签时可恢复 `returnSelection` 中的选择，重新扫描仍须重读资源。
+#### 选择与扫描
 
-“程序 + AI”走助手时先等待生成和取消能力，再检查供应商。模板错误优先返回。代理路径无需等待助手。预检失败时保留选择，不冻结输入或读取所选正文（C-25、C-28）。
+`beginDeepCleanSelection` 解除旧运行的归属。「程序 + AI」使用助手时先等待生成和取消能力，代理路径无需等待助手。预检失败保留选择，不读所选正文。通过后清空可编辑选择，交给 `activeRun`（C-18、C-25、C-28）。
 
-两种应用共用 `persistApplyBatch`，无全局回滚。按 [P-09](pitfalls.md#p-09-深度清理只校验目标条目就整文件写回) 写前复核。服务端已接受但校验或同步失败须提示复核。写入时停止进入 `stopping`，取消预处理并阻止后续保存，等回执后汇总释放。旧运行仅收集自身回执，不写终态诊断（C-18）。
+`selection.js` 冻结规则集、提示词与全局改写范围。两条改写路径共用 `normalizeAiGenerationSettings`。深度清理把参数与连接冻结在 `aiConnection`，后续不重读表单。
 
-扫描和候选生成共用 `scan.js` 中的 `createDeepCleanMatcherSettings`，每批只构造一次范围设置。仅「程序 + AI」可选择整条消息。「仅程序」的 AI 规则本地替换固定使用正文范围，普通程序规则仍遵守自身的范围设置（P-28）。正文标签沿用当前 AI 配置，留空时使用 `content`。
+扫描和候选生成共用 `createDeepCleanMatcherSettings`，每批构造一次。仅「程序 + AI」可选择整条消息。「仅程序」对 AI 规则固定使用正文范围，普通程序规则仍遵守自身范围（P-28）。正文标签取全局 `aiRewrite.xmlScopeTag`，留空按 `content` 处理（P-30）。
+
+- **项与次数**　分别展示扫描项数、命中项数和命中项完整原文的 `length` 之和。每项只计一次。角色卡含内嵌世界书，各 Swipe 分别计项。规则明细计原文匹配次数，保留重叠与受保护项的原有计数。
+- **删除风险**　`emptyFallbackHitCount` 计无回退候选或含空候选的 AI 命中次数，排除处理时跳过的 EJS、MVU 项。扫描不抽签，无法预测本地替换或 AI 回退的实际删除量。
+- **缺少正文**　`missingBodyCount` 只计允许 AI 处理却未找到正文的非空消息。零命中也提示。仅在有此提示的 `scan-result` 阶段允许从 `returnSelection` 恢复目录、勾选与选项，随后重新预检、冻结、读取。开始处理或停止时释放快照。
+
+#### 目标投影与审核
 
 程序替换后，`materializeProjectedRewriteItems` 按目标 ID 和命中序号索引投影区间，核对句子边界与命中归属后，去掉已删除的命中和失去全部命中的目标。投影后相交的目标合并并沿用首个 ID，相邻目标独立。命中表使用合并后目标内的相对坐标，回退使用完整程序候选上的坐标。
 
 仅发送 XML 正文时，`aiPlanning.js` 复用 `aiRewrite/planning.js` 的 `projectBodyRequestSource`。即使外层标签位于截取范围之外，`locked_context` 也会遮蔽受保护的内容。
 
-扫描结果按冻结输入说明处理和保存方式。主统计按扫描项数、命中项数和命中项完整原文的 `length` 之和展示，同一项只累计一次。角色卡内嵌世界书随角色卡统计，各 Swipe 分别计项。规则明细按原文匹配次数统计，保留重叠匹配和受保护项的原有计数。实际改动与写入以处理结果和回执为准。
-
-`emptyFallbackHitCount` 复用本次 AI 规则匹配，统计未设程序回退候选或候选含空项的命中次数，排除处理时跳过的 EJS、MVU 项。扫描不抽取随机候选，不预演替换。仅程序在本地替换，程序 + AI 在改写失败或请求超限回退时才有此风险。风险次数不预测最终删除次数，也不参与分批、审核或写入。
-
-扫描复用 AI 匹配器的 XML 解析结果，`missingBodyCount` 只统计允许 AI 处理但未找到正文的非空聊天消息。仅在有此提醒的 `scan-result` 阶段允许返回。返回时以新的选择对象恢复资源目录、勾选和本次选项，丢弃上次扫描结果。再次扫描须重新预检、冻结和读取正文。开始处理后释放返回所需的选择快照（C-18）。零命中也保留缺标签提醒。取消或关闭扫描结果时走停止流程释放快照，不启动处理。
-
-完成时命中项分为已保存、保持原文和需复核。中断时无保存回执的项归入未确认。AI 计划组失败或部分成功仍进异常记录。完成页和诊断中心都按保存回执判断写入状态。AI 失败项分别与三类最终结果取交集，位置和原始异常仅供当前页面查看，不进入诊断或导出。
-
-诊断继续使用 v1 的 `lastSuccess` 和 `recentFailures`。`summary` 只增补可选的非负整数 `unconfirmedItemCount` 和 `aiFailedReviewItemCount`，缺字段不补零。展示时合并三个位置，按 `endedAt` 倒序，时间无效的排在末尾。展开安全 JSON 复用展示时的脱敏记录，避免存储轮换后摘要与明细错位。导出沿用 `deep-clean-failures`、原文件名前缀和 `recentFailures` 顺序，重新读取安全投影并去除模型名。
-
 审核会话只在工作区显示对应项时按索引去重计数，每批独立。查看状态不代表同意修改，也不筛选写入项。有未查看项时先确认，取消保留当前审核状态。确认返回后复核会话，整项重选还要复核当前索引，避免过期操作影响新内容。
 
 「原始内容」和「改写结果」分别取冻结原文与初始候选，「保存预览」和写入共用审核结果。首次手动修改某段时才保留其初始文本片段。整项重选恢复未变化段及两侧候选，再统一选中原文或改写结果，手动删空或切到另一侧也需确认。重选不重新运行规则或 AI。
 
-`selection.js` 冻结规则集与提示词。两条改写路径均用 `normalizeAiGenerationSettings` 取当前 AI 参数。深度清理将参数与连接冻结在 `aiConnection` 中，后续不重读表单。多条请求保留每项完整来源。
+#### 写入与回执
 
-`aiPlanning.js` 按序扩组，超长时二分查找可容纳的最长前缀，串行请求。界面、规划和诊断共用 `deepCleanAiBatchLimits` 和 `resolveDeepCleanAiBatchMode`。所有供应商每次新建运行均默认「稳定」，切换规则集保留本次 `aiBatchMode`。旧连接及 API 预设中的 `preferStableBatch` 在设置规范化时移除。旧诊断缺失或含未知档位时保持缺省，不补写默认值。
+两种应用共用 `persistApplyBatch`，无全局回滚。按 [P-09](pitfalls.md#p-09-深度清理只校验目标条目就整文件写回) 写前复核。服务端已接受但校验或同步失败须提示复核。写入时停止进入 `stopping`，取消预处理并阻止后续保存，等回执后汇总释放。旧运行仅收集自身回执，不写终态诊断（C-18）。
+
+完成时命中项分为已保存、保持原文和需复核。中断时无回执项归入未确认。AI 失败项按最终去向分别计数。保存结果与 AI 异常分开判定，统计口径及旧记录见 [P-11](pitfalls.md#p-11-深度清理部分失败却报告全部完成)。
+
+本地诊断沿用 v1 的 `lastSuccess` 与 `recentFailures`，按 `endedAt` 倒序展示，无效时间排末尾。展开安全 JSON 取卡片绑定的脱敏记录，可能含 `safeDiagnosticModel` 校验过的模型名。导出 `deep-clean-failures` 时重新读取最近两次异常，保留存储顺序，移除 `mode.model`。两者均不含正文、原始异常和资源定位信息。
+
+#### AI 合批与恢复
+
+`aiPlanning.js` 保留各项完整来源，按序扩组，超长时二分查找可容纳的最长前缀，串行请求。界面、规划和诊断共用 `deepCleanAiBatchLimits` 和 `resolveDeepCleanAiBatchMode`。所有供应商每次新建运行均默认「稳定」，切换规则集保留本次 `aiBatchMode`。旧连接及 API 预设中的 `preferStableBatch` 在设置规范化时移除。旧诊断缺失或含未知档位时保持缺省，不补写默认值。
 
 - **合批**　「保守」上限 5 条内容、10 个目标，「稳定」上限 10 条、20 个目标，「均衡」上限 20 条、40 个目标。仅「跟随 AI 配置」沿用 `preset` 标识并读取冻结的 `aiConnection.maxItemsPerRequest`，不另限内容条数。按投影后的 `rewriteItems` 计数，同目标多次命中只算一次。档位不改变审核和保存分批。
 - **长度**　按字符串 `length` 计，合批来源限 40,000，`renderMultiItemPromptPure` 完整提示词限 50,000。单条超合批限制独占请求，提示词超限则保留投影并直接回退。
@@ -390,15 +394,23 @@
 
 ### 7. Shujuku
 
-- 零层模式的逻辑表只读。普通消息与深度清理均保护物理历史；确认退出后按 `activationMessageCount` 保留原始楼层，允许后续消息和普通表格。手动追平的临时基底尚未完成时停止该隔离区回放。
-- 实时改写按宿主公开锁视图判断。深度清理从宿主可见的对应 Profile 取锁，按聊天、隔离区、表和行列身份过滤。保存前再核对锁设置。原生 Swipe 单候选同步正文指纹和版本，多候选按原正文关联，表格更新仅替换通过校验的末楼活动候选帧。回执后再同步当前聊天。
-- V2 按隔离区一次收集最近完整检查点及后续帧，末帧缺 `headRevision` 时沿用本区最近版本。按 `getOrderedFrameSheetCheckpointRecords_ACU` 合并新旧时间线。先应用无时间线快照，再按 `afterSeq` 穿插日志。同序先旧快照，新事件按 `ordinal` 排序。
-- 连续行操作在私有副本上按表复用有序索引，逐次校验行标识和宽度。遇非行操作、单表检查点或结束时写回并清索引。连续 SQL 复用内存库，表检查点、结构化操作或结束时导出并关闭，异常也释放。
-- Shujuku 2.2.2 的 `mate.sqliteTextHydrationMode: preserve_text` 使用绑定参数装载快照，旧档沿用数字字面量。原生表缺 DDL 时按表头生成临时物理列，持久化保留原表头。已有 DDL 损坏时拒绝回放。结构事件先保留同名列，再用 `sourceData.columnAliases` 唯一匹配历史列，SQL 重绑定复用实际入库映射。
-- 单表事件与整表替换按区解析，唯一匹配时沿用原键，日志和待生效事件跟随重定向。隐藏同名或显式别名直接命中的全部表。归属不明、仅部分关联表隐藏或需猜键时拒绝扫描与写入。历史帧不变。
-- 按 SQLite 物理列和源顺序定位，排除 DDL 位置、表头或映射物理名命中的隐藏列。`manual_crud` 的 `writeSet.columnKey` 用显示表头。仅索引目标表，逐格复核表、行、列和原值，每行合并一次。各区按最终值重建 SQLite 快照，允许同批交换唯一值。全区通过才更新分支副本的日志和版本。
-- Late-V1 只在一次重建内复用列映射和单元格。收集迁移证据时逐条累计 AI 楼层，计入没有表记录的助手消息，排除聊天头和用户消息，计至跳层设置选定的目标。迁移前重新读取并重建证据，校验冻结目标后生成 V2 checkpoint。在迁移副本上预检整组修改，首次保存仅写迁移。随后按 C-16 校验分支，再应用修改。
-- 实时路径优先用 `getTableHistoryContext()` 固定聊天、角色、群组和隔离区，空串为默认区。只有没有此接口的旧版才回退到全局设置或消息身份。逐条记录消息、Swipe 和日志边界，跳过 `persisted: false` 通知。新增 `sql_sheet_batch` 仅在有完整基底时对比本区回放中同一语句批次前后的 SQLite 值，随后同结构化日志一起核对实时导出和锁。首次绑定与 Late-V1 迁移见 P-17，逐行写入中断与重试见 C-24。
+零层逻辑表只读。普通消息和深度清理均保护物理历史，确认退出后按 `activationMessageCount` 保留原始楼层，允许后续消息和普通表格。手动追平尚未完成时停止该隔离区回放。
+
+#### 离线回放与保存
+
+- **帧与事件**　`logReplay.js` 的 `collectIsolationFrames` 按区保留最新完整检查点及后续帧，末帧缺 `headRevision` 时沿用本区最近版本。`validatedSheetCheckpoints` 合并新旧时间线，先放无时间线快照，再按 `afterSeq` 穿插日志。旧快照由 `legacyAfterSeq` 校正位置，同序先旧快照，新事件按 `ordinal` 排序。
+- **行与 SQL**　连续行操作在私有副本上按表复用有序索引，逐次校验行标识和宽度。遇非行操作、单表检查点或结束时写回并清索引。连续 SQL 复用内存库，表检查点、结构化操作或结束时导出并关闭，异常也释放。
+- **表与列**　Shujuku 2.2.2 的 `mate.sqliteTextHydrationMode: preserve_text` 使用绑定参数装载快照，旧档沿用数字字面量。原生表缺 DDL 时按表头生成临时物理列，持久化保留原表头。已有 DDL 损坏时拒绝回放。结构事件先保留同名列，再用 `sourceData.columnAliases` 唯一匹配历史列，SQL 重绑定复用实际入库映射。
+- **身份**　单表事件与整表替换按区解析，唯一匹配时沿用原键，日志和待生效事件跟随重定向。隐藏同名或显式别名直接命中的全部表。归属不明、仅部分关联表隐藏或需猜键时拒绝扫描与写入。历史帧不变。
+- **写入**　按 SQLite 物理列和源顺序定位，排除 DDL 位置、表头或映射物理名命中的隐藏列。`manual_crud` 的 `writeSet.columnKey` 用显示表头。仅索引目标表，逐格复核表、行、列和原值，每行合并一次。各区按最终值重建 SQLite 快照，允许同批交换唯一值。全区通过才更新分支副本的日志和版本。
+- **锁与 Swipe**　深度清理从对应 Profile 取锁，按聊天、隔离区、表和行列身份过滤，保存前再核对。单候选同步正文指纹和版本，多候选按原正文关联，表格更新仅替换通过校验的末楼活动候选帧。收到回执后再同步当前聊天。
+- **Late-V1**　列映射与单元格限本次重建复用。迁移按助手楼层累计，包含无表记录的消息，排除聊天头和用户消息。按跳层设置定位后重新读取，重建证据并核对冻结目标。生成 V2 检查点并预检整组修改，首次仅保存迁移。随后按 C-16 校验分支并应用修改。
+
+#### 实时改写
+
+1. `markLatestMessageShujukuRewritePending` 登记最新回复。用 `getTableHistoryContext()` 固定聊天、角色、群组和隔离区，空串为默认区。仅缺少此接口时才从旧设置或消息身份取区。登记消息、Swipe 和日志边界，忽略 `persisted: false` 通知。
+2. `collectPostArmShujukuCellTargets` 只处理登记后连续的新增日志。新增 `sql_sheet_batch` 须有完整基底，按本区同批 SQL 执行前后的 SQLite 值取变化，再与结构化日志一起核对实时导出。
+3. `rewriteEligibleShujukuCells` 按表键与行 ID 合并，逐行重新导出、核对并调用 `updateRow`。回调重入、跨帧接续和重试见 [P-17](pitfalls.md#p-17-shujuku-v2-和真实数据格式风险) 与 C-24。
 
 ### 8. 保存
 
@@ -433,7 +445,7 @@ Program、AI 和回退共用槽位检查。新 Swipe 数组已扩展、槽仍为
 | C-21 | 普通消息正文变更时清除消息和已落槽的当前 Swipe 的 `display_text`。仅修正 Swipe 时保留消息显示并同步 `swipe_info`。仅改元数据时保留缓存。不得覆盖其他分支和扩展字段 | `chat/messageBranch.js` | `tests/message-branch.mjs`、`tests/incremental-save-count.mjs` |
 | C-22 | 用户或角色的渲染通知与 `MESSAGE_UPDATED` 共用延迟调度，渲染通知优先。发送前复核聊天、消息、Swipe、正文和生成身份。过期跳过发送，监听器失败也要释放显示 | `chat/display.js` | `tests/display-notification-identity.mjs` |
 | C-23 | UI 建立后、迁移确认前统一应用持久主题。弹层复用主题 class。`auto` 使用不透明宿主 tint，强调、辅助与状态色按正文及实色背景保证对比 | 根目录 `index.js`、`src/ui/theme.js`、`styles/foundation.css` | `tests/theme-surfaces.mjs`、`tests/ui-contrast.mjs`、`tests/theme.mjs` |
-| C-24 | Shujuku 实时登记与回调均核对日志末项和非空帧版本，拒绝损坏的完整检查点。新帧和无版本的空帧继承同区最近已验证版本，包括登记后的跨帧推进。首次派发前复核来源和父版本。逐行写前复核隔离身份、全聊天同区追平状态、表锁、隐藏列和原值。写入失败后等待下一次回调重新校验，跳过本次登记内已确认的行。中断前已有写入成功才报告 `partial`。新登记的回调不能因旧任务失败而丢失 | `shujuku/realtime.js` | `tests/shujuku-realtime-source.mjs`、`tests/shujuku-realtime.mjs`、`tests/shujuku-realtime-retry.mjs` |
+| C-24 | Shujuku 实时登记与回调均校验历史，派发前复核来源及父版本。逐行写前重查身份、同区追平状态、锁、隐藏列与原值。中断前有成功写入才记 `partial`。同次登记的重试跳过已确认行，旧任务失败不得丢失新登记回调（P-17） | `shujuku/realtime.js` | `tests/shujuku-realtime-source.mjs`、`tests/shujuku-realtime.mjs`、`tests/shujuku-realtime-retry.mjs` |
 | C-25 | 深度清理使用冻结的 `timeoutMs`。缺连接、请求失败或超时回退，主动停止丢弃响应。每次请求使用独立非空 `generation_id`（C-28） | `deepClean/aiRequest.js`、`aiRewrite/generation.js` | `tests/streaming.mjs`、`tests/ai-transport-cancellation.mjs`、`tests/deep-clean-execution.mjs`、`tests/deep-clean-failures.mjs` |
 | C-26 | 内置提示词按位置判定，事实、意愿与实指保护优先，存疑处保留。普通、深度清理及边界纠正请求都要遵守保留例外。升级时递增 `aiRewritePromptProtocolVersion` 并保留旧文本，按规范化全文分别匹配基础版与带附加约束版。未决自定义提示词须一次性确认 | `settings/defaults.js`、`settings/migration.js`、`presets/model.js`、`presets/builtinPrompt.js`、`aiRewrite/planning.js`、`aiRewrite/boundaryRepair.js` | `tests/ai-prompt.mjs`、`tests/builtin-preset.mjs`、`tests/boundary-writeback.mjs` |
 | C-27 | `默认规则集` 禁删禁改名。新装激活，缺失补建。自动升级须匹配原厂提示词、无本预设草稿。规则已是新版时只补版本号，替换旧规则须核验原厂摘要。手动恢复需确认，可分别备份已保存内容和草稿。详见[推荐规则升级](development.md#推荐规则升级) | `presets/builtin.js`、`settings/migration.js`、`presets/events.js`、`presets/view.js` | `tests/builtin-preset.mjs`、`tests/preset-actions.mjs` |
