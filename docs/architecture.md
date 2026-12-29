@@ -19,9 +19,9 @@
 | AI 回抄/边界 | `src/aiRewrite/boundaryDialogue.js`、`boundaryCompletion.js`、`boundaryRepair.js`、`narrationCopies.js`、`adjacentContinuation.js` | C-05、C-14；P-14 | `boundary-dialogue`、`boundary-writeback`、`manual-boundary`、`narration-copies`、`adjacent-continuation` |
 | 流式视觉预览 | `src/host/streaming.js`、`generationLifecycle.js`、`src/rules/engine.js`、`src/dom/streaming.js` | C-03、C-28，P-01 | `streaming-final-text`、`sillytavern-lifecycle`、`finalization` |
 | AI 终稿/取消/写回保存 | `src/aiRewrite/runtime.js`、`finalization.js`、`apply.js`、`src/host/messageEvents.js`、`src/chat/cleanse.js` | C-03～C-06、C-10、C-28，P-01～P-04、P-07、P-23 | `finalization*`、`streaming-final-text`、`incremental-save-count`、`streaming`、`ai-transport-cancellation`、`manual-*`、`sillytavern-lifecycle` |
-| 消息/Swipe | `src/chat/messageBranch.js`、`display.js`、`src/host/lifecycleEvents.js`、`messageEvents.js` | C-01、C-05、C-09、C-21、C-22，P-03、P-06 | `message-branch`、`host-order`、`finalization`、`manual-*`、`display-notification-identity`、`diff-button-live`、`event-bindings` |
+| 消息/Swipe | `src/chat/messageBranch.js`、`display.js`、`src/host/lifecycleEvents.js`、`messageEvents.js` | C-01、C-05、C-09、C-21、C-22，P-03、P-06 | `message-branch`、`host-order`、`finalization*`、`manual-*`、`display-notification-identity`、`diff-button-live`、`event-bindings` |
 | 消息栏改写明细按钮 | `src/diff/view.js`、`tracking.js`、`bottomEntryPlacement.js`、`src/dom/observer.js`、`message.js`、`styles/diff.css` | P-22、P-25、P-27 | `diff-button-live`、`display-notification-identity` |
-| 聊天保存 | `src/host/context.js`、`lifecycleEvents.js`、`src/chat/persistence.js` | C-08～C-10；P-05～P-08 | `persistence`、`incremental-save-count`、`host-order` |
+| 聊天保存 | `src/host/context.js`、`lifecycleEvents.js`、`src/chat/persistence.js` | C-08～C-10；P-05～P-08 | `persistence`、`incremental-save-count`、`host-order`、`finalization-requests` |
 | [改写明细与撤回](#5-改写明细与撤回) | `src/diff/events.js`、`viewer.js`、`messageMeta.js`、`retention.js`、`background.js`、`renderCache.js`、`relatedRules.js`、`src/ui/searchInput.js` | C-02、C-07、C-10、C-29，P-07、P-15 | `diff-*`、`finalization`、`unchanged-targets`、`manual-*`、`incremental-save-count` |
 | 深度清理 | `src/deepClean/lifecycle.js`、`selectionEvents.js`、`batches.js`、`src/deepClean/apply/index.js`、`styles/deepClean.css`。分阶段查[模块所有权](#深度清理与-shujuku) | C-11、C-15～C-18、C-25、C-28，P-09～P-12、P-21、P-23、P-28 | `deep-clean-*`、`world-info-editor`、`streaming`、`ai-transport*`、`diagnostics-deep-clean` |
 | Shujuku | `src/shujuku/storageEvidence.js`、`realtime.js`、`columnVisibility.js`、`src/shujuku/deepClean/replay.js`。回放、锁与迁移见[模块所有权](#深度清理与-shujuku) | C-16、C-24，P-10、P-17 | `deep-clean-v1-retry`、`shujuku-realtime*`、`shujuku-replay*` |
@@ -312,7 +312,7 @@
 
 ### 2. Program 终稿改写
 
-宿主消息事件 → `finalizeGenerationMessage`（`host/messageEvents.js`）→ 核对分支及用户编辑 → 更新旧阶段并询问 `markAiRewriteFinalCleanseReady`：
+宿主终稿事件 → `host/messageEvents.js` 的 `finalizeGenerationMessage` → 记录确认前的分支 → `markFinalSource` 去重 → 核对消息与编辑状态 → `markAiRewriteFinalCleanseReady` 判断由谁提交。
 
 - 目标失效或用户已改动正文时，保留原有 Diff，丢弃本次自动任务。
 - 校验通过且 AI 不拥有终稿时，`performIncrementalCleanse` → `applyScopedReplacements` → `commitCurrentMessageText` → 写 Program 阶段元数据 → 裁剪 → 有变化时合并入队（C-10）。
@@ -324,19 +324,17 @@
 
 普通请求、边界纠正与深度清理按本次目标重建命中表，独立于保存的提示词模板。可编辑范围、XML 正文段和句子各自有序且互不重叠。按区间终点二分定位后仍须检查起点，换行等间隙不属于相邻句子。每条位置相对目标正文，使用从零开始、左闭右开的 UTF-16 区间。相同规则同一位置去重，重叠和重复出现分别保留。超过 80 个 UTF-16 单元只列区间。命中表计入请求预算，不改变响应或写回边界。
 
-`GENERATION_STARTED` 时 `handleAiRewriteGenerationStarted` 清理旧任务。流式生成可在 XML 范围闭合时通过 `maybeNotifyAiRewriteReadyFromStreamingText` 提前调度。没有提前请求时（含非流式），`markAiRewriteFinalCleanseReady` 在终稿事件上检查任务并尝试调度。
+`GENERATION_STARTED` 触发 `handleAiRewriteGenerationStarted` 清理旧任务。流式正文闭合后可由 `maybeNotifyAiRewriteReadyFromStreamingText` 提前调度。到终稿仍无请求时（含非流式），再检查目标并尝试调度。
 
 提前请求冻结宿主已提交的完整原文，在原文上匹配并计算保护范围。启用的范围标签、受保护的注释或变量块尚未闭合时，等终稿重新判断。首次请求和边界纠正都用 `projectBodyRequestSource` 将目标和保护范围映射到 XML 正文。AI 写回和程序回退按完整终稿复核目标仍在可编辑区间内。
 
-两条路径都经 `scheduleAiRewriteForMessage` 认领请求 → `renderPrompt` → `requestAiRewrite` → `parseAiResponse` → 边界检查和必要的二次纠正 → `applyAcceptedRewrites` 或回退。
+`scheduleAiRewriteForMessage` 认领请求 → `renderPrompt` → `requestAiRewrite` → `parseAiResponse` → 边界检查和必要的二次纠正 → `applyAcceptedRewrites` 或回退。
 
-等 `finalCleanse` 后按 C-04、C-05 复核归属和目标。只有 AI 范围丢失而终稿仍有效时，交给 `performIncrementalCleanse` 独立改写。
+`resolveAiRewriteFinalCleanse` 按消息和分支处理终稿。已有延迟结果时核对实际提交，任务仍在调度或请求中则标记 `finalCleanseDeferredToAi`。回退时若原目标已无法定位、终稿仍有效且宿主已交出提交权，改用 `performIncrementalCleanse` 处理当前正文（C-04、C-05，P-02）。
 
 ### 4. 手动 AI 改写
 
-输入框按钮或 「改写明细」弹窗 → `requestManualAiRewriteForMessage` → 根据保留阶段和当前正文决定使用原文还是 `rebaseFromCurrentText` → 请求/解析/边界防护 → `applyRewritePlan` 原子提交。
-
-用户编辑后的手动改写必须保留编辑后的正文事实和宿主追加尾部，不能把旧 `originalMes` 直接写回。
+输入框按钮或「改写明细」→ `requestManualAiRewriteForMessage` → 请求与边界检查 → `applyRewritePlan`。有历史时由 `resolveManualProgramTail` 核对程序阶段前缀。匹配时沿用 `originalMes`，保留尾文。前缀不符或空历史无法解释当前正文时，按 `rebaseFromCurrentText` 使用当前文本。无历史直接使用当前文本。
 
 <a name="5-difference撤回与保留"></a>
 
@@ -404,7 +402,7 @@
 
 ### 8. 保存
 
-普通聊天修改 → `queueIncrementalChatSave` 绑定聊天身份 → 同一会话内合并/派发 → 调用宿主保存 → 比较同一会话的 integrity。每次派发或重试都重新获取当前上下文，优先调用 `context.saveChat()`，仅在该方法缺失时使用入口注入的 `saveChat`。明确失败时仅在原会话重试一次。卸载时 flush。切换后无法派发的任务记录 `discarded-chat-switch`，已发出但无法核实的回执记 `unconfirmed`。
+`queueIncrementalChatSave` 绑定聊天与会话序号。同会话合并，切聊后新任务不等旧请求。每次派发或重试从当前上下文取 `context.saveChat`，方法缺失才用入口注入的 `saveChat`。卸载调用 `flushIncrementalChatSave`。切聊、重试与回执判定见 [P-05](pitfalls.md#p-05-切换聊天后存错聊天或关闭页面丢保存)、[P-08](pitfalls.md#p-08-保存返回后仍未确认)。
 
 Program、AI 和回退共用槽位检查。新 Swipe 数组已扩展、槽仍为空时，队列保留消息引用与索引及 Swipe 编号，等宿主填入字符串或含 `mes` 的对象。排队后的派发和重试都复查，flush 也不能强存空槽。异常退出见 [P-06](pitfalls.md#p-06-luker-新-swipe-槽尚未物化)。
 
@@ -415,12 +413,12 @@ Program、AI 和回退共用槽位检查。新 Swipe 数组已扩展、槽仍为
 | C-01 | 分支 key 只能是 `main`、`swipe:<n>` 或 `null`；`null` 不得被当作可写分支 | `chat/messageBranch.js` | `tests/message-branch.mjs`、`tests/host-order.mjs` |
 | C-02 | 阶段记录必须 canonical；`aiUnchanged` 只接受合法区间和 `boundary-risk`/`unchanged` | `diff/messageMeta.js` | `tests/unchanged-targets.mjs` |
 | C-03 | 阶段来源不可混用；Program 终稿从源文本重算，流式 AI 候选不得落盘 | `chat/cleanse.js`、`aiRewrite/apply.js`、`rules/engine.js` | `tests/streaming-final-text.mjs` |
-| C-04 | 终稿唯一归属以实际提交为准。部分保留不重复写回，失败或取消交还 Program，用户已编辑则放弃旧任务 | `aiRewrite/finalization.js`、`host/messageEvents.js` | `tests/finalization.mjs`、`tests/finalization-requests.mjs`、`tests/finalization-progress.mjs` |
+| C-04 | 延迟结果以实际提交判定归属，部分提交不重复写。自动任务接管终稿后失败或主动取消时尝试程序回退，用户已编辑则放弃 | `aiRewrite/finalization.js`、`host/messageEvents.js` | `tests/finalization.mjs`、`tests/finalization-requests.mjs`、`tests/finalization-progress.mjs` |
 | C-05 | 写回前必须校验消息、分支、当前正文和前一阶段；任一不符即 stale | `aiRewrite/apply.js`、`aiRewrite/task.js` | `tests/finalization.mjs`、`tests/boundary-writeback.mjs`、`tests/manual-rebase.mjs`、`tests/manual-boundary.mjs` |
 | C-06 | 用户编辑后自动任务必须 stale；不能只靠宿主尾部追加判断 | `host/messageEvents.js`、`aiRewrite/task.js` | `tests/finalization.mjs`、`tests/finalization-requests.mjs` |
 | C-07 | 撤回后跳过程序替换和 AI 改写。用户主动重新改写以当前正文为源，成功写入新阶段后解除当前分支及旧版消息级保护 | `diff/messageMeta.js`、`diff/events.js`、`chat/cleanse.js`、`aiRewrite/targets.js` | `tests/unchanged-targets.mjs`、`tests/diff-modal-cache-integration.mjs`、`tests/finalization.mjs`、`tests/manual-rebase.mjs` |
 | C-08 | 保存队列按聊天身份合并，不同聊天不得互相覆盖或静默丢弃。卸载时 flush 包括延迟 Swipe 保存。失败最多重试一次，日志不输出宿主异常原文或对象 | `chat/persistence.js` | `tests/persistence.mjs`、`tests/host-order.mjs` |
-| C-09 | Luker 新 Swipe 槽未物化时正文只写 `mes`，同步清除过期的消息显示缓存。禁止补建槽位或写 `swipe_info`，保存要等宿主填充 | `chat/messageBranch.js`、`chat/persistence.js` | `tests/host-order.mjs` |
+| C-09 | Luker 新 Swipe 槽未物化时正文只写 `mes`，同步清除过期的消息显示缓存。禁止补建槽位或写 `swipe_info`，保存要等宿主填充 | `chat/messageBranch.js`、`chat/persistence.js` | `tests/host-order.mjs`、`tests/finalization-requests.mjs` |
 | C-10 | 聊天维护先迁移 Diff 再裁剪。维护、增量改写和 AI 写回各自合并裁剪结果，每次操作最多入队一次。独立调整保留窗口时，裁剪有变化可自行入队 | `chat/cleanse.js`、`aiRewrite/apply.js`、`diff/retention.js` | `tests/incremental-save-count.mjs`（统计插件发起的模拟保存） |
 | C-11 | EJS 模板内容必须跳过；任意完整 `<% ... %>` 都算模板 | `deepClean/contentItems.js`、`deepClean/programProcessing.js` | `tests/deep-clean-summary.mjs` |
 | C-12 | Program、AI、Diff 直接使用各自编译器校验过的正则。简易规则统一由 `compileSimpleTargetPattern` 拒绝空匹配。`\|` 和未闭合的 `{` 按字面匹配，`?` 保留可选量词语义 | `rules/engine.js`、`rules/regex.js` | `tests/rules-input.mjs` |

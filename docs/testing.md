@@ -131,7 +131,7 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 | [theme-surfaces.mjs](../tests/theme-surfaces.mjs) | 自动主题背景与弹窗不透明、`[hidden]` 优先级、人设按钮配色回退 |
 | [theme.mjs](../tests/theme.mjs) | 主题非法值归一、现有 surface 投影、切换循环与保存次数、迁移确认前的启动主题应用 |
 | [rules-focus.mjs](../tests/rules-focus.mjs) | 新增规则的滚动与高亮、编辑列表滚动条与长组名换行、复选框定位与键盘焦点、批量选择框显隐 |
-| [ui-markup.mjs](../tests/ui-markup.mjs) | 行内问号与说明配对、导览区分、窄屏和触摸尺寸、规则编辑框字号与移动端按钮、移除的绑定页回到规则配置、导航与设置页阅读顺序、自动保存范围、保留数量和隐私文案、替换提示、诊断中心和改写配置页、ARIA 和键盘焦点、弹窗滚动锁、风险提示、Difference 控件、移动布局和旧控件移除 |
+| [ui-markup.mjs](../tests/ui-markup.mjs) | 行内问号与说明配对、导览区分、窄屏和触摸尺寸、规则编辑框字号与移动端按钮、移除的绑定页回到规则配置、导航与设置页阅读顺序、自动保存范围、保留数量和隐私文案、替换提示、诊断中心和改写配置页、ARIA 和键盘焦点、弹窗滚动锁、风险提示、改写明细控件、移动布局和旧控件移除 |
 | [ai-markup.mjs](../tests/ai-markup.mjs) | API 预设栏、改写配置与 AI 配置的控件归属、规则集提示词、供应商与返回格式说明、参数控件唯一性、默认收放、移动布局及键盘提示 |
 | [ui-layers.mjs](../tests/ui-layers.mjs) | 样式入口完整性与加载顺序，弹窗、风险确认、导览与 toast 层级，功能和响应式样式不得覆盖根层级 |
 | [rules-editor.mjs](../tests/rules-editor.mjs) | 开启计数、备注与原编号、风险提示、嵌套草稿与重复 Escape、来源变化、搜索与明细返回路径、候选删除后索引、切换语法与候选时保护输入、原样应用不写入、样例转义、捕获组、占位保护与退出清空 |
@@ -188,7 +188,7 @@ Shujuku 实时改写分别测无命中、全命中和整表替换。首次导出
 - 同一 `t` 登记的宿主与事件源按逆序恢复。临时宿主未传 `t` 时在 `finally` 调用 `restore()`。恢复只覆盖顶层，嵌套对象自行清理。临时全局用 [globals.mjs](../tests/helpers/globals.mjs) 的 `withGlobals` 或 `installGlobals(values)`，`undefined` 表示删除，按原描述符恢复。多层覆盖同一变量时，各层同步清理都用 `restoreAfter(t, restore)` 逆序执行。单独的 `t.after` 按登记顺序执行。
 - `installHostEvents(t, names)` 默认按 Luker 的注册计数和移位顺序派发。连续 `makeLast` 后新增的监听器可能排在被移动的监听器之前。模拟 SillyTavern 时传第三个参数 `{ luker: false }`，按移位后的数组顺序派发。Luker 自定义插件优先级需实测。
 - 宿主事件用 `await events.emit(...)`，派发开始时固定顺序，逐个等待监听器。普通 `on` 允许重复注册，`makeFirst` 和 `makeLast` 移动首个匹配项，找不到才新增。监听器出错后继续派发，最后向测试抛出汇总错误。
-- 用 [async.mjs](../tests/helpers/async.mjs) 的 `deferred()` 控制响应，`t.after` 兜底释放。`waitForAbort(signal)` 保留取消原因。定时操作用 `t.mock.timers` 分步推进，读取当前时间时同时模拟 `Date`。等待具体任务或保存队列，避免轮询。仅等本轮微任务可用 `setImmediate`，恢复 DOM 前先完成显示回调。
+- 用 [async.mjs](../tests/helpers/async.mjs) 的 `deferred()` 控制响应，`t.after` 兜底释放。`waitForAbort(signal)` 保留取消原因。定时操作用 `t.mock.timers` 分步推进，读取当前时间时同时模拟 `Date`。等待具体任务或保存队列，避免轮询。`setImmediate` 只用于让出本轮执行，不保证异步任务已完成。恢复 DOM 前先执行显示回调。
 
 | 场景 | 复用入口 |
 |---|---|
@@ -197,8 +197,8 @@ Shujuku 实时改写分别测无命中、全命中和整表替换。首次导出
 | 终稿 | [finalization.mjs](../tests/helpers/finalization.mjs) 的 `installFinalizationHost` 供宿主事件驱动的测试使用，`setupFinalization` 另建并绑定会话。两者在恢复宿主前重置改写、释放会话与流式回执并等待保存队列。`startScheduledRewrite` 触发零延迟任务 |
 | 手动改写 | [manual-rewrite.mjs](../tests/helpers/manual-rewrite.mjs) 的 `setupManualRewrite(t, kind, text, previousAi)` 构造主消息、字符串或对象 Swipe，`assertUntouched()` 核对相邻楼层和其他分支。`installManualProxy(t, respond)` 返回捕获的提示词列表，在任务结束后断言，避免请求层把断言异常当成传输失败 |
 | AI 设置 | [ai-settings.mjs](../tests/helpers/ai-settings.mjs) 绑定模型、Luker 表单或已存预设。[request-options.mjs](../tests/helpers/request-options.mjs) 构造连接与请求 |
-| Difference | [diff-viewer.mjs](../tests/helpers/diff-viewer.mjs) 的 `deferFirst` 延迟首次比较。`waitForComparison(n)` 核对总数，等最后一个 Worker 完成并确认释放。搜索另模拟文本树和 Range |
-| 聊天 DOM | [chat-dom.mjs](../tests/helpers/chat-dom.mjs) 的 `installChatDom` 构造消息和 Swipe 节点，`observeChatDom` 安装真实观察逻辑，供发送框与改动明细入口共用 |
+| 改写明细 | [diff-viewer.mjs](../tests/helpers/diff-viewer.mjs) 的 `deferFirst` 延迟首次比较。`waitForComparison(n)` 核对总数，等最后一个 Worker 完成并确认释放。搜索另模拟文本树和 Range |
+| 聊天 DOM | [chat-dom.mjs](../tests/helpers/chat-dom.mjs) 的 `installChatDom` 构造消息和 Swipe 节点，`observeChatDom` 安装真实观察逻辑，供发送框与改写明细入口共用 |
 | 深度清理 | [deep-clean.mjs](../tests/helpers/deep-clean.mjs) 提供聊天、世界书和候选。`installDeepCleanLiveChat` 默认 Luker，`fakeFetch` 按角色、聊天和目录标记区分请求 |
 | 规划与页面 | [deep-clean-planning.mjs](../tests/helpers/deep-clean-planning.mjs) 按原文或内置规则目标数构造批次。[deep-clean-view.mjs](../tests/helpers/deep-clean-view.mjs) 复用节点与清理 |
 | 深度清理请求 | [deep-clean-execution.mjs](../tests/helpers/deep-clean-execution.mjs) 的 `recoveryRun` 生成带重试预算的请求计划，`installProxyReplies` 按顺序提供代理响应并收集请求体 |
@@ -228,7 +228,7 @@ Shujuku 实时改写分别测无命中、全命中和整表替换。首次导出
 | 用户编辑 | 自动任务 stale；手动改写保留编辑尾部 |
 | Swipe | 切换并删除中间分支，确认后续记录和撤回标记只前移一次。新建非流式分支，延长渲染监听时间，分别核对程序替换、AI 成功与回退的保存快照和重载后的分支正文。设置 `display_text` 后检查改写显示新正文，未改正文时保留显示，其他分支和扩展字段保持原样 |
 | 聊天保存 | 保存或延迟 Swipe 期间切换到同名聊天、重开原聊天、关闭页面、失败重试、integrity 未变化或缺失。让旧明细迁移与裁剪同时发生，检查一次保存包含两项变化。模拟宿主异常时检查扩展日志是否泄露正文 |
-| Difference | 直选逐句、片段、全文。重复打开同一分支或选择当前模式不重算，快速切换不显示旧结果。编辑、AI 写回、换分支或删除 Swipe 后不复用错误结果。核对相关规则与 `aiUnchanged`，手改不查规则。撤回后缩小窗口仍受保护，重新改写使用当前正文 |
+| 改写明细 | 直选逐句、片段、全文。重复打开同一分支或选择当前模式不重算，快速切换不显示旧结果。编辑、AI 写回、换分支或删除 Swipe 后不复用错误结果。核对相关规则与 `aiUnchanged`，手改不查规则。撤回后缩小窗口仍受保护，重新改写使用当前正文 |
 | 改写明细入口与布局 | 重建工具栏、聊天区、人设抽屉和 Theater 后控件不重不漏。最新空回复或占位不挤掉前轮入口，Swipe 显隐不遮挡计数，生成结束或停止后重投。桌面和手机切换自动、明、暗主题，160% 字号下检查操作区、来源区和正文 |
 | 改写明细保留数量（P-25） | 在测试聊天中准备三条完整助手回复，仅最新层显示 Swipe。打开尾部按钮，把保留数量从 1 调到 3，确认前两层工具栏、卡片和正文保持原宽，三个入口各自打开对应楼层。切换 Swipe 显隐，检查按钮不重复、不遮挡。调回 1 后前两层无残留按钮或空行 |
 | 调小保留数量 | 在测试聊天准备多分支明细、用户消息和最新占位。拖动仅预览，调小时核对清理份数。取消后数量和明细不变，确认期间切聊或替换待清理分支也应取消。重新确认后只清理窗口外的明细，正文与撤回保护保留。调大不恢复已清理的明细，切换聊天后应用新数量 |
