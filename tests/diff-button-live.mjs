@@ -2,12 +2,13 @@
 // It does not use a browser, host source fixtures, or chat writes.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { installGlobals } from './helpers/globals.mjs';
+import { installGlobals, restoreAfter } from './helpers/globals.mjs';
 import { readStyle } from './helpers/markup.mjs';
 import { bindHostLifecycleEvents } from '../src/host/lifecycleEvents.js';
+import { generationLifecycle } from '../src/host/generationLifecycle.js';
 import { initDomObserver } from '../src/dom/observer.js';
 import { isAllowedChatInputElement } from '../src/dom/protection.js';
-import { installFakeHost, installHostEvents, makeAssistantMessage } from './helpers/host.mjs';
+import { installDisplayFrames, installFakeHost, installHostEvents, makeAssistantMessage } from './helpers/host.mjs';
 import { ensureMessageDiffButton, injectDiffButtons } from '../src/diff/view.js';
 import { getLatestNonUserMessageIndices, getLatestTrackableDiffIndices } from '../src/diff/tracking.js';
 import { maintainDiffRetention } from '../src/diff/retention.js';
@@ -113,7 +114,7 @@ function installLiveChat(t, message = makeAssistantMessage('answer'), eventTypes
     const fixture = makeChatFixture();
     const { host, settings } = installFakeHost({ t, chat: [message] });
     const events = installHostEvents(t, eventTypes);
-    t.after(installGlobals({ document: fixture.document, requestAnimationFrame: undefined }));
+    restoreAfter(t, installGlobals({ document: fixture.document, requestAnimationFrame: undefined }));
     t.after(installGlobals({
         getComputedStyle: node => ({
             display: node.rect ? 'block' : 'none',
@@ -551,11 +552,11 @@ test('observer ignores mutations outside messages', t => {
     assert.deepEqual(injected, []);
 });
 
-test('CHARACTER_MESSAGE_RENDERED projects the button without rewriting text', t => {
+test('CHARACTER_MESSAGE_RENDERED projects the button without rewriting text', async t => {
     const message = makeAssistantMessage('answer');
     const { fixture, events } = installLiveChat(t, message, ['CHARACTER_MESSAGE_RENDERED']);
     bindHostLifecycleEvents();
-    assert.equal(events.emit('CHARACTER_MESSAGE_RENDERED', 0), true);
+    await events.emit('CHARACTER_MESSAGE_RENDERED', 0);
     const button = fixture.buttonArea.querySelector('.blai-diff-btn-top');
     assert.ok(button);
     assert.equal(button.getAttribute('data-index'), '0');
@@ -564,24 +565,25 @@ test('CHARACTER_MESSAGE_RENDERED projects the button without rewriting text', t 
 
 test('generation completion and stop restore deferred Difference entry projection', async t => {
     const { fixture, events } = installLiveChat(t, makeAssistantMessage('complete'), ['GENERATION_STARTED', 'GENERATION_ENDED', 'GENERATION_STOPPED']);
-    const frames = [];
-    t.after(installGlobals({ requestAnimationFrame: fn => { frames.push(fn); return frames.length; } }));
+    const paint = installDisplayFrames(t);
+    t.after(() => generationLifecycle.cancelActive('test-reset'));
     streamingRuntimeState.isStreamingGeneration = true;
     bindHostLifecycleEvents();
     assert.equal(fixture.buttonArea.querySelector('.blai-diff-btn-top'), null);
-    events.emit('GENERATION_ENDED', 1);
-    assert.equal(frames.length, 0);
-    events.emit('GENERATION_STARTED', 'normal', {}, false);
-    events.emit('GENERATION_ENDED', 1);
-    while (frames.length) frames.shift()();
+    await events.emit('GENERATION_ENDED', 1);
+    assert.equal(paint(), 0);
+    await events.emit('GENERATION_STARTED', 'normal', {}, false);
+    await events.emit('GENERATION_ENDED', 1);
+    paint();
     assert.ok(fixture.buttonArea.querySelector('.blai-diff-btn-top'));
 
     fixture.buttonArea.querySelector('.blai-diff-btn-top').remove();
     streamingRuntimeState.isStreamingGeneration = true;
-    events.emit('GENERATION_STOPPED', 'veridis-ai-rewrite-background');
+    await events.emit('GENERATION_STOPPED', 'veridis-ai-rewrite-background');
+    assert.equal(paint(), 0);
     assert.equal(fixture.buttonArea.querySelector('.blai-diff-btn-top'), null);
-    events.emit('GENERATION_STOPPED', 'host-generation');
-    while (frames.length) frames.shift()();
+    await events.emit('GENERATION_STOPPED', 'host-generation');
+    paint();
     assert.ok(fixture.buttonArea.querySelector('.blai-diff-btn-top'));
 });
 
@@ -665,7 +667,7 @@ test('Difference message buttons reset native button chrome to match host icon b
     assert.match(rule, /color:\s*inherit/u);
 });
 
-test('MESSAGE_EDITED drops display_text and re-renders from mes', t => {
+test('MESSAGE_EDITED drops display_text and re-renders from mes', async t => {
     const message = {
         is_user: false,
         mes: 'answer',
@@ -680,7 +682,7 @@ test('MESSAGE_EDITED drops display_text and re-renders from mes', t => {
         rendered.push({ index, text: msg.extra?.display_text ?? msg.mes });
     };
     bindHostLifecycleEvents();
-    assert.equal(events.emit('MESSAGE_EDITED', 0, {}), true);
+    await events.emit('MESSAGE_EDITED', 0, {});
     assert.equal(Object.hasOwn(message.extra, 'display_text'), false);
     assert.equal(Object.hasOwn(message.swipe_info[0].extra, 'display_text'), false);
     assert.equal(message.swipe_info[0].extra.keep, 1);

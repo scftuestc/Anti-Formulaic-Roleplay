@@ -85,7 +85,7 @@ test('rebinding top-level events toggles once per click and renumbers Swipe hist
     assert.equal(save.mock.callCount(), 1);
     msg.swipes.shift();
     msg.swipe_id = 0;
-    events.emit('MESSAGE_SWIPE_DELETED', { messageId: 0, swipeId: 0 });
+    await events.emit('MESSAGE_SWIPE_DELETED', { messageId: 0, swipeId: 0 });
     await flushIncrementalChatSave();
     assert.equal(getMessageDiffMeta(msg)?.originalMes, 'original');
     assert.equal(getMessageDiffMeta(msg, 'swipe:1'), null);

@@ -676,13 +676,13 @@ for (const [cause, reason] of [['external edit', 'row-validation-failed'], ['cha
         const ctx = setup({
             rows: [['row1', '极其认真'], ['row2', '极其认真2']],
             message,
-            updateRow: (payload, count, table) => {
+            updateRow: async (payload, count, table) => {
                 if (count !== 1) return true;
                 if (events) {
                     // Reopen the same chat and reuse the message before the first write resolves.
                     for (const chatId of ['other-chat', 'fixture-chat']) {
                         ctx.host.chatId = chatId;
-                        events.emit('CHAT_CHANGED', chatId);
+                        await events.emit('CHAT_CHANGED', chatId);
                     }
                 } else {
                     table.sheet1.content[2][1] = '外部修改';

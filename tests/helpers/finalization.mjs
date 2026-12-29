@@ -3,6 +3,8 @@ import { setImmediate as settle } from 'node:timers/promises';
 import { installGlobals } from './globals.mjs';
 import { getCurrentChatIdentity } from '../../src/host/context.js';
 import { generationLifecycle } from '../../src/host/generationLifecycle.js';
+import { streamingRuntimeState } from '../../src/host/streamingState.js';
+import { flushIncrementalChatSave } from '../../src/chat/persistence.js';
 import { buildAiRewriteTaskCheck, resetAiRewriteRuntimeState, scheduleAiRewriteForMessage } from '../../src/aiRewrite/runtime.js';
 import {
     installDocumentStub,
@@ -15,6 +17,14 @@ import {
 export function setupFinalization(t, { text = '他极其认真地检查桌面。', ai = {}, extra = [] } = {}) {
     resetAiRewriteRuntimeState();
     generationLifecycle.cancelActive('test-reset');
+    const wasStreaming = streamingRuntimeState.isStreamingGeneration;
+    // Register first so pending work finishes while its host, response stubs and DOM still exist.
+    t.after(async () => {
+        resetAiRewriteRuntimeState();
+        generationLifecycle.cancelActive('page-unload');
+        streamingRuntimeState.isStreamingGeneration = wasStreaming;
+        await flushIncrementalChatSave();
+    });
     t.after(installDocumentStub());
     t.after(installGlobals({ Luker: undefined, CultivationRuleRouter: undefined }));
     const settings = makeRewriteSettings([{
@@ -98,8 +108,6 @@ export function installProgressToasts(t, { luker = false } = {}) {
             return { jquery: true, 0: toast };
         },
     };
-    const restore = installGlobals({ toastr });
-    t.after(() => resetAiRewriteRuntimeState());
-    t.after(restore);
+    t.after(installGlobals({ toastr }));
     return toasts;
 }

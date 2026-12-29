@@ -86,9 +86,9 @@ test('a rejected save cannot retry against another owner or a chat reopened via 
         queueIncrementalChatSave();
         host.characterId = 1;
         if (reopen) {
-            events.emit('CHAT_CHANGED', host.chatId);
+            await events.emit('CHAT_CHANGED', host.chatId);
             host.characterId = 0;
-            events.emit('CHAT_CHANGED', host.chatId);
+            await events.emit('CHAT_CHANGED', host.chatId);
             await settle();
         }
         await flushIncrementalChatSave();

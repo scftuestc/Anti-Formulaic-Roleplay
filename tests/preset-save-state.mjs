@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { assertControl, attribute, markup } from './helpers/markup.mjs';
 import { defaultAiRewriteSettings } from '../src/settings/defaults.js';
 import { installAppContext, installFakeHost, makeSettings } from './helpers/host.mjs';
-import { installGlobals } from './helpers/globals.mjs';
+import { installGlobals, restoreAfter } from './helpers/globals.mjs';
 import { buildPresetEntry } from '../src/presets/model.js';
 import { buildBuiltinPresetEntry, builtinPresetName } from '../src/presets/builtin.js';
 import { bindPresetEvents } from '../src/presets/events.js';
@@ -165,7 +165,7 @@ test('single and batch rule toggles synchronize the enabled AI count and save st
 });
 
 function installPresetActions(t, name) {
-    t.after(installGlobals({ prompt: () => name }));
+    restoreAfter(t, installGlobals({ prompt: () => name }));
     const projection$ = globalThis.$;
     const handlers = new Map();
     const documentNode = { querySelector: () => null, getElementById: () => null };
@@ -694,6 +694,7 @@ test('a temporary draft cannot be silently discarded by manual switching', async
 });
 
 test('revert and save-as keep originals, bindings and API settings independent', async t => {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, 'prompt');
     const { settings, trigger } = installBindingActions(t, 'Active');
     settings.aiRewrite.model = 'fixture';
     settings.rules[0].name = 'changed';
@@ -702,7 +703,8 @@ test('revert and save-as keep originals, bindings and API settings independent',
     await revert;
     assert.equal(settings.rules[0].name, 'Saved rule');
     settings.rules[0].name = 'draft';
-    t.after(installGlobals({ prompt: () => 'Copy' }));
+    restoreAfter(t, installGlobals({ prompt: () => 'Copy' }));
+    t.after(() => assert.deepEqual(Object.getOwnPropertyDescriptor(globalThis, 'prompt'), previous));
     await trigger('#blai-preset-copy');
     settings.rules[0].name = 'changed again';
     assert.equal(settings.presets.Copy.rules[0].name, 'draft');

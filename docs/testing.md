@@ -1,6 +1,6 @@
 # 测试与验收手册
 
-> 类型：手册 | 状态：current | 最后核对：2026-12-29 | 适用：本文所在分支
+> 类型：手册 | 状态：current | 最后核对：2026-12-30 | 适用：本文所在分支
 
 按[修改导航](architecture.md#修改导航)选回归，按[测试分类](#测试分类)查覆盖。用例写法与共享工具见[新增测试规范](#新增测试规范)，真实宿主另按[手工验收矩阵](#手工验收矩阵)验证。
 
@@ -67,10 +67,10 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 | [request-native.mjs](../tests/request-native.mjs) | OpenAI、DeepSeek、Gemini、Vertex 与 Claude 的模型和凭据绑定、采样限制、输出上限、思考强度、预算互斥及预览 |
 | [request-custom.mjs](../tests/request-custom.mjs) | 自定义接口的输出字段、模型匹配、第三方参数映射、GLM 与千问覆盖、JSON 回退及排除字段 |
 | [request-compatible.mjs](../tests/request-compatible.mjs) | GLM、Grok、豆包、OpenRouter、SiliconFlow、百炼、MiniMax 与 Kimi 的站点、模型、密钥隔离和请求参数 |
-| [host-fixtures.mjs](../tests/host-fixtures.mjs) | 宿主与事件源逆序恢复、清理临时字段、失败后还原 getter、取消原因 |
+| [host-fixtures.mjs](../tests/host-fixtures.mjs) | 监听器移位与重复注册、异步派发顺序和失败反馈、显示与布局回调、终稿会话释放、宿主与事件源逆序恢复、清理临时字段、失败后还原 getter、取消原因 |
 | [streaming.mjs](../tests/streaming.mjs) | SSE 分片与编码、无响应类型时的 JSON 回退与取消、兼容接口异常结束信号、推理隔离、用量和安全错误、CSRF、超时与 429 跨批等待 |
 | [ai-transport.mjs](../tests/ai-transport.mjs) | 四种环境的单次路由与助手读取、模型发现及多站点鉴权、Vertex 分流、助手预检、按 ID 取消、同毫秒重试、迟到失败与主聊天隔离 |
-| [sillytavern-lifecycle.mjs](../tests/sillytavern-lifecycle.mjs) | 后台停止事件保留主流式状态，其他或无 ID 的停止事件沿用原行为 |
+| [sillytavern-lifecycle.mjs](../tests/sillytavern-lifecycle.mjs) | MVU 启停时收信监听器只移动一次且不重复注册。后台停止事件保留主流式状态，其他或无 ID 的停止事件沿用原行为 |
 | [privacy.mjs](../tests/privacy.mjs) | 异常、日志、DOM 与通信快照中的正文和凭据脱敏，可导出阶段与来源、全局日志清空及 HTTP 状态保留 |
 | [luker-host.mjs](../tests/luker-host.mjs) | Luker 识别、静默传输分流、通信快照脱敏、当前聊天 integrity 更新和已移除适配检查 |
 | [ai-settings.mjs](../tests/ai-settings.mjs) | 规则工具栏、提示词草稿、API 预设保存差异、离页隐藏密钥、无密钥时的配置覆盖确认、正文范围迁移和切换隔离、回退风险去重、确认失效、数值恢复及错误展开 |
@@ -171,14 +171,15 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 **隔离与等待**
 
 - 通过 [host.mjs](../tests/helpers/host.mjs) 的 `installFakeHost({ t, chat, settings })` 注入宿主。角色绑定放在 `context`，保存优先用 `context.saveChat`，再取顶层 `saveChat`。仅覆盖部分字段用 `installAppContext(t, overrides)`，多次初始化可先注册 `beforeEach(installAppContext)`。
-- 同一 `t` 登记的宿主与事件源按逆序恢复。临时宿主未传 `t` 时在 `finally` 调用 `restore()`。恢复只覆盖顶层，嵌套对象自行清理。临时全局用 [globals.mjs](../tests/helpers/globals.mjs) 的 `withGlobals` 或 `t.after(installGlobals(values))`，`undefined` 表示删除，按原描述符恢复。
+- 同一 `t` 登记的宿主与事件源按逆序恢复。临时宿主未传 `t` 时在 `finally` 调用 `restore()`。恢复只覆盖顶层，嵌套对象自行清理。临时全局用 [globals.mjs](../tests/helpers/globals.mjs) 的 `withGlobals` 或 `installGlobals(values)`，`undefined` 表示删除，按原描述符恢复。多层覆盖同一变量时，各层同步清理都用 `restoreAfter(t, restore)` 逆序执行。单独的 `t.after` 按登记顺序执行。
+- 宿主事件用 `await events.emit(...)`，派发开始时固定顺序，逐个等待监听器。普通 `on` 允许重复注册，`makeFirst` 和 `makeLast` 移动首个匹配项，找不到才新增。监听器出错后继续派发，最后向测试抛出汇总错误。模拟范围限两宿主的默认顺序，Luker 自定义插件优先级需实测。
 - 用 [async.mjs](../tests/helpers/async.mjs) 的 `deferred()` 控制响应，`t.after` 兜底释放。`waitForAbort(signal)` 保留取消原因。定时操作用 `t.mock.timers` 分步推进，读取当前时间时同时模拟 `Date`。等待具体任务或保存队列，避免轮询。仅等本轮微任务可用 `setImmediate`，恢复 DOM 前先完成显示回调。
 
 | 场景 | 复用入口 |
 |---|---|
-| 宿主事件与改写 | `t.after(installDocumentStub())` 安装最小 DOM。`installHostEvents` 配合 `bindHostLifecycleEvents`，切聊用 `installChatChangeEvents`。`makeRewriteSettings` 默认不重试 |
+| 宿主事件与改写 | `restoreAfter(t, installDocumentStub())` 安装最小 DOM。随后用 `installDisplayFrames(t)` 取得执行显示及后续布局回调的函数，拆除时自动执行剩余回调。`installHostEvents` 配合 `bindHostLifecycleEvents`，切聊用 `installChatChangeEvents`。`makeRewriteSettings` 默认不重试 |
 | 传输 | `rewriteHosts` 与 `installRewriteHost` 模拟四种环境，列表另按[硬边界](architecture.md#硬边界)第 6 条选路。`trackTavernHelperReads` 统计读取，`installTavernHelper` 的停止方法为空，验证取消须单独计数 |
-| 终稿 | [finalization.mjs](../tests/helpers/finalization.mjs) 的 `setupFinalization` 建会话并登记清理，`startScheduledRewrite` 触发零延迟任务 |
+| 终稿 | [finalization.mjs](../tests/helpers/finalization.mjs) 的 `setupFinalization` 建会话，恢复宿主前重置改写、释放会话与流式回执并等待保存队列。`startScheduledRewrite` 触发零延迟任务 |
 | AI 设置 | [ai-settings.mjs](../tests/helpers/ai-settings.mjs) 绑定模型、Luker 表单或已存预设。[request-options.mjs](../tests/helpers/request-options.mjs) 构造连接与请求 |
 | Difference | [diff-viewer.mjs](../tests/helpers/diff-viewer.mjs) 的 `deferFirst` 延迟首次比较。`waitForComparison(n)` 核对总数，等最后一个 Worker 完成并确认释放。搜索另模拟文本树和 Range |
 | 深度清理 | [deep-clean.mjs](../tests/helpers/deep-clean.mjs) 提供聊天、世界书和候选。`installLiveChat` 默认 Luker，`fakeFetch` 按角色、聊天和目录标记区分请求 |

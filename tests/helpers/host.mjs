@@ -1,6 +1,5 @@
 // Shared fake-host helpers for Node-only regression tests. No DOM or network is required.
-import { EventEmitter } from 'node:events';
-import { installGlobals } from './globals.mjs';
+import { installGlobals, restoreAfter } from './globals.mjs';
 import { getAppContext, initAppContext } from '../../src/host/appContext.js';
 import { extensionName, defaultSettings } from '../../src/settings/defaults.js';
 
@@ -50,23 +49,8 @@ export function installAppContext(t, overrides = {}) {
         }
         initAppContext(previous);
     };
-    if (t) restoreHostAfter(t, restore);
+    if (t) restoreAfter(t, restore);
     return restore;
-}
-
-// node:test runs t.after hooks in registration order. Unwind overlapping host fixtures in reverse.
-const hostRestores = new WeakMap();
-
-function restoreHostAfter(t, restore) {
-    let stack = hostRestores.get(t);
-    if (!stack) {
-        stack = [];
-        hostRestores.set(t, stack);
-        t.after(() => {
-            for (const undo of stack.reverse()) undo();
-        });
-    }
-    stack.push(restore);
 }
 
 export function installFakeHost({
@@ -94,23 +78,70 @@ export function installFakeHost({
     return { chat, settings, host, restore };
 }
 
+// Common host behavior without Luker's optional plugin priorities. Only moves remove a registration.
+function createHostEvents() {
+    const byName = new Map();
+    function listeners(name) {
+        if (!byName.has(name)) byName.set(name, []);
+        return byName.get(name);
+    }
+    function move(name, listener, first) {
+        const list = listeners(name);
+        const index = list.indexOf(listener);
+        if (index !== -1) list.splice(index, 1);
+        if (first) list.unshift(listener);
+        else list.push(listener);
+    }
+    return {
+        on(name, listener) { listeners(name).push(listener); },
+        makeFirst(name, listener) { move(name, listener, true); },
+        makeLast(name, listener) { move(name, listener, false); },
+        listeners(name) { return listeners(name).slice(); },
+        async emit(name, ...args) {
+            // Both hosts continue on errors. Surface them to the test after all listeners run.
+            const errors = [];
+            for (const listener of this.listeners(name)) {
+                try { await listener.apply(this, args); }
+                catch (error) { errors.push(error); }
+            }
+            if (errors.length) throw new AggregateError(errors, `Host event ${name} failed`);
+        },
+    };
+}
+
 export function installHostEvents(t, names = []) {
     const { eventSource, event_types } = getAppContext();
-    const events = new EventEmitter();
-    events.makeFirst = events.prependListener;
-    restoreHostAfter(t, installGlobals({ window: new EventTarget() }));
+    const events = createHostEvents();
+    restoreAfter(t, installGlobals({ window: new EventTarget() }));
     initAppContext({
         event_types: Object.fromEntries(names.map(name => [name, name])),
         eventSource: events,
     });
-    restoreHostAfter(t, () => initAppContext({ eventSource, event_types }));
+    restoreAfter(t, () => initAppContext({ eventSource, event_types }));
     return events;
+}
+
+export function installDisplayFrames(t) {
+    const frames = [];
+    restoreAfter(t, installGlobals({ requestAnimationFrame: callback => frames.push(callback) }));
+    function paint() {
+        // Projecting a Diff button can queue another frame to measure the new element.
+        let count = 0;
+        while (frames.length) {
+            const pending = frames.splice(0);
+            count += pending.length;
+            for (const callback of pending) callback();
+        }
+        return count;
+    }
+    restoreAfter(t, paint);
+    return paint;
 }
 
 // CHAT_CHANGED also refreshes preset controls and Diff buttons after the synchronous reset.
 export function installChatChangeEvents(t) {
-    restoreHostAfter(t, installGlobals({ $: () => [] }));
-    restoreHostAfter(t, installDocumentStub());
+    restoreAfter(t, installGlobals({ $: () => [] }));
+    restoreAfter(t, installDocumentStub());
     document.querySelectorAll = () => [];
     return installHostEvents(t, ['CHAT_CHANGED']);
 }
@@ -123,7 +154,7 @@ export const rewriteHosts = [
 ];
 
 export function installRewriteHost(t, { luker, router, hasHelper }, host, helper) {
-    restoreHostAfter(t, installGlobals({
+    restoreAfter(t, installGlobals({
         Luker: luker ? { getContext: () => host } : undefined,
         CultivationRuleRouter: router ? {} : undefined,
     }));
@@ -137,6 +168,6 @@ export function installTavernHelper(generateRaw) {
 // Count reads even when discovery catches errors from a host getter.
 export function trackTavernHelperReads(t, api) {
     let reads = 0;
-    restoreHostAfter(t, installGlobals({ get TavernHelper() { reads++; return api; } }));
+    restoreAfter(t, installGlobals({ get TavernHelper() { reads++; return api; } }));
     return () => reads;
 }

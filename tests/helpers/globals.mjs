@@ -1,3 +1,23 @@
+// node:test runs t.after hooks in registration order. Nested fixtures must unwind in reverse.
+const restores = new WeakMap();
+
+export function restoreAfter(t, restore) {
+    let stack = restores.get(t);
+    if (!stack) {
+        stack = [];
+        restores.set(t, stack);
+        t.after(() => {
+            const errors = [];
+            for (const undo of stack.reverse()) {
+                try { undo(); }
+                catch (error) { errors.push(error); }
+            }
+            if (errors.length) throw new AggregateError(errors, 'Fixture cleanup failed');
+        });
+    }
+    stack.push(restore);
+}
+
 // Preserve accessors without reading them. An undefined override hides the global.
 export function installGlobals(values) {
     const previous = new Map();

@@ -46,12 +46,7 @@ function setupReceipt(t) {
     const saves = [];
     h.host.saveChat = async () => { saves.push(structuredClone(h.msg)); };
     bindHostLifecycleEvents();
-    t.after(async () => {
-        resetAiRewriteRuntimeState();
-        generationLifecycle.cancelActive('test-reset');
-        await flushIncrementalChatSave();
-        markProcessorsDirty();
-    });
+    t.after(() => markProcessorsDirty());
     return {
         ...h, events, saves,
         edit: id => events.emit('MESSAGE_EDITED', id),
@@ -80,9 +75,9 @@ async function startEarlyRequest(t, withProgress = false) {
 for (const event of ['MESSAGE_SWIPED', 'MESSAGE_DELETED']) {
     test(`${event} cancels only the targeted rewrite and discards a late response`, async t => {
         const h = await startEarlyRequest(t);
-        h.receive(0);
+        await h.receive(0);
         h.chat.push(makeAssistantMessage('other'));
-        function change(index) {
+        async function change(index) {
             const msg = h.chat[index];
             if (event === 'MESSAGE_DELETED') {
                 h.chat.splice(index, 1);
@@ -92,13 +87,13 @@ for (const event of ['MESSAGE_SWIPED', 'MESSAGE_DELETED']) {
                 msg.mes = msg.swipes[1];
             }
             const snapshot = structuredClone(msg);
-            h.events.emit(event, event === 'MESSAGE_DELETED' ? h.chat.length : index);
+            await h.events.emit(event, event === 'MESSAGE_DELETED' ? h.chat.length : index);
             return snapshot;
         }
-        change(1);
+        await change(1);
         assert.equal(generationLifecycle.getActive(), h.session);
         assert.equal(h.session.requestState, 'running');
-        const snapshot = change(0);
+        const snapshot = await change(0);
         assert.equal(generationLifecycle.getActive(), null);
         await h.reply('{"hit-1":"late"}');
         assert.equal(await flushIncrementalChatSave(), false);
@@ -117,7 +112,7 @@ test('pruned revert protection follows Swipe deletion and only explicit recleans
     assert.equal(pruneChatDiffMetadata(chat, []), 0);
     msg.swipes.shift();
     msg.swipe_id = 0;
-    events.emit('MESSAGE_SWIPE_DELETED', { messageId: 0, swipeId: 0, newSwipeId: 0 });
+    await events.emit('MESSAGE_SWIPE_DELETED', { messageId: 0, swipeId: 0, newSwipeId: 0 });
     await flushIncrementalChatSave();
     assert.deepEqual(saves, [msg]);
     assert.equal(isMessageDiffReverted(saves[0]), true);
@@ -162,7 +157,7 @@ test('deleting a middle Swipe shifts the surviving Diff history and saves it onc
     msg.swipes.splice(1, 1);
     msg.swipe_id = 1;
     msg.mes = msg.swipes[1];
-    events.emit('MESSAGE_SWIPE_DELETED', { messageId: 0, swipeId: 1, newSwipeId: 1 });
+    await events.emit('MESSAGE_SWIPE_DELETED', { messageId: 0, swipeId: 1, newSwipeId: 1 });
     await flushIncrementalChatSave();
     assert.equal(getMessageDiffMeta(msg, 'swipe:0').originalMes, 'original first');
     assert.equal(getMessageDiffMeta(msg).originalMes, 'original last');
@@ -171,7 +166,7 @@ test('deleting a middle Swipe shifts the surviving Diff history and saves it onc
 });
 
 for (const layout of ['materialized', 'unallocated', 'pending']) {
-    test(`an edit before any early request prevents automatic finalization (${layout})`, (t) => {
+    test(`an edit before any early request prevents automatic finalization (${layout})`, async (t) => {
         const h = setupReceipt(t);
         if (layout === 'unallocated') {
             delete h.msg.swipe_id;
@@ -181,8 +176,8 @@ for (const layout of ['materialized', 'unallocated', 'pending']) {
             h.msg.swipe_id = 1;
         }
         h.msg.mes = '用户独立编辑。';
-        h.edit(0);
-        h.receive(0);
+        await h.edit(0);
+        await h.receive(0);
         assert.equal(h.msg.mes, '用户独立编辑。');
         assert.equal(getMessageDiffMeta(h.msg), null);
         assert.deepEqual(h.saves, []);
@@ -203,10 +198,6 @@ async function requestStreamingBody(t, text, { mode = 'protect', reply = '{"hit-
         return Array.isArray(reply) ? reply[prompts.length - 1] : reply;
     }));
     t.mock.timers.enable({ apis: ['setTimeout'] });
-    t.after(() => {
-        streamingRuntimeState.isStreamingGeneration = false;
-        resetAiRewriteRuntimeState();
-    });
     streamingRuntimeState.isStreamingGeneration = true;
     maybeNotifyAiRewriteReadyFromStreamingText(0, text, { ...h.payload, hostCommitted: true });
     t.mock.timers.tick(1);
@@ -292,11 +283,10 @@ test('streaming XML readiness cannot reclaim an already edited message as a fres
     const counter = installReply(t);
     h.settings.aiRewrite.xmlScopeTag = 'body';
     h.msg.mes = '<body>用户极其独立。</body>';
-    h.edit(0);
+    await h.edit(0);
     streamingRuntimeState.isStreamingGeneration = true;
-    t.after(() => { streamingRuntimeState.isStreamingGeneration = false; });
     maybeNotifyAiRewriteReadyFromStreamingText(0, h.msg.mes, { ...h.payload, hostCommitted: true });
-    h.receive(0);
+    await h.receive(0);
     assert.equal(h.session.requestState, 'stale');
     t.mock.timers.tick(1);
     await settle();
@@ -320,7 +310,7 @@ test('a stale scheduled request cannot release a different Swipe to Program', as
     t.mock.timers.tick(1);
     await settle();
     assert.equal(h.session.requestState, 'stale');
-    h.receive(0);
+    await h.receive(0);
     assert.equal(counter.calls, 0);
     assert.equal(h.msg.mes, '独立分支。');
     assert.equal(getMessageDiffMeta(h.msg)?.originalMes, '分支原文');
@@ -331,8 +321,8 @@ test('an edit notification without changed text preserves the pending result', a
     const h = await startEarlyRequest(t);
     await h.reply('{"hit-1":"改写。"}');
     assert.equal(h.session.requestState, 'succeeded');
-    h.edit(0);
-    h.receive(0);
+    await h.edit(0);
+    await h.receive(0);
     assert.equal(h.msg.mes, '改写。');
     assert.equal(h.saves.length, 1);
 });
@@ -348,8 +338,8 @@ test('discarding an edited automatic target leaves a separate manual request alo
     await settle();
     assert.equal(generate.mock.callCount(), 1);
     h.msg.mes = '独立编辑。';
-    h.edit(0);
-    h.receive(0);
+    await h.edit(0);
+    await h.receive(0);
     reply.resolve('{"hit-1":"手动改写。"}');
     await manual;
     assert.equal(generate.mock.callCount(), 1);
@@ -367,11 +357,11 @@ for (const order of ['accepted-first', 'failure-first', 'edit-first', 'receipt-b
             await h.reply(order === 'accepted-first' ? response : 'invalid json');
         }
         h.msg.mes = '用户独立编辑。';
-        h.edit(0);
+        await h.edit(0);
         if (order === 'edit-first') {
             await h.reply(response);
         }
-        h.receive(0);
+        await h.receive(0);
         if (order === 'receipt-before-reply') {
             await h.reply(response);
         }
@@ -391,7 +381,7 @@ test('a mismatched final Swipe cannot clear the other branch history', async (t)
     h.msg.mes = '独立分支。';
     h.msg.swipes.push(h.msg.mes);
     writeMessageDiffProgram(h.msg, 'swipe:1', '分支原文', h.msg.mes);
-    h.receive(0);
+    await h.receive(0);
     assert.equal(getMessageDiffMeta(h.msg)?.originalMes, '分支原文');
     assert.deepEqual(h.saves, []);
 });
@@ -406,13 +396,13 @@ for (const order of ['success-first', 'failure-first', 'success-last', 'failure-
         }
         h.msg.mes = final;
         h.msg.swipes[0] = final;
-        h.receive(0);
+        await h.receive(0);
         if (order.endsWith('last')) {
             assert.deepEqual(h.saves, []);
             if (order === 'cancel-last') cancelAiRewriteTask('user-terminated');
             await h.reply(response);
         }
-        h.receive(0);
+        await h.receive(0);
         await flushIncrementalChatSave();
         assert.equal(h.msg.mes, '另行终稿。');
         assert.deepEqual(h.msg.swipes, [h.msg.mes]);
@@ -433,9 +423,8 @@ test('terminating a scheduled task after its receipt returns the final to Progra
     h.msg.mes = '<body>极其认真。</body>';
     h.msg.swipes[0] = h.msg.mes;
     streamingRuntimeState.isStreamingGeneration = true;
-    t.after(() => { streamingRuntimeState.isStreamingGeneration = false; });
     maybeNotifyAiRewriteReadyFromStreamingText(0, h.msg.mes, { ...h.payload, hostCommitted: true });
-    h.receive(0);
+    await h.receive(0);
     assert.equal(h.session.requestState, 'scheduled');
     toasts[0].stop();
     t.mock.timers.tick(1);

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { installGlobals } from './helpers/globals.mjs';
+import { installGlobals, restoreAfter } from './helpers/globals.mjs';
 import { readFileSync } from 'node:fs';
 import { calculateTourPopoverPlacement, bindTourEvents, closeGuidedTour, offerMainTourFirstUse, offerDeepCleanTourFirstUse } from '../src/ui/tour.js';
 import { isModalOpen, openModal, resetModalState } from '../src/ui/modal.js';
@@ -203,7 +203,7 @@ const template = readFileSync(new URL('../templates/purifier.html', import.meta.
 
 function mainFixture(t, page = 'tools') {
     const fixture = installFixture();
-    t.after(fixture.restore);
+    restoreAfter(t, fixture.restore);
     const launcher = new FakeElement('button', 'blai-tour-help');
     elements.set(launcher.id, launcher);
     const panel = new FakeElement();
@@ -224,7 +224,7 @@ function mainFixture(t, page = 'tools') {
         return lookup(selector);
     };
     const original = globalThis.$;
-    t.after(installGlobals({ $: selector => selector === '#blai-purifier-popup' ? {
+    restoreAfter(t, installGlobals({ $: selector => selector === '#blai-purifier-popup' ? {
         length: 1, find: () => ({ each() {}, text(title) {
             panel.setAttribute('data-page', { '规则配置': 'overview', 'AI 配置': 'ai', '改写配置': 'clean', '设置': 'tools' }[title]);
         } }),
@@ -248,7 +248,9 @@ function choose(action) {
 }
 
 test('first tour teaches a complete workflow and returns to rules without changing deep-clean history', t => {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, '$');
     const f = mainFixture(t);
+    t.after(() => assert.deepEqual(Object.getOwnPropertyDescriptor(globalThis, '$'), previous));
     f.settings.guidedTourSeen.deepClean = false;
     offerMainTourFirstUse();
     assert.match(card(), /无需.*AI/u);

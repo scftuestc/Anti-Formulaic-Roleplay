@@ -43,7 +43,7 @@ test('Luker auto-continue suppresses intermediate finalization but not a deferre
     markProcessorsDirty();
     t.after(() => {
         markProcessorsDirty();
-        generationLifecycle.cancelActive('test');
+        generationLifecycle.cancelActive('page-unload');
     });
     t.after(restore);
     const finals = [];
@@ -182,7 +182,8 @@ function previewFixture(t, withFrames = true) {
         resetAiRewriteRuntimeState();
         // Drain the shared Diff projection timer while this chat and DOM are still installed.
         t.mock.timers.tick(100);
-        generationLifecycle.cancelActive('test');
+        // A final frame can leave a receipt waiting for MESSAGE_RECEIVED.
+        generationLifecycle.cancelActive('page-unload');
         streamingRuntimeState.isStreamingGeneration = false;
         markProcessorsDirty();
     });
@@ -224,14 +225,14 @@ test('Luker auto-continue replaces the processor and saves only the merged Progr
     t.after(resetIncrementalChatSaveState);
     bindHostLifecycleEvents();
 
-    events.emit('GENERATION_STARTED', 'normal', {}, false);
+    await events.emit('GENERATION_STARTED', 'normal', {}, false);
     const first = generationLifecycle.getActive();
     chat.push(msg);
     current = { ...processor, type: 'normal' };
-    events.emit('STREAM_TOKEN_RECEIVED', 'ab!');
+    await events.emit('STREAM_TOKEN_RECEIVED', 'ab!');
     await current.onProgressStreaming(1, 'ab!');
     const [lateFrame] = frames.values();
-    events.emit('STREAM_TOKEN_RECEIVED', 'ab! a');
+    await events.emit('STREAM_TOKEN_RECEIVED', 'ab! a');
     await current.finalizeIntermediaryMessage(1, 'ab! a', { unlockUI: false, deferEmit: true, suppressEmit: true });
     assert.deepEqual(rendered, ['abX? a']);
     assert.equal(msg.mes, 'ab! a');
@@ -242,11 +243,11 @@ test('Luker auto-continue replaces the processor and saves only the merged Progr
 
     // No receipt between rounds. The token event carries only the continuation, progress sees the full text.
     current = null;
-    events.emit('GENERATION_STARTED', 'continue', {}, false);
+    await events.emit('GENERATION_STARTED', 'continue', {}, false);
     assert.notEqual(generationLifecycle.getActive().generationId, first.generationId);
     current = { ...processor, type: 'continue' };
     const merged = msg.mes + 'b!';
-    events.emit('STREAM_TOKEN_RECEIVED', 'b!');
+    await events.emit('STREAM_TOKEN_RECEIVED', 'b!');
     await current.onProgressStreaming(1, merged);
     lateFrame();
     assert.deepEqual(rendered, ['abX? a']);
@@ -261,9 +262,9 @@ test('Luker auto-continue replaces the processor and saves only the merged Progr
     });
     assert.deepEqual(saves, [msg]);
 
-    events.emit('GENERATION_ENDED', chat.length);
-    events.emit('MESSAGE_RECEIVED', 1, 'continue');
-    events.emit('CHARACTER_MESSAGE_RENDERED', 1, 'continue');
+    await events.emit('GENERATION_ENDED', chat.length);
+    await events.emit('MESSAGE_RECEIVED', 1, 'continue');
+    await events.emit('CHARACTER_MESSAGE_RENDERED', 1, 'continue');
     assert.equal(await flushIncrementalChatSave(), false);
     assert.deepEqual(saves, [msg]);
 });
@@ -326,10 +327,10 @@ for (const [name, options] of [
         t.after(resetIncrementalChatSaveState);
         bindHostLifecycleEvents();
         chat[0] = { is_user: true, mes: 'start' };
-        events.emit('GENERATION_STARTED', 'normal', {}, false);
+        await events.emit('GENERATION_STARTED', 'normal', {}, false);
         const msg = { ...makeAssistantMessage(''), swipe_id: 0, swipes: [''], swipe_info: [{}] };
         chat.push(msg);
-        events.emit('STREAM_TOKEN_RECEIVED', 'Hi!');
+        await events.emit('STREAM_TOKEN_RECEIVED', 'Hi!');
         await processor.onProgressStreaming(1, 'Hi!');
         paint();
         assert.equal(surface.innerHTML, 'Hi?');
@@ -360,7 +361,8 @@ test('Luker auto-continue and the actual final frame supersede queued previews i
 });
 
 test('a final host callback cancels the pending preview before awaiting the host', async t => {
-    const { processor, rendered, paint } = previewHost(t);
+    const { chat, processor, rendered, paint } = previewHost(t);
+    t.after(() => assert.equal(generationLifecycle.consumeStreamingHostReceipt(0, chat[0]), null));
     await processor.onProgressStreaming(0, 'ab');
     const finishing = processor.onProgressStreaming(0, 'ab', true);
     paint();

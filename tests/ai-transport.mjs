@@ -4,7 +4,7 @@ import { setImmediate as settle } from 'node:timers/promises';
 import { deferred, waitForAbort } from './helpers/async.mjs';
 import { installGlobals } from './helpers/globals.mjs';
 import {
-    installFakeHost, installHostEvents, installRewriteHost, makeRewriteSettings, rewriteHosts, trackTavernHelperReads,
+    installDisplayFrames, installFakeHost, installHostEvents, installRewriteHost, makeRewriteSettings, rewriteHosts, trackTavernHelperReads,
 } from './helpers/host.mjs';
 import { bindHostLifecycleEvents } from '../src/host/lifecycleEvents.js';
 import { generationLifecycle } from '../src/host/generationLifecycle.js';
@@ -418,7 +418,7 @@ for (const [name, environment, transport] of rewriteHosts) {
             },
             stopGenerationById(id) {
                 stopped.push(id);
-                events.emit('GENERATION_STOPPED', id);
+                return events.emit('GENERATION_STOPPED', id);
             },
         };
         t.mock.method(globalThis, 'fetch', (_url, options) => {
@@ -428,17 +428,20 @@ for (const [name, environment, transport] of rewriteHosts) {
             return pendingReply.promise;
         });
         const reads = installRewriteHost(t, environment, host, helper);
+        const paint = installDisplayFrames(t);
+        const previousState = { ...deepCleanRuntimeState };
+        const wasStreaming = streamingRuntimeState.isStreamingGeneration;
+        t.after(() => {
+            generationLifecycle.cancelActive('test-reset');
+            streamingRuntimeState.isStreamingGeneration = wasStreaming;
+            Object.assign(deepCleanRuntimeState, previousState);
+        });
         bindHostLifecycleEvents();
-        events.emit('GENERATION_STARTED', 'normal', {}, false);
+        await events.emit('GENERATION_STARTED', 'normal', {}, false);
         const session = generationLifecycle.getActive();
         assert.ok(session);
         assert.equal(streamingRuntimeState.isStreamingGeneration, true);
-        const previousState = { ...deepCleanRuntimeState };
-        t.after(() => {
-            generationLifecycle.cancelActive('test-reset');
-            streamingRuntimeState.isStreamingGeneration = false;
-            Object.assign(deepCleanRuntimeState, previousState);
-        });
+        assert.equal(paint(), 1);
 
         assert.equal(await getDeepCleanAiTransportIssue(), null);
         const run = {
@@ -471,8 +474,10 @@ for (const [name, environment, transport] of rewriteHosts) {
         assert.deepEqual(result.aiProposedResults, []);
         assert.equal(generationLifecycle.getActive(), session);
         assert.equal(streamingRuntimeState.isStreamingGeneration, true);
-        events.emit('GENERATION_ENDED', host.chat.length);
+        assert.equal(paint(), 0, 'stopping a background request must not refresh the main chat');
+        await events.emit('GENERATION_ENDED', host.chat.length);
         assert.equal(streamingRuntimeState.isStreamingGeneration, false);
+        assert.equal(paint(), 1);
     });
 }
 
