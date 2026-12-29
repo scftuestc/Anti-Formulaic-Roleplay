@@ -18,19 +18,19 @@
 | P-08 | 无异常不等于保存已确认 | `persistence` |
 | P-09 | 深度清理不得用局部校验覆盖整份资源 | `deep-clean-write-safety`、`deep-clean-write-chat`、`world-info-editor` |
 | P-10 | Shujuku V1 迁移失败不得重复迁移 | `deep-clean-v1-retry` |
-| P-11 | 深度清理部分失败不得报告全部成功 | `deep-clean-summary`、`deep-clean-write-lifecycle`、`deep-clean-result-view`、`deep-clean-execution` |
+| P-11 | 深度清理部分失败不得报告全部成功 | `deep-clean-summary`、`deep-clean-write-lifecycle`、`deep-clean-result-view`、`deep-clean-execution`、`deep-clean-recovery`、`deep-clean-failures`、`diagnostics-deep-clean` |
 | P-12 | 任意完整 EJS 模板必须跳过 | `deep-clean-summary` |
 | P-13 | 简易规则、空候选和 sticky flag 必须统一语义 | `rules-input` |
-| P-14 | 边界回抄只做有证据的裁剪，不能越修越激进 | `boundary-*`、`narration-copies` 等 |
+| P-14 | 边界回抄只做有证据的裁剪，不能越修越激进 | `boundary-*`、`manual-boundary`、`narration-copies` 等 |
 | P-15 | Diff 是持久 schema，字段和迁移必须全链路同步 | `unchanged-targets`、`diff-render-cache`、`finalization`、`event-bindings` |
 | P-16 | 不得借合并/重构复活已删除功能 | `removed-features`、`luker-host` |
-| P-17 | Shujuku V2 回放和真实存档兼容风险 | `shujuku-replay`、`shujuku-replay-timeline`、`shujuku-realtime` |
+| P-17 | Shujuku V2 回放和真实存档兼容风险 | `shujuku-replay`、`shujuku-replay-timeline`、`shujuku-realtime*` |
 | P-18 | 用户正则没有 ReDoS 隔离，不得声称已有防护 | 无专项测试 |
 | P-19 | 顶层事件绑定和原生对话框是已知技术债 | `event-bindings`、`guided-tour`、`ui-flows`，命名空间冲突仍缺测 |
-| P-20 | 自动预设绑定不得绕过未保存检查 | `presets` |
-| P-21 | 遵守请求超时，按 ID 停止助手请求后立即结束等待 | `streaming`、`ai-transport`、`deep-clean-execution`、`finalization-requests` |
+| P-20 | 自动预设绑定不得绕过未保存检查 | `presets`、`preset-*` |
+| P-21 | 遵守请求超时，按 ID 停止助手请求后立即结束等待 | `streaming`、`ai-transport-cancellation`、`deep-clean-failures`、`finalization-requests` |
 | P-22 | 消息栏原生 button 会带出浏览器默认外观 | `diff-button-live` |
-| P-23 | SillyTavern 后台 AI 请求不得占用或干扰宿主生成状态 | `ai-transport`、`sillytavern-lifecycle`、`tavern-helper-boundary`、`composer-button`、`legacy-maintenance`、`ai-model-list` |
+| P-23 | SillyTavern 后台 AI 请求不得占用或干扰宿主生成状态 | `ai-transport*`、`sillytavern-lifecycle`、`tavern-helper-boundary`、`composer-button`、`legacy-maintenance`、`ai-model-list` |
 | P-24 | 滚动后点击规则组，透明复选框获得焦点使整窗滚出视口 | `rules-focus` |
 | P-25 | 净化结果保留多层时，旧楼层的改动明细按钮行挤窄正文 | `diff-button-live` |
 | P-26 | 手机端改动明细弹窗上半部越过屏幕顶端 | `ui-markup` |
@@ -145,7 +145,7 @@
 | 恢复后仍有失败 | 保留有效条目。按组计部分成功或失败 | 回退条目可写入或保留原文 |
 | 程序替换后目标重叠 | 规划前合并。响应应用时仍有重叠或定位失败，记 `target_mismatch` | 保留程序候选，禁止按失效坐标回退 |
 
-- **目标定位**　同一次程序替换可能跨越两个待改写句子。只核对每段原文仍可能让第二次拼接误删后文。`resolveItemTargets` 先复核完整候选上的顺序、互斥和文本。已删除的命中保持空区间，后续替换和回退均不能使其复活。回归见 `tests/deep-clean-execution.mjs`。
+- **目标定位**　同一次程序替换可能跨越两个待改写句子。只核对每段原文仍可能让第二次拼接误删后文。`resolveItemTargets` 先复核完整候选上的顺序、互斥和文本。已删除的命中保持空区间，后续替换和回退均不能使其复活。回归见 `tests/deep-clean-projection.mjs`。
 - **AI 诊断**　`aiAttemptCount` 计进入传输层的尝试，不能证明供应商已收到。`aiFailureCounts` 同次同类只计一次，含部分成功和后来恢复的尝试。缺配置也会回退。
   - `recentAiFailures` 从新到旧保留最近 10 次失败或部分成功的主要原因、规模和可用响应统计。区分纯空白、仅推理、截断、过滤、拒答、结构不支持、外层或流式 JSON 错误、改写 JSON 错误。
   - `aiRequestMax` 分别取单次计划条目数、目标数、提示词和已取得响应文本长度的最大值。长度按字符串 `length` 计算。
@@ -162,7 +162,7 @@
 - **排查“输出达到长度限制”**　同一请求若有 `finishReason=length`、`contentType=reasoning_only`、`contentLength=0`，且推理和输出 token 数相等并大于零，则仅生成推理，未返回改写正文。完成页和诊断按最近失败、AI 请求记录按单次请求提示关闭思考。仍计 `output_truncated`，不自动拆批。“稳定”限制每批内容和目标数，无法限制推理用量。
   - `length` 不能说明上限来源。对照「AI 配置 → 生成参数」、深度清理预览与[请求诊断](architecture.md#6-深度清理)。Max Tokens 为 0 仅表示设置未指定，模板可补默认值，附加和排除字段也会改变请求。核对[模板转换](architecture.md#供应商与请求参数)后的两个上限字段，切换规则集不改变 API 参数。
   - DeepSeek 官方接口可选 DeepSeek 模板关闭思考，小范围复测。`custom` 默认保留通用格式，仅在显式选择「按模型名匹配」时按名称匹配参数。核对实际匹配结果、附加参数及中转支持，禁止据此更换供应商或地址。
-- **回归**　另查 `deep-clean-review-view`、`deep-clean-progress-view` 和 `ai-transport`。停止无法撤销已发请求，宿主无响应仍需等待，断连后先核对存档再决定是否重新扫描（[D-015](decisions.md#d-015-deep-clean-停止后保留写入回执)）。
+- **回归**　另查 `deep-clean-review-view`、`deep-clean-progress-view` 和 `ai-transport-cancellation`。停止无法撤销已发请求，宿主无响应仍需等待，断连后先核对存档再决定是否重新扫描（[D-015](decisions.md#d-015-deep-clean-停止后保留写入回执)）。
 
 ## P-12 EJS 模板被当作普通正文
 
@@ -191,7 +191,7 @@
 ## P-14 边界回抄启发式越修越激进
 
 - **风险**　按相似度去重可能误删事实、否定、引用或相邻目标。须有原文锚点、保留后缀及范围证据才裁剪，不能同时放宽多项保护。
-- **回归**　检查裁剪幂等性，保持 `sourceText` 和源范围不变（含 `tests/manual-rebase.mjs`）。普通改写由 `execution.js` 对同组边界拒绝项最多追加一次纠正。发请求时沿用已筛出的目标，收到纠正后用合并结果重新检查边界。核对 `tests/boundary-writeback.mjs` 的请求次数。
+- **回归**　检查裁剪幂等性，保持 `sourceText` 和源范围不变（含 `tests/manual-boundary.mjs`）。普通改写由 `execution.js` 对同组边界拒绝项最多追加一次纠正。发请求时沿用已筛出的目标，收到纠正后用合并结果重新检查边界。核对 `tests/boundary-writeback.mjs` 的请求次数。
 
 ## P-15 Diff 元数据是持久 schema，不是临时对象
 
@@ -253,7 +253,7 @@
 - **规则页**　当前工作配置可能已生效且由宿主保存，但具名规则集仍是旧版。切换、导入、另存、删除和恢复前区分两者，异步确认后复核快照。规则组或全屏提示词编辑期间如果来源改变，拒绝覆盖。应用前比较编辑快照，原样应用不改开关、不写回编辑器临时字段。
 - **关闭主窗口**　具名规则集有改动时，只有明确选择保存或放弃才执行对应操作，确认后复核工作配置和已存版本。取消或返回保留草稿，后续 Escape 或 Luker 返回仍需走确认。见 P-19。
 - **设置页**　区分当前使用的规则集与按优先级匹配到的目标。用户取消自动切换后不能显示目标已生效。更换绑定时复核原绑定和将解除的具体对象，数量相同也可能换了对象。更换全局默认时复核原默认和当前规则集。
-- **回归**　`tests/presets.mjs`、`tests/preset-save-state.mjs`、`tests/rules-editor.mjs`、`tests/event-bindings.mjs`。真实宿主切换时序见[手工验收矩阵](testing.md#手工验收矩阵)。
+- **回归**　`tests/presets.mjs`、`tests/preset-save-state.mjs`、`tests/preset-bindings.mjs`、`tests/preset-actions.mjs`、`tests/rules-editor.mjs`、`tests/event-bindings.mjs`。真实宿主切换时序见[手工验收矩阵](testing.md#手工验收矩阵)。
 - **禁止**　自动丢弃临时规则、把临时内容存成无名预设，或在确认前调用 `applyPresetByName`。
 
 ## P-21 助手请求超时与停止身份

@@ -1,148 +1,20 @@
+// Owns manual rewrite source selection, edited history, empty messages and stale results.
 import assert from 'node:assert/strict';
-import { beforeEach, test } from 'node:test';
+import { test } from 'node:test';
 import { deferred, waitForAbort } from './helpers/async.mjs';
-import { installGlobals } from './helpers/globals.mjs';
-import { installAppContext, installDocumentStub, installFakeHost, makeAssistantMessage, makeRewriteSettings } from './helpers/host.mjs';
-import { buildAiRewriteTaskCheck, runAiRewriteForMessageNow, cancelAiRewriteTask, resetAiRewriteRuntimeState } from '../src/aiRewrite/runtime.js';
+import { buildAiRewriteTaskCheck, runAiRewriteForMessageNow, cancelAiRewriteTask } from '../src/aiRewrite/runtime.js';
 import { applyAcceptedRewrites, applyProgramFallbackRewrites } from '../src/aiRewrite/apply.js';
 import { resolveManualProgramTail } from '../src/aiRewrite/task.js';
-import { writeMessageDiffProgram, writeMessageDiffAiStage, getMessageDiffMeta, setMessageDiffReverted } from '../src/diff/messageMeta.js';
-import { getMessageDiffBranchKey } from '../src/chat/messageBranch.js';
+import {
+    writeMessageDiffProgram, writeMessageDiffAiStage, getMessageDiffMeta, setMessageDiffReverted,
+} from '../src/diff/messageMeta.js';
 import { applyScopedCompiledReplacements } from '../src/rules/engine.js';
 import { getAiRewriteRuntimeLog, clearAiRewriteDebugLog } from '../src/aiRewrite/debug.js';
-
-const oldOriginal = '他极其认真地检查桌面——随后停下。';
-const oldProgram = '他极其认真地检查桌面，随后停下。';
-const edited = '他极其认真地检查柜子——随后离开。\n“保留对白。”他拿起两个杯子。';
-const rewritten = '他认真地检查柜子，随后离开。';
-
-beforeEach(t => {
-    installAppContext(t);
-    t.after(installDocumentStub());
-    t.after(installGlobals({ CultivationRuleRouter: {}, fetch: undefined }));
-});
-
-function harness(kind = 'main', text = edited, previousAi = false) {
-    resetAiRewriteRuntimeState();
-    const settings = makeRewriteSettings([
-        { enabled: true, mode: 'text', rewriteMode: 'ai', targets: ['极其'], replacements: [''], aiPromptTemplate: 'Remove excess intensity; preserve meaning.' },
-        { enabled: true, mode: 'regex', rewriteMode: 'program', targets: ['—+'], replacements: ['，'] },
-    ]);
-    const neighbor = { is_user: false, mes: '其他楼层。', __blai_diff_branch_meta: { main: {
-        originalMes: '其他楼层。', programMes: '其他楼层。', aiMes: null, reverted: false } } };
-    const msg = makeAssistantMessage(text, { fixture: true });
-    if (kind !== 'main') {
-        msg.swipe_id = 1;
-        msg.swipes = ['另一个分支。', kind === 'object' ? { mes: text, custom: 'preserve' } : text];
-        writeMessageDiffProgram(msg, 'swipe:0', '另一个分支。', '另一个分支。');
-    }
-    const { chat } = installFakeHost({ chat: [neighbor, msg], settings, chatId: 'fixture' });
-    const key = getMessageDiffBranchKey(msg);
-    if (previousAi) writeMessageDiffAiStage(msg, key, oldOriginal, oldProgram, oldProgram);
-    else writeMessageDiffProgram(msg, key, oldOriginal, oldProgram);
-    const unchangedNeighbor = structuredClone(neighbor);
-    const otherBranch = structuredClone(msg.__blai_diff_branch_meta['swipe:0']);
-    const build = () => {
-        const result = buildAiRewriteTaskCheck(1, { manual: true });
-        assert.ok(result.task, result.reason);
-        return result.task;
-    };
-    const reply = task => new Map(task.items.map(item => [item.id, rewritten]));
-    const assertUntouched = () => {
-        assert.deepEqual(neighbor, unchangedNeighbor);
-        if (kind !== 'main') {
-            assert.equal(msg.swipes[0], '另一个分支。');
-            assert.deepEqual(msg.__blai_diff_branch_meta['swipe:0'], otherBranch);
-            if (kind === 'object') assert.equal(msg.swipes[1].custom, 'preserve');
-        }
-    };
-    return { msg, chat, settings, key, build, reply, assertUntouched, meta: () => getMessageDiffMeta(msg, key) };
-}
-
-for (const kind of ['main', 'string', 'object']) test(`${kind}: copied quoted noun suffix is trimmed through actual writeback`, () => {
-    const target='纸面留下了极其清晰的、名为',tail='“确认”的印记。';
-    const h=harness(kind,target+tail),task=h.build();
-    assert.equal(task.items.length,1);
-    const result=applyAcceptedRewrites(task,new Map([[task.items[0].id,'纸面留下了'+tail]]));
-    assert.equal(result.committed,true,result.reason);
-    assert.equal(h.msg.mes,'纸面留下了'+tail);
-    assert.equal(h.meta().originalMes,target+tail);
-    h.assertUntouched();
-});
-
-for (const kind of ['main', 'string', 'object']) test(`${kind}: contrast copy is removed without changing original negative facts or the next paragraph`, () => {
-    const target='那不再是草稿，也不是副本。',tail='\n\n那是归档，是备份，是保留。';
-    const h=harness(kind,target+tail);
-    h.settings.rules[0].subRules[0].targets=['不再是'];
-    const task=h.build();
-    assert.equal(task.items.length,1);
-    const result=applyAcceptedRewrites(task,new Map([[task.items[0].id,'那不再是草稿或副本，而是归档，是备份，是保留。']]));
-    assert.equal(result.committed,true,result.reason);
-    assert.equal(h.msg.mes,'那不再是草稿或副本。'+tail);
-    assert.equal(h.meta().originalMes,target+tail);
-    h.assertUntouched();
-});
-
-for (const kind of ['main', 'string', 'object']) test(`${kind}: synthetic sound suffix copy leaves the original message intact`, () => {
-    const target='那只放在桌面的、带有金属搭扣的箱子，发出了轻微的',tail='“咔哒”声。';
-    const h=harness(kind,target+tail);
-    h.settings.rules[0].subRules[0].targets=['轻微'];
-    const task=h.build();
-    assert.equal(task.items.length,1);
-    const result=applyAcceptedRewrites(task,new Map([[task.items[0].id,target+tail]]));
-    assert.equal(result.committed,true,result.reason);
-    assert.equal(h.msg.mes,target+tail);
-    assert.equal(h.meta().originalMes,target+tail);
-    h.assertUntouched();
-});
-
-for (const kind of ['main', 'string', 'object']) test(`${kind}: synthetic keeps word-order edit and removes only the copied subject`, () => {
-    const prefix='架子上的铁盒“哐当”',target='一声掉在了地上，发出清脆的声响。',tail='\n\n管理员没有回头，也不需要回头。';
-    const h=harness(kind,prefix+target+tail);
-    h.settings.rules[0].subRules[0].targets=['一声'];
-    const task=h.build();
-    assert.equal(task.items.length,1);
-    const result=applyAcceptedRewrites(task,new Map([[task.items[0].id,'铁盒掉在了地上，发出清脆的响声。']]));
-    assert.equal(result.committed,true,result.reason);
-    assert.equal(h.msg.mes,prefix+'掉在了地上，发出清脆的响声。'+tail);
-    assert.equal(h.meta().originalMes,prefix+target+tail);
-    h.assertUntouched();
-});
-
-for (const kind of ['main', 'string', 'object']) test(`${kind}: interior copied name preserves target facts and still applies independent edits`, () => {
-    const target='面板上，有一行用激光刻下的、如今已与涂层融为一体的银色花体铭文，';
-    const tail='“Archive”。\n他极其认真地记录。',original=target+tail;
-    const h=harness(kind,original);
-    h.settings.rules[0].subRules[0].targets=['铭文','极其'];
-    const task=h.build();
-    assert.equal(task.items.length,2);
-    const replies=new Map(task.items.map(item=>[item.id,item.text.includes('铭文')
-        ?'面板上有一行用激光刻下的银色花体铭文，“Archive”，已与涂层融为一体。':'他认真地记录。']));
-    const result=applyAcceptedRewrites(task,replies);
-    assert.equal(result.committed,true,result.reason);
-    assert.equal(h.msg.mes,target+'“Archive”。\n他认真地记录。');
-    assert.equal(h.meta().originalMes,original);
-    h.assertUntouched();
-});
-
-test('accepted naming-fragment completion preserves external term and dialogue through actual writeback', () => {
-    const target='管理员的语气里甚至带上了一丝可以称之为';
-    const quote='“好的。既然是读者的请求，我们当然会认真地、及时地回复。”';
-    const tail='“亲切”的笑意，'+quote;
-    const h=harness('main',target+tail);
-    h.settings.rules[0].subRules[0].targets=['甚至'];
-    const task=h.build();
-    assert.equal(task.items.length,1);
-    const result=applyAcceptedRewrites(task,new Map([[task.items[0].id,'管理员的语气里带上了一丝笑意，'+quote]]));
-    assert.equal(result.committed,true,result.reason);
-    assert.equal(h.msg.mes,'管理员的语气里带上了一丝'+tail);
-    assert.equal(h.meta().originalMes,target+tail);
-    h.assertUntouched();
-});
+import { oldOriginal, oldProgram, edited, rewritten, setupManualRewrite } from './helpers/manual-rewrite.mjs';
 
 for (const kind of ['main', 'string', 'object']) {
-    for (const previousAi of [false, true]) test(`${kind}: edits before request rebase ${previousAi ? 'AI' : 'Program'} history on successful commit`, () => {
-        const h = harness(kind, edited, previousAi), previous = structuredClone(h.meta());
+    for (const previousAi of [false, true]) test(`${kind}: edits before request rebase ${previousAi ? 'AI' : 'Program'} history on successful commit`, t => {
+        const h = setupManualRewrite(t, kind, edited, previousAi), previous = structuredClone(h.meta());
         const task = h.build();
         assert.equal(task.rebaseFromCurrentText, true);
         assert.equal(task.originalText, edited);
@@ -157,8 +29,8 @@ for (const kind of ['main', 'string', 'object']) {
     });
 }
 
-test('unedited repeat request keeps retained Original and does not rebase', () => {
-    const h = harness('main', oldProgram), task = h.build();
+test('unedited repeat request keeps retained Original and does not rebase', t => {
+    const h = setupManualRewrite(t, 'main', oldProgram), task = h.build();
     assert.equal(task.rebaseFromCurrentText, false);
     assert.equal(task.originalText, oldOriginal);
     assert.equal(applyAcceptedRewrites(task, h.reply(task)).committed, true);
@@ -166,8 +38,8 @@ test('unedited repeat request keeps retained Original and does not rebase', () =
 });
 
 for (const tail of ['<host-tail>unchanged</host-tail>', '\n\n<host-tail>unchanged</host-tail>']) {
-    test('supported host tail survives without entering retained stage chain: ' + JSON.stringify(tail), () => {
-        const h = harness('main', oldProgram + tail), task = h.build();
+    test('supported host tail survives without entering retained stage chain: ' + JSON.stringify(tail), t => {
+        const h = setupManualRewrite(t, 'main', oldProgram + tail), task = h.build();
         assert.equal(task.rebaseFromCurrentText, false);
         assert.equal(applyAcceptedRewrites(task, h.reply(task)).committed, true);
         assert.equal(h.msg.mes, rewritten + tail);
@@ -186,27 +58,27 @@ for (const [name, mutate, reason] of [
     ['message replacement', h => { h.chat[1] = structuredClone(h.msg); }, 'message-ref-changed'],
     ['revert protection', h => { setMessageDiffReverted(h.msg, true); }, 'message-reverted'],
     ['concurrent stage writer', h => { writeMessageDiffProgram(h.msg, h.key, '另一来源。', '另一结果。'); }, 'message-stage-changed'],
-]) test(name + ' still rejects stale result', () => {
-    const h = harness('string'), task = h.build(); mutate(h);
+]) test(name + ' still rejects stale result', t => {
+    const h = setupManualRewrite(t, 'string'), task = h.build(); mutate(h);
     const before = structuredClone(h.chat);
     assert.equal(applyAcceptedRewrites(task, h.reply(task)).reason, reason);
     assert.deepEqual(h.chat, before);
 });
 
-test('edited source without rule hits does not write metadata or resurrect old source', () => {
-    const h = harness('main', '他检查柜子。'), before = structuredClone(h.chat);
+test('edited source without rule hits does not write metadata or resurrect old source', t => {
+    const h = setupManualRewrite(t, 'main', '他检查柜子。'), before = structuredClone(h.chat);
     const result = buildAiRewriteTaskCheck(1, { manual: true });
     assert.equal(result.task, null); assert.match(result.reason, /未命中/);
     assert.deepEqual(h.chat, before);
 });
-test('new message without history still rewrites normally', () => {
-    const h = harness(); delete h.msg.__blai_diff_branch_meta;
+test('new message without history still rewrites normally', t => {
+    const h = setupManualRewrite(t); delete h.msg.__blai_diff_branch_meta;
     const task = h.build(); assert.equal(task.rebaseFromCurrentText, false);
     assert.equal(task.originalText, edited);
     assert.equal(applyAcceptedRewrites(task, h.reply(task)).committed, true);
 });
-test('Program fallback on edited source preserves edits, dialogue, counts and applies normal cleanup', () => {
-    const h = harness(), task = h.build();
+test('Program fallback on edited source preserves edits, dialogue, counts and applies normal cleanup', t => {
+    const h = setupManualRewrite(t), task = h.build();
     const result = applyProgramFallbackRewrites(task);
     assert.equal(result.committed, true, result.reason);
     assert.ok(h.msg.mes.includes('柜子')); assert.ok(!h.msg.mes.includes('桌面'));
@@ -215,16 +87,16 @@ test('Program fallback on edited source preserves edits, dialogue, counts and ap
     h.assertUntouched();
 });
 
-test('full manual request, valid model response, rebase and native atomic writeback succeed together', async () => {
-    const h = harness('object'); let requests = 0;
+test('full manual request, valid model response, rebase and native atomic writeback succeed together', async t => {
+    const h = setupManualRewrite(t, 'object'); let requests = 0;
     globalThis.fetch = async () => { requests++; return { ok: true, status: 200, json: async () => ({ choices: [
         { message: { content: JSON.stringify({ 'hit-1': rewritten }) } } ] }) }; };
     await runAiRewriteForMessageNow(1, { manual: true });
     assert.equal(requests, 1); assert.ok(h.msg.mes.startsWith(rewritten));
     assert.equal(h.meta().originalMes, edited); h.assertUntouched();
 });
-test('cancelling an edited-body request preserves live text and old history', async () => {
-    const h = harness(), before = structuredClone(h.chat);
+test('cancelling an edited-body request preserves live text and old history', async t => {
+    const h = setupManualRewrite(t), before = structuredClone(h.chat);
     const sent = deferred();
     globalThis.fetch = (_url, options) => {
         sent.resolve();
@@ -237,45 +109,12 @@ test('cancelling an edited-body request preserves live text and old history', as
     assert.deepEqual(h.chat, before);
 });
 
-test('final Program processors still run on accepted AI output', () => {
-    const h = harness(), task = h.build();
+test('final Program processors still run on accepted AI output', t => {
+    const h = setupManualRewrite(t), task = h.build();
     const result = applyAcceptedRewrites(task, new Map(task.items.map(item => [item.id, '他检查柜子——随后离开。'])));
     assert.equal(result.committed, true);
     assert.equal(h.msg.mes, '他检查柜子，随后离开。\n“保留对白。”他拿起两个杯子。');
     assert.equal(applyScopedCompiledReplacements(h.meta().aiMes, task.programProcessors, task.settings), h.msg.mes);
-});
-
-test('native target selection and writeback trim a copied short quote while preserving both source quotes', () => {
-    const source='“别怕。”档案管理员的声音像是恶魔的低语，温柔地安抚着，“只是确认一下。”';
-    const h=harness('string',source);
-    h.settings.rules[0].subRules[0].targets=['像是恶魔的低语'];
-    const task=h.build();assert.equal(task.items.length,1);
-    assert.equal(task.items[0].text,'档案管理员的声音像是恶魔的低语，温柔地安抚着，');
-    const result=applyAcceptedRewrites(task,new Map([[task.items[0].id,'“别怕。”档案管理员说道，']]));
-    assert.equal(result.committed,true,result.reason);
-    assert.equal(h.msg.mes,'“别怕。”档案管理员说道，“只是确认一下。”');
-    assert.equal(h.meta().originalMes,source);assert.equal(h.meta().programMes,h.msg.mes);h.assertUntouched();
-});
-
-test('native writeback removes the reported narration copy before punctuation cleanup, preserving actions and counts', () => {
-    const sentence='档案管理员满意地看着这一切。';
-    const source=sentence+'他极其认真地整理文件——随后拿起两个杯子。\n“保留对白。”';
-    const h=harness('object',source),task=h.build();assert.equal(task.items.length,1);
-    const result=applyAcceptedRewrites(task,new Map([[task.items[0].id,sentence+'他整理文件——随后拿起两个杯子。']]));
-    assert.equal(result.committed,true,result.reason);
-    assert.equal(h.msg.mes,sentence+'他整理文件，随后拿起两个杯子。\n“保留对白。”');
-    assert.equal(h.meta().originalMes,source);assert.equal(h.meta().programMes,h.msg.mes);h.assertUntouched();
-});
-
-test('native selection around a quoted term trims an added long suffix without touching the term or other page', () => {
-    const source='他以身为“刀”最重要、最珍视的职责，守护着这里的所有人。';
-    const h=harness('string',source);h.settings.rules[0].subRules[0].targets=['职责'];
-    const task=h.build();assert.equal(task.items.length,1);
-    const tail='最重要、最珍视的职责，守护着这里的所有人。';
-    assert.equal(task.items[0].text,tail);
-    const result=applyAcceptedRewrites(task,new Map([[task.items[0].id,tail+'“刀”'+tail]]));
-    assert.equal(result.committed,true,result.reason);
-    assert.equal(h.msg.mes,source);assert.equal(h.meta().programMes,source);h.assertUntouched();
 });
 
 for (const kind of ['main', 'string', 'object']) {
@@ -284,9 +123,9 @@ for (const kind of ['main', 'string', 'object']) {
         ['empty Original but nonempty Program', '', '<content>他极其认真地检查柜子。</content>'],
         ['nonempty Original but empty Program', '<content>他极其认真地检查旧桌面。</content>', ''],
         ['whitespace-only Original and Program', ' \n ', '\n\n'],
-    ]) test(`${kind}: ${name} cannot hide saved current content before a manual rewrite`, () => {
+    ]) test(`${kind}: ${name} cannot hide saved current content before a manual rewrite`, t => {
         const current='<content>他极其认真地检查柜子。</content>\n“保留对白。”他拿起两个杯子。';
-        const h=harness(kind,current);
+        const h=setupManualRewrite(t, kind,current);
         h.settings.aiRewrite.xmlScopeTag='content';
         writeMessageDiffProgram(h.msg,h.key,original,program);
         const before=structuredClone(h.chat),task=h.build();
@@ -300,8 +139,8 @@ for (const kind of ['main', 'string', 'object']) {
     });
 }
 
-test('truly empty current message and empty history remain unsent without an API call or metadata changes', async () => {
-    const h=harness('string','');writeMessageDiffProgram(h.msg,h.key,'','');
+test('truly empty current message and empty history remain unsent without an API call or metadata changes', async t => {
+    const h=setupManualRewrite(t, 'string','');writeMessageDiffProgram(h.msg,h.key,'','');
     clearAiRewriteDebugLog();
     const before=structuredClone(h.chat);let requests=0;
     globalThis.fetch=async()=>{requests++;throw new Error('Empty source must not be sent');};
@@ -314,22 +153,22 @@ test('truly empty current message and empty history remain unsent without an API
     assert.equal(event.details.messageTextType,'string');
 });
 
-test('legitimately empty Program keeps nonempty retained Original when the live message is also empty', () => {
-    const h=harness('string','');
+test('legitimately empty Program keeps nonempty retained Original when the live message is also empty', t => {
+    const h=setupManualRewrite(t, 'string','');
     writeMessageDiffProgram(h.msg,h.key,oldOriginal,'');
     const task=h.build();assert.equal(task.rebaseFromCurrentText,false);assert.equal(task.originalText,oldOriginal);
 });
 
-test('a nonempty current body with stale empty history still requires a complete configured XML scope', () => {
-    const h=harness('string','他极其认真地检查柜子。');
+test('a nonempty current body with stale empty history still requires a complete configured XML scope', t => {
+    const h=setupManualRewrite(t, 'string','他极其认真地检查柜子。');
     h.settings.aiRewrite.xmlScopeTag='content';writeMessageDiffProgram(h.msg,h.key,'','');
     const before=structuredClone(h.chat),check=buildAiRewriteTaskCheck(1,{manual:true});
     assert.equal(check.task,null);assert.match(check.reason,/未找到完整 <content>/u);assert.deepEqual(h.chat,before);
 });
 
-for (const previousAi of [false,true]) test(`single Swipe 0: empty ${previousAi?'AI':'Program'} history rewrites current saved content through the complete manual request`, async () => {
+for (const previousAi of [false,true]) test(`single Swipe 0: empty ${previousAi?'AI':'Program'} history rewrites current saved content through the complete manual request`, async t => {
     const current='<content>他极其认真地检查柜子。</content>\n“保留对白。”他拿起两个杯子。';
-    const h=harness('main',current),priorMain=structuredClone(h.meta());
+    const h=setupManualRewrite(t, 'main',current),priorMain=structuredClone(h.meta());
     h.settings.aiRewrite.xmlScopeTag='content';h.msg.swipe_id=0;h.msg.swipes=[current];
     if(previousAi)writeMessageDiffAiStage(h.msg,'swipe:0','','','');
     else writeMessageDiffProgram(h.msg,'swipe:0','','');
@@ -345,72 +184,4 @@ for (const previousAi of [false,true]) test(`single Swipe 0: empty ${previousAi?
     assert.equal(h.msg.swipes[0],h.msg.mes);
     assert.equal(getMessageDiffMeta(h.msg,'swipe:0').originalMes,current);
     assert.deepEqual(getMessageDiffMeta(h.msg,'main'),priorMain);h.assertUntouched();
-});
-
-test('native split targets keep earlier simile cleanup while trimming a comma/adverb variant of a copied quoted-term tail',()=>{
-    const first='他像机器一样执行着',tail='的命令，每一次都用尽全力，将手中的两个零件，紧紧地固定在底座上。';
-    const source=first+'“检查”'+tail,h=harness('object',source);
-    h.settings.rules[0].subRules[0].targets=['像','每一次'];
-    const task=h.build();assert.equal(task.items.length,2);
-    const cleaned='的命令，每一次都用尽全力，将手中的两个零件紧紧固定在底座上。';
-    const accepted=new Map(task.items.map(item=>[item.id,item.text===first?'他执行着':cleaned+'“检查”'+tail]));
-    const result=applyAcceptedRewrites(task,accepted);
-    assert.equal(result.committed,true,result.reason);assert.equal(h.msg.mes,'他执行着“检查”'+cleaned);
-    assert.equal(h.meta().originalMes,source);assert.equal(h.meta().programMes,h.msg.mes);h.assertUntouched();
-});
-
-for(const kind of ['main','string','object']) test(`${kind}: preceding speech copied after cleaned narration is trimmed before punctuation and atomic writeback`,()=>{
-    const quote='“管理员甲，放下它！”',target='档案管理员的声音里第一次出现了罕见的、近乎严厉的急切。';
-    const tail='他拿来两个杯子——然后关上门。\n“保留后面的对白。”',source=quote+target+tail;
-    const h=harness(kind,source);h.settings.rules[0].subRules[0].targets=['近乎严厉'];
-    const task=h.build();assert.equal(task.items.length,1);assert.equal(task.items[0].text,target);
-    const cleaned='档案管理员的声音里第一次出现了罕见的急切。';
-    const result=applyAcceptedRewrites(task,new Map([[task.items[0].id,cleaned+'：'+quote]]));
-    assert.equal(result.committed,true,result.reason);
-    assert.equal(h.msg.mes,quote+cleaned+tail.replace('——','，'));
-    assert.equal(h.meta().originalMes,source);assert.equal(h.meta().aiMes,quote+cleaned+tail);
-    assert.equal(h.meta().programMes,h.msg.mes);h.assertUntouched();
-});
-
-for (const succeeds of [true, false]) test(`bounded interior-copy repair: successful=${succeeds}`, async () => {
-    const target='面板上，有一行用激光刻下的、如今已与涂层融为一体的银色花体铭文，';
-    const tail='“Archive”。\n他极其认真地记录。';
-    const h=harness('string',target+tail);
-    h.settings.rules[0].subRules[0].targets=['铭文','极其'];
-    const clean='面板上有一行以激光刻下、已与涂层融为一体的银色花体铭文，';
-    const bad='面板上有一行用激光刻下的银色花体铭文，“Archive”，已与涂层融为一体。';
-    let requests=0;
-    globalThis.fetch=async(_url,options)=>{
-        requests++;
-        const prompt=JSON.parse(options.body).messages[0].content;
-        const ids=[...prompt.matchAll(/<rewrite_target id="([^"]+)"/g)].map(match=>match[1]);
-        if(requests===2){ assert.equal(ids.length,1);assert.ok(prompt.includes('替换边界纠正')); }
-        const response=Object.fromEntries(ids.map((id,index)=>[id,requests===1?(index===0?bad:'他认真地记录。'):(succeeds?clean:bad)]));
-        return {ok:true,status:200,json:async()=>({choices:[{message:{content:JSON.stringify(response)}}]})};
-    };
-    const result=await runAiRewriteForMessageNow(1,{manual:true});
-    assert.equal(requests,2);
-    assert.equal(result.status,succeeds?'applied':'partial');
-    assert.equal(h.msg.mes,(succeeds?clean:target)+'“Archive”。\n他认真地记录。');
-    assert.equal(h.meta().originalMes,target+tail);
-    h.assertUntouched();
-});
-
-for (const mode of ['cancel', 'stale', 'invalid-json']) test(`boundary correction respects ${mode}`, async () => {
-    const target='那里有极其清晰的、已与纸面融为一体的铭文，',tail='“确认”。';
-    const h=harness('main',target+tail);let requests=0;
-    globalThis.fetch=async(_url,options)=>{
-        requests++;
-        if(requests===2){
-            if(mode==='stale')h.msg.mes='用户新写的正文。';
-            if(mode==='cancel'){cancelAiRewriteTask();throw new DOMException('Aborted','AbortError');}
-        }
-        return{ok:true,status:200,json:async()=>({choices:[{message:{content:requests===1
-            ?JSON.stringify({'hit-1':'那里有清晰的铭文，“确认”，已与纸面融为一体。'})
-            :mode==='invalid-json'?'bad JSON':JSON.stringify({'hit-1':'那里有清晰的、已与纸面融为一体的铭文，'})}}]})};
-    };
-    await runAiRewriteForMessageNow(1,{manual:true});
-    assert.equal(requests,2);
-    assert.equal(h.msg.mes,mode==='stale'?'用户新写的正文。':target+tail);
-    h.assertUntouched();
 });
