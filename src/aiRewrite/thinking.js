@@ -7,6 +7,7 @@ import { geminiThinking } from './geminiThinking.js';
 import { glmThinking } from './glm.js';
 import { siliconFlowThinking } from './siliconFlow.js';
 import { openRouterSupports } from './openRouter.js';
+import { customThinkingOptions, normalizeCustomCapabilities } from './customCapabilities.js';
 
 export const thinkingLabels = {
     default: '接口默认', off: '关闭', none: '关闭', enabled: '开启', minimal: '极低',
@@ -54,10 +55,10 @@ function claudeThinking(model, native) {
 
 export function miniMaxThinking(model) {
     if (/^minimax-(?:m4(?:-|$)|m3\.1-flash)/i.test(model)) {
-        return { modes: ['default', ...levels, 'xhigh', 'max'], help: '此型号始终思考，强度默认为最高。思考和正文共用输出上限。' };
+        return { modes: ['default', ...levels, 'xhigh', 'max'], defaultEffort: 'max', help: '此型号始终思考，强度默认为最高。思考和正文共用输出上限。' };
     }
     if (/^minimax-m3(?:-|$)/i.test(model)) {
-        return { modes: ['default', 'none', 'enabled'], help: 'M3 支持关闭或开启自适应思考。' };
+        return { modes: ['default', 'none', 'enabled'], defaultEffort: 'enabled', help: 'M3 支持关闭或开启自适应思考。' };
     }
     return { modes: ['default'], help: '此型号沿用接口默认设置。' };
 }
@@ -65,12 +66,16 @@ export function miniMaxThinking(model) {
 export function kimiThinking(model) {
     if (/^kimi-k3(?:[.-]|$)/i.test(model)) {
         const efforts = /^kimi-k3\.2-flash/i.test(model) ? [...levels, 'xhigh', 'max'] : ['low', 'high', 'max'];
-        return { modes: ['default', ...efforts], help: 'K3 始终思考，可调节强度。思考和正文共用输出上限。' };
+        const totalLimit = /^kimi-k3(?:\.1-pro(?:-highspeed)?|\.2-flash)?$/i.test(model);
+        return { modes: ['default', ...efforts], totalLimit, defaultEffort: totalLimit ? 'max' : undefined,
+            help: 'K3 始终思考，可调节强度。思考和正文共用输出上限。' };
     }
     if (/^kimi-k2\.[56](?:-|$)/i.test(model)) {
-        return { modes: ['default', 'none', 'enabled'], help: 'K2.5 和 K2.6 支持切换思考，采样值由接口决定。' };
+        return { modes: ['default', 'none', 'enabled'], defaultEffort: /^kimi-k2\.6$/i.test(model) ? 'enabled' : undefined,
+            help: 'K2.5 和 K2.6 支持切换思考，采样值由接口决定。' };
     }
-    return { modes: ['default'], help: '此型号沿用接口默认设置。K2.7 Code 始终思考。' };
+    if (/^kimi-k2\.7-code(?:-|$)/i.test(model)) return { modes: ['default'], defaultEffort: 'enabled', help: 'K2.7 Code 始终思考。' };
+    return { modes: ['default'], help: '此型号沿用接口默认设置。' };
 }
 
 export function grokThinking(model) {
@@ -82,10 +87,31 @@ export function grokThinking(model) {
     return { modes, help: modes.length > 1 ? '按当前 Grok 型号选择推理强度。' : '此型号沿用接口默认思考设置。' };
 }
 
+// The endpoint ID remains the wire model. A saved family only selects the policy.
+export const doubaoEndpointModels = {
+    'doubao-seed-2-2-turbo': 'Seed 2.2 Turbo', 'doubao-seed-2-1-pro': 'Seed 2.1 Pro',
+    'doubao-seed-2-0-pro': 'Seed 2.0 Pro', 'doubao-seed-2-0-lite': 'Seed 2.0 Lite',
+    'doubao-seed-2-0-mini': 'Seed 2.0 Mini', 'doubao-seed-1-8': 'Seed 1.8',
+    'doubao-seed-1-6-251015': 'Seed 1.6 (251015)', 'doubao-seed-evolving': 'Seed Evolving',
+    'doubao-seed-character-251128': 'Seed Character (251128)',
+};
+
+export function isDoubaoEndpoint(settings) {
+    return settings.providerId === 'volcengine' && /^ep-[\w-]+$/i.test(String(settings.model || '').trim());
+}
+
+export function doubaoEndpointModel(settings) {
+    const value = settings.doubaoEndpointModel;
+    return isDoubaoEndpoint(settings) && typeof value === 'string' && Object.hasOwn(doubaoEndpointModels, value) ? value : '';
+}
+
 export function doubaoThinking(model) {
     const modes = ['default', 'none', 'enabled'];
     if (/^ep-/i.test(model)) {
         return { modes, help: '接入点 ID 无法识别具体型号。请确认接入点支持开关思考，强度可在高级参数中填写。' };
+    }
+    if (/^doubao-seed-character-251128$/i.test(model)) {
+        return { modes: ['default'], help: '此型号不支持深度思考。' };
     }
     if (/^doubao-seed-(?:evolving|2[.-]2-turbo)(?:-|$)/i.test(model)) modes.push('low', 'high', 'max');
     else if (/^doubao-seed-(?:2[.-][01]|character|1[.-]6-251015)(?:-|$)/i.test(model)) modes.push(...levels);
@@ -96,6 +122,8 @@ export function doubaoThinking(model) {
 }
 
 export function getThinkingOptions(settings) {
+    const field = normalizeCustomCapabilities(settings)?.thinking;
+    if (field) return customThinkingOptions(field);
     const custom = settings.providerId === 'custom';
     const { id, model } = custom ? resolveCustomProfile(settings) : { id: settings.providerId, model: settings.model };
     if (id === 'siliconflow') return siliconFlowThinking(model);
@@ -105,7 +133,7 @@ export function getThinkingOptions(settings) {
         }
         return { modes: ['default', 'none', 'minimal', ...levels, 'xhigh', 'max'], help: '通过 reasoning.effort 设置强度。可用档位和能否关闭思考由所选模型决定。' };
     }
-    if (id === 'volcengine') return doubaoThinking(model);
+    if (id === 'volcengine') return doubaoThinking(doubaoEndpointModel(settings) || model);
     if (id === 'xai') return grokThinking(model);
     if (id === 'zai') return glmThinking(model);
     if (id === 'gemini' || id === 'vertexai') return geminiThinking(model, custom);

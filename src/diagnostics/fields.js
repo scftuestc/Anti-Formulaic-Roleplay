@@ -3,6 +3,7 @@ import { projectAiResponseDiagnostics } from '../aiRewrite/responseDiagnostics.j
 import { thinkingLabels } from '../aiRewrite/thinking.js';
 import { readGeminiThinkingMode } from '../aiRewrite/geminiThinking.js';
 import { resolveCustomProfile } from '../aiRewrite/customProfile.js';
+import { normalizeCustomCapabilities } from '../aiRewrite/customCapabilities.js';
 import { glmThinkingPreview } from '../aiRewrite/glm.js';
 import { getAiRequestLimits } from '../aiRewrite/requestOptions.js';
 
@@ -83,7 +84,9 @@ export function snapshotAiRequestSettings(api, settings = {}) {
     else if (extra.thinking?.type === 'disabled') thinkingMode = 'off';
     else if (['enabled', 'adaptive'].includes(extra.thinking?.type) && effort == null) thinkingMode = 'enabled';
     else if (extra.thinking == null && effort == null) thinkingMode = 'default';
-    if (profile === 'zai') thinkingMode = glmThinkingPreview(custom?.model ?? api.model, extra.reasoning_effort, thinkingMode);
+    if (profile === 'zai' && !normalizeCustomCapabilities(settings)?.thinking) {
+        thinkingMode = glmThinkingPreview(custom?.model ?? api.model, extra.reasoning_effort, thinkingMode);
+    }
     const format = extra.response_format?.type;
     const schema = format === 'json_schema' || extra.generationConfig?.responseJsonSchema != null
         || (api.source === 'claude' && extra.output_config?.format?.type === 'json_schema');

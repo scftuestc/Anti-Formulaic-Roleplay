@@ -1,12 +1,14 @@
 // GLM uses Chat Completions on both sites. Model capabilities also apply to custom gateways.
 const glm52 = /^glm-5\.2(?:-|$)/i;
 
-export function glmJsonOutput(model) {
-    return /^glm-5\.[34](?:-|$)/i.test(model);
+export function glmJsonOutput(model, settings = {}) {
+    if (/^glm-5\.(?:4|3(?:-flash)?)$/i.test(model)) return true;
+    const domestic = settings.providerId === 'zai' && (!settings.baseUrl || String(settings.baseUrl).trim().startsWith('https://open.bigmodel.cn/'));
+    return domestic && /^glm-5\.3-flashx(?:-legal)?$/i.test(model);
 }
 
 export function glmThinking(model) {
-    if (glmJsonOutput(model)) {
+    if (/^glm-5\.[34](?:-|$)/i.test(model)) {
         return { modes: ['default', 'low', 'high', 'max'], help: '此型号始终思考，可调整推理强度。' };
     }
     if (glm52.test(model)) {
@@ -27,10 +29,11 @@ export function glmThinkingPreview(model, effort, mode) {
     return mode;
 }
 
-export function applyGlmOptions(api, excluded, { thinkingMode }, model) {
+export function applyGlmOptions(api, excluded, { thinkingMode }, model, custom) {
     const extra = api.custom_include_body;
     const unsupported = ['top_k', 'repetition_penalty', 'frequency_penalty', 'presence_penalty', 'max_completion_tokens',
         'enable_thinking', 'reasoning', 'thinking_budget'];
+    if (!custom && !['json_object', 'text'].includes(extra.response_format?.type)) unsupported.push('response_format');
     const { modes } = glmThinking(model);
     const toggle = modes.includes('enabled');
     if (toggle) {

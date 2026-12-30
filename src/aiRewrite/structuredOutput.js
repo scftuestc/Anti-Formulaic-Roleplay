@@ -1,4 +1,5 @@
 import { openRouterSupports } from './openRouter.js';
+import { normalizeCustomCapabilities } from './customCapabilities.js';
 
 // Claude supports JSON Schema, but not a generic JSON Object fallback.
 export function supportsClaudeSchema(model) {
@@ -7,6 +8,7 @@ export function supportsClaudeSchema(model) {
 
 function supportsStrictOutput(settings, model) {
     const provider = settings.providerId;
+    if (provider === 'custom') return normalizeCustomCapabilities(settings)?.json === 'json_schema';
     if (provider === 'openrouter') return openRouterSupports(settings, 'structured_outputs') === true;
     if (provider === 'anthropic') return supportsClaudeSchema(model);
     if (provider === 'openai') {

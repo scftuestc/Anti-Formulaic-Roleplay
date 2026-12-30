@@ -2,13 +2,14 @@
 import { getAiProvider, getAiProviderModes } from './providers.js';
 import { applyDeepSeekOptions, filterDeepSeekSampling } from './deepSeek.js';
 import { applyCustomLimit, applyCustomThinking, promptOnly, resolveCustomProfile } from './customProfile.js';
-import { applyClaudeThinking, doubaoThinking, grokThinking, kimiThinking, miniMaxThinking } from './thinking.js';
+import { applyClaudeThinking, doubaoEndpointModel, doubaoThinking, grokThinking, kimiThinking, miniMaxThinking } from './thinking.js';
 import { isRecord } from '../util/primitives.js';
 import { applyQwenOptions } from './qwen.js';
 import { applyGeminiThinking } from './geminiThinking.js';
 import { applyGlmOptions } from './glm.js';
 import { applySiliconFlowOptions } from './siliconFlow.js';
 import { unsupportedOpenRouterFields } from './openRouter.js';
+import { applyCustomCapabilities, normalizeCustomCapabilities, prepareCustomThinking } from './customCapabilities.js';
 
 function applyOpenAiLimit(api, excluded) {
     const extra = api.custom_include_body;
@@ -21,7 +22,7 @@ function applyOpenAiLimit(api, excluded) {
     }
 }
 
-function applyOpenAiOptions(api, excluded, { customTokenField, thinkingMode }, model) {
+function applyOpenAiOptions(api, excluded, { customTokenField, thinkingMode, gatewayThinking }, model) {
     const extra = api.custom_include_body;
     applyCustomThinking(extra, excluded, 'openai', thinkingMode);
     const unsupported = ['top_k', 'repetition_penalty', 'thinking'];
@@ -31,7 +32,7 @@ function applyOpenAiOptions(api, excluded, { customTokenField, thinkingMode }, m
     }
     if (/^(?:o\d+|gpt-(?:[5-9]|\d{2,}))(?:[.-]|$)/i.test(model)) {
         unsupported.push('frequency_penalty', 'presence_penalty', 'stop', 'logit_bias', 'logprobs', 'top_logprobs');
-        if (!(extra.reasoning_effort === 'none' && /^gpt-5\.[1-4](?:-|$)/i.test(model))) {
+        if (!((gatewayThinking?.enabled === false || extra.reasoning_effort === 'none') && /^gpt-5\.[1-4](?:-|$)/i.test(model))) {
             unsupported.push('temperature', 'top_p');
         }
     }
@@ -178,7 +179,9 @@ function applyDoubaoOptions(api, excluded, { thinkingMode }, model) {
     } else if (thinkingMode !== 'default') {
         unsupported.push('thinking');
         if (!excluded.has('reasoning_effort')) extra.reasoning_effort = thinkingMode;
-    } else if (extra.thinking?.type === 'disabled' || (!modes.includes('low') && !/^ep-/i.test(model))) {
+    } else if (extra.thinking?.type === 'disabled' || (!/^ep-/i.test(model)
+        && !modes.slice(3).includes(extra.reasoning_effort)
+        && !(extra.reasoning_effort === 'minimal' && /^doubao-seed-2[.-]0-/i.test(model)))) {
         unsupported.push('reasoning_effort');
     }
     return unsupported;
@@ -193,9 +196,16 @@ function applyGrokOptions(api, excluded, { thinkingMode }, model) {
     return [...unsupported, 'frequency_penalty', 'presence_penalty', 'stop', 'max_completion_tokens'];
 }
 
-function applyKimiOptions(api, excluded, { thinkingMode }, model) {
-    const unsupported = applyChatThinking(api, excluded, thinkingMode, kimiThinking(model).modes, 'enabled');
-    unsupported.push('max_completion_tokens');
+function applyKimiOptions(api, excluded, { thinkingMode }, model, custom) {
+    const { modes, totalLimit } = kimiThinking(model);
+    const unsupported = applyChatThinking(api, excluded, thinkingMode, modes, 'enabled');
+    if (!custom && totalLimit) {
+        applyOpenAiLimit(api, excluded);
+        unsupported.push('max_tokens');
+        if ((api.max_completion_tokens ?? api.custom_include_body.max_completion_tokens) > 1048576) {
+            throw new RangeError('Kimi K3 的输出上限不得超过 1048576 个令牌。');
+        }
+    } else unsupported.push('max_completion_tokens');
     if (/^kimi-k(?:3|2\.[567])/i.test(model)) unsupported.push(...fixedSampling);
     // Luker can supply native Moonshot thinking fields even when the input omitted them.
     if (api.source === 'moonshot') {
@@ -208,7 +218,7 @@ function applyKimiOptions(api, excluded, { thinkingMode }, model) {
 
 function applyQwenSiteOptions(api, excluded, modes, model) {
     const unsupported = applyQwenOptions(api, excluded, modes, model);
-    if (/^qwen(?:4-max|3\.[78]-max|3\.[5-8]-(?:flash|plus))(?:-|$)/i.test(model)) {
+    if (/^qwen(?:4-(?:max|35b-a3b)|3\.[78]-max|3\.[5-8]-(?:flash|plus))(?:-|$)/i.test(model)) {
         applyOpenAiLimit(api, excluded);
         unsupported.push('max_tokens');
     } else unsupported.push('max_completion_tokens');
@@ -236,15 +246,21 @@ const policies = {
 export function applyProviderOptions(api, settings, native) {
     const provider = getAiProvider(settings.providerId);
     const custom = provider.id === 'custom';
-    const modes = getAiProviderModes(settings);
+    const modes = { ...getAiProviderModes(settings), providerId: provider.id };
+    const caps = normalizeCustomCapabilities(settings);
     const profile = custom ? resolveCustomProfile(settings) : provider;
-    const model = custom ? profile.model : api.model;
-    if (custom && profile.id === 'raw' && modes.jsonMode !== 'prompt' && modes.customTokenField === 'auto'
+    const model = custom ? profile.model : doubaoEndpointModel(settings) || api.model;
+    if (custom && !caps && profile.id === 'raw' && modes.jsonMode !== 'prompt' && modes.customTokenField === 'auto'
         && ['off', 'default'].includes(modes.thinkingMode)) return;
     const vertexChat = provider.id === 'vertexai' && settings.vertexAuth !== 'express';
     if (native && provider.lukerSource) api.source = vertexChat ? 'openai' : provider.lukerSource;
     const excluded = new Set(api.custom_exclude_body);
     const extra = api.custom_include_body;
+    const original = caps && { repetition_penalty: 1, ...api, ...extra };
+    if (caps?.thinking) {
+        modes.gatewayThinking = prepareCustomThinking(extra, excluded, caps.thinking, modes.thinkingMode);
+        modes.thinkingMode = 'default';
+    }
     for (const field of ['model', 'messages', 'contents', 'stream', 'n']) {
         delete extra[field];
         excluded.delete(field);
@@ -262,7 +278,7 @@ export function applyProviderOptions(api, settings, native) {
     }
     if (modes.customTokenField !== 'auto') applyCustomLimit(api, excluded, modes.customTokenField);
     const unsupported = custom && profile.id === 'deepseek'
-        ? filterDeepSeekSampling(api, extra.thinking?.type !== 'disabled', model)
+        ? filterDeepSeekSampling(api, modes.gatewayThinking?.enabled ?? (extra.thinking?.type !== 'disabled'), model)
         : policies[profile.id]?.(api, excluded, modes, model, custom) ?? [];
     if (provider.id === 'openrouter') unsupported.push(...unsupportedOpenRouterFields(settings));
     if (vertexChat) api.model = 'google/' + api.model;
@@ -274,6 +290,7 @@ export function applyProviderOptions(api, settings, native) {
         // Missing fields can inherit the main chat's sampling defaults in TavernHelper.
         if (api.source === 'custom') excluded.add(field);
     }
+    if (caps) applyCustomCapabilities(api, excluded, caps, original, modes);
     if (excluded.size) api.custom_exclude_body = [...excluded];
     else delete api.custom_exclude_body;
 }

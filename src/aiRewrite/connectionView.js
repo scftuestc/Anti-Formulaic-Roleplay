@@ -6,7 +6,8 @@ import { parseAiRequestOptions } from './requestOptions.js';
 import { getAiSettingsIssue } from './task.js';
 import { getAiXmlScopeTag } from './matching.js';
 import { formatAiRuleStatus } from '../rules/view.js';
-import { getThinkingOptions, thinkingLabels } from './thinking.js';
+import { doubaoEndpointModel, doubaoEndpointModels, getThinkingOptions, isDoubaoEndpoint, thinkingLabels } from './thinking.js';
+import { capabilityChoices, normalizeCustomCapabilities } from './customCapabilities.js';
 import { customProfiles, customProfileId, customTokenField, promptOnly, resolveCustomProfile } from './customProfile.js';
 import { bailianWorkspaceUrl } from './qwen.js';
 
@@ -31,6 +32,16 @@ export function populateProviderOptions() {
     const profiles = document.createDocumentFragment();
     for (const [id, label] of Object.entries(customProfiles)) profiles.appendChild(new Option(label, id));
     $('#blai-ai-custom-profile').empty().append(profiles);
+    function populateChoice(selector, initial, choices) {
+        const options = document.createDocumentFragment();
+        options.appendChild(new Option(initial, ''));
+        for (const [value, label] of Object.entries(choices)) options.appendChild(new Option(label, value));
+        $(selector).empty().append(options);
+    }
+    populateChoice('#blai-ai-doubao-endpoint-model', '未指定型号', doubaoEndpointModels);
+    for (const [key, choices] of Object.entries(capabilityChoices)) {
+        populateChoice('#blai-ai-cap-' + key, '跟随参数匹配', choices);
+    }
 }
 
 export function isLocalHttpUrl(value) {
@@ -80,6 +91,12 @@ export function syncProviderOptions(aiSettings) {
     $('.blai-ai-custom-option').prop('hidden', !custom);
     $('#blai-ai-custom-profile').val(customProfileId(aiSettings));
     $('#blai-ai-custom-token-field').val(customTokenField(aiSettings));
+    $('#blai-ai-doubao-endpoint').prop('hidden', !isDoubaoEndpoint(aiSettings));
+    $('#blai-ai-doubao-endpoint-model').val(doubaoEndpointModel(aiSettings));
+    $('#blai-ai-custom-capabilities').prop('hidden', !custom);
+    const caps = normalizeCustomCapabilities(aiSettings);
+    for (const key of Object.keys(capabilityChoices)) $('#blai-ai-cap-' + key).val(caps?.[key] ?? '');
+    $('#blai-ai-cap-state').text(caps ? '已覆盖 ' + Object.keys(caps).length + ' 项' : '跟随参数匹配');
     if (custom) setHelpText('#blai-ai-custom-help', '当前匹配「' + customProfiles[profile.id] + '」。只调整请求参数，保留地址、密钥和模型 ID。'
         + (usePrompt ? '使用提示词约束 JSON。' : ''));
     $('.blai-ai-json-option').prop('hidden', !provider.jsonOutput || usePrompt);

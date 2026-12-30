@@ -22,6 +22,7 @@ export function normalizeAiApiPresetEntry(value) {
 const fieldNames = {
     providerId: '服务商', baseUrl: '地址', apiKey: '密钥', vertexAuth: '鉴权', vertexProject: '项目', vertexRegion: '区域',
     modelOptions: '模型列表', model: '模型', customProfile: '参数匹配', customTokenField: '输出上限字段',
+    doubaoEndpointModel: '接入点型号', customCapabilities: '自定义能力覆盖',
     thinkingMode: '思考模式', jsonMode: '返回格式', streamingEnabled: '流式接收',
     additionalParameters: '附加参数', excludedParameters: '排除字段', temperature: '温度', topP: 'Top P', topK: 'Top K',
     maxTokens: 'Max Tokens', frequencyPenalty: '频率惩罚', presencePenalty: '存在惩罚', repetitionPenalty: '重复惩罚',
@@ -32,6 +33,7 @@ function changedFields(ai, preset = ai.apiPresets[ai.activeApiPreset]) {
     if (!preset) return [];
     return Object.keys(preset).filter(key => {
         if (key === 'xmlScopeTag' || key === 'openRouterModels') return false;
+        if (key === 'customCapabilities') return JSON.stringify(preset[key] ?? null) !== JSON.stringify(ai[key] ?? null);
         if (key !== 'modelOptions') return preset[key] !== ai[key];
         return preset.modelOptions.length !== ai.modelOptions.length
             || preset.modelOptions.some((model, index) => model !== ai.modelOptions[index])

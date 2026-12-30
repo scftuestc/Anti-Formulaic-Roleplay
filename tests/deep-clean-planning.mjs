@@ -241,6 +241,11 @@ test('shared thinking budgets reduce grouping space without changing the connect
     const claude = { providerId: 'anthropic', model: 'claude-sonnet-4-5', maxTokens: 1065, thinkingMode: 'low' };
     assert.deepEqual(groups(claude), [[0, 1], [2]]);
     assert.deepEqual(groups({ providerId: 'deepseek', model: 'deepseek-v4-pro', maxTokens: 80, thinkingMode: 'high' }), [[0], [1], [2]]);
+    assert.deepEqual(groups({ providerId: 'minimax', model: 'MiniMax-M4', maxTokens: 80 }), [[0], [1], [2]]);
+    assert.deepEqual(groups({ providerId: 'moonshot', model: 'kimi-k3', maxTokens: 80 }), [[0], [1], [2]]);
+    const gateway = { providerId: 'custom', model: 'alias', maxTokens: 80, thinkingMode: 'high' };
+    assert.deepEqual(groups({ ...gateway, customCapabilities: { thinking: 'reasoning', budget: 'shared' } }), [[0], [1], [2]]);
+    assert.deepEqual(groups({ ...gateway, customCapabilities: { thinking: 'reasoning', budget: 'separate' } }), [[0, 1, 2]]);
 });
 
 test('separate reasoning and answer limits are not subtracted twice, including Ark field changes', () => {

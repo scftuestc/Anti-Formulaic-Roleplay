@@ -12,7 +12,8 @@ import {
     resolveAiEndpoint,
     snapshotAiConnection,
 } from './providers.js';
-import { getThinkingOptions } from './thinking.js';
+import { doubaoEndpointModel, getThinkingOptions, isDoubaoEndpoint } from './thinking.js';
+import { capabilityChoices, normalizeCustomCapabilities } from './customCapabilities.js';
 import { customProfileId, customTokenField } from './customProfile.js';
 import { bailianWorkspaceUrl } from './qwen.js';
 import {
@@ -25,7 +26,8 @@ import {
 } from './connectionView.js';
 
 export function applyConnectionChange(aiSettings, key) {
-    if (key === 'model' || key === 'customProfile') {
+    if (key === 'model') aiSettings.doubaoEndpointModel = '';
+    if (['model', 'customProfile', 'customCapabilities', 'doubaoEndpointModel'].includes(key)) {
         aiSettings.thinkingMode = getAiProviderModes(aiSettings).thinkingMode;
         syncProviderOptions(aiSettings);
     }
@@ -51,6 +53,22 @@ export function bindConnectionEvents(settings, updateAiRewriteSetting, resetTest
     $(document).off('change', '#blai-ai-streaming-enabled').on('change', '#blai-ai-streaming-enabled', function() {
         updateAiRewriteSetting('streamingEnabled', $(this).prop('checked') === true);
     });
+
+    $(document).off('change', '#blai-ai-doubao-endpoint-model').on('change', '#blai-ai-doubao-endpoint-model', function() {
+        const ai = settings.aiRewrite;
+        if (!isDoubaoEndpoint(ai)) return;
+        updateAiRewriteSetting('doubaoEndpointModel', doubaoEndpointModel({ ...ai, doubaoEndpointModel: $(this).val() }));
+    });
+
+    for (const key of Object.keys(capabilityChoices)) {
+        const selector = '#blai-ai-cap-' + key;
+        $(document).off('change', selector).on('change', selector, function() {
+            const ai = settings.aiRewrite;
+            if (ai.providerId !== 'custom') return;
+            const customCapabilities = { ...ai.customCapabilities, [key]: $(this).val() };
+            updateAiRewriteSetting('customCapabilities', normalizeCustomCapabilities({ providerId: 'custom', customCapabilities }));
+        });
+    }
 
     $(document).off('change', '#blai-ai-custom-token-field').on('change', '#blai-ai-custom-token-field', function() {
         if (settings.aiRewrite.providerId !== 'custom') return;
@@ -117,11 +135,11 @@ export function bindConnectionEvents(settings, updateAiRewriteSetting, resetTest
             label += ' · ' + selected;
             connection.vertexAuth = selected;
         } else if (next.id === current.id) return;
-        if (aiSettings.apiKey || aiSettings.model || aiSettings.modelOptions.length
+        if (aiSettings.apiKey || aiSettings.model || aiSettings.modelOptions.length || aiSettings.customCapabilities
             || aiSettings.additionalParameters || aiSettings.excludedParameters
             || aiSettings.vertexProject || (current.id === 'custom' && aiSettings.baseUrl)) {
             $(this).val(previous);
-            if (!await confirmAction(`切换到「${label}」将替换当前地址并清空 API Key 或令牌、项目设置、模型列表、所选模型和高级请求参数。已保存的 API 预设不受影响，是否继续？`)) return;
+            if (!await confirmAction(`切换到「${label}」将替换当前地址并清空 API Key 或令牌、项目设置、模型列表、所选模型、能力覆盖和高级请求参数。已保存的 API 预设不受影响，是否继续？`)) return;
             if (settings.aiRewrite !== aiSettings || aiSettings.providerId !== providerId || aiSettings.activeApiPreset !== activeApiPreset
                 || aiSettings.baseUrl !== baseUrl || aiSettings.vertexAuth !== vertexAuth) return;
         }

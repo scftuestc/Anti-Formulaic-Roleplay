@@ -1,10 +1,10 @@
 // Profiles affect only the body of an OpenAI-compatible custom request.
 // Match a copy of the model name. The address, credentials and wire ID never change.
-import { isRecord } from '../util/primitives.js';
 import { glmJsonOutput } from './glm.js';
 import { siliconFlowPromptOnly } from './siliconFlow.js';
 import { supportsClaudeSchema } from './structuredOutput.js';
 import { openRouterSupports } from './openRouter.js';
+import { normalizeCustomCapabilities, withReasoningEffort } from './customCapabilities.js';
 
 export const customProfiles = {
     raw: '通用（保留原参数）', auto: '按模型名匹配', openai: 'OpenAI', deepseek: 'DeepSeek',
@@ -62,13 +62,11 @@ export function resolveCustomProfile(settings) {
 
 export function applyCustomThinking(extra, excluded, id, mode) {
     if (!mode || mode === 'default' || mode === 'off') return;
-    const reasoning = isRecord(extra.reasoning) ? { ...extra.reasoning } : {};
+    const reasoning = extra.reasoning;
     for (const field of ['reasoning', 'reasoning_effort', 'thinking', 'enable_thinking']) delete extra[field];
     if (id === 'anthropic') return; // Budget depends on the final max_tokens.
     if (id === 'openrouter') {
-        delete reasoning.max_tokens;
-        delete reasoning.enabled;
-        if (!excluded.has('reasoning') && !excluded.has('reasoning.effort')) extra.reasoning = { ...reasoning, effort: mode };
+        if (!excluded.has('reasoning') && !excluded.has('reasoning.effort')) extra.reasoning = withReasoningEffort(reasoning, mode);
         return;
     }
     if (id === 'deepseek') {
@@ -80,9 +78,10 @@ export function applyCustomThinking(extra, excluded, id, mode) {
 }
 
 export function promptOnly(profile, model, settings) {
+    if (normalizeCustomCapabilities(settings)?.json) return false;
     return (profile === 'anthropic' && (settings.providerId !== 'anthropic' || !supportsClaudeSchema(model)))
         || (profile === 'openrouter' && openRouterSupports(settings, 'response_format') === false
             && !openRouterSupports(settings, 'structured_outputs'))
-        || profile === 'minimax' || (profile === 'zai' && !glmJsonOutput(model))
+        || profile === 'minimax' || (profile === 'zai' && !glmJsonOutput(model, settings))
         || (profile === 'siliconflow' && siliconFlowPromptOnly(model));
 }

@@ -112,7 +112,7 @@
 | `src/aiRewrite/execution.js` | 普通消息分组、超时、取消、边界纠正。重试保留已成功组，跳过协议错误 | `executeAiRewriteRequests`、`cancelActiveAiRewriteRequest` |
 | `src/aiRewrite/generation.js` | 改写请求编排、传输选择和按 ID 取消，深度清理复用底层调用 | `buildAiRequestParameters`、`getAiRewriteTransport`、`requestAiRewrite`、`callAiRewriteGenerateRaw` |
 | `src/aiRewrite/outputBudget.js` | 根据生效的上限和思考参数估算合批空间，日常改写、深度清理与预览共用 | `getAiOutputBudget`、`getAiBatchOutputLimit`、`estimateTargetOutput`、`describeAiOutputBudget` |
-| `src/aiRewrite/structuredOutput.js` | 判断官方模板、型号或 OpenRouter 列表是否支持严格约束，按本次目标 ID 构造 JSON Schema | `supportsClaudeSchema`、`canConstrainTargets`、`applyTargetSchema` |
+| `src/aiRewrite/structuredOutput.js` | 根据官方型号、OpenRouter 列表或自定义连接的显式选择判断严格约束，按本次目标 ID 构造 JSON Schema | `supportsClaudeSchema`、`canConstrainTargets`、`applyTargetSchema` |
 | `src/aiRewrite/openRouter.js` | 从已有列表提取文本模型能力，按完整 ID 匹配，过滤不支持的请求参数，仅向预览提供参考上限 | `readOpenRouterCatalog`、`snapshotOpenRouterModels`、`openRouterSupports`、`unsupportedOpenRouterFields`、`describeOpenRouterModel` |
 | `src/aiRewrite/samplingPreview.js` | 日常与深度清理共用的采样、上限、思考、JSON 预览和参数调整说明。显示配置错误，不发请求 | `formatAiSamplingPreview` |
 | `src/aiRewrite/responseDiagnostics.js` | 提取响应类型、结束原因、长度与用量，按白名单归类 HTTP 400 错误码，排除正文和推理 | `collectAiResponseDiagnostics`、`classifyAiBadRequestCode`、`projectAiResponseDiagnostics` |
@@ -120,6 +120,7 @@
 | `src/aiRewrite/deepSeek.js` | 官方模板的思考、输出和采样约束。原生由 Luker 转换，兼容路径用附加参数 | `applyDeepSeekOptions` |
 | `src/aiRewrite/providerOptions.js` | 模板参数过滤、原生来源和输出上限转换。自定义匹配只复用兼容参数策略 | `applyProviderOptions` |
 | `src/aiRewrite/customProfile.js` | 自定义参数策略与上限。默认通用，匹配用模型名副本，第三方格式手选，硅基流动保留路径 | `customProfileId`、`resolveCustomProfile`、`applyCustomThinking`、`applyCustomLimit` |
+| `src/aiRewrite/customCapabilities.js` | 自定义连接的采样、思考、JSON 和合批预算选项白名单、快照归一与请求覆盖 | `normalizeCustomCapabilities`、`customThinkingOptions`、`prepareCustomThinking`、`applyCustomCapabilities` |
 | `src/aiRewrite/isolatedRequest.js` | quiet chat-completions 代理、SSE 处理和 Luker 的自定义及供应商模型列表 | `hasRuleRouter`、`requestAiRewriteViaProxy`、`requestAiModelListViaProxy` |
 | `src/aiRewrite/providers.js` | 供应商分组、站点、模型和凭据校验、连接快照。预设按 ID 读取。DeepSeek 默认关闭思考，使用 JSON Object | `aiProviderGroups`、`getAiProvider`、`getAiProviderIssue`、`getAiCredentialIssue`、`resolveAiEndpoint`、`snapshotAiConnection` |
 | `src/aiRewrite/vertex.js` | Vertex AI 鉴权、项目和区域校验及官方端点派生 | `vertexSettings`、`getVertexIssue`、`vertexOrigin`、`vertexEndpoint` |
@@ -127,7 +128,7 @@
 | `src/aiRewrite/glm.js` | GLM 思考开关、强度、JSON 能力及采样限制 | `glmThinking`、`glmThinkingPreview`、`glmJsonOutput`、`applyGlmOptions` |
 | `src/aiRewrite/qwen.js` | 百炼工作空间域名、QwenCloud 地域、千问思考开关、有效强度、预算互斥及思考时的 JSON 兼容策略 | `bailianWorkspaceUrl`、`qwenThinking`、`applyQwenOptions` |
 | `src/aiRewrite/geminiThinking.js` | Gemini 型号档位、原生预算或强度、兼容协议映射和请求诊断读取 | `geminiThinking`、`applyGeminiThinking`、`readGeminiThinkingMode` |
-| `src/aiRewrite/thinking.js` | 根据宿主和模型提供思考档位，按 OpenAI 对话模型限制强度，映射 Claude 自适应强度或预算。预设保留跨宿主档位，请求只用当前支持的值 | `getThinkingOptions`、`applyClaudeThinking` |
+| `src/aiRewrite/thinking.js` | 根据宿主、模型或豆包接入点的选定型号提供思考档位与已知默认强度，映射 Claude 自适应强度或预算。预设保留跨宿主档位，请求只用当前支持的值 | `getThinkingOptions`、`doubaoEndpointModel`、`kimiThinking`、`miniMaxThinking`、`applyClaudeThinking` |
 | `src/aiRewrite/settingsEvents.js` | 协调配置写入、改写范围、数值、参数帮助与保存提示 | `bindAiSettingsEvents`、`updateAiRewriteSetting`、`syncAiRewriteSettingsUi` |
 | `src/aiRewrite/connectionEvents.js`、`connectionView.js` | 供应商、站点、凭据、模型与请求参数表单。清空已有连接输入前确认，成功切换退出当前 API 预设 | `bindConnectionEvents`、`applyConnectionChange`、`syncConnectionUi`、`syncRequestOptionsValidation` |
 | `src/aiRewrite/promptEditor.js` | 规则集提示词、恢复默认与全屏草稿。应用前核对当前规则集和原提示词 | `bindPromptEditor` |
@@ -298,15 +299,16 @@
 | Vertex 项目 | `openai` | 冻结项目、区域和 OAuth 令牌，走 `endpoints/openapi`，只加一次 `google/`。列表用 `vertexai`，SillyTavern 手填模型 |
 | Vertex Express | `vertexai` | 仅 Luker，手填模型。固定官方 `reverse_proxy`，清除宿主 Authorization，用 `x-goog-api-key` 和 Gemini 解析 |
 | Anthropic | `claude` | 原生 Messages。受支持的 Claude 可使用严格结构，其他型号用提示词约束 JSON。模板缺正数上限或排除 `max_tokens` 时补 4096 |
-| 月之暗面 | `moonshot` | 开放平台拒绝 Kimi Code 凭据。K2.5/2.6 用开关，K3 按型号限制强度，排除宿主补入的冲突字段 |
-| 智谱 / Z.AI | `zai` | 列表用 `custom`。国际站 Coding Plan 仅 SillyTavern。Luker 保留预设，拦截刷新、预检和生成，禁止改走标准站。GLM 的 JSON 能力见 `glmJsonOutput` |
+| 月之暗面 | `moonshot` | 开放平台拒绝 Kimi Code 凭据。K2 保留原上限。K3、K3.1 Pro 及 Highspeed、K3.2 Flash 用总上限，超过 1048576 拦截。排除宿主补入的冲突字段 |
+| 智谱 / Z.AI | `zai` | 列表用 `custom`。国际站 Coding Plan 仅 SillyTavern。Luker 保留预设，拦截刷新、预检和生成，禁止改走标准站。`glmJsonOutput` 精确匹配 5.4、5.3 和 5.3 Flash，FlashX 与 FlashX Legal 限智谱中国站。其他型号保留思考能力，使用提示词约束 |
 | xAI | `xai` | 两个官方站点显式选择。Grok 按型号过滤惩罚、停止与强度参数，接口默认时阻止宿主推断强度 |
-| 百炼 / QwenCloud | `custom` | 分用 `bailian` 和 `qwencloud`。百炼允许 DashScope 或校验后的业务空间，QwenCloud 限本平台地域。拒绝套餐凭据。列表失败手填，不跨站。部分 Max、Plus、Flash 使用总输出上限 |
+| 百炼 / QwenCloud | `custom` | 分用 `bailian` 和 `qwencloud`。百炼允许 DashScope 或校验后的业务空间，QwenCloud 限本平台地域。拒绝套餐凭据。列表失败手填，不跨站。百炼 Qwen3.8 Max 和 Flash 思考时温度下限 0.6。温度达到 2 时改为 1.99。Top K 大于 100 时保留停用语义。Qwen4 Max、35B-A3B 及部分旧型号用总上限 |
 | MiniMax | `custom` | 中国站和国际站可用 M Plan 或按量密钥。美国托管限按量 M4 系列，M4-Highspeed 也仅限按量。M2 分离推理，M3 开关、M3.1 Flash 与 M4 强度按型号过滤。提示词约束 JSON |
-| 火山方舟 | `custom` | 仅标准对话接口。豆包 Seed 按型号过滤采样，显式开关和强度互斥，不凭 `ep-` 名称推断强度 |
+| 火山方舟 | `custom` | 仅标准对话接口。豆包 Seed 按型号过滤采样，显式开关和强度互斥。`ep-` 可手选接入点型号，仅用于策略匹配，切换 ID 时清除。未指定时保留手填强度 |
 | OpenRouter | `custom` | 按拉取到的完整 ID 和能力限制参数。与自定义同名格式共用 `reasoning.effort`，显式强度清除冲突开关和预算。自定义连接不读取 OpenRouter 列表能力 |
 | SiliconFlow | `custom` | 两站显式选择，保留 `Pro/`。开关、强度与独立预算按型号过滤。DeepSeek R1 系列与原版 V3 用提示词约束 JSON |
 
+- 自定义连接的能力覆盖只保存显式枚举。先确定思考开关，再执行匹配策略，最后按选择恢复指定字段或排除冲突参数。采样选「发送」时保留附加参数优先级，用附加请求体保留中性值。用户排除优先。仅显式选择 `json_schema` 并启用接口约束时才为自定义连接生成严格结构。共用预算只扣除有效思考设置，独立预算保留正文额度。
 - Gemini 原生采样和 JSON MIME 类型写入 `generationConfig`。显式思考档位用 `thinkingConfig`，2.5 用预算，后续型号用强度。兼容接口用 `reasoning_effort`，Vertex 项目零预算和 XHIGH 用 `extra_body.google.thinking_config`。显式选择只保留一套控制，接口默认保留高级参数。
 - 「接口约束 JSON」可自动使用严格结构。OpenAI、Vertex 项目、AI Studio 和 Claude 兼容接口以及声明支持的 OpenRouter 型号用 `response_format.json_schema` 与 `strict: true`。Luker 原生 AI Studio 与 Vertex Express 用 JSON MIME 和 `generationConfig.responseJsonSchema`。自定义连接、手填格式、相关字段排除、提示词模式均不自动升级。
 - Anthropic 仅为 `supportsClaudeSchema` 匹配的 Claude 4.5 及后续系列启用。Luker 将 `output_config.format` 与思考的 `output_config.effort` 合并，预算模式保留 `thinking.budget_tokens`。兼容接口禁止普通 `json_object`，无有效目标时保留提示词约束。已保存的 `prompt` 不自动改选。
@@ -315,7 +317,7 @@
 - 调用方逐次传入日常组、边界纠正子集、深度清理本次各项的目标 ID 或连接测试的 `probe`，不从正文解析。仅处理 1 至 5000 个非空且互异的 ID，每个键必填、值为字符串，禁止额外字段。预设仍存原模式，请求诊断仅记录格式枚举 `json_schema`，不存结构。保留本地解析、部分恢复及程序回退，不为格式降级额外重发。
 - 原生流式只读 Gemini 首个候选或 Claude 文本块。均需结束原因，Claude 另需 `message_stop`。推理、工具、过滤、拒答和截断不能代替正文。两种输出方式均校验 JSON 与目标 ID。
 - 请求流式但代理未返回 `Content-Type` 时，最多探测前 1024 字节。首个非空白字符为 `{` 时按 JSON 解析，其他情况继续走 SSE。兼容接口在 `choices` 中返回的 `max_tokens`、`refusal` 和 `tool_use` 分别按截断、拒答和不支持的响应处理，后续结束帧不能将它们改判为成功。
-- 上限由 `providerOptions.js` 转换。OpenAI、非 M2 的 MiniMax 和适用的千问模板使用 `max_completion_tokens`。火山方舟与 OpenRouter 填入有效总上限时移除 `max_tokens`。自定义可选单字段或全部省略。合批和诊断见[深度清理](#6-深度清理)。
+- 上限由 `providerOptions.js` 转换。OpenAI、非 M2 的 MiniMax、已适配的 Kimi K3 和适用的千问模板使用 `max_completion_tokens`。火山方舟与 OpenRouter 填入有效总上限时移除 `max_tokens`。自定义可选单字段或全部省略。合批和诊断见[深度清理](#6-深度清理)。
 
 ## 关键数据流
 
@@ -408,7 +410,8 @@
 - **合批**　「保守」上限 5 条内容、10 个目标，「稳定」上限 10 条、20 个目标，「均衡」上限 20 条、40 个目标。仅「跟随 AI 配置」沿用 `preset` 标识并读取冻结的 `aiConnection.maxItemsPerRequest`，不另限内容条数。按投影后的 `rewriteItems` 计数，同目标多次命中只算一次。档位不改变审核和保存分批。
 - **长度**　按字符串 `length` 计，合批来源限 40,000，`renderMultiItemPromptPure` 完整提示词限 50,000。单条超合批限制独占请求，提示词超限则保留投影并直接回退。
 - **输出估算**　按目标 ID 和原文的紧凑 JSON 计入转义和分隔符，每 UTF-16 码元估 1 token。合批、预览与诊断共用 `buildAiRequestParameters` 和 `getAiRequestLimits`。从过滤后的 `max_tokens`、`max_completion_tokens` 取最小正数，两者均无有效值时不按输出限制合批。参数解析失败留到执行阶段回退。
-- **思考预留**　OpenAI、Google、Claude、DeepSeek、Kimi、MiniMax 以及使用总上限的千问与豆包，优先扣除明确的思考预算，Gemini 2.5 兼容接口按对应档位换算。只有强度时，极低和低预留 25%，开启和中预留 50%，高及以上预留 75%，向上取整。仅影响合批估算，日常按目标分组，深度清理按整条内容分组。空间不足也保留单项，不调整发送上限。SiliconFlow 与使用正文上限的豆包不扣思考预算。未明确分配或语义不明时保留原分组，日常只限目标数，深度清理仍按输出上限估算。
+- **思考预留**　OpenAI、Google、Claude、DeepSeek、Kimi、MiniMax、使用总上限的千问与豆包，以及手选共用预算的自定义连接，优先扣除明确的思考预算，Gemini 2.5 兼容接口按对应档位换算。只有强度时，极低和低预留 25%，开启和中预留 50%，高及以上预留 75%，向上取整。仅影响合批估算，日常按目标分组，深度清理按整条内容分组。空间不足也保留单项，不调整发送上限。SiliconFlow 与使用正文上限的豆包不扣思考预算。
+- **默认思考估算**　设置正数上限且未指定档位时，MiniMax M4、M3.1 Flash 和已适配的 Kimi K3 按最高预留，M3、K2.6、K2.7 Code 按开启预留。两家模板预估正文低于 1024 时提示截断风险。估算不写入请求或诊断。其他未明确分配或语义不明时保留原分组，日常只限目标数，深度清理仍按输出上限估算。
 - **截断提示**　只有长度截断、已返回部分正文且接口记录正数思考用量时，才建议同时检查单次规模与思考强度。仅推理且思考用量占全部输出时沿用耗尽提示，不根据档位推断截断原因。
 - **请求诊断**　`diagnostics/fields.js` 取 `configuredMaxTokens`、`requestMaxTokens`、可选 `requestMaxCompletionTokens` 和 `thinkingMode`。上下文及近期失败逐次记录，`summary.aiRequestSettings` 取末次。`unset` 和 `default` 分别表示未指定 `max_tokens` 和思考模式，不能推断服务端实际限制。
 - **HTTP 400**　深度清理走 quiet 代理时，仅尝试解析 8 KiB 以内的 `application/json` 错误响应，最多等待 250 毫秒。只用 `error.code` 精确匹配白名单。`reason` 保留 `http_400`，可选 `badRequestKind` 仅取 `context_limit`、`parameter` 或 `content_policy`。不保留原始码、参数名或报错正文。读取补充信息超时仍保留 400，主动停止照常丢弃。

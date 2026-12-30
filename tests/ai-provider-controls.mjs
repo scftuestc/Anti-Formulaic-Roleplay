@@ -80,6 +80,34 @@ test('DeepSeek options reset on provider changes, follow API presets and leave r
     assert.equal(apiSelect.selectedOptions[0].text, 'ds');
 });
 
+test('Ark endpoint settings follow the selected ID and clear when it changes', async t => {
+    const { settings, ui } = bindLukerSettings(t);
+    await ui.input('#blai-ai-provider', 'volcengine', 'change');
+    ui.input('#blai-ai-model-manual', 'ep-abc', 'change');
+    ui.input('#blai-ai-doubao-endpoint-model', 'doubao-seed-2-2-turbo', 'change');
+    assert.deepEqual(ui.thinkingModes, ['default', 'none', 'enabled', 'low', 'high', 'max']);
+    ui.input('#blai-ai-thinking-mode', 'max', 'change');
+    ui.input('#blai-ai-model-manual', 'ep-next', 'change');
+    assert.equal(settings.aiRewrite.doubaoEndpointModel, '');
+    assert.equal(settings.aiRewrite.thinkingMode, 'default');
+});
+
+test('custom capability choices refresh effective settings and clear on provider switch', async t => {
+    const { settings, ui } = bindLukerSettings(t);
+    await ui.input('#blai-ai-provider', 'custom', 'change');
+    ui.input('#blai-ai-cap-thinking', 'enable_thinking', 'change');
+    ui.input('#blai-ai-cap-json', 'json_schema', 'change');
+    assert.deepEqual(ui.thinkingModes, ['default', 'none', 'enabled']);
+    assert.deepEqual(settings.aiRewrite.customCapabilities, { thinking: 'enable_thinking', json: 'json_schema' });
+    ui.input('#blai-ai-cap-json', '', 'change');
+    assert.deepEqual(settings.aiRewrite.customCapabilities, { thinking: 'enable_thinking' });
+    const switching = ui.input('#blai-ai-provider', 'moonshot', 'change');
+    ui.click('#blai-risk-confirm-ok');
+    await switching;
+    assert.equal(settings.aiRewrite.customCapabilities, null);
+    assert.equal(ui.field('#blai-ai-custom-capabilities').hidden, true);
+});
+
 test('provider picker keeps custom separate and groups each official provider by origin and name', t => {
     const { ui } = bindSavedSettings(t);
     const select = ui.field('#blai-ai-provider');
@@ -392,6 +420,7 @@ test('custom profiles show the matched format and keep settings in the API prese
     ui.input(thinking, 'max', 'change');
     ui.input('#blai-ai-json-mode', 'prompt', 'change');
     ui.input('#blai-ai-custom-token-field', 'max_completion_tokens', 'change');
+    ui.input('#blai-ai-cap-budget', 'shared', 'change');
     ui.input('#blai-ai-max-tokens', '2500', 'change');
     assert.match(ui.field('#blai-ai-sampling-preview').text, /Max\u00a0Completion\u00a0Tokens\u00a02500/u);
     await ui.click('#blai-ai-api-preset-new');
@@ -401,6 +430,8 @@ test('custom profiles show the matched format and keep settings in the API prese
     assert.equal(settings.aiRewrite.model, 'proxy/deepseek-v4-pro');
     assert.equal(settings.aiRewrite.baseUrl, 'https://fixture.invalid/v1');
     assert.equal(settings.aiRewrite.apiPresets['custom-options'].customProfile, 'auto');
+    ui.input('#blai-ai-cap-budget', 'separate', 'change');
+    assert.deepEqual(settings.aiRewrite.apiPresets['custom-options'].customCapabilities, { budget: 'shared' });
     assert.equal(settings.aiRewrite.apiPresets['custom-options'].thinkingMode, 'max');
     assert.equal(settings.aiRewrite.apiPresets['custom-options'].jsonMode, 'prompt');
     const switching = ui.input('#blai-ai-provider', 'gemini', 'change');
@@ -412,6 +443,8 @@ test('custom profiles show the matched format and keep settings in the API prese
     await ui.input('#blai-ai-api-preset', 'custom-options', 'change');
     assert.equal(ui.field(profile).value, 'auto');
     assert.equal(ui.field('#blai-ai-custom-token-field').value, 'max_completion_tokens');
+    assert.equal(ui.field('#blai-ai-cap-budget').value, 'shared');
+    assert.equal(ui.field('#blai-ai-api-preset-state').text, '与预设一致');
     assert.equal(ui.field(thinking).value, 'max');
 });
 

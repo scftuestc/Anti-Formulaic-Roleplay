@@ -1,10 +1,11 @@
 // Provider templates own endpoints and protocol capabilities. User API presets own credentials.
 import { isLukerHost } from '../integrations/luker.js';
 import { getVertexIssue, invalidVertexCredential, vertexBaseUrl, vertexSettings } from './vertex.js';
-import { getThinkingOptions, thinkingLabels } from './thinking.js';
+import { doubaoEndpointModel, getThinkingOptions, thinkingLabels } from './thinking.js';
 import { customProfileId, customTokenField } from './customProfile.js';
 import { bailianWorkspaceUrl, isQwenSite, qwenCloudSites } from './qwen.js';
 import { snapshotOpenRouterModels } from './openRouter.js';
+import { normalizeCustomCapabilities } from './customCapabilities.js';
 
 const miniMaxUS = 'https://api-us.minimax.io/v1';
 const miniMaxSubscription = /^sk-cp-/u;
@@ -261,6 +262,8 @@ export function snapshotAiConnection(settings = {}, modelOptions) {
         ...resolveAiEndpoint(settings),
         ...vertexSettings(settings),
         customProfile: customProfileId(settings),
+        customCapabilities: normalizeCustomCapabilities(settings),
+        doubaoEndpointModel: doubaoEndpointModel(settings),
         ...getAiProviderModes(settings, { forStorage: true }),
         model,
         openRouterModels: snapshotOpenRouterModels(settings, modelOptions ?? [model]),

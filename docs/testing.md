@@ -67,6 +67,7 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 | [request-options.mjs](../tests/request-options.mjs) | 采样预览、参数调整说明和脱敏、零值、附加与排除、流式开关、注入的 YAML 解析器、连接快照和套餐凭据隔离 |
 | [request-native.mjs](../tests/request-native.mjs) | OpenAI、DeepSeek、Gemini、Vertex 与 Claude 的模型和凭据绑定、采样限制、输出上限、思考强度、预算互斥及预览 |
 | [request-output.mjs](../tests/request-output.mjs) | 日常思考预留与单目标保留、独立预算和参数覆盖、OpenAI、Google、Claude 原生及兼容结构约束、型号边界、思考强度合并、格式回退与排除项 |
+| [request-capabilities.mjs](../tests/request-capabilities.mjs) | 千问采样边界、豆包接入点、GLM 站点与格式、Kimi 上限、MiniMax 和 Kimi 默认合批预算、自定义能力覆盖、预设隔离和实际档位 |
 | [request-openrouter.mjs](../tests/request-openrouter.mjs) | 两宿主列表元数据、文本模态与完整 ID 过滤、采样和思考限制、三种 JSON 能力、上限提示、预设和运行快照隔离、失败与迟到刷新、纯 ID 回退 |
 | [request-custom.mjs](../tests/request-custom.mjs) | 自定义接口的输出字段、模型匹配、第三方参数映射、GLM 与千问覆盖、JSON 回退及排除字段 |
 | [request-compatible.mjs](../tests/request-compatible.mjs) | GLM、Grok、豆包、OpenRouter、SiliconFlow、百炼、MiniMax 与 Kimi 的站点、模型、密钥隔离和请求参数 |
@@ -301,13 +302,15 @@ Shujuku 实时改写分别测无命中、全命中和整表替换。首次导出
 | Gemini 思考 | 在 AI Studio、Vertex 项目和 Express 间切换。2.5 Flash 关闭后核对零预算或 `none`，2.5 Pro 不提供关闭。3 Flash 选极低，3 Pro 验证只提供低和高两种强度。检查预设恢复、排除字段和请求诊断 |
 | Vertex AI | 换项目、区域或鉴权后丢弃旧列表。401/403 时阻断后续请求，回退并报告失败。项目模式在 SillyTavern 手填模型。Luker 验证项目和 Express 的 JSON、SSE，Express 手填。通信无项目和凭据 |
 | 自定义与 Claude | 通用、自动和手选格式均保留原地址、密钥和模型全名。检查 Grok 与豆包自动匹配、第三方手选、单上限与省略、排除项及合批。Claude 验证自适应强度、预算过小提示与兼容限制 |
+| 自定义能力覆盖 | 切换采样发送与省略、思考字段、普通或严格 JSON、共用或独立预算。核对预览、日常与深度清理的目标 ID、合批和字段排除。检查手填格式优先、旧预设恢复、切换供应商清空及 320px 下的折叠布局 |
+| 国内型号边界 | 百炼 Qwen3.8 Flash 对比开关思考时的低温，Top K 填 101。GLM-5.3 FlashX 对比国内外站点。MiniMax M4 和 Kimi K3 用 2000 上限，默认档位检查截断提示及合批，发送总上限仍为 2000。K2.6 关闭思考后正文额度恢复 |
 | 智谱 / Z.AI | 切换中外标准站，核对凭据清空与手填。GLM-4.7 关闭、5.2 选高、5.3 Flash 选低，检查思考与 JSON。SillyTavern 保存国际站 Coding Plan 后，Luker 应拦截刷新、改写和深度清理，不能转标准站 |
 | 千问 | 百炼切到业务空间再取消，原站点不变。QwenCloud 分地域重填，套餐凭据不外发。核对 Qwen4-Max 强度与总上限、Qwen3.5-Plus 思考时的提示词约束、两宿主列表失败后手填 |
 | MiniMax | 核对 M2 分离推理、M3 开关和 M4 强度、上限转换、固定采样过滤和提示词 JSON。美国托管拒绝订阅密钥和 M3 |
 | 接入站点 | Kimi 中外站分别刷新。先取消再确认切站，核对地址、凭据清空、迟到列表与 API 预设恢复。K2.6 关闭、K3.2 Flash 极高，两宿主只接收可见正文 |
 | OpenRouter | 用普通和 `:free` 变体核对列表能力、思考控件、采样排除、严格结构与普通 JSON、提示词回退。检查上下文与输出超限提示、原路由不变。仅返回 ID 时沿用通用设置。显式强度只发 `reasoning.effort`，默认保留支持的手填预算。覆盖总上限时不再发送回答上限 |
 | SiliconFlow | 切站清空凭据，保留 `Pro/`。核对 Qwen3 预算、DeepSeek V4 Flash 强度、R1 提示词 JSON，普通和流式只取正文 |
-| 火山方舟 | Seed 2.0 Pro 关闭、2.2 Turbo 最高，检查采样过滤。`ep-` 保留手填强度。总上限与回答上限互斥，标准站与套餐站不转移密钥 |
+| 火山方舟 | Seed 2.0 Pro 关闭、2.2 Turbo 最高，检查采样过滤。`ep-` 未选型号保留手填强度，选定后核对档位、原 ID、预设恢复和换 ID 清空。总上限与回答上限互斥，标准站与套餐站不转移密钥 |
 | xAI（Grok） | 切站重填。4.3 可关、4.5 可选高、4.6 可选极高，固定推理型号用默认。两宿主验证列表和请求，排除惩罚与停止字段 |
 | 供应商模板 | 自定义置顶，三组按首字母排序。恢复 GLM 国际站和旧自定义预设，核对站点、模型与档位。旧 `gemini` 显示 Google AI Studio，Anthropic 显示 Claude API。地址只读、空凭据不请求、拉取后手选。核对两宿主协议与凭据隔离 |
 | API 配置保护 | 显示密钥后分别切页和关闭主窗口，返回确认密钥已遮住且值不变。未关联预设且没有密钥时修改模型或温度，切换预设先取消再确认，核对配置保留与切换结果 |

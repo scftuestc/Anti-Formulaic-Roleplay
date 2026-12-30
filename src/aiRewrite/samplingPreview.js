@@ -7,7 +7,8 @@ import { buildAiRequestParameters, getAiRewriteTransport } from './generation.js
 import { buildAiRewriteProxyBody } from './isolatedRequest.js';
 import { getAiRequestSampling, parseAiRequestOptions } from './requestOptions.js';
 import { getAiConnectionIssue } from './providers.js';
-import { thinkingLabels } from './thinking.js';
+import { doubaoEndpointModel, doubaoEndpointModels, thinkingLabels } from './thinking.js';
+import { normalizeCustomCapabilities } from './customCapabilities.js';
 import { resolveCustomProfile } from './customProfile.js';
 import { isQwenSite } from './qwen.js';
 
@@ -26,6 +27,10 @@ const thinkingFields = new Set([
 function describeAdjustments(settings, { additional, excluded }, api, request, strict) {
     const notes = [], omitted = [], filtered = [], overrides = [];
     const sampling = normalizeAiSamplingSettings(settings);
+    const caps = normalizeCustomCapabilities(settings);
+    const endpoint = doubaoEndpointModel(settings);
+    if (endpoint) notes.push('接入点按 ' + doubaoEndpointModels[endpoint] + ' 处理');
+    const disabled = [];
     const profile = settings.providerId === 'custom' ? resolveCustomProfile(settings).id : settings.providerId;
     const nativeGoogle = ['makersuite', 'vertexai'].includes(api.source);
     const googleValue = key => nativeGoogle ? additional.generationConfig?.[key] ?? additional[key] : undefined;
@@ -37,12 +42,19 @@ function describeAdjustments(settings, { additional, excluded }, api, request, s
         const after = extra[field] ?? api[field];
         if (excluded.includes(field) || googleExcluded(key)) {
             omitted.push(label);
+        } else if (caps?.[field] === 'omit') {
+            disabled.push(label);
         } else if (after == null && (before !== neutral || advanced != null)) {
             if (profile === 'deepseek' && field === 'temperature') notes.push('思考模式下不发送温度');
             else filtered.push(label);
         } else if (Number.isFinite(before) && Number.isFinite(after) && before !== after) {
             notes.push(label + ' ' + before + ' → ' + after + '（模型范围）');
         } else if (Number.isFinite(advanced) && advanced !== sampling[key]) overrides.push(label);
+    }
+    if (caps?.thinking === 'omit') disabled.push('思考参数');
+    if (disabled.length) notes.push('能力覆盖，未发送 ' + disabled.join('、'));
+    if (isQwenSite(profile) && !excluded.includes('top_k') && (extra.top_k ?? api.top_k) > 100) {
+        notes.push('Top K 超过 100，接口将停用该采样方式');
     }
     if (request.jsonMode === 'prompt' && settings.jsonMode !== 'prompt') {
         if (excluded.includes('response_format') || googleExcluded('responseMimeType')) {
@@ -95,7 +107,7 @@ export function formatAiSamplingPreview(aiSettings = {}, { keepValuesTogether = 
         const request = snapshotAiRequestSettings(api, aiSettings);
         const strict = canConstrainTargets(api, aiSettings, options);
         // Claude has no JSON Object mode. A real target list activates its schema.
-        if (aiSettings.providerId === 'anthropic' && strict) request.jsonMode = 'json_schema';
+        if (strict && ['anthropic', 'custom'].includes(aiSettings.providerId)) request.jsonMode = 'json_schema';
         const { requestMaxTokens, requestMaxCompletionTokens, thinkingMode, thinkingBudget } = request;
         const parts = [];
         if (requestMaxCompletionTokens === undefined || typeof requestMaxTokens === 'number') {

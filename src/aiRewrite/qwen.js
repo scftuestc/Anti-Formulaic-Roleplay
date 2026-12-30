@@ -37,10 +37,11 @@ export function qwenThinking(model) {
     };
 }
 
-export function applyQwenOptions(api, excluded, { thinkingMode }, model) {
+export function applyQwenOptions(api, excluded, { thinkingMode, providerId, gatewayThinking }, model) {
     const extra = api.custom_include_body;
-    const unsupported = ['thinking', 'reasoning', 'frequency_penalty'];
-    const { modes, always, defaultThinking, promptWhenThinking } = qwenThinking(model);
+    const unsupported = ['thinking', 'reasoning'];
+    if (!isQwenSite(providerId)) unsupported.push('frequency_penalty');
+    const { modes, defaultThinking, promptWhenThinking } = qwenThinking(model);
     const toggle = modes.includes('none');
     const effort = modes.includes('low');
     if (!toggle) delete extra.enable_thinking;
@@ -52,11 +53,27 @@ export function applyQwenOptions(api, excluded, { thinkingMode }, model) {
             extra.reasoning_effort = thinkingMode;
         }
     }
-    if (!effort || always && extra.reasoning_effort === 'none') delete extra.reasoning_effort;
+    if (!effort || !modes.includes(extra.reasoning_effort) || ['enabled', 'default'].includes(extra.reasoning_effort)) {
+        delete extra.reasoning_effort;
+    }
     if (extra.enable_thinking === false) delete extra.reasoning_effort;
     if (extra.reasoning_effort != null || extra.enable_thinking === false) delete extra.thinking_budget;
-    const thinking = extra.enable_thinking ?? (extra.reasoning_effort != null ? extra.reasoning_effort !== 'none' : defaultThinking);
+    const thinking = gatewayThinking?.enabled ?? extra.enable_thinking
+        ?? (extra.reasoning_effort != null ? extra.reasoning_effort !== 'none' : defaultThinking);
     if (thinking && promptWhenThinking) unsupported.push('response_format');
-    if ((extra.top_p ?? api.top_p) <= 0) unsupported.push('top_p');
+    const floor = providerId === 'bailian' && thinking && /^qwen3\.8-(?:max|flash)(?:-|$)/i.test(model) ? 0.6 : 0;
+    for (const field of ['temperature', 'top_p', 'top_k', 'presence_penalty', 'frequency_penalty', 'repetition_penalty']) {
+        const target = Object.hasOwn(extra, field) ? extra : api;
+        const value = target[field];
+        if (value === undefined || (field === 'top_k' && value === null)) continue;
+        if (!Number.isFinite(value)) unsupported.push(field);
+        else if (field === 'temperature') target[field] = value >= 2 ? 1.99 : Math.max(floor, value);
+        else if (field === 'presence_penalty' || field === 'frequency_penalty') target[field] = Math.max(-2, Math.min(2, value));
+        else if (field === 'top_k') {
+            // Above 100 explicitly disables Top K. Omitting the field restores the model default.
+            if (!Number.isSafeInteger(value) || value < 0) unsupported.push(field);
+        } else if (value <= 0) unsupported.push(field);
+        else if (field === 'top_p') target[field] = Math.min(value, 1);
+    }
     return unsupported;
 }

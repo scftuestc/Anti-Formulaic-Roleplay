@@ -260,6 +260,11 @@
                                                 </select>
                                                 <span class="blai-ai-helper-row"><small>指定字段后，仅发送该字段。数值取自 Max Tokens 或同名附加参数</small></span>
                                             </label>
+                                            <label class="blai-ai-control" id="blai-ai-doubao-endpoint" hidden>
+                                                <span class="blai-ai-control-label">接入点型号</span>
+                                                <select id="blai-ai-doubao-endpoint-model"></select>
+                                                <span class="blai-ai-helper-row"><small>按方舟控制台的实际型号调整采样和思考，仍使用接入点 ID 请求</small></span>
+                                            </label>
                                             <div class="blai-ai-control blai-ai-thinking-option" hidden>
                                                 <div class="blai-ai-option-heading">
                                                     <label class="blai-ai-control-label" for="blai-ai-thinking-mode">思考模式</label>
@@ -285,6 +290,48 @@
                                                 </small>
                                             </div>
                                         </div>
+                                        <details id="blai-ai-custom-capabilities" class="blai-ai-request-options" hidden>
+                                            <summary>自定义能力覆盖<small id="blai-ai-cap-state"></small><i class="fas fa-chevron-down" aria-hidden="true"></i></summary>
+                                            <p class="blai-ai-helper-row"><small>仅在确认网关支持时覆盖。思考档位在上方选择，输出预算只影响合批。提示词约束和手动排除始终优先</small></p>
+                                            <div class="blai-ai-connection-grid">
+                                                <label class="blai-ai-control">
+                                                    <span class="blai-ai-control-label">思考参数</span>
+                                                    <select id="blai-ai-cap-thinking"></select>
+                                                </label>
+                                                <label class="blai-ai-control">
+                                                    <span class="blai-ai-control-label">输出预算</span>
+                                                    <select id="blai-ai-cap-budget"></select>
+                                                </label>
+                                                <label class="blai-ai-control">
+                                                    <span class="blai-ai-control-label">接口约束 JSON</span>
+                                                    <select id="blai-ai-cap-json"></select>
+                                                </label>
+                                                <label class="blai-ai-control">
+                                                    <span class="blai-ai-control-label">温度</span>
+                                                    <select id="blai-ai-cap-temperature"></select>
+                                                </label>
+                                                <label class="blai-ai-control">
+                                                    <span class="blai-ai-control-label">Top P</span>
+                                                    <select id="blai-ai-cap-top_p"></select>
+                                                </label>
+                                                <label class="blai-ai-control">
+                                                    <span class="blai-ai-control-label">Top K</span>
+                                                    <select id="blai-ai-cap-top_k"></select>
+                                                </label>
+                                                <label class="blai-ai-control">
+                                                    <span class="blai-ai-control-label">频率惩罚</span>
+                                                    <select id="blai-ai-cap-frequency_penalty"></select>
+                                                </label>
+                                                <label class="blai-ai-control">
+                                                    <span class="blai-ai-control-label">存在惩罚</span>
+                                                    <select id="blai-ai-cap-presence_penalty"></select>
+                                                </label>
+                                                <label class="blai-ai-control">
+                                                    <span class="blai-ai-control-label">重复惩罚</span>
+                                                    <select id="blai-ai-cap-repetition_penalty"></select>
+                                                </label>
+                                            </div>
+                                        </details>
                                         <div class="blai-ai-summary"><i class="fas fa-circle-info" aria-hidden="true"></i><span id="blai-ai-provider-protocol" aria-live="polite"></span></div>
                                         <p id="blai-ai-http-warning" class="blai-ai-warning" hidden>非本地 HTTP 地址不安全，建议使用 HTTPS 或本地代理</p>
                                         <label class="blai-ai-setting-row">

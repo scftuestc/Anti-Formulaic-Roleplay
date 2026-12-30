@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { assertControl, attribute, contents, markup, page, readStyle, tagById } from './helpers/markup.mjs';
+import { capabilityChoices } from '../src/aiRewrite/customCapabilities.js';
 
 const aiPage = page('ai');
 const aiCss = readStyle('ai');
@@ -9,6 +10,14 @@ const generationFields = [
     'temperature', 'top-p', 'top-k', 'frequency-penalty', 'presence-penalty', 'repetition-penalty',
     'max-tokens', 'timeout', 'max-retries', 'max-items', 'max-context',
 ];
+
+test('endpoint family and optional gateway capabilities are labelled, isolated and initially hidden', () => {
+    const ep = contents(assertControl('blai-ai-doubao-endpoint', 'label', { hidden: '' }, aiPage));
+    assertControl('blai-ai-doubao-endpoint-model', 'select', {}, ep);
+    const panel = contents(assertControl('blai-ai-custom-capabilities', 'details', { open: undefined, hidden: '' }, aiPage));
+    assert.match(panel, /<summary>自定义能力覆盖/u);
+    for (const key of Object.keys(capabilityChoices)) assertControl('blai-ai-cap-' + key, 'select', {}, panel);
+});
 
 test('generation controls appear once and no longer offer rule-level overrides', () => {
     for (const field of generationFields) assertControl('blai-ai-' + field, 'input', { type: 'number' }, aiPage);

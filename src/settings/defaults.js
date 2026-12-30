@@ -403,6 +403,8 @@ export const defaultAiRewriteSettings = {
     enabledDefaultApplied: true,
     providerId: "custom",
     customProfile: "raw",
+    doubaoEndpointModel: "",
+    customCapabilities: null,
     customTokenField: "auto",
     vertexAuth: "oauth",
     vertexProject: "",
