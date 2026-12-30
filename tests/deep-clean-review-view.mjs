@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { setImmediate as settle } from 'node:timers/promises';
 import { installGlobals } from './helpers/globals.mjs';
 import { getTextDiffOperations } from '../src/diff/compare.js';
-import { resolveDeepCleanReviewedText } from '../src/deepClean/review.js';
+import { createDeepCleanReviewSession, resolveDeepCleanReviewedText } from '../src/deepClean/review.js';
 import { renderDeepCleanReview } from '../src/deepClean/reviewView.js';
 import { deferred } from './helpers/async.mjs';
 import { getAppContext, initAppContext } from '../src/host/appContext.js';
@@ -11,6 +11,7 @@ import { extensionName } from '../src/settings/defaults.js';
 import { deepCleanRuntimeState } from '../src/deepClean/state.js';
 import { bindDeepCleanEvents } from '../src/deepClean/events.js';
 import { installViewFixture } from './helpers/deep-clean-view.mjs';
+import { DeepCleanReviewWorker } from './helpers/deep-clean.mjs';
 
 test('stopping a review save shows the pending state, previous receipts and escaped failures once', async t => {
     const fixture = installViewFixture(t);
@@ -217,6 +218,7 @@ test('declining unviewed items leaves edits and the batch intact without duplica
     await click('#blai-deep-clean-apply', button);
     assert.equal(prompts.length, 1);
     assert.match(prompts[0].message, /1 项尚未查看[\s\S]*改写结果[\s\S]*本批/u);
+    assert.doesNotMatch(prompts[0].message, /程序回退/u);
     assert.deepEqual(prompts[0].labels, { cancelLabel: '继续审核', confirmLabel: '确认保存' });
     assert.equal(deepCleanRuntimeState.deepCleanPhase, 'review');
     confirmation.resolve(false);
@@ -225,6 +227,37 @@ test('declining unviewed items leaves edits and the batch intact without duplica
     assert.equal(equal.getAttribute('contenteditable'), 'plaintext-only');
     assert.ok(!button.properties.disabled);
     assert.match(content.html, /未查看 1 项/u);
+});
+
+test('review flags fallback proposals and warns only for unviewed changes in the current batch', async t => {
+    const prompts = [];
+    const { content, click, register } = installReviewFixture(t, DeepCleanReviewWorker, message => { prompts.push(message); return false; });
+    const session = await createDeepCleanReviewSession({
+        contentItems: ['first', 'unchanged', 'second', 'third'].map(originalText => ({ originalText })),
+        aiProposedResults: [{ itemIndex: 0, aiCandidate: 'accepted' }],
+        programProposedResults: [{ itemIndex: 2, programCandidate: '' }, { itemIndex: 3, programCandidate: 'local' }],
+        aiFailedItemIndexes: [1, 2],
+        aiRequestPlan: { oversizedItemIndexes: [3] },
+    });
+    deepCleanRuntimeState.activeRun.currentReviewSession = session;
+    renderDeepCleanReview(session);
+    assert.deepEqual(session.reviewItemIndexes, [0, 2, 3]);
+    assert.doesNotMatch(content.html, /程序回退/u);
+    await click('#blai-deep-clean-apply');
+    assert.match(prompts[0], /2 项尚未查看.*其中 2 项.*程序回退.*删除/u);
+
+    const next = register('next', 'button');
+    next.setAttribute('data-deep-clean-review-nav', 'next');
+    await click('[data-deep-clean-review-nav]', next);
+    assert.match(content.html, /AI 改写失败.*程序回退[\s\S]*将删除/u);
+    await click('#blai-deep-clean-apply');
+    assert.match(prompts[1], /1 项尚未查看.*其中 1 项.*程序回退/u);
+    assert.equal(resolveDeepCleanReviewedText(session, 2), '');
+    await click('[data-deep-clean-review-nav]', next);
+    assert.match(content.html, /内容超长.*程序回退/u);
+    assert.doesNotMatch(content.html, /AI 改写失败/u);
+    assert.equal(resolveDeepCleanReviewedText(session, 3), 'local');
+    assert.equal(deepCleanRuntimeState.deepCleanPhase, 'review');
 });
 
 test('confirmation cannot save a superseding session or reset a different item', async t => {

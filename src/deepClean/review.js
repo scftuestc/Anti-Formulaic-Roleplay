@@ -212,12 +212,17 @@ export async function createDeepCleanReviewSession(processedRun, itemIndexes = n
         oldText: getContentItem(processedRun, itemIndex).originalText,
         newText: resolveDeepCleanFinalProposedText(processedRun, itemIndex),
     })), { signal });
+    // Label the initial proposal independently of the user's edits and final choice.
+    const fallbackReasons = new Map();
+    for (const index of processedRun.aiFailedItemIndexes || []) fallbackReasons.set(index, 'failed');
+    for (const index of processedRun.aiRequestPlan?.oversizedItemIndexes || []) fallbackReasons.set(index, 'oversized');
     return {
         processedRun,
         reviewItemIndexes,
         reviewItems: reviewItemIndexes.map((itemIndex, position) => {
             return {
                 itemIndex,
+                fallbackReason: fallbackReasons.get(itemIndex),
                 blocks: buildDeepCleanReviewBlocks(comparisons[position]),
             };
         }),
@@ -236,6 +241,10 @@ export function getDeepCleanReviewCounts(session) {
     const total = session.reviewItemIndexes.length;
     const viewed = session.viewedItemIndexes?.size ?? 0;
     return { total, viewed, unviewed: total - viewed };
+}
+
+export function countUnviewedDeepCleanFallbacks(session) {
+    return session.reviewItems.filter(entry => entry.fallbackReason && !session.viewedItemIndexes?.has(entry.itemIndex)).length;
 }
 
 export function hasDeepCleanManualEdits(session, itemIndex) {

@@ -133,6 +133,8 @@ function renderReviewItem(session, total, position) {
     if (!item || !entry || position < 0) return '';
     const mode = ['original', 'cleaned', 'final'].includes(session.viewMode) ? session.viewMode : 'review';
     const protection = deepCleanProtectionLabel(item);
+    const fallback = entry.fallbackReason === 'failed' ? 'AI 改写失败'
+        : entry.fallbackReason === 'oversized' ? '内容超长' : '';
     return `
         <header class="blai-deep-clean-panel-head">
             <div class="blai-deep-clean-option-heading">
@@ -153,6 +155,7 @@ function renderReviewItem(session, total, position) {
         <div class="blai-deep-clean-review-identity">
             ${renderSource(item)}
             ${protection ? `<span class="blai-deep-clean-review-protection">${protection}</span>` : ''}
+            ${fallback ? `<span class="blai-deep-clean-review-protection">${fallback}，改写结果来自程序回退</span>` : ''}
         </div>
         <div class="blai-deep-clean-review-scroll">
             ${renderDeepCleanReviewView(session, itemIndex, item, entry, mode)}

@@ -8,7 +8,7 @@ import { createDeepCleanSafeDiagnostic, getDeepCleanDiagnosticSlots, projectDeep
 import { builtinPlanningRun, planningRun } from './helpers/deep-clean-planning.mjs';
 import { planDeepCleanAiRequests } from '../src/deepClean/aiPlanning.js';
 import { scanDeepCleanContentItems } from '../src/deepClean/scan.js';
-import { getTextDiffOperations } from '../src/diff/compare.js';
+import { DeepCleanReviewWorker } from './helpers/deep-clean.mjs';
 import { clearAiCommunicationRecords, getAiCommunicationExportRecords } from '../src/aiRewrite/communicationMonitor.js';
 import { aiConnection, proxyReply } from './helpers/deep-clean-execution.mjs';
 import { deferred, waitForAbort } from './helpers/async.mjs';
@@ -260,13 +260,7 @@ async function startAiRun(t, sources, replies) {
     t.after(installGlobals({
         Luker: { getContext() {} },
         localStorage: { getItem: () => saved, setItem: (_, value) => { saved = value; } },
-        Worker: class {
-            postMessage({ pairs }) {
-                const result = pairs.map(({ oldText, newText }) => getTextDiffOperations(oldText, newText));
-                this.onmessage({ data: { result } });
-            }
-            terminate() {}
-        },
+        Worker: DeepCleanReviewWorker,
     }));
     clearAiCommunicationRecords('deep-clean');
     t.after(() => {

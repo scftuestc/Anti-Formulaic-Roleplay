@@ -3,9 +3,8 @@ import { test } from 'node:test';
 import { deferred } from './helpers/async.mjs';
 import { installGlobals } from './helpers/globals.mjs';
 import { installFakeHost, makeSettings } from './helpers/host.mjs';
-import { fakeFetch, worldBook } from './helpers/deep-clean.mjs';
+import { DeepCleanReviewWorker, fakeFetch, worldBook } from './helpers/deep-clean.mjs';
 import { initAppContext } from '../src/host/appContext.js';
-import { getTextDiffOperations } from '../src/diff/compare.js';
 import { resolveDeepCleanReviewedText, selectDeepCleanReviewBlock, setDeepCleanReviewBlockText } from '../src/deepClean/review.js';
 import { deepCleanRuntimeState, isCurrentDeepCleanRun, releaseDeepCleanRun, setDeepCleanPhase } from '../src/deepClean/state.js';
 import { scanDeepCleanContentItems } from '../src/deepClean/scan.js';
@@ -78,13 +77,7 @@ test('Luker scans a frozen ruleset, flushes review edits and patches only the ac
         characters: [], getWorldInfoNames: () => ['book'], loadWorldInfo: async () => structuredClone(worldBook),
     });
     globalThis.Luker = { getContext() {} };
-    t.after(installGlobals({ Worker: class {
-        postMessage({ pairs }) {
-            const result = pairs.map(pair => getTextDiffOperations(pair.oldText, pair.newText));
-            this.onmessage({ data: { result } });
-        }
-        terminate() {}
-    } }));
+    t.after(installGlobals({ Worker: DeepCleanReviewWorker }));
     const cache = t.mock.fn();
     initAppContext({ setWorldInfoCache: cache });
     await startDeepCleanRun();

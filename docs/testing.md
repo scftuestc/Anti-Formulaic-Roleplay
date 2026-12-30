@@ -108,7 +108,7 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 | [deep-clean-review-results.mjs](../tests/deep-clean-review-results.mjs) | 回退候选读取次数和顺序、程序候选冻结、AI 优先与空编辑、跨批隔离、稀疏审核导航和应用时复核选择 |
 | [deep-clean-summary.mjs](../tests/deep-clean-summary.mjs) | 空目录与取消、审核替换、EJS、跨批去重、资源位置与首批保存前停止、AI 改动与写入分计、预读和重试中停止、末组进度回调与未完成计数、旧诊断兼容及隐私 |
 | [deep-clean-view.mjs](../tests/deep-clean-view.mjs) | 运行设置始终展开、批次摘要随布局折叠、初始与筛选后渲染的复选框属性和实际选中范围、单项移动保序与焦点、滚动位置、输入法与连续搜索、按最新搜索词批选只刷新一次且不影响其他资源、按角色显示名和文件名查找聊天分支、人设保护、请求规模与消息范围提示、五处问号交互、扫描取消与阶段隔离、缺标签提醒与返回焦点、切换规则集与冻结 |
-| [deep-clean-review-view.mjs](../tests/deep-clean-review-view.mjs) | 四个视图、差异图例、整项重选和手改保护、按批查看计数、未查看确认与过期操作、比较任务取消、切换与应用前刷新、锁定、停止时的待写入状态和已有回执 |
+| [deep-clean-review-view.mjs](../tests/deep-clean-review-view.mjs) | 四个视图、差异图例、整项重选和手改保护、按批查看计数、失败和超长回退标注、未查看确认与过期操作、比较任务取消、切换与应用前刷新、锁定、停止时的待写入状态和已有回执 |
 | [deep-clean-progress-view.mjs](../tests/deep-clean-progress-view.mjs) | 扫描检查点、分组和长标题转义、直接应用的成功与失败播报、进度节点复用、预取和跨批次隔离 |
 | [deep-clean-result-view.mjs](../tests/deep-clean-result-view.mjs) | 扫描三项统计、折叠明细、模式与空回退删除提醒。完成与中断回执、按资源分页与收起、明确拒写和待确认、AI 回退与重试 |
 | [deep-clean-write-safety.mjs](../tests/deep-clean-write-safety.mjs) | 世界书、人设和角色卡的重读、指纹与条件写入，激活人设描述冲突、只读对象同步失败、四类资源写前停止。世界书缓存、等待编辑器同步与部分写入 |
@@ -195,7 +195,7 @@ Shujuku 实时改写分别测无命中、全命中和整表替换。首次导出
 | AI 设置 | [ai-settings.mjs](../tests/helpers/ai-settings.mjs) 绑定模型、Luker 表单或已存预设。[request-options.mjs](../tests/helpers/request-options.mjs) 构造连接与请求 |
 | 改写明细 | [diff-viewer.mjs](../tests/helpers/diff-viewer.mjs) 的 `deferFirst` 延迟首次比较。`waitForComparison(n)` 核对总数，等最后一个 Worker 完成并确认释放。搜索另模拟文本树和 Range |
 | 聊天 DOM | [chat-dom.mjs](../tests/helpers/chat-dom.mjs) 的 `installChatDom` 构造消息和 Swipe 节点，`observeChatDom` 安装真实观察逻辑，供发送框与改写明细入口共用 |
-| 深度清理 | [deep-clean.mjs](../tests/helpers/deep-clean.mjs) 提供聊天、世界书和候选。`installDeepCleanLiveChat` 默认 Luker，`fakeFetch` 按角色、聊天和目录标记区分请求 |
+| 深度清理 | [deep-clean.mjs](../tests/helpers/deep-clean.mjs) 提供聊天、世界书和候选。`installDeepCleanLiveChat` 默认 Luker，`fakeFetch` 按角色、聊天和目录标记区分请求。`DeepCleanReviewWorker` 同步返回审核文本比较结果 |
 | 规划与页面 | [deep-clean-planning.mjs](../tests/helpers/deep-clean-planning.mjs) 按原文或内置规则目标数构造批次。[deep-clean-view.mjs](../tests/helpers/deep-clean-view.mjs) 复用节点与清理 |
 | 深度清理请求 | [deep-clean-execution.mjs](../tests/helpers/deep-clean-execution.mjs) 的 `recoveryRun` 生成带重试预算的请求计划，`installProxyReplies` 按顺序提供代理响应并收集请求体 |
 | Shujuku | [shujuku.mjs](../tests/helpers/shujuku.mjs) 构造存档和日志。[shujuku-realtime.mjs](../tests/helpers/shujuku-realtime.mjs) 的 `setupRealtimeRewrite` 返回 `notify()` 触发回调。导出复用可变表，用例通过 `updateRow` 模拟写入和日志推进 |
@@ -248,7 +248,7 @@ Shujuku 实时改写分别测无命中、全命中和整表替换。首次导出
 | 运行设置与问号 | 双栏、单栏和大字号下运行设置均展开。仅程序模式没有行内问号，程序 + AI 仅保留请求规模说明。切换聊天消息改写范围，核对当前标签、缺失标签、上下文提示和整条消息说明。检查请求规模、扫描统计、审核、保存结果及 AI 处理帮助，展开和收起不改变选项、审核和明细状态 |
 | 共用行内帮助 | 双宿主检查规则集、API 预设、思考模式、模型返回格式、改写范围、标签、绑定、明细保留和深度清理。鼠标移出收起预览，点按或键盘固定，同一时间只打开一项。再次点按、移焦、换页、Esc 或 Luker 返回后收起，首次 Esc 或返回不关闭工作区。验证 320px、160% 字号、触控 44px、焦点和明暗主题。指南针仅启动导览，参数说明仍打开参数弹窗。不支持的思考强度直接显示实际选项 |
 | 深度清理扫描结果 | 一项多次命中两类规则，核对三项统计、完整原文长度和五类分布。明细默认折叠，展开后按次数计。切换直接应用、审核后应用和程序 + AI，核对按钮及保存时机。窄屏和大字号核对长数字及单位。零命中不显示处理按钮，关闭后可新建运行 |
-| 空回退候选 | 仅程序和程序 + AI 分别命中有候选、空候选和含空项的规则。确认删除提醒在明细外，区分本地替换和失败或超限回退。仅受保护项或范围外命中时不提醒。取消后无写入、无模型请求 |
+| 空回退候选 | 仅程序和程序 + AI 分别命中有候选、空候选和含空项的规则。确认删除提醒在明细外，区分本地替换和失败或超限回退。仅受保护项或范围外命中时不提醒。扫描后取消无写入、无模型请求。审核时核对回退来源与未查看回退项数，确认不计入无变化项 |
 | 聊天消息改写范围（P-28） | 检查自定义标签、留空回退到 `content`、整条消息及折叠摘要。选整条消息再切回仅程序，核对标签外的 AI 规则本地替换没有扩大。重新开启深度清理恢复默认值 |
 | 缺标签提醒 | 混合完整、缺失、空、未闭合和未命中规则的消息。排除未选 Swipe、跳过的用户消息、受保护模板和非聊天资源。零命中时也能返回调整范围，保留勾选和档位，展开设置并聚焦原选项。改动原文后重新扫描，核对新内容和计数，确认处理前无写入 |
 | 深度清理 AI 请求限制 | 分别调低两个输出上限，检查分组、单条独占与失败范围。模拟 429 等待和停止，失败组不重发 |

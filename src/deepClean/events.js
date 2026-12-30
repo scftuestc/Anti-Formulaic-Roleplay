@@ -19,6 +19,7 @@ import {
     startDeepCleanRun,
 } from './lifecycle.js';
 import {
+    countUnviewedDeepCleanFallbacks,
     getDeepCleanReviewCounts,
     getDeepCleanReviewPosition,
     hasDeepCleanManualEdits,
@@ -264,8 +265,10 @@ export function bindDeepCleanEvents({ confirmReview = showRiskConfirmModal } = {
         if (!session || pendingReviewConfirmations.has(session)) return;
         const { unviewed } = getDeepCleanReviewCounts(session);
         if (unviewed > 0) {
+            const fallbacks = countUnviewedDeepCleanFallbacks(session);
+            const warning = fallbacks ? `，其中 ${fallbacks} 项的改写结果来自程序回退。回退候选为空时会删除命中的文字` : '';
             const confirmed = await confirmCurrentReview(session,
-                `还有 ${unviewed} 项尚未查看。未查看的内容将默认采用改写结果，是否保存本批所有修改？`, '确认保存');
+                `还有 ${unviewed} 项尚未查看${warning}。未查看的内容将默认采用改写结果，是否保存本批所有修改？`, '确认保存');
             if (!confirmed || getDeepCleanReviewSession() !== session) return;
         }
         $(this).prop('disabled', true);

@@ -1,5 +1,14 @@
 import assert from 'node:assert/strict';
+import { getTextDiffOperations } from '../../src/diff/compare.js';
 import { installAppContext, installRewriteHost } from './host.mjs';
+
+export class DeepCleanReviewWorker {
+    postMessage({ pairs }) {
+        const result = pairs.map(({ oldText, newText }) => getTextDiffOperations(oldText, newText));
+        this.onmessage({ data: { result } });
+    }
+    terminate() {}
+}
 
 export const writeContext = { getRequestHeaders: () => ({ 'Content-Type': 'application/json' }) };
 
