@@ -77,7 +77,7 @@ export function bindAiSettingsEvents() {
             applyConnectionChange(aiSettings, key);
             resetTest();
             syncAiApiPresetLabel(aiSettings);
-            const affectsPreview = key === 'apiKey' ? aiSettings.providerId === 'minimax' : key !== 'baseUrl';
+            const affectsPreview = key === 'apiKey' ? ['minimax', 'openrouter'].includes(aiSettings.providerId) : key !== 'baseUrl';
             if (affectsPreview) syncSamplingPreview(aiSettings);
         }
         if (key !== 'promptTemplate') syncEnabledState(settings.aiRewrite);

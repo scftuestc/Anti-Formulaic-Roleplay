@@ -1,6 +1,14 @@
-// Only upgrade the built-in JSON object on known text models. Gateways and
-// custom profiles can expose the same model names with different capabilities.
-function supportsStrictOutput(provider, model) {
+import { openRouterSupports } from './openRouter.js';
+
+// Claude supports JSON Schema, but not a generic JSON Object fallback.
+export function supportsClaudeSchema(model) {
+    return /^claude-(?:(?:sonnet|opus)-4[.-][5-9]|haiku-4[.-]5|(?:sonnet|opus|haiku|fable|mythos)-5(?:[.-]\d)?)(?:-\d{8})?$/iu.test(model);
+}
+
+function supportsStrictOutput(settings, model) {
+    const provider = settings.providerId;
+    if (provider === 'openrouter') return openRouterSupports(settings, 'structured_outputs') === true;
+    if (provider === 'anthropic') return supportsClaudeSchema(model);
     if (provider === 'openai') {
         const id = model.replace(/-\d{4}-\d\d-\d\d$/u, '');
         if (id === 'gpt-4o' || id === 'gpt-4o-mini') {
@@ -17,9 +25,13 @@ function supportsStrictOutput(provider, model) {
 const schemaFields = ['response_format', 'json_schema', 'responseSchema', 'responseJsonSchema', 'responseMimeType'];
 
 export function canConstrainTargets(api, settings, { additional, excluded }) {
-    if (!supportsStrictOutput(settings.providerId, api.model.toLowerCase())) return false;
+    if (!supportsStrictOutput(settings, api.model.toLowerCase())) return false;
     const native = api.source === 'makersuite' || api.source === 'vertexai';
-    if (native ? api.responseMimeType !== 'application/json' : api.custom_include_body.response_format?.type !== 'json_object') return false;
+    if (settings.providerId === 'openrouter' && excluded.includes('structured_outputs')) return false;
+    if (settings.providerId === 'anthropic') {
+        if (settings.jsonMode === 'prompt' || additional.output_config?.format !== undefined || additional.output_format !== undefined
+            || excluded.some(key => key === 'output_config' || key === 'output_format' || /^output_config\.format(?:\.|$)/u.test(key))) return false;
+    } else if (native ? api.responseMimeType !== 'application/json' : api.custom_include_body.response_format?.type !== 'json_object') return false;
     if (native && excluded.includes('generationConfig')) return false;
     if (schemaFields.some(key => Object.hasOwn(additional, key) || Object.hasOwn(additional.generationConfig ?? {}, key))) return false;
     return !excluded.some(path => path.split('.').some(key => schemaFields.includes(key)));
@@ -36,9 +48,16 @@ export function applyTargetSchema(api, settings, options, targetIds) {
         additionalProperties: false,
     };
     const extra = api.custom_include_body;
-    if (api.source === 'makersuite' || api.source === 'vertexai') {
+    if (api.source === 'claude') {
+        extra.output_config = { ...extra.output_config, format: { type: 'json_schema', schema } };
+    } else if (api.source === 'makersuite' || api.source === 'vertexai') {
         extra.generationConfig = { ...extra.generationConfig, responseJsonSchema: schema };
     } else {
+        // Undo only the Claude template's protective exclusion of JSON Object.
+        // A user exclusion already prevented schema generation above.
+        if (settings.providerId === 'anthropic') {
+            api.custom_exclude_body = api.custom_exclude_body.filter(key => key !== 'response_format');
+        }
         extra.response_format = { type: 'json_schema', json_schema: { name: 'rewrite_targets', strict: true, schema } };
     }
 }

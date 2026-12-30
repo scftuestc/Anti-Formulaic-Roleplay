@@ -3,6 +3,7 @@ import { getAppContext } from '../host/appContext.js';
 import { logger } from '../log.js';
 import { safeAiRequestError } from './debug.js';
 import { requestAiModelListViaProxy } from './isolatedRequest.js';
+import { readOpenRouterCatalog, snapshotOpenRouterModels } from './openRouter.js';
 import { isLukerHost } from '../integrations/luker.js';
 import { waitForTavernHelperModelApi } from '../integrations/tavernHelper.js';
 import { normalizeAiModelOptions, syncAiApiPresetLabel } from './apiPresets.js';
@@ -133,14 +134,19 @@ export async function runAiModelsHealthCheck(settings) {
         });
         timer = setTimeout(() => controller.abort('timeout'), modelListTimeoutMs);
         const request = usesNativeModelList
-            ? requestAiModelListViaProxy({ ...connection, signal })
+            ? requestAiModelListViaProxy({ ...connection, signal, includeMetadata: providerId === 'openrouter' })
             : tavernHelper.getModelList({ apiurl: getAiProvider(providerId).compatibleUrl || apiurl, key });
         const options = await Promise.race([request, cancelled]);
         if (!isCurrentCheck()) return false;
-        const modelIds = normalizeAiModelOptions(options, providerId);
+        const catalog = providerId === 'openrouter' ? readOpenRouterCatalog(options) : null;
+        const modelIds = normalizeAiModelOptions(catalog?.ids ?? options, providerId);
         if (!modelIds.length) {
             setAiApiCheckState('failed', '未拉取到可用模型，请检查配置或手动填写模型。');
             return false;
+        }
+        if (catalog) {
+            if (usesNativeModelList) modelIds.sort();
+            settings.aiRewrite.openRouterModels = snapshotOpenRouterModels({ providerId, openRouterModels: catalog.models }, modelIds);
         }
         settings.aiRewrite.modelOptions = modelIds;
         getAppContext().saveSettingsDebounced();

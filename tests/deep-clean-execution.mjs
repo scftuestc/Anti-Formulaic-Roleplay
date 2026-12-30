@@ -156,17 +156,19 @@ test('Deep Clean diagnostics report the API output limit separately from request
     }
 });
 
-test('Claude adaptive effort is reflected in Deep Clean diagnostics without exposing extra parameters', async t => {
+test('Claude effort and strict format reach Deep Clean without exposing the schema or advanced parameters in diagnostics', async t => {
     const bodies = installProxyReplies(t, [proxyReply('x', 'length')]);
     const run = recoveryRun(['A']);
     Object.assign(run.input.aiConnection, { providerId: 'anthropic', model: 'claude-opus-4-7', thinkingMode: 'xhigh',
         baseUrl: 'https://api.anthropic.com/v1', additionalParameters: '{"metadata":{"user_id":"private"}}' });
     const result = await executeDeepCleanAiRequests(run);
-    assert.equal(JSON.parse(bodies[0].custom_include_body).output_config.effort, 'xhigh');
+    const output = JSON.parse(bodies[0].custom_include_body).output_config;
+    assert.equal(output.effort, 'xhigh');
+    assert.deepEqual(output.format.schema.required, ['item-0-hit-1']);
     assert.equal(result.recentAiFailures[0].thinkingMode, 'xhigh');
-    assert.equal(result.recentAiFailures[0].jsonMode, 'prompt');
-    assert.equal(result.aiRequestSettings.jsonMode, 'prompt');
-    assert.doesNotMatch(JSON.stringify(result.recentAiFailures), /private/);
+    assert.equal(result.recentAiFailures[0].jsonMode, 'json_schema');
+    assert.equal(result.aiRequestSettings.jsonMode, 'json_schema');
+    assert.doesNotMatch(JSON.stringify(result.recentAiFailures), /private|item-0-hit-1|properties/);
 });
 
 test('custom thinking and completion limits reflect explicit request fields without leaking extras', async t => {

@@ -30,6 +30,10 @@ export function applyConnectionChange(aiSettings, key) {
         syncProviderOptions(aiSettings);
     }
     const connectionChanged = ['baseUrl', 'apiKey', 'vertexProject', 'vertexRegion'].includes(key);
+    if (connectionChanged && aiSettings.openRouterModels) {
+        aiSettings.openRouterModels = null;
+        syncProviderOptions(aiSettings);
+    }
     if (connectionChanged && aiSettings.modelOptions.length) {
         aiSettings.modelOptions = [];
         syncAiModelControl(aiSettings, { rebuild: true });
@@ -194,7 +198,7 @@ export function bindConnectionEvents(settings, updateAiRewriteSetting, resetTest
         e.preventDefault();
         const before = settings.aiRewrite.model;
         const ok = await runAiModelsHealthCheck(settings);
-        if (ok && before !== settings.aiRewrite.model) resetTest();
+        if (ok && (before !== settings.aiRewrite.model || settings.aiRewrite.providerId === 'openrouter')) resetTest();
         if (ok) {
             syncEnabledState(settings.aiRewrite);
             syncProviderOptions(settings.aiRewrite);

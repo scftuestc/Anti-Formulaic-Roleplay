@@ -420,11 +420,17 @@ test('Claude thinking controls follow the model and host, reset invalid strength
     const { settings, ui } = bindLukerSettings(t);
     const menu = '#blai-ai-thinking-mode';
     await ui.input('#blai-ai-provider', 'anthropic', 'change');
+    assert.equal(ui.field('.blai-ai-json-option').hidden, true);
     ui.input('#blai-ai-model-manual', 'claude-opus-4-7', 'change');
+    assert.equal(ui.field('.blai-ai-json-option').hidden, false);
+    assert.match(ui.field('#blai-ai-sampling-preview').text, /严格/);
+    ui.input('#blai-ai-json-mode', 'prompt', 'change');
+    assert.doesNotMatch(ui.field('#blai-ai-sampling-preview').text, /严格/);
     assert.deepEqual(ui.thinkingModes, ['default', 'none', 'low', 'medium', 'high', 'xhigh', 'max']);
     ui.input(menu, 'xhigh', 'change');
     await ui.click('#blai-ai-api-preset-new');
     assert.equal(settings.aiRewrite.apiPresets.claude.thinkingMode, 'xhigh');
+    assert.equal(settings.aiRewrite.apiPresets.claude.jsonMode, 'prompt');
     ui.input('#blai-ai-model-manual', 'claude-sonnet-4-5', 'change');
     assert.deepEqual(ui.thinkingModes, ['default', 'none', 'low', 'medium', 'high']);
     assert.equal(settings.aiRewrite.thinkingMode, 'default');

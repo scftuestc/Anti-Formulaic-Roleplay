@@ -76,7 +76,7 @@ export function syncProviderOptions(aiSettings) {
     const provider = getAiProvider(aiSettings.providerId);
     const custom = provider.id === 'custom';
     const profile = custom ? resolveCustomProfile(aiSettings) : provider;
-    const usePrompt = promptOnly(profile.id, custom ? profile.model : aiSettings.model);
+    const usePrompt = promptOnly(profile.id, custom ? profile.model : aiSettings.model, aiSettings);
     $('.blai-ai-custom-option').prop('hidden', !custom);
     $('#blai-ai-custom-profile').val(customProfileId(aiSettings));
     $('#blai-ai-custom-token-field').val(customTokenField(aiSettings));
@@ -126,6 +126,7 @@ export function syncConnectionUi(aiSettings, resetTest) {
         ? 'OpenAI 兼容对话补全' : provider.protocol;
     const details = [provider.apiName, protocol];
     if (!provider.jsonOutput) details.push('提示词约束 JSON');
+    if (provider.id === 'anthropic') details.push('支持的型号可用严格 JSON，其他型号使用提示词约束');
     if (provider.credentialHint) details.push(provider.credentialHint);
     setHelpText('#blai-ai-provider-protocol', details.filter(Boolean).join(' · '));
     $('#blai-ai-url-auto').prop('hidden', provider.id === 'custom');

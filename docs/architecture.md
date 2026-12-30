@@ -14,7 +14,7 @@
 | 句子切分/AI 目标 | `src/text/sentences.js`、`replacements.js`、`src/aiRewrite/matching.js`、`targetRanges.js` | C-05；P-14 | `text-sentences`、`util-primitives`、`manual-*`、`rewrite-targets`、`boundary-*` |
 | AI 提示词与响应协议 | `src/aiRewrite/planning.js`、`response.js`、`requestOptions.js`、`outputBudget.js`、`structuredOutput.js`、`src/settings/defaults.js`、`src/presets/builtinPrompt.js` | C-14、C-26 | `request-options`、`request-output`、`boundary-writeback`、`privacy`、`ai-prompt`、`builtin-preset`、`deep-clean-planning`、`deep-clean-execution`、`deep-clean-projection`、`deep-clean-recovery` |
 | 宿主识别、生成与模型列表 | `src/integrations/luker.js`、`tavernHelper.js`、`src/aiRewrite/generation.js`、`isolatedRequest.js`、`modelList.js`、`connectionTest.js` | [硬边界](#硬边界) 6，C-25、C-28，P-21、P-23 | `luker-host`、`ai-model-list`、`tavern-helper-boundary`、`streaming`、`ai-transport*`、`sillytavern-lifecycle` |
-| 供应商、请求参数与 API 预设 | `src/aiRewrite/providers.js`、`providerOptions.js`、`requestOptions.js`、`apiPresets.js`。表单见 [AI 改写](#ai-改写)及 `styles/ai.css` | [供应商与请求参数](#供应商与请求参数)，C-19、C-25 | `request-*`、`ai-settings`、`ai-provider-controls`、`ai-model-list`、`ai-markup`、`ai-transport` |
+| 供应商、请求参数与 API 预设 | `src/aiRewrite/providers.js`、`providerOptions.js`、`requestOptions.js`、`openRouter.js`、`apiPresets.js`。表单见 [AI 改写](#ai-改写)及 `styles/ai.css` | [供应商与请求参数](#供应商与请求参数)，C-19、C-25 | `request-*`、`ai-settings`、`ai-provider-controls`、`ai-model-list`、`ai-markup`、`ai-transport` |
 | 输入框按钮/旧脚本维护 | `src/aiRewrite/composerButton.js`、`src/diff/tracking.js`、`src/integrations/legacyMaintenance.js`、`src/events.js` | [硬边界](#硬边界) 9，P-23 | `composer-button`、`legacy-maintenance`、`event-bindings`、`tavern-helper-boundary`、`boot-guard` |
 | AI 回抄/边界 | `src/aiRewrite/boundaryDialogue.js`、`boundaryCompletion.js`、`boundaryRepair.js`、`narrationCopies.js`、`adjacentContinuation.js` | C-05、C-14；P-14 | `boundary-dialogue`、`boundary-writeback`、`manual-boundary`、`narration-copies`、`adjacent-continuation` |
 | 流式视觉预览 | `src/host/streaming.js`、`generationLifecycle.js`、`src/rules/engine.js`、`src/dom/streaming.js` | C-03、C-28，P-01 | `streaming-final-text`、`sillytavern-lifecycle`、`finalization` |
@@ -112,7 +112,8 @@
 | `src/aiRewrite/execution.js` | 普通消息分组、超时、取消、边界纠正。重试保留已成功组，跳过协议错误 | `executeAiRewriteRequests`、`cancelActiveAiRewriteRequest` |
 | `src/aiRewrite/generation.js` | 改写请求编排、传输选择和按 ID 取消，深度清理复用底层调用 | `buildAiRequestParameters`、`getAiRewriteTransport`、`requestAiRewrite`、`callAiRewriteGenerateRaw` |
 | `src/aiRewrite/outputBudget.js` | 根据生效的上限和思考参数估算合批空间，日常改写、深度清理与预览共用 | `getAiOutputBudget`、`getAiBatchOutputLimit`、`estimateTargetOutput`、`describeAiOutputBudget` |
-| `src/aiRewrite/structuredOutput.js` | 判断官方模板、型号与返回格式是否支持严格约束，按本次目标 ID 构造 JSON Schema | `canConstrainTargets`、`applyTargetSchema` |
+| `src/aiRewrite/structuredOutput.js` | 判断官方模板、型号或 OpenRouter 列表是否支持严格约束，按本次目标 ID 构造 JSON Schema | `supportsClaudeSchema`、`canConstrainTargets`、`applyTargetSchema` |
+| `src/aiRewrite/openRouter.js` | 从已有列表提取文本模型能力，按完整 ID 匹配，过滤不支持的请求参数，仅向预览提供参考上限 | `readOpenRouterCatalog`、`snapshotOpenRouterModels`、`openRouterSupports`、`unsupportedOpenRouterFields`、`describeOpenRouterModel` |
 | `src/aiRewrite/samplingPreview.js` | 日常与深度清理共用的采样、上限、思考、JSON 预览和参数调整说明。显示配置错误，不发请求 | `formatAiSamplingPreview` |
 | `src/aiRewrite/responseDiagnostics.js` | 提取响应类型、结束原因、长度与用量，按白名单归类 HTTP 400 错误码，排除正文和推理 | `collectAiResponseDiagnostics`、`classifyAiBadRequestCode`、`projectAiResponseDiagnostics` |
 | `src/aiRewrite/nativeResponse.js` | 解析 Gemini 候选和 Anthropic 内容块，将原生结束原因及用量映射到共享诊断，只返回可见文字 | `readGeminiResponsePart`、`readClaudeResponsePart` |
@@ -296,18 +297,21 @@
 | Google AI Studio | `makersuite` | 保留 `gemini` 标识，去掉模型前缀 `models/`。仅用 Gemini Developer API，SillyTavern 列表与生成用 `/v1beta/openai`，不转交 Vertex |
 | Vertex 项目 | `openai` | 冻结项目、区域和 OAuth 令牌，走 `endpoints/openapi`，只加一次 `google/`。列表用 `vertexai`，SillyTavern 手填模型 |
 | Vertex Express | `vertexai` | 仅 Luker，手填模型。固定官方 `reverse_proxy`，清除宿主 Authorization，用 `x-goog-api-key` 和 Gemini 解析 |
-| Anthropic | `claude` | 原生 Messages，用提示词约束 JSON。模板缺正数上限或排除 `max_tokens` 时补 4096 |
+| Anthropic | `claude` | 原生 Messages。受支持的 Claude 可使用严格结构，其他型号用提示词约束 JSON。模板缺正数上限或排除 `max_tokens` 时补 4096 |
 | 月之暗面 | `moonshot` | 开放平台拒绝 Kimi Code 凭据。K2.5/2.6 用开关，K3 按型号限制强度，排除宿主补入的冲突字段 |
 | 智谱 / Z.AI | `zai` | 列表用 `custom`。国际站 Coding Plan 仅 SillyTavern。Luker 保留预设，拦截刷新、预检和生成，禁止改走标准站。GLM 的 JSON 能力见 `glmJsonOutput` |
 | xAI | `xai` | 两个官方站点显式选择。Grok 按型号过滤惩罚、停止与强度参数，接口默认时阻止宿主推断强度 |
 | 百炼 / QwenCloud | `custom` | 分用 `bailian` 和 `qwencloud`。百炼允许 DashScope 或校验后的业务空间，QwenCloud 限本平台地域。拒绝套餐凭据。列表失败手填，不跨站。部分 Max、Plus、Flash 使用总输出上限 |
 | MiniMax | `custom` | 中国站和国际站可用 M Plan 或按量密钥。美国托管限按量 M4 系列，M4-Highspeed 也仅限按量。M2 分离推理，M3 开关、M3.1 Flash 与 M4 强度按型号过滤。提示词约束 JSON |
 | 火山方舟 | `custom` | 仅标准对话接口。豆包 Seed 按型号过滤采样，显式开关和强度互斥，不凭 `ep-` 名称推断强度 |
-| OpenRouter | `custom` | 保留模型全名。与自定义同名格式共用 `reasoning.effort`，显式强度清除冲突开关和预算 |
+| OpenRouter | `custom` | 按拉取到的完整 ID 和能力限制参数。与自定义同名格式共用 `reasoning.effort`，显式强度清除冲突开关和预算。自定义连接不读取 OpenRouter 列表能力 |
 | SiliconFlow | `custom` | 两站显式选择，保留 `Pro/`。开关、强度与独立预算按型号过滤。DeepSeek R1 系列与原版 V3 用提示词约束 JSON |
 
 - Gemini 原生采样和 JSON MIME 类型写入 `generationConfig`。显式思考档位用 `thinkingConfig`，2.5 用预算，后续型号用强度。兼容接口用 `reasoning_effort`，Vertex 项目零预算和 XHIGH 用 `extra_body.google.thinking_config`。显式选择只保留一套控制，接口默认保留高级参数。
-- 「接口约束 JSON」可自动使用严格结构。仅匹配 `structuredOutput.js` 中的 OpenAI 和 Google 文本型号。OpenAI、Vertex 项目和 AI Studio 兼容接口用 `response_format.json_schema` 与 `strict: true`。Luker 原生 AI Studio 与 Vertex Express 用 JSON MIME 和 `generationConfig.responseJsonSchema`，保留思考配置。自定义和第三方连接、手填格式、相关字段排除、提示词模式均不自动升级。
+- 「接口约束 JSON」可自动使用严格结构。OpenAI、Vertex 项目、AI Studio 和 Claude 兼容接口以及声明支持的 OpenRouter 型号用 `response_format.json_schema` 与 `strict: true`。Luker 原生 AI Studio 与 Vertex Express 用 JSON MIME 和 `generationConfig.responseJsonSchema`。自定义连接、手填格式、相关字段排除、提示词模式均不自动升级。
+- Anthropic 仅为 `supportsClaudeSchema` 匹配的 Claude 4.5 及后续系列启用。Luker 将 `output_config.format` 与思考的 `output_config.effort` 合并，预算模式保留 `thinking.budget_tokens`。兼容接口禁止普通 `json_object`，无有效目标时保留提示词约束。已保存的 `prompt` 不自动改选。
+- OpenRouter 只使用本次宿主列表，不另发探测请求。排除明显不支持文本输入或输出的条目。按含变体后缀的 ID 保存已知 `supported_parameters`、正整数 `context_length` 与 `top_provider.max_completion_tokens`。不保留价格、描述和完整响应。失败或过期响应不替换原列表，成功拉到纯 ID 时清掉旧能力，换连接后清空。具名预设保存完整列表的能力，日常与深度清理快照只带当前型号。
+- 有效参数列表控制采样字段和思考开关。声明 `structured_outputs` 才自动约束目标，仅有 `response_format` 时用普通 JSON，均未声明时用提示词。缺少有效参数列表时沿用通用请求。预览提示参考上限与端点差异，不代改请求上限、`provider.require_parameters` 或其他路由选项。
 - 调用方逐次传入日常组、边界纠正子集、深度清理本次各项的目标 ID 或连接测试的 `probe`，不从正文解析。仅处理 1 至 5000 个非空且互异的 ID，每个键必填、值为字符串，禁止额外字段。预设仍存原模式，请求诊断仅记录格式枚举 `json_schema`，不存结构。保留本地解析、部分恢复及程序回退，不为格式降级额外重发。
 - 原生流式只读 Gemini 首个候选或 Claude 文本块。均需结束原因，Claude 另需 `message_stop`。推理、工具、过滤、拒答和截断不能代替正文。两种输出方式均校验 JSON 与目标 ID。
 - 请求流式但代理未返回 `Content-Type` 时，最多探测前 1024 字节。首个非空白字符为 `{` 时按 JSON 解析，其他情况继续走 SSE。兼容接口在 `choices` 中返回的 `max_tokens`、`refusal` 和 `tool_use` 分别按截断、拒答和不支持的响应处理，后续结束帧不能将它们改判为成功。

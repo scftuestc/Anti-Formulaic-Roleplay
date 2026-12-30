@@ -11,9 +11,10 @@ export function normalizeAiModelOptions(options, providerId) {
 
 export function normalizeAiApiPresetEntry(value) {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+    const modelOptions = normalizeAiModelOptions(value.modelOptions, value.providerId);
     return {
-        ...snapshotAiConnection(value),
-        modelOptions: normalizeAiModelOptions(value.modelOptions, value.providerId),
+        ...snapshotAiConnection(value, modelOptions),
+        modelOptions,
         ...normalizeAiGenerationSettings(value),
     };
 }
@@ -30,10 +31,11 @@ const fieldNames = {
 function changedFields(ai, preset = ai.apiPresets[ai.activeApiPreset]) {
     if (!preset) return [];
     return Object.keys(preset).filter(key => {
-        if (key === 'xmlScopeTag') return false;
+        if (key === 'xmlScopeTag' || key === 'openRouterModels') return false;
         if (key !== 'modelOptions') return preset[key] !== ai[key];
         return preset.modelOptions.length !== ai.modelOptions.length
-            || preset.modelOptions.some((model, index) => model !== ai.modelOptions[index]);
+            || preset.modelOptions.some((model, index) => model !== ai.modelOptions[index])
+            || JSON.stringify(preset.openRouterModels ?? null) !== JSON.stringify(ai.openRouterModels ?? null);
     });
 }
 

@@ -4,6 +4,7 @@ import { getVertexIssue, invalidVertexCredential, vertexBaseUrl, vertexSettings 
 import { getThinkingOptions, thinkingLabels } from './thinking.js';
 import { customProfileId, customTokenField } from './customProfile.js';
 import { bailianWorkspaceUrl, isQwenSite, qwenCloudSites } from './qwen.js';
+import { snapshotOpenRouterModels } from './openRouter.js';
 
 const miniMaxUS = 'https://api-us.minimax.io/v1';
 const miniMaxSubscription = /^sk-cp-/u;
@@ -68,7 +69,7 @@ const domesticProviders = {
 const internationalProviders = {
     anthropic: {
         id: 'anthropic', label: 'Anthropic', baseUrl: 'https://api.anthropic.com/v1', lukerSource: 'claude',
-        apiName: 'Claude API', protocol: 'Messages', nativeProtocol: 'messages', canGenerate: true,
+        apiName: 'Claude API', protocol: 'Messages', nativeProtocol: 'messages', jsonOutput: true, canGenerate: true,
         credentialHint: '使用 Claude Console API Key，请勿填写 Claude Code 登录令牌',
     },
     // Saved presets use "gemini" for Google AI Studio only. Vertex AI has a separate host route.
@@ -245,7 +246,8 @@ export function getAiProviderModes(settings, { forStorage = false } = {}) {
     // Loading an API preset on another host must not erase its native-only effort.
     const modes = forStorage && provider.id === 'anthropic'
         ? Object.keys(thinkingLabels).filter(mode => !['off', 'minimal'].includes(mode))
-        : getThinkingOptions({ ...settings, providerId: provider.id, model: normalizeAiModelId(provider.id, settings.model) }).modes;
+        : getThinkingOptions({ ...settings, providerId: provider.id, model: normalizeAiModelId(provider.id, settings.model),
+            openRouterModels: forStorage ? null : settings.openRouterModels }).modes;
     return {
         customTokenField: customTokenField(settings),
         thinkingMode: modes.includes(settings.thinkingMode) ? settings.thinkingMode : modes[0] || 'off',
@@ -253,13 +255,15 @@ export function getAiProviderModes(settings, { forStorage = false } = {}) {
     };
 }
 
-export function snapshotAiConnection(settings = {}) {
+export function snapshotAiConnection(settings = {}, modelOptions) {
+    const model = normalizeAiModelId(settings.providerId, settings.model);
     return {
         ...resolveAiEndpoint(settings),
         ...vertexSettings(settings),
         customProfile: customProfileId(settings),
         ...getAiProviderModes(settings, { forStorage: true }),
-        model: normalizeAiModelId(settings.providerId, settings.model),
+        model,
+        openRouterModels: snapshotOpenRouterModels(settings, modelOptions ?? [model]),
         excludedParameters: String(settings.excludedParameters || ''),
         additionalParameters: String(settings.additionalParameters || ''),
         streamingEnabled: settings.streamingEnabled === true,

@@ -3,6 +3,8 @@
 import { isRecord } from '../util/primitives.js';
 import { glmJsonOutput } from './glm.js';
 import { siliconFlowPromptOnly } from './siliconFlow.js';
+import { supportsClaudeSchema } from './structuredOutput.js';
+import { openRouterSupports } from './openRouter.js';
 
 export const customProfiles = {
     raw: '通用（保留原参数）', auto: '按模型名匹配', openai: 'OpenAI', deepseek: 'DeepSeek',
@@ -77,7 +79,10 @@ export function applyCustomThinking(extra, excluded, id, mode) {
     if (!excluded.has('reasoning_effort')) extra.reasoning_effort = mode;
 }
 
-export function promptOnly(profile, model) {
-    return profile === 'anthropic' || profile === 'minimax' || (profile === 'zai' && !glmJsonOutput(model))
+export function promptOnly(profile, model, settings) {
+    return (profile === 'anthropic' && (settings.providerId !== 'anthropic' || !supportsClaudeSchema(model)))
+        || (profile === 'openrouter' && openRouterSupports(settings, 'response_format') === false
+            && !openRouterSupports(settings, 'structured_outputs'))
+        || profile === 'minimax' || (profile === 'zai' && !glmJsonOutput(model))
         || (profile === 'siliconflow' && siliconFlowPromptOnly(model));
 }

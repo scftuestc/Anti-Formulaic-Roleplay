@@ -413,6 +413,7 @@ export const defaultAiRewriteSettings = {
     apiKey: "",
     model: "",
     modelOptions: [],
+    openRouterModels: null,
     apiPresets: {},
     activeApiPreset: "",
     excludedParameters: "",

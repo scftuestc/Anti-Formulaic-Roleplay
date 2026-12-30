@@ -98,6 +98,60 @@ test('native Google keeps thinkingConfig and MIME together with responseJsonSche
     }
 });
 
+const claude = { providerId: 'anthropic', apiKey: connection.apiKey, model: 'claude-sonnet-4-6', thinkingMode: 'high' };
+
+test('Claude Messages merges strict target output with native effort or budget, preserving exclusions and custom schemas', t => {
+    installRewriteHost(t, { luker: true });
+    const api = prepare({ ...claude, streamingEnabled: true });
+    assert.equal(api.source, 'claude');
+    assert.deepEqual(api.custom_include_body, {
+        thinking: { type: 'adaptive' }, output_config: { effort: 'high', format: { type: 'json_schema', schema } },
+    });
+    assert.equal(snapshotAiRequestSettings(api, claude).jsonMode, 'json_schema');
+    assert.match(preview(claude), /JSON Schema.*思考 高.*\n.*严格/);
+    for (const model of ['claude-haiku-4-5-20251001', 'claude-sonnet-4-5', 'claude-opus-4-7', 'claude-opus-5-6']) {
+        const extra = prepare({ ...claude, model }).custom_include_body;
+        assert.deepEqual(extra.output_config.format.schema, schema, model);
+        if (model.includes('4-5')) assert.equal(extra.thinking.budget_tokens, 3072);
+    }
+    for (const patch of [{ jsonMode: 'prompt' }, { model: 'claude-3-7-sonnet-latest' }, { model: 'claude-opus-4' },
+        { model: 'claude-unknown-5' }, ...['output_config', 'output_config.format', 'response_format', 'json_schema']
+            .map(excludedParameters => ({ excludedParameters }))]) {
+        const filtered = prepare({ ...claude, ...patch });
+        assert.equal(filtered.custom_include_body.output_config?.format, undefined);
+        assert.equal(filtered.custom_include_body.response_format, undefined);
+        assert.equal(snapshotAiRequestSettings(filtered).jsonMode, 'prompt');
+    }
+    const format = { type: 'json_schema', schema: { type: 'object', properties: {} } };
+    const additionalParameters = JSON.stringify({ output_config: { effort: 'low', format } });
+    assert.deepEqual(prepare({ ...claude, additionalParameters }).custom_include_body.output_config, { effort: 'high', format });
+    assert.deepEqual(prepare({ ...claude, additionalParameters, excludedParameters: 'output_config.format' })
+        .custom_include_body.output_config, { effort: 'high' });
+    assert.deepEqual(prepare({ ...claude, excludedParameters: 'output_config.effort' }).custom_include_body.output_config.format.schema, schema);
+});
+
+test('Claude compatible requests use strict schema only with concrete IDs and never send JSON Object', () => {
+    const api = prepare(claude);
+    assert.equal(api.source, 'custom');
+    const extra = api.custom_include_body;
+    assert.equal(extra.response_format.type, 'json_schema');
+    assert.equal(extra.response_format.json_schema.strict, true);
+    assert.deepEqual(extra.response_format.json_schema.schema, schema);
+    assert.equal(extra.thinking.budget_tokens, 3072);
+    assert.equal(extra.output_config, undefined);
+    assert.ok(!api.custom_exclude_body.includes('response_format'));
+    for (const patch of [{ jsonMode: 'prompt' }, { excludedParameters: 'response_format' }, { model: 'claude-sonnet-4-0' },
+        { providerId: 'custom', customProfile: 'anthropic' }, { additionalParameters: '{"response_format":{"type":"json_object"}}' }]) {
+        const filtered = prepare({ ...claude, ...patch });
+        assert.equal(filtered.custom_include_body.response_format, undefined);
+        assert.ok(filtered.custom_exclude_body.includes('response_format'));
+    }
+    assert.equal(prepare(claude, []).custom_include_body.response_format, undefined);
+    const manual = { type: 'json_schema', json_schema: { name: 'manual', strict: true, schema } };
+    assert.deepEqual(prepare({ ...claude, additionalParameters: JSON.stringify({ response_format: manual }) })
+        .custom_include_body.response_format, manual);
+});
+
 test('unknown, incompatible, custom, advanced formats and invalid target lists keep existing JSON handling', () => {
     for (const settings of [
         ...['gpt-4o-2024-05-13', 'gpt-4o-search-preview', 'gpt-4-turbo', 'o1-preview', 'o1-mini', 'unknown'].map(model => ({ ...openai, model })),

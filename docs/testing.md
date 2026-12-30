@@ -66,7 +66,8 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 |---|---|
 | [request-options.mjs](../tests/request-options.mjs) | 采样预览、参数调整说明和脱敏、零值、附加与排除、流式开关、注入的 YAML 解析器、连接快照和套餐凭据隔离 |
 | [request-native.mjs](../tests/request-native.mjs) | OpenAI、DeepSeek、Gemini、Vertex 与 Claude 的模型和凭据绑定、采样限制、输出上限、思考强度、预算互斥及预览 |
-| [request-output.mjs](../tests/request-output.mjs) | 日常思考预留与单目标保留、独立预算和参数覆盖、OpenAI 与 Google 原生及兼容结构约束、型号边界、格式回退与排除项 |
+| [request-output.mjs](../tests/request-output.mjs) | 日常思考预留与单目标保留、独立预算和参数覆盖、OpenAI、Google、Claude 原生及兼容结构约束、型号边界、思考强度合并、格式回退与排除项 |
+| [request-openrouter.mjs](../tests/request-openrouter.mjs) | 两宿主列表元数据、文本模态与完整 ID 过滤、采样和思考限制、三种 JSON 能力、上限提示、预设和运行快照隔离、失败与迟到刷新、纯 ID 回退 |
 | [request-custom.mjs](../tests/request-custom.mjs) | 自定义接口的输出字段、模型匹配、第三方参数映射、GLM 与千问覆盖、JSON 回退及排除字段 |
 | [request-compatible.mjs](../tests/request-compatible.mjs) | GLM、Grok、豆包、OpenRouter、SiliconFlow、百炼、MiniMax 与 Kimi 的站点、模型、密钥隔离和请求参数 |
 | [host-fixtures.mjs](../tests/host-fixtures.mjs) | 两宿主连续移位后新增监听器的派发顺序、重复注册、异步派发和失败反馈、显示与布局回调、终稿会话释放、宿主与事件源逆序恢复、清理临时字段、失败后还原 getter、取消原因 |
@@ -304,7 +305,7 @@ Shujuku 实时改写分别测无命中、全命中和整表替换。首次导出
 | 千问 | 百炼切到业务空间再取消，原站点不变。QwenCloud 分地域重填，套餐凭据不外发。核对 Qwen4-Max 强度与总上限、Qwen3.5-Plus 思考时的提示词约束、两宿主列表失败后手填 |
 | MiniMax | 核对 M2 分离推理、M3 开关和 M4 强度、上限转换、固定采样过滤和提示词 JSON。美国托管拒绝订阅密钥和 M3 |
 | 接入站点 | Kimi 中外站分别刷新。先取消再确认切站，核对地址、凭据清空、迟到列表与 API 预设恢复。K2.6 关闭、K3.2 Flash 极高，两宿主只接收可见正文 |
-| OpenRouter | 列表、预设和请求保留 `厂商/模型:free`。显式强度只发 `reasoning.effort`，默认保留手填预算。覆盖总上限时不再发送回答上限 |
+| OpenRouter | 用普通和 `:free` 变体核对列表能力、思考控件、采样排除、严格结构与普通 JSON、提示词回退。检查上下文与输出超限提示、原路由不变。仅返回 ID 时沿用通用设置。显式强度只发 `reasoning.effort`，默认保留支持的手填预算。覆盖总上限时不再发送回答上限 |
 | SiliconFlow | 切站清空凭据，保留 `Pro/`。核对 Qwen3 预算、DeepSeek V4 Flash 强度、R1 提示词 JSON，普通和流式只取正文 |
 | 火山方舟 | Seed 2.0 Pro 关闭、2.2 Turbo 最高，检查采样过滤。`ep-` 保留手填强度。总上限与回答上限互斥，标准站与套餐站不转移密钥 |
 | xAI（Grok） | 切站重填。4.3 可关、4.5 可选高、4.6 可选极高，固定推理型号用默认。两宿主验证列表和请求，排除惩罚与停止字段 |
@@ -314,6 +315,7 @@ Shujuku 实时改写分别测无命中、全命中和整表替换。首次导出
 | 参数预览与诊断 | 刷新 DeepSeek 列表或恢复预设，核对无推荐标记和额外置顶。Flash 开思考，Top P 填 0.7，两处预览均显示 0.95 和原因。千问思考时核对 JSON 降级。检查高级覆盖、排除、思考预算与请求记录一致，深度清理技术详情区分配置和实际模式。异常导出不含模型名或高级参数原文 |
 | 思考与正文 | Gemini 2.5 Flash 填上限 4096，低档核对正文估算 3072，高档核对停止合批提示。检查两处预览、分组进度和实际请求上限。SiliconFlow 独立思考预算不挤占正文。仅在截断且有用量证据时提示调整思考 |
 | 严格 JSON | 两宿主检查 OpenAI、AI Studio 与 Vertex 项目，Luker 另测 Express。测试连接仅要求 `probe`，日常分组、边界纠正和深度清理补发只要求本次 ID。检查流式和非流式、手填普通 JSON 与提示词模式。模拟漏项、错误值及 HTTP 400，核对本地校验、恢复上限和诊断脱敏 |
+| Claude 严格 JSON | 在旧预设上确认保留提示词模式，切换到接口约束。Luker 核对 `output_config.format` 与强度、预算并存，SillyTavern 核对严格 `response_format` 未被助手排除。手填格式和排除字段不被覆盖，未知型号不发送普通 JSON。深度清理诊断仅含枚举和安全数值 |
 | 模型列表 | 拉取中编辑提示词和手填模型，检查焦点、选择提示与过期响应。让列表请求超时，确认 15 秒后可再次刷新，原列表与手填模型保留。检查 401、403 和 429 提示不带地址或响应正文。保存零与非零上限的 API 预设，核对普通和深度清理预览及规则集隔离。Esc 或移动端返回可取消覆盖或放弃 |
 
 ### 宿主与诊断

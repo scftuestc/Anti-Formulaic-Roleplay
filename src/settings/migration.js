@@ -69,8 +69,8 @@ function normalizeAiRewriteSettings(settings) {
     next.enabledDefaultApplied = next.enabledDefaultApplied === true;
     delete next.streamingRoughPreview;
     delete next.preferStableBatch;
-    Object.assign(next, snapshotAiConnection(next));
     next.modelOptions = normalizeAiModelOptions(next.modelOptions, next.providerId);
+    Object.assign(next, snapshotAiConnection(next, next.modelOptions));
     next.apiPresets = normalizeAiApiPresets(next.apiPresets);
     next.activeApiPreset = String(next.activeApiPreset || '').trim();
     if (!Object.prototype.hasOwnProperty.call(next.apiPresets, next.activeApiPreset)) next.activeApiPreset = '';

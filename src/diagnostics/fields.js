@@ -85,7 +85,8 @@ export function snapshotAiRequestSettings(api, settings = {}) {
     else if (extra.thinking == null && effort == null) thinkingMode = 'default';
     if (profile === 'zai') thinkingMode = glmThinkingPreview(custom?.model ?? api.model, extra.reasoning_effort, thinkingMode);
     const format = extra.response_format?.type;
-    const schema = format === 'json_schema' || extra.generationConfig?.responseJsonSchema != null;
+    const schema = format === 'json_schema' || extra.generationConfig?.responseJsonSchema != null
+        || (api.source === 'claude' && extra.output_config?.format?.type === 'json_schema');
     const budget = extra.thinking?.budget_tokens ?? extra.thinking_budget ?? extra.reasoning?.max_tokens
         ?? extra.generationConfig?.thinkingConfig?.thinkingBudget ?? extra.extra_body?.google?.thinking_config?.thinking_budget;
     return projectAiRequestSettings({

@@ -48,7 +48,7 @@
 | 归属 | 保存与切换边界 |
 |---|---|
 | 规则集 | 自有规则和 AI 提示词配置。`normalizePresetAiRewriteSettings` 只保留 `promptTemplate` 与 `promptProtocolVersion`。旧规则集的生成参数不迁入 API 预设。导入纯规则数组沿用当前提示词，文件导入导出递归移除已知连接、请求和旧范围字段 |
-| API 预设 | `normalizeAiApiPresetEntry` 保存连接、模型及列表、采样和请求限制。工作配置与具名快照分开，显式保存才更新快照。切换不改规则和提示词 |
+| API 预设 | `normalizeAiApiPresetEntry` 保存连接、模型及列表、采样和请求限制。OpenRouter 随列表保存筛选后的 `openRouterModels`，旧预设缺失时沿用通用设置。工作配置与具名快照分开，显式保存才更新快照。切换不改规则和提示词 |
 | 全局改写配置 | `aiRewrite.enabled`、`autoTriggerEnabled`、`xmlScopeTag` 不随预设切换。旧 API 预设标签仅用于迁移和对照，空字符串有效（P-30） |
 
 界面文案变化时保留设置命名空间 `ultimate_purifier*`、DOM ID `blai-*` 与消息键 `__blai_*`。提示词与推荐规则升级见[领域契约](architecture.md#不可破坏的领域契约) C-26、C-27。修改 Diff 持久字段按[硬边界](architecture.md#硬边界)第 4 条核对读写与迁移，回归见[陷阱索引](pitfalls.md#陷阱索引) P-15。

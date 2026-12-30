@@ -1,6 +1,7 @@
 import { jsonModeLabels, snapshotAiRequestSettings } from '../diagnostics/fields.js';
 import { describeAiOutputBudget } from './outputBudget.js';
 import { canConstrainTargets } from './structuredOutput.js';
+import { describeOpenRouterModel } from './openRouter.js';
 import { normalizeAiSamplingSettings } from '../settings/defaults.js';
 import { buildAiRequestParameters, getAiRewriteTransport } from './generation.js';
 import { buildAiRewriteProxyBody } from './isolatedRequest.js';
@@ -22,7 +23,7 @@ const thinkingFields = new Set([
 ]);
 
 // Compare only known settings. Never echo arbitrary advanced names, values or parser errors.
-function describeAdjustments(settings, { additional, excluded }, api, request) {
+function describeAdjustments(settings, { additional, excluded }, api, request, strict) {
     const notes = [], omitted = [], filtered = [], overrides = [];
     const sampling = normalizeAiSamplingSettings(settings);
     const profile = settings.providerId === 'custom' ? resolveCustomProfile(settings).id : settings.providerId;
@@ -77,7 +78,9 @@ function describeAdjustments(settings, { additional, excluded }, api, request) {
     if (omitted.length) notes.push('已排除 ' + omitted.join('、'));
     if (filtered.length) notes.push('模型限制，未发送 ' + filtered.join('、'));
     if (overrides.length) notes.push('高级参数覆盖 ' + overrides.join('、'));
-    if (canConstrainTargets(api, settings, { additional, excluded })) notes.push('严格约束 JSON，逐一匹配本次目标 ID');
+    if (settings.providerId === 'openrouter') notes.push(describeOpenRouterModel(settings, request));
+    if (strict) notes.push('严格约束 JSON，逐一匹配本次目标 ID'
+        + (settings.providerId === 'openrouter' ? '，实际支持取决于路由端点' : ''));
     const budget = describeAiOutputBudget(settings, request);
     if (budget) notes.push(budget);
     return notes.join(' · ');
@@ -90,6 +93,9 @@ export function formatAiSamplingPreview(aiSettings = {}, { keepValuesTogether = 
         const options = parseAiRequestOptions(aiSettings);
         const api = buildAiRequestParameters(aiSettings, options);
         const request = snapshotAiRequestSettings(api, aiSettings);
+        const strict = canConstrainTargets(api, aiSettings, options);
+        // Claude has no JSON Object mode. A real target list activates its schema.
+        if (aiSettings.providerId === 'anthropic' && strict) request.jsonMode = 'json_schema';
         const { requestMaxTokens, requestMaxCompletionTokens, thinkingMode, thinkingBudget } = request;
         const parts = [];
         if (requestMaxCompletionTokens === undefined || typeof requestMaxTokens === 'number') {
@@ -108,7 +114,7 @@ export function formatAiSamplingPreview(aiSettings = {}, { keepValuesTogether = 
         if (thinkingBudget !== undefined) parts.push('思考预算 ' + thinkingBudget);
         // Keep each label, value and following separator together in narrow panels.
         const summary = keepValuesTogether ? parts.map(part => part.replaceAll(' ', '\u00a0')).join('\u00a0· ') : parts.join(' · ');
-        const notes = includeAdjustments && describeAdjustments(aiSettings, options, api, request);
+        const notes = includeAdjustments && describeAdjustments(aiSettings, options, api, request, strict);
         return notes ? summary + '\n' + notes : summary;
     } catch (error) {
         if (error instanceof RangeError) return error.message;

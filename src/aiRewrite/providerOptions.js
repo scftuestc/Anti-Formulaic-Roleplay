@@ -8,6 +8,7 @@ import { applyQwenOptions } from './qwen.js';
 import { applyGeminiThinking } from './geminiThinking.js';
 import { applyGlmOptions } from './glm.js';
 import { applySiliconFlowOptions } from './siliconFlow.js';
+import { unsupportedOpenRouterFields } from './openRouter.js';
 
 function applyOpenAiLimit(api, excluded) {
     const extra = api.custom_include_body;
@@ -91,8 +92,17 @@ function applyAnthropicOptions(api, excluded, { thinkingMode, customTokenField }
         excluded.delete('max_tokens');
     }
     applyClaudeThinking(api, excluded, thinkingMode, model);
+    if (excluded.has('output_config.format') && isRecord(extra.output_config)) {
+        const output = { ...extra.output_config };
+        delete output.format;
+        if (Object.keys(output).length) extra.output_config = output;
+        else delete extra.output_config;
+    }
     const unsupported = ['top_k', 'repetition_penalty', 'frequency_penalty', 'presence_penalty',
-        'response_format', 'max_completion_tokens', 'reasoning_effort', 'generationConfig'];
+        'max_completion_tokens', 'reasoning_effort', 'generationConfig'];
+    if (api.source !== 'custom' || extra.response_format?.type !== 'json_schema' || extra.response_format.json_schema?.strict !== true) {
+        unsupported.push('response_format');
+    }
     // Recent Claude families reject sampling. Older models accept temperature OR top_p.
     const supportsSampling = /^claude-(?:3|(?:haiku|sonnet|opus)-4(?![.-][7-9](?:-|$)))/i.test(model);
     if (!supportsSampling || (extra.thinking && extra.thinking.type !== 'disabled')) {
@@ -239,7 +249,7 @@ export function applyProviderOptions(api, settings, native) {
         delete extra[field];
         excluded.delete(field);
     }
-    if (modes.jsonMode === 'prompt' || promptOnly(profile.id, model)) {
+    if (modes.jsonMode === 'prompt' || promptOnly(profile.id, model, settings)) {
         delete extra.response_format;
         if (api.source === 'custom') excluded.add('response_format');
     }
@@ -254,6 +264,7 @@ export function applyProviderOptions(api, settings, native) {
     const unsupported = custom && profile.id === 'deepseek'
         ? filterDeepSeekSampling(api, extra.thinking?.type !== 'disabled', model)
         : policies[profile.id]?.(api, excluded, modes, model, custom) ?? [];
+    if (provider.id === 'openrouter') unsupported.push(...unsupportedOpenRouterFields(settings));
     if (vertexChat) api.model = 'google/' + api.model;
     if (excluded.has('max_tokens')) api.max_tokens = 'unset';
     for (const field of unsupported) {

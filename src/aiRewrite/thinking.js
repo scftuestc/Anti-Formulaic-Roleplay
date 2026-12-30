@@ -6,6 +6,7 @@ import { isQwenSite, qwenThinking } from './qwen.js';
 import { geminiThinking } from './geminiThinking.js';
 import { glmThinking } from './glm.js';
 import { siliconFlowThinking } from './siliconFlow.js';
+import { openRouterSupports } from './openRouter.js';
 
 export const thinkingLabels = {
     default: '接口默认', off: '关闭', none: '关闭', enabled: '开启', minimal: '极低',
@@ -99,6 +100,9 @@ export function getThinkingOptions(settings) {
     const { id, model } = custom ? resolveCustomProfile(settings) : { id: settings.providerId, model: settings.model };
     if (id === 'siliconflow') return siliconFlowThinking(model);
     if (id === 'openrouter') {
+        if (openRouterSupports(settings, 'reasoning') === false) {
+            return { modes: ['default'], help: '模型列表未声明支持 reasoning，当前请求不发送思考参数。' };
+        }
         return { modes: ['default', 'none', 'minimal', ...levels, 'xhigh', 'max'], help: '通过 reasoning.effort 设置强度。可用档位和能否关闭思考由所选模型决定。' };
     }
     if (id === 'volcengine') return doubaoThinking(model);

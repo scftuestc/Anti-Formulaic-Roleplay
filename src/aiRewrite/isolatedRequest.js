@@ -233,6 +233,7 @@ export async function requestAiModelListViaProxy(connection, context = getSillyT
     catch { throw new Error('模型列表返回格式错误'); }
     if (data?.error || data?.bypass) throw new Error('模型列表接口返回错误，请检查改写接口配置');
     if (!Array.isArray(data?.data)) throw new Error('模型列表格式错误');
+    if (providerId === 'openrouter' && connection.includeMetadata) return data.data;
     return [...new Set(data.data
         .map(model => model?.id ?? model?.name)
         .map(id => typeof id === 'string' ? id.trim() : '')

@@ -209,10 +209,10 @@ test('native Gemini and Claude previews match filtered sampling and effective li
         assert.equal(formatAiSamplingPreview({ ...ai, model }), 'Max Tokens 240 · 接口约束 JSON · 思考 未指定');
     }
     const claude = { ...ai, providerId: 'anthropic', model: 'claude-sonnet-4-5', temperature: 1.9 };
-    assert.equal(formatAiSamplingPreview({ ...claude, temperature: 0.7 }), 'Max Tokens 240 · 温度 0.7 · 提示词约束 JSON · 思考 未指定');
-    assert.equal(formatAiSamplingPreview({ ...claude, model: 'claude-opus-4-7' }), 'Max Tokens 240 · 提示词约束 JSON · 思考 未指定');
-    assert.equal(formatAiSamplingPreview({ ...claude, excludedParameters: 'max_tokens temperature' }), 'Max Tokens 4096 · Top P 0.6 · 提示词约束 JSON · 思考 未指定');
-    assert.equal(formatAiSamplingPreview({ providerId: 'anthropic', model: 'claude-opus-4-7' }), 'Max Tokens 4096 · 提示词约束 JSON · 思考 未指定');
+    assert.equal(formatAiSamplingPreview({ ...claude, temperature: 0.7 }), 'Max Tokens 240 · 温度 0.7 · 接口约束 JSON Schema · 思考 未指定');
+    assert.equal(formatAiSamplingPreview({ ...claude, model: 'claude-opus-4-7' }), 'Max Tokens 240 · 接口约束 JSON Schema · 思考 未指定');
+    assert.equal(formatAiSamplingPreview({ ...claude, excludedParameters: 'max_tokens temperature' }), 'Max Tokens 4096 · Top P 0.6 · 接口约束 JSON Schema · 思考 未指定');
+    assert.equal(formatAiSamplingPreview({ providerId: 'anthropic', model: 'claude-opus-4-7' }), 'Max Tokens 4096 · 接口约束 JSON Schema · 思考 未指定');
 });
 
 test('native Google effort uses one budget or level, honors exclusions and preserves unrelated generation settings', t => {
