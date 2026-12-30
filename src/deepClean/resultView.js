@@ -189,6 +189,9 @@ function renderReceiptNotes(summary, complete) {
     if (!summary) return '';
     const notes = [];
     if (!complete && summary.unconfirmedItemCount) notes.push('未确认项没有保存回执，可能尚未处理或未提交。请核对后再决定是否重新扫描');
+    if (!complete && summary.totalAiRequestCount && summary.unfinishedAiRequestCount != null) {
+        notes.push(`AI 尝试调用 ${summary.aiAttemptCount} 次（含预读和重试），计划 ${summary.totalAiRequestCount} 组，${summary.unfinishedAiRequestCount} 组未完成`);
+    }
     if (summary.aiFailedItemCount) notes.push(`${summary.aiFailedItemCount} 项 AI 改写失败${complete ? '，详见「AI 处理明细」' : '，与保存状态分开统计'}`);
     if (summary.oversizedAiItemCount) notes.push(`${summary.oversizedAiItemCount} 项内容过长，已跳过 AI 并使用程序回退`);
     const failures = summary.aiFailureCounts;

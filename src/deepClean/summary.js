@@ -15,13 +15,15 @@ export function shouldAbortDeepCleanDirectApply(unitResults) {
 }
 
 export function summarizeDeepCleanAiBatch(processedRun) {
+    const requestCount = processedRun.aiRequestPlan.requests.length;
     return {
-        requestCount: processedRun.aiRequestPlan.requests.length,
+        requestCount,
         partialRequestCount: processedRun.aiPartialRequestIndexes?.length ?? 0,
         failedRequestCount: processedRun.aiFailedRequestIndexes.length,
         failedItemIndexes: processedRun.aiFailedItemIndexes,
         oversizedItemIndexes: processedRun.aiRequestPlan.oversizedItemIndexes,
-        ...(processedRun.aiRequestPlan.requests.length && {
+        ...(requestCount && {
+            unfinishedRequestCount: requestCount - (processedRun.aiCompletedRequestCount ?? requestCount),
             aiAttemptCount: processedRun.aiAttemptCount,
             aiRecoveryCount: processedRun.aiRecoveryCount,
             aiRecoveredRequestCount: processedRun.aiRecoveredRequestCount,
@@ -131,11 +133,13 @@ export function deriveDeepCleanCompletionSummary(lifecycle, { stopped = false } 
         };
         const aiRequestMax = {};
         let totalAiRequestCount = 0;
+        let unfinishedAiRequestCount = 0;
         let partialAiRequestCount = 0;
         let failedAiRequestCount = 0;
         for (const batch of lifecycle.aiBatchSummaries) {
             if (batch.aiRequestSettings) summary.aiRequestSettings = batch.aiRequestSettings;
             totalAiRequestCount += batch.requestCount;
+            unfinishedAiRequestCount += batch.unfinishedRequestCount ?? 0;
             for (const key of Object.keys(counts)) counts[key] += batch[key] ?? 0;
             if (batch.recentAiFailures?.length) {
                 recentAiFailures.unshift(...batch.recentAiFailures);
@@ -158,7 +162,8 @@ export function deriveDeepCleanCompletionSummary(lifecycle, { stopped = false } 
             recentAiFailures,
             aiRequestMax,
             totalAiRequestCount,
-            successfulAiRequestCount: totalAiRequestCount - partialAiRequestCount - failedAiRequestCount,
+            successfulAiRequestCount: totalAiRequestCount - unfinishedAiRequestCount - partialAiRequestCount - failedAiRequestCount,
+            unfinishedAiRequestCount,
             partialAiRequestCount,
             failedAiRequestCount,
             aiFailedItemCount: aiFailedItemIndexes.size,

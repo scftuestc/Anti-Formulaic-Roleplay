@@ -29,7 +29,7 @@ import {
     recordDeepCleanSuccess,
 } from './diagnostics.js';
 import {
-    deriveDeepCleanCompletionSummary, getDeepCleanUnitBatchStage, shouldAbortDeepCleanDirectApply, summarizeDeepCleanAiBatch,
+    deriveDeepCleanCompletionSummary, getDeepCleanUnitBatchStage, shouldAbortDeepCleanDirectApply,
 } from './summary.js';
 
 export { setDeepCleanPhase, deriveDeepCleanCompletionSummary, getDeepCleanUnitBatchStage, shouldAbortDeepCleanDirectApply };
@@ -154,14 +154,15 @@ async function processNextDeepCleanBatch(lifecycle, onProgress) {
         const batch = planDeepCleanBatch(lifecycle.run, lifecycle.nextAffectedItemCursor);
         if (!batch) return null;
         lifecycle.nextAffectedItemCursor += batch.itemIndexes.length;
+        const summaryIndex = lifecycle.aiBatchSummaries.length;
         const processed = await processDeepCleanBatch(lifecycle.run, batch, {
             onProgress,
+            onAiSummary(summary) {
+                if (isCurrentDeepCleanRun(lifecycle)) lifecycle.aiBatchSummaries[summaryIndex] = summary;
+            },
             shouldStop: () => !isCurrentDeepCleanRun(lifecycle),
         });
         if (!processed || !isCurrentDeepCleanRun(lifecycle)) return null;
-        if (processed.processedRun.aiRequestPlan) {
-            lifecycle.aiBatchSummaries.push(summarizeDeepCleanAiBatch(processed.processedRun));
-        }
         reportBatchProgress(onProgress, batch, 'proposed-ready');
         if (processed.reviewItemIndexes.length > 0) return processed;
         logger.info(`[深度清理] skipped unchanged Batch items=${batch.itemIndexes.length}`);

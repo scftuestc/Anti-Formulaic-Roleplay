@@ -65,7 +65,7 @@ export function reportBatchProgress(onProgress, batch, stage, progress = {}) {
     });
 }
 
-export async function processDeepCleanBatch(run, batch, { onProgress, shouldStop }) {
+export async function processDeepCleanBatch(run, batch, { onProgress, onAiSummary, shouldStop }) {
     if (shouldStop()) return null;
     reportBatchProgress(onProgress, batch, 'program-processing');
     const programProposedResults = processDeepCleanProgramCandidates(
@@ -90,6 +90,7 @@ export async function processDeepCleanBatch(run, batch, { onProgress, shouldStop
         processedRun = { ...processedRun, aiRequestPlan };
         const aiResult = await executeDeepCleanAiRequests(processedRun, {
             shouldStop,
+            onAiSummary,
             onProgress: (progress) => reportBatchProgress(onProgress, batch, 'ai-processing', progress),
         });
         if (aiResult.stopped || shouldStop()) return null;

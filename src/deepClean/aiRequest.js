@@ -202,6 +202,7 @@ export async function attemptDeepCleanRequest(batch, request, requestIndex, reco
                 summary.aiRecoveryCount++;
                 diagnostics.recovery = true;
             }
+            batch.reportSummary();
             response = await callAiRewriteGenerateRaw(requestConfig, signal, getAiRewriteTransport(), null, diagnostics);
             signal.throwIfAborted();
             const text = typeof response === 'string' ? response : '';

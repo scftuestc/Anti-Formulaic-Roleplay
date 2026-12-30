@@ -160,7 +160,13 @@ test('stops, interruptions, unchanged results and AI advice reflect the availabl
     const counts = { appliedItemCount: 1, failedItemCount: 0, unconfirmedItemCount: 2, failedUnitCount: 0 };
     const stopped = display({ terminalStage: 'stopped', summary: counts });
     assert.match(stopped, /已停止[\s\S]*已保存 1 项[\s\S]*未确认 2 项/u);
-    assert.doesNotMatch(stopped, /保持原文|保存失败/u);
+    assert.doesNotMatch(stopped, /保持原文|保存失败|未完成组数/u);
+    const stoppedAi = display({ terminalStage: 'stopped', summary: {
+        ...counts, totalAiRequestCount: 4, successfulAiRequestCount: 1, failedAiRequestCount: 1,
+        unfinishedAiRequestCount: 2, aiAttemptCount: 3,
+    } });
+    assert.match(stoppedAi, /未完成组数<\/dt><dd>2 组[\s\S]*尝试调用次数<\/dt><dd>3 次/u);
+    assert.match(stoppedAi, /未完成.*未发出.*中止/u);
     assert.match(display({ terminalStage: 'review-apply', summary: counts }), /执行中断[\s\S]*未确认 2 项[\s\S]*核对/u);
     assert.match(display({ terminalStage: 'scan' }), /执行中断[\s\S]*扫描/u);
     const review = display({ outcome: 'failure', terminalStage: 'complete', summary: {

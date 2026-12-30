@@ -2,6 +2,7 @@
 import { normalizeAiGenerationSettings } from '../settings/defaults.js';
 import { indexDeepCleanCandidates } from './aiPlanning.js';
 import { attemptDeepCleanRequest, buildProgramFallback } from './aiRequest.js';
+import { summarizeDeepCleanAiBatch } from './summary.js';
 export { getDeepCleanAiTransportIssue } from './aiRequest.js';
 
 // Review and lookahead batches share one frozen input and one request state.
@@ -45,6 +46,7 @@ function createBatchSummary() {
         aiFailureCounts: {},
         aiRequestSettings: undefined,
         aiAttemptCount: 0,
+        aiCompletedRequestCount: 0,
         aiRecoveryCount: 0,
         aiRecoveredRequestCount: 0,
         recentAiFailures: [],
@@ -54,7 +56,7 @@ function createBatchSummary() {
     };
 }
 
-export async function executeDeepCleanAiRequests(run, { onProgress, shouldStop } = {}) {
+export async function executeDeepCleanAiRequests(run, { onProgress, onAiSummary, shouldStop } = {}) {
     const requests = Array.isArray(run.aiRequestPlan?.requests) ? run.aiRequestPlan.requests : [];
     const aiSettings = { ...run.input.aiConnection, ...normalizeAiGenerationSettings(run.input.aiConnection) };
     if (!requestStates.has(run.input)) requestStates.set(run.input, { remainingRecoveries: aiSettings.maxRetries > 0 ? 2 : 0 });
@@ -64,12 +66,17 @@ export async function executeDeepCleanAiRequests(run, { onProgress, shouldStop }
     const candidates = indexDeepCleanCandidates(programResults);
     let fallbackResults;
     const programSource = index => String(candidates.get(index)?.programCandidate ?? run.contentItems[index].originalText);
-    const failedItemIndexes = new Set();
-    const batch = { run, aiSettings, state, summary, programSource, onProgress, shouldStop, planned: requests.length };
+    const failedItemIndexes = [];
+    // Stop can finalize synchronously during a call, before the batch promise settles.
+    // Project counts only, sharing the append-only indexes until this batch finishes.
+    const reportSummary = () => onAiSummary?.(summarizeDeepCleanAiBatch({
+        ...summary, aiRequestPlan: run.aiRequestPlan, aiFailedItemIndexes: failedItemIndexes,
+    }));
+    const batch = { run, aiSettings, state, summary, programSource, onProgress, reportSummary, shouldStop, planned: requests.length };
     const result = () => ({
         ...summary,
         programProposedResults: fallbackResults ? [...fallbackResults.values()] : programResults,
-        aiFailedItemIndexes: [...failedItemIndexes].sort((left, right) => left - right),
+        aiFailedItemIndexes: [...new Set(failedItemIndexes)].sort((left, right) => left - right),
     });
     const applyFallback = (requestItem) => {
         const { itemIndex } = requestItem;
@@ -82,12 +89,13 @@ export async function executeDeepCleanAiRequests(run, { onProgress, shouldStop }
         }
     };
     const failItem = (requestItem) => {
-        failedItemIndexes.add(requestItem.itemIndex);
+        failedItemIndexes.push(requestItem.itemIndex);
         applyFallback(requestItem);
     };
     for (const requestItem of run.aiRequestPlan?.oversizedRequestItems || []) {
         applyFallback(requestItem);
     }
+    reportSummary();
     onProgress?.({ completed: 0, planned: requests.length });
 
     // Only the final outcome of the original group can trigger fallback or advance progress.
@@ -107,7 +115,9 @@ export async function executeDeepCleanAiRequests(run, { onProgress, shouldStop }
             else if (failed.length === request.requestItems.length) summary.aiFailedRequestIndexes.push(requestIndex);
             else summary.aiPartialRequestIndexes.push(requestIndex);
         }
-        onProgress?.({ completed: requestIndex + 1, planned: requests.length });
+        summary.aiCompletedRequestCount++;
+        reportSummary();
+        onProgress?.({ completed: summary.aiCompletedRequestCount, planned: requests.length });
     }
 
     return result();

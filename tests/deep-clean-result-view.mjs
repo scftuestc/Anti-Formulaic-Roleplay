@@ -156,6 +156,12 @@ test('the stopped screen replaces stale progress without inventing missing recei
     assert.doesNotMatch($('#blai-deep-clean-header-actions').html(), /停止处理/u);
     assert.match(content.html, /blai-deep-clean-panel[\s\S]*已停止[\s\S]*未应用的修改已丢弃/u);
     assert.doesNotMatch(content.html, /已保存<\/dt>|保持原文|AI 处理明细|已完成/u);
+
+    renderDeepCleanStopped({ appliedItemCount: 1, failedItemCount: 0, unconfirmedItemCount: 4,
+        totalAiRequestCount: 4, aiAttemptCount: 3, unfinishedAiRequestCount: 2, aiFailedItemCount: 1 });
+    assert.match(content.html, /尝试调用 3 次.*2 组未完成/u);
+    assert.match(content.html, /未确认<\/dt><dd>4 项/u);
+    assert.doesNotMatch(content.html, /保持原文|NaN|undefined/u);
 });
 
 test('completion reports failed items separately from applied and retained items across batches', t => {

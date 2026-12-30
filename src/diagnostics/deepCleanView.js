@@ -134,12 +134,14 @@ function aiDetails(s, state) {
     const requests = rows([
         ['计划请求组数', count(s.totalAiRequestCount, '组')], ['成功组数', count(s.successfulAiRequestCount, '组')],
         ['部分成功组数', count(s.partialAiRequestCount, '组')], ['失败组数', count(s.failedAiRequestCount, '组')],
+        ['未完成组数', s.unfinishedAiRequestCount ? count(s.unfinishedAiRequestCount, '组') : ''],
         ['尝试调用次数', count(s.aiAttemptCount, '次')], ['额外重试次数', count(s.aiRecoveryCount, '次')],
         ['重试成功组数', count(s.aiRecoveredRequestCount, '组')],
         ['AI 异常原因（含重试）', state.aiProblem ? '' : formatDeepCleanFailures(s.aiFailureCounts, 'ai')],
         ['部分请求的处理建议', state.aiProblem ? '' : getReasoningLimitHint(s.recentAiFailures)],
     ]);
-    const help = '<p>组结果以重试后为准。每组可包含多项内容，异常原因也会计入后来恢复的请求</p>';
+    const help = '<p>组结果以重试后为准。每组可包含多项内容，异常原因也会计入后来恢复的请求</p>'
+        + (s.unfinishedAiRequestCount ? '<p>未完成组包括尚未发出的组和中止的组。已发出的调用计入尝试次数，预读结果不代表已保存</p>' : '');
     return section('AI 处理明细', items + fallback + section('请求与重试详情', requests ? requests + help : ''));
 }
 

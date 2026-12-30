@@ -68,8 +68,8 @@ export function formatDeepCleanFailures(counts, source) {
 
 function projectCompletion(summary) {
     const result = copyExistingNumbers(summary, completionCounts);
-    // Stops have no final retained count. Older records have neither of these optional counts.
-    for (const key of ['unconfirmedItemCount', 'aiFailedReviewItemCount']) {
+    // Preserve missing counts in older records. Stops have no final retained count.
+    for (const key of ['unconfirmedItemCount', 'aiFailedReviewItemCount', 'unfinishedAiRequestCount']) {
         if (Number.isSafeInteger(summary?.[key]) && summary[key] >= 0) result[key] = summary[key];
     }
     const settings = projectAiRequestSettings(summary?.aiRequestSettings);

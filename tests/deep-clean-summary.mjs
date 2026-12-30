@@ -7,6 +7,11 @@ import { summarizeDeepCleanAiBatch } from '../src/deepClean/summary.js';
 import { createDeepCleanSafeDiagnostic, getDeepCleanDiagnosticSlots, projectDeepCleanSafeDiagnostic, recordDeepCleanFailure } from '../src/deepClean/diagnostics.js';
 import { builtinPlanningRun, planningRun } from './helpers/deep-clean-planning.mjs';
 import { planDeepCleanAiRequests } from '../src/deepClean/aiPlanning.js';
+import { scanDeepCleanContentItems } from '../src/deepClean/scan.js';
+import { getTextDiffOperations } from '../src/diff/compare.js';
+import { clearAiCommunicationRecords, getAiCommunicationExportRecords } from '../src/aiRewrite/communicationMonitor.js';
+import { aiConnection, proxyReply } from './helpers/deep-clean-execution.mjs';
+import { deferred, waitForAbort } from './helpers/async.mjs';
 import { installFakeHost, installTavernHelper } from './helpers/host.mjs';
 import { installGlobals } from './helpers/globals.mjs';
 
@@ -246,6 +251,123 @@ test('stopping after scan but before the first receipt leaves every hit unconfir
     assert.equal(summary.unconfirmedItemCount, 1);
     assert.equal(summary.retainedOriginalItemCount, undefined);
     assert.equal(deepCleanRuntimeState.activeRun, null);
+});
+
+async function startAiRun(t, sources, replies) {
+    installFakeHost({ t });
+    const previous = { ...deepCleanRuntimeState };
+    let saved;
+    t.after(installGlobals({
+        Luker: { getContext() {} },
+        localStorage: { getItem: () => saved, setItem: (_, value) => { saved = value; } },
+        Worker: class {
+            postMessage({ pairs }) {
+                const result = pairs.map(({ oldText, newText }) => getTextDiffOperations(oldText, newText));
+                this.onmessage({ data: { result } });
+            }
+            terminate() {}
+        },
+    }));
+    clearAiCommunicationRecords('deep-clean');
+    t.after(() => {
+        clearAiCommunicationRecords('deep-clean');
+        Object.assign(deepCleanRuntimeState, previous);
+    });
+    const { input, contentItems } = planningRun(sources);
+    Object.assign(input, { characterKeys: [], chats: [], aiBatchMode: 'preset',
+        aiConnection: aiConnection({ maxItemsPerRequest: 1, maxRetries: 2, apiKey: 'private-key' }) });
+    input.preset.rules = [{ subRules: [{ targets: ['X'], rewriteMode: 'ai', replacements: ['F'], aiPromptTemplate: 'private-rule' }] }];
+    const run = { input, contentItems, scanResult: await scanDeepCleanContentItems(input, contentItems) };
+    const lifecycle = lifecycleFixture({ run, nextAffectedItemCursor: 0, diagnosticStartedAt: Date.now() });
+    deepCleanRuntimeState.activeRun = lifecycle;
+    deepCleanRuntimeState.deepCleanPhase = 'scan-result';
+    const waiting = deferred();
+    const fetch = t.mock.method(globalThis, 'fetch', async (_, { signal }) => {
+        if (replies.length) return Response.json({ choices: [replies.shift()] });
+        waiting.resolve();
+        return waitForAbort(signal);
+    });
+    return { lifecycle, waiting: waiting.promise, fetch };
+}
+
+test('stopping during lookahead includes validated replies and dispatched calls but no invented successes or writes', async t => {
+    const { requestDeepCleanStop, runDeepCleanProgramProcessing } = await import('../src/deepClean/lifecycle.js');
+    const { lifecycle, waiting, fetch } = await startAiRun(t, ['X。' + 'a'.repeat(90_000), 'X', 'X', 'X', 'X'], [
+        proxyReply('{"item-1-hit-1":"private-answer"}'),
+        proxyReply('{"item-2-hit-1":"filtered-text"}', 'content_filter'),
+    ]);
+    const session = await runDeepCleanProgramProcessing();
+    assert.deepEqual(session.reviewItemIndexes, [0]);
+    const lookahead = lifecycle.lookahead.promise;
+    await waiting;
+    lifecycle.applyResults.push({ unitResults: [{ status: 'applied', itemIndexes: [0] }] });
+    let summary;
+    requestDeepCleanStop(value => { summary = value; });
+    assert.equal(await lookahead, null);
+    assert.equal(fetch.mock.callCount(), 3);
+    assert.equal(summary.totalAiRequestCount, 4);
+    assert.equal(summary.aiAttemptCount, 3);
+    assert.equal(summary.successfulAiRequestCount, 1);
+    assert.equal(summary.failedAiRequestCount, 1);
+    assert.equal(summary.unfinishedAiRequestCount, 2);
+    assert.equal(summary.aiChangedItemCount, 1);
+    assert.equal(summary.aiUnchangedItemCount, 0);
+    assert.equal(summary.aiFailedItemCount, 1);
+    assert.equal(summary.oversizedAiItemCount, 1);
+    assert.deepEqual(summary.aiFailureCounts, { content_filtered: 1 });
+    assert.equal(summary.aiRequestMax.responseLength, '{"item-1-hit-1":"private-answer"}'.length);
+    assert.equal(summary.appliedItemCount, 1);
+    assert.equal(summary.unconfirmedItemCount, 4);
+    assert.equal(summary.failedUnitCount, 0);
+    const { latestFailure, previousFailure } = getDeepCleanDiagnosticSlots();
+    assert.equal(previousFailure, null);
+    assert.equal(latestFailure.failureCode, 'stopped_with_failures');
+    assert.equal(latestFailure.summary.aiAttemptCount, 3);
+    assert.equal(latestFailure.summary.unfinishedAiRequestCount, 2);
+    assert.equal(latestFailure.summary.recentAiFailures[0].finishReason, 'content_filter');
+    assert.doesNotMatch(JSON.stringify([lifecycle.aiBatchSummaries, summary, latestFailure]), /private-|filtered-text|rewrite_target/);
+    assert.deepEqual(getAiCommunicationExportRecords('deep-clean').map(record => record.status), ['failed', 'succeeded']);
+});
+
+test('a stop during recovery counts both calls and leaves the original group unfinished', async t => {
+    const { requestDeepCleanStop, runDeepCleanProgramProcessing } = await import('../src/deepClean/lifecycle.js');
+    const { waiting, fetch } = await startAiRun(t, ['X'], [proxyReply(' ')]);
+    const processing = runDeepCleanProgramProcessing();
+    await waiting;
+    let summary;
+    requestDeepCleanStop(value => { summary = value; });
+    assert.equal(await processing, null);
+    assert.equal(fetch.mock.callCount(), 2);
+    assert.equal(summary.aiAttemptCount, 2);
+    assert.equal(summary.aiRecoveryCount, 1);
+    assert.deepEqual(summary.aiFailureCounts, { whitespace_response: 1 });
+    assert.equal(summary.totalAiRequestCount, 1);
+    assert.equal(summary.unfinishedAiRequestCount, 1);
+    assert.equal(summary.successfulAiRequestCount, 0);
+    assert.equal(summary.failedAiRequestCount, 0);
+    assert.equal(summary.aiFailedItemCount, 0);
+    assert.equal(summary.hasFailures, false);
+    assert.equal(getDeepCleanDiagnosticSlots().latestFailure, null);
+    assert.equal(getAiCommunicationExportRecords('deep-clean').length, 1);
+});
+
+test('the last progress update has all final results exactly once, even if it stops the run', async t => {
+    const { requestDeepCleanStop, runDeepCleanProgramProcessing } = await import('../src/deepClean/lifecycle.js');
+    const { lifecycle } = await startAiRun(t, ['X', 'X'], [
+        proxyReply('{}'), proxyReply('{"item-0-hit-1":"X"}'), proxyReply('{"item-1-hit-1":"X"}'),
+    ]);
+    let summary;
+    await runDeepCleanProgramProcessing({ onProgress({ stage, completed }) {
+        if (stage === 'ai-processing' && completed === 2) requestDeepCleanStop(value => { summary = value; });
+    } });
+    assert.equal(lifecycle.aiBatchSummaries.length, 1);
+    assert.equal(summary.unfinishedAiRequestCount, 0);
+    assert.equal(summary.successfulAiRequestCount, 2);
+    assert.equal(summary.aiAttemptCount, 3);
+    assert.equal(summary.aiRecoveredRequestCount, 1);
+    assert.equal(summary.aiUnchangedItemCount, 2);
+    assert.equal(summary.unconfirmedItemCount, 2);
+    assert.equal(summary.hasFailures, false);
 });
 
 test('AI changes and unchanged replies compare with the program candidate, independent of review decisions', async t => {

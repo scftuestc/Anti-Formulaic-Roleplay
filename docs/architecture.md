@@ -393,6 +393,7 @@
 - **长度**　按字符串 `length` 计，合批来源限 40,000，`renderMultiItemPromptPure` 完整提示词限 50,000。单条超合批限制独占请求，提示词超限则保留投影并直接回退。
 - **输出估算**　按目标 ID 和原文的紧凑 JSON 计入转义和分隔符，每 UTF-16 码元估 1 token。合批、预览与诊断共用 `buildAiRequestParameters` 和 `getAiRequestLimits`。从过滤后的 `max_tokens`、`max_completion_tokens` 取最小正数，两者均无有效值时不按输出限制合批。参数解析失败留到执行阶段回退。
 - **请求诊断**　`diagnostics/fields.js` 取 `configuredMaxTokens`、`requestMaxTokens`、可选 `requestMaxCompletionTokens` 和 `thinkingMode`。上下文及近期失败逐次记录，`summary.aiRequestSettings` 取末次。`unset` 和 `default` 分别表示未指定 `max_tokens` 和思考模式，不能推断服务端实际限制。
+- **中途汇总**　每个审核批次（含预读）在规划后、每次调用开始和每组结束时更新同一份统计。只传计数、索引和安全诊断。停止或出错时，已规划但尚无最终结果的组计入 `unfinishedAiRequestCount`。发出后中止的调用计入尝试次数，不采纳迟到回复。各项的保存状态仍只看写入回执。
 - **恢复**　`maxRetries` 为 0 时禁用。每组最多恢复一轮，全程含预读共享两次额外调用。空白、空响应、JSON 或条目错误仅按原 ID 与范围重发失败条目。明确截断且至少两条、预算足两次时，按条目二分串行发送，不递归。拒答、过滤、仅推理、超时、停止和 HTTP 错误均不重发，截断标记不能覆盖这些限制。定位失配单独回退。逐次计时，整组结束再推进进度。
 - **鉴权**　HTTP 401 或 403 会停止同一冻结输入下的后续 AI 调用，包含预读批次。未发送的组记录 `auth_blocked` 并回退程序结果，不增加实际调用数。新一轮重新检查。
 - **限流**　HTTP 429 回退且不重发。后续请求前按 `Retry-After` 秒数或日期等待，最长 60 秒。无有效值时连续等待 1、2、4、8 秒，封顶 8 秒，其他结果重置。同一冻结输入跨批只等剩余时间，末组不等待。等待可停止，结束后才计算请求超时。
