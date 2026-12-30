@@ -56,10 +56,16 @@ test('Luker templates leave model choice explicit, preserve manual input on an e
     fetch.mock.mockImplementationOnce(async () => Response.json({ data: [{ id: 'alpha' }, { id: 'deepseek-flash' }] }));
     assert.equal(await ui.refresh(), true);
     const model = ui.field('#blai-ai-model');
-    assert.equal(model.options[0].value, 'deepseek-flash');
-    assert.match(model.options[0].text, /推荐/u);
+    assert.deepEqual(model.options.slice(0, 2).map(option => [option.value, option.text]), [
+        ['alpha', 'alpha'], ['deepseek-flash', 'deepseek-flash'],
+    ]);
     assert.equal(settings.aiRewrite.model, '');
-    assert.equal(model.options[1].value, 'alpha');
+    ui.input('#blai-ai-model', 'deepseek-flash', 'change');
+    fetch.mock.mockImplementationOnce(async () => Response.json({ data: [{ id: 'deepseek-flash' }, { id: 'alpha' }] }));
+    assert.equal(await ui.refresh(), true);
+    assert.equal(model.value, 'deepseek-flash');
+    assert.equal(model.selectedOptions[0].text, 'deepseek-flash');
+    ui.input('#blai-ai-model', '', 'change');
     ui.input('#blai-ai-model-manual', 'manual', 'change');
     fetch.mock.mockImplementationOnce(async () => Response.json({ data: [] }));
     assert.equal(await ui.refresh(), false);

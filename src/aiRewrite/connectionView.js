@@ -11,7 +11,7 @@ import { customProfiles, customProfileId, customTokenField, promptOnly, resolveC
 import { bailianWorkspaceUrl } from './qwen.js';
 
 export function syncSamplingPreview(aiSettings) {
-    $('#blai-ai-sampling-preview').text(formatAiSamplingPreview(aiSettings, { keepValuesTogether: true }));
+    $('#blai-ai-sampling-preview').text(formatAiSamplingPreview(aiSettings, { keepValuesTogether: true, includeAdjustments: true }));
 }
 
 function setHelpText(selector, text) {

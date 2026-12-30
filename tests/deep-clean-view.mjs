@@ -56,6 +56,21 @@ test('run settings stay visible at all sizes while batch summaries follow the la
     }
 });
 
+test('Deep Clean shows the same effective JSON fallback and parameter changes as the AI form', t => {
+    const { content } = installViewFixture(t);
+    const aiRewrite = {
+        providerId: 'bailian', model: 'qwen3.5-plus', thinkingMode: 'enabled', jsonMode: 'json_object',
+        additionalParameters: '{"temperature":0.2,"metadata":"private-value"}', excludedParameters: 'top_p',
+    };
+    renderDeepCleanInitialSelection({ ...makeSelection(), processingMode: 'program-ai' }, { aiRewrite });
+    const preview = content.html.match(/id="blai-deep-clean-sampling-preview">([^<]*)</u)[1].replaceAll('\u00a0', ' ');
+    assert.match(preview, /温度 0.2.*提示词约束 JSON.*思考 开启/u);
+    assert.match(preview, /思考.*改用提示词约束 JSON/u);
+    assert.match(preview, /已排除.*Top P/u);
+    assert.match(preview, /高级参数.*温度/u);
+    assert.doesNotMatch(preview, /private|metadata/);
+});
+
 test('AI request size recommends stable, explains the active limits and preserves local choices', t => {
     const fixture = installViewFixture(t);
     const presets = {

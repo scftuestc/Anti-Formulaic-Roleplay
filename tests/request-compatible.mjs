@@ -22,7 +22,7 @@ test('GLM-5.2 previews the effective effort without rewriting advanced request f
     const additionalParameters = '{"reasoning_effort":"low"}';
     assert.match(formatAiSamplingPreview({ ...direct, additionalParameters }), /思考 高$/u);
     assert.match(formatAiSamplingPreview({ ...direct, additionalParameters, thinkingMode: 'none' }), /思考 关闭$/u);
-    assert.doesNotMatch(formatAiSamplingPreview({ ...direct, additionalParameters, excludedParameters: 'reasoning_effort' }), /思考/u);
+    assert.match(formatAiSamplingPreview({ ...direct, additionalParameters, excludedParameters: 'reasoning_effort' }), /思考 未指定$/u);
     assert.match(formatAiSamplingPreview({ ...direct, additionalParameters, model: 'glm-5.3-flash' }), /思考 低$/u);
     assert.match(formatAiSamplingPreview({ ...custom, additionalParameters, customProfile: 'raw' }), /思考 低$/u);
 });
@@ -151,7 +151,13 @@ test('OpenRouter keeps provider/model variants and applies only its own reasonin
     assert.equal(snapshotAiRequestSettings(api).thinkingMode, 'xhigh');
     assert.equal(config({ thinkingMode: 'none' }).custom_include_body.reasoning.effort, 'none');
     assert.equal(config({ thinkingMode: 'default' }).custom_include_body.reasoning.max_tokens, 512);
+    assert.match(formatAiSamplingPreview(ai), /思考 开启 · 思考预算 512/u);
+    assert.match(formatAiSamplingPreview({ ...ai, additionalParameters: '{"reasoning":{"enabled":false}}' }), /思考 关闭/u);
+    assert.doesNotMatch(formatAiSamplingPreview({ ...ai, thinkingMode: 'max' }), /思考预算/u);
     assert.equal(config({ thinkingMode: 'low', excludedParameters: 'reasoning' }).custom_include_body.reasoning, undefined);
+    const explained = patch => formatAiSamplingPreview({ ...ai, ...patch }, { includeAdjustments: true });
+    assert.match(explained({ thinkingMode: 'low', excludedParameters: 'reasoning' }), /已排除.*思考/u);
+    assert.match(explained({ thinkingMode: 'max' }), /思考强度.*覆盖.*预算/u);
     assert.equal(config({ additionalParameters: '{"max_completion_tokens":2048}' }).max_tokens, undefined);
     assert.equal(normalizeAiApiPresetEntry({ ...ai, baseUrl: 'https://openrouter.ai.invalid/api/v1' }).apiKey, '');
     const models = ['openrouter/auto', 'openrouter/free', 'qwen/qwen3-32b:free', 'google/gemini-3-flash-preview', ai.model];

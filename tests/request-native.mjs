@@ -14,8 +14,8 @@ import { connection, requestFor } from './helpers/request-options.mjs';
 test('sampling preview applies DeepSeek restrictions before credentials are entered', () => {
     const ai = { providerId: 'deepseek', model: 'deepseek-flash', temperature: 0.7, topP: 0.1, topK: 9,
         additionalParameters: '{"max_completion_tokens":2048,"frequency_penalty":0.5}' };
-    assert.equal(formatAiSamplingPreview(ai), 'Max Tokens 接口默认 · 温度 0.7');
-    assert.equal(formatAiSamplingPreview({ ...ai, thinkingMode: 'high' }), 'Max Tokens 接口默认 · Top P 0.95');
+    assert.equal(formatAiSamplingPreview(ai), 'Max Tokens 接口默认 · 温度 0.7 · 接口约束 JSON · 思考 关闭');
+    assert.equal(formatAiSamplingPreview({ ...ai, thinkingMode: 'high' }), 'Max Tokens 接口默认 · Top P 0.95 · 接口约束 JSON · 思考 高');
     assert.throws(() => buildAiRewriteGenerateRawConfig('', ai), /API Key/);
 });
 
@@ -47,7 +47,7 @@ test('OpenAI applies one completion limit, keeps valid chat sampling and filters
     assert.doesNotMatch(formatAiSamplingPreview(ai), /Top K|重复惩罚|接口默认/);
     for (const model of ['o3-mini', 'o4-mini', 'gpt-5', 'gpt-5.4']) {
         const settings = { ...ai, model, additionalParameters: '{"max_tokens":42,"max_completion_tokens":70,"temperature":0.7,"reasoning_effort":"high","stop":["x"]}' };
-        assert.equal(formatAiSamplingPreview(settings), 'Max Completion Tokens 70 · 思考 高');
+        assert.equal(formatAiSamplingPreview(settings), 'Max Completion Tokens 70 · 接口约束 JSON · 思考 高');
         const reasoning = buildAiRewriteGenerateRawConfig('JSON', settings).custom_api;
         assert.equal(reasoning.custom_include_body.reasoning_effort, 'high');
         for (const key of ['temperature', 'top_p', 'frequency_penalty', 'presence_penalty', 'stop']) {
@@ -204,14 +204,15 @@ test('native Gemini and Claude previews match filtered sampling and effective li
     const ai = { providerId: 'gemini', model: 'gemini-2.5-flash', temperature: 0.7, topK: 20, topP: 0.8,
         maxTokens: 128, repetitionPenalty: 1.2, frequencyPenalty: 1, presencePenalty: -1,
         additionalParameters: '{"max_tokens":240,"max_completion_tokens":7,"top_p":0.6}' };
-    assert.equal(formatAiSamplingPreview(ai), 'Max Tokens 240 · 温度 0.7 · Top P 0.6 · Top K 20');
-    assert.equal(formatAiSamplingPreview({ ...ai, model: 'gemini-4-neon' }), 'Max Tokens 240');
-    assert.equal(formatAiSamplingPreview({ ...ai, model: 'gemini-3.5-flash' }), 'Max Tokens 240');
+    assert.equal(formatAiSamplingPreview(ai), 'Max Tokens 240 · 温度 0.7 · Top P 0.6 · Top K 20 · 接口约束 JSON · 思考 未指定');
+    for (const model of ['gemini-4-neon', 'gemini-3.5-flash']) {
+        assert.equal(formatAiSamplingPreview({ ...ai, model }), 'Max Tokens 240 · 接口约束 JSON · 思考 未指定');
+    }
     const claude = { ...ai, providerId: 'anthropic', model: 'claude-sonnet-4-5', temperature: 1.9 };
-    assert.equal(formatAiSamplingPreview({ ...claude, temperature: 0.7 }), 'Max Tokens 240 · 温度 0.7');
-    assert.equal(formatAiSamplingPreview({ ...claude, model: 'claude-opus-4-7' }), 'Max Tokens 240');
-    assert.equal(formatAiSamplingPreview({ ...claude, excludedParameters: 'max_tokens temperature' }), 'Max Tokens 4096 · Top P 0.6');
-    assert.equal(formatAiSamplingPreview({ providerId: 'anthropic', model: 'claude-opus-4-7' }), 'Max Tokens 4096');
+    assert.equal(formatAiSamplingPreview({ ...claude, temperature: 0.7 }), 'Max Tokens 240 · 温度 0.7 · 提示词约束 JSON · 思考 未指定');
+    assert.equal(formatAiSamplingPreview({ ...claude, model: 'claude-opus-4-7' }), 'Max Tokens 240 · 提示词约束 JSON · 思考 未指定');
+    assert.equal(formatAiSamplingPreview({ ...claude, excludedParameters: 'max_tokens temperature' }), 'Max Tokens 4096 · Top P 0.6 · 提示词约束 JSON · 思考 未指定');
+    assert.equal(formatAiSamplingPreview({ providerId: 'anthropic', model: 'claude-opus-4-7' }), 'Max Tokens 4096 · 提示词约束 JSON · 思考 未指定');
 });
 
 test('native Google effort uses one budget or level, honors exclusions and preserves unrelated generation settings', t => {
@@ -233,6 +234,10 @@ test('native Google effort uses one budget or level, honors exclusions and prese
         assert.equal(api.seed, 12);
         assert.deepEqual(api.custom_include_body, { generationConfig: { thinkingConfig } });
         assert.equal(snapshotAiRequestSettings(api).thinkingMode, thinkingMode === 'none' ? 'off' : thinkingMode);
+        if (thinkingConfig.thinkingBudget > 0) {
+            assert.equal(snapshotAiRequestSettings(api).thinkingBudget, thinkingConfig.thinkingBudget);
+            assert.ok(formatAiSamplingPreview({ ...ai, model, thinkingMode }).includes('思考预算 ' + thinkingConfig.thinkingBudget));
+        }
     }
     for (const excludedParameters of ['generationConfig', 'generationConfig.thinkingConfig', 'thinkingConfig', 'generationConfig.thinkingConfig.thinkingBudget']) {
         assert.equal(config({ excludedParameters }).custom_include_body.generationConfig?.thinkingConfig, undefined);
@@ -273,7 +278,8 @@ test('Gemini native overrides keep the output mode, sampling exclusions and nest
     assert.equal(api.max_tokens, 500);
     assert.deepEqual(api.custom_include_body, { generationConfig: { thinkingConfig: { thinkingBudget: 0 } } });
     assert.equal(api.responseMimeType, undefined);
-    assert.equal(formatAiSamplingPreview(ai), 'Max Tokens 500 · 温度 0.3 · 思考 关闭');
+    assert.equal(formatAiSamplingPreview(ai), 'Max Tokens 500 · 温度 0.3 · 提示词约束 JSON · 思考 关闭');
+    assert.match(formatAiSamplingPreview(ai, { includeAdjustments: true }), /高级参数覆盖.*Max Tokens/u);
     assert.equal(buildAiRewriteGenerateRawConfig('JSON', { ...ai, excludedParameters: 'max_tokens' }).custom_api.max_tokens, 'unset');
 });
 

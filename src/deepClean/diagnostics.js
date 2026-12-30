@@ -1,8 +1,7 @@
 // Owns privacy-safe Deep Clean diagnostic projection and its dedicated local retention slots.
-import { formatAiFailureReason, projectAiRequestDiagnostics, projectAiRequestSettings, safeDiagnosticModel, safeDiagnosticTime } from '../diagnostics/fields.js';
+import { formatAiFailureReason, projectAiModes, projectAiRequestDiagnostics, projectAiRequestSettings, safeDiagnosticModel, safeDiagnosticTime } from '../diagnostics/fields.js';
 import { isDeepCleanAiBatchMode, resolveDeepCleanAiBatchMode } from './aiPlanning.js';
 import { getAiProtocol, getAiProvider } from '../aiRewrite/providers.js';
-import { deepSeekThinkingModes } from '../aiRewrite/thinking.js';
 
 export const deepCleanDiagnosticsStorageKey = 'ultimate_purifier_ai_rewrite_deep_clean_diagnostics_v1';
 export const recentAiFailureLimit = 10;
@@ -131,10 +130,7 @@ export function projectDeepCleanSafeDiagnostic(record) {
         if (projected.mode.processingMode === 'program-ai' && getAiProvider(record.mode.providerId).id === record.mode.providerId) {
             projected.mode.providerId = record.mode.providerId;
             if (['chat-completions', 'generateContent', 'messages'].includes(record.mode.protocol)) projected.mode.protocol = record.mode.protocol;
-            if (record.mode.providerId === 'deepseek') {
-                if (deepSeekThinkingModes.includes(record.mode.thinkingMode)) projected.mode.thinkingMode = record.mode.thinkingMode;
-                if (['prompt', 'json_object'].includes(record.mode.jsonMode)) projected.mode.jsonMode = record.mode.jsonMode;
-            }
+            Object.assign(projected.mode, projectAiModes(record.mode));
         }
     }
     if (record.resources && typeof record.resources === 'object') {

@@ -2,6 +2,8 @@
 import { projectAiResponseDiagnostics } from '../aiRewrite/responseDiagnostics.js';
 import { thinkingLabels } from '../aiRewrite/thinking.js';
 import { readGeminiThinkingMode } from '../aiRewrite/geminiThinking.js';
+import { resolveCustomProfile } from '../aiRewrite/customProfile.js';
+import { glmThinkingPreview } from '../aiRewrite/glm.js';
 import { getAiRequestLimits } from '../aiRewrite/requestOptions.js';
 
 const aiFailures = {
@@ -41,33 +43,54 @@ export function getReasoningLimitHint(failures = []) {
     return exhausted ? '模型思考耗尽了输出额度，未返回改写正文。建议关闭思考模式后重试。' : '';
 }
 
-export function projectAiRequestSettings(value) {
+export const jsonModeLabels = { json_object: '接口约束 JSON', prompt: '提示词约束 JSON' };
+
+// Stored configuration and prepared requests share a vocabulary, but can disagree.
+export function projectAiModes(value) {
     const result = {};
-    for (const key of ['configuredMaxTokens', 'requestMaxTokens', 'requestMaxCompletionTokens']) {
-        if (Number.isSafeInteger(value?.[key]) && value[key] >= 0) result[key] = value[key];
-    }
-    if (value?.requestMaxTokens === 'unset') result.requestMaxTokens = 'unset';
     if (typeof value?.thinkingMode === 'string' && Object.hasOwn(thinkingLabels, value.thinkingMode)) {
         result.thinkingMode = value.thinkingMode;
+    }
+    if (typeof value?.jsonMode === 'string' && Object.hasOwn(jsonModeLabels, value.jsonMode)) {
+        result.jsonMode = value.jsonMode;
     }
     return result;
 }
 
-// Read the prepared request, never the current form or the provider's inferred defaults.
-export function snapshotAiRequestSettings(api, configuredMaxTokens) {
+export function projectAiRequestSettings(value) {
+    const result = projectAiModes(value);
+    for (const key of ['configuredMaxTokens', 'requestMaxTokens', 'requestMaxCompletionTokens', 'thinkingBudget']) {
+        if (Number.isSafeInteger(value?.[key]) && value[key] >= 0) result[key] = value[key];
+    }
+    if (value?.requestMaxTokens === 'unset') result.requestMaxTokens = 'unset';
+    return result;
+}
+
+// Only use the originating settings to identify the profile and the configured limit.
+// Read the effective modes after filtering, never infer the provider's defaults.
+export function snapshotAiRequestSettings(api, settings = {}) {
     const extra = api.custom_include_body;
+    const custom = settings.providerId === 'custom' ? resolveCustomProfile(settings) : null;
+    const profile = custom?.id ?? settings.providerId;
     const effort = api.reasoning_effort ?? extra.reasoning_effort ?? extra.output_config?.effort ?? extra.reasoning?.effort
         ?? readGeminiThinkingMode(extra);
     let thinkingMode = effort === 'none' ? 'off' : effort;
-    if (typeof extra.enable_thinking === 'boolean') thinkingMode = extra.enable_thinking ? effort ?? 'enabled' : 'off';
+    if (typeof extra.enable_thinking === 'boolean') thinkingMode = extra.enable_thinking ? thinkingMode ?? 'enabled' : 'off';
+    else if (typeof extra.reasoning?.enabled === 'boolean') thinkingMode = extra.reasoning.enabled ? thinkingMode ?? 'enabled' : 'off';
     else if (extra.thinking?.type === 'disabled') thinkingMode = 'off';
-    else if (extra.thinking?.type === 'adaptive' && effort == null) thinkingMode = 'enabled';
-    else if (extra.thinking?.type === 'enabled' && !['low', 'high', 'max'].includes(effort)) thinkingMode = 'enabled';
+    else if (['enabled', 'adaptive'].includes(extra.thinking?.type) && effort == null) thinkingMode = 'enabled';
     else if (extra.thinking == null && effort == null) thinkingMode = 'default';
+    if (profile === 'zai') thinkingMode = glmThinkingPreview(custom?.model ?? api.model, extra.reasoning_effort, thinkingMode);
+    const format = extra.response_format?.type;
+    const budget = extra.thinking?.budget_tokens ?? extra.thinking_budget ?? extra.reasoning?.max_tokens
+        ?? extra.generationConfig?.thinkingConfig?.thinkingBudget ?? extra.extra_body?.google?.thinking_config?.thinking_budget;
     return projectAiRequestSettings({
-        configuredMaxTokens,
+        configuredMaxTokens: settings.maxTokens,
         ...getAiRequestLimits(api),
         thinkingMode,
+        thinkingBudget: thinkingMode === 'off' ? undefined : budget,
+        jsonMode: api.responseMimeType === 'application/json' || format === 'json_object' ? 'json_object'
+            : !extra.response_format || format === 'text' ? 'prompt' : undefined,
     });
 }
 

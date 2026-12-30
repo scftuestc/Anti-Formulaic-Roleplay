@@ -42,6 +42,26 @@ test('Deep Clean diagnostics only retain a recognized template ID for AI runs', 
     assert.doesNotMatch(JSON.stringify(mode('deepseek')), /private|fixture/);
 });
 
+test('Deep Clean preserves known configured modes across providers without inferring legacy or non-AI modes', () => {
+    for (const [providerId, thinkingMode, jsonMode] of [
+        ['openai', 'xhigh', 'json_object'], ['gemini', 'minimal', 'json_object'], ['anthropic', 'none', 'prompt'],
+        ['bailian', 'enabled', 'json_object'], ['openrouter', 'medium', 'prompt'], ['siliconflow', 'high', 'prompt'],
+        ['custom', 'default', 'json_object'],
+    ]) {
+        const aiConnection = { providerId, thinkingMode, jsonMode, additionalParameters: 'private' };
+        const input = { processingMode: 'program-ai', aiConnection };
+        const record = createDeepCleanSafeDiagnostic({ input });
+        assert.equal(record.mode.thinkingMode, thinkingMode);
+        assert.equal(record.mode.jsonMode, jsonMode);
+        assert.doesNotMatch(JSON.stringify(record), /private/);
+        for (const patch of [{ processingMode: 'program' }, { providerId: 'private' }, { thinkingMode: 'constructor', jsonMode: ['prompt'] }]) {
+            const { mode } = projectDeepCleanSafeDiagnostic({ ...record, mode: { ...record.mode, ...patch } });
+            assert.equal(mode.thinkingMode, undefined);
+            assert.equal(mode.jsonMode, undefined);
+        }
+    }
+});
+
 test('DeepSeek diagnostics only describe known protocol and generation modes without inferring old values', () => {
     const aiConnection = { providerId: 'deepseek', thinkingMode: 'max', jsonMode: 'prompt' };
     const record = createDeepCleanSafeDiagnostic({ input: { processingMode: 'program-ai', aiConnection, aiBatchMode: 'stable' } });
@@ -547,7 +567,9 @@ test('recovered groups count as success while diagnostics retain the actual atte
     assert.equal(diagnostic.summary.aiAttemptCount, 4);
     assert.equal(diagnostic.summary.aiRecoveryCount, 2);
     assert.equal(diagnostic.summary.aiRecoveredRequestCount, 2);
-    assert.deepEqual(diagnostic.summary.aiRequestSettings, { configuredMaxTokens: 0, requestMaxTokens: 'unset', thinkingMode: 'default' });
+    assert.deepEqual(diagnostic.summary.aiRequestSettings, {
+        configuredMaxTokens: 0, requestMaxTokens: 'unset', thinkingMode: 'default', jsonMode: 'json_object',
+    });
     assert.deepEqual(diagnostic.summary.aiFailureCounts, { whitespace_response: 1, invalid_json: 1 });
 });
 

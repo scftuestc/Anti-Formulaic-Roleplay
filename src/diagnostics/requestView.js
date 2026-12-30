@@ -1,6 +1,7 @@
 // Owns per-attempt labels and lazy, local-only request details. Never serialize request configs for sharing.
 import { formatLocalLogTime } from '../aiRewrite/logTime.js';
-import { formatAiFailureReason } from './fields.js';
+import { requestNumberFields } from '../aiRewrite/requestOptions.js';
+import { formatAiFailureReason, projectAiRequestSettings } from './fields.js';
 import { requestAdvice } from './advice.js';
 import { appendDiagnosticNote, appendDiagnosticText } from './records.js';
 
@@ -19,7 +20,7 @@ function requestParameters(record) {
     try {
         const snapshot = JSON.parse(record.requestJson);
         const source = snapshot.custom_api || snapshot;
-        for (const key of ['temperature', 'top_p', 'top_k', 'frequency_penalty', 'presence_penalty', 'max_tokens', 'max_completion_tokens']) {
+        for (const key of requestNumberFields) {
             if (Number.isFinite(source[key])) settings[key] = source[key];
         }
         const streaming = snapshot.stream ?? snapshot.should_stream;
@@ -27,10 +28,7 @@ function requestParameters(record) {
     } catch {
         // A missing or malformed legacy snapshot never falls back to raw input.
     }
-    const d = record.diagnostics || {};
-    for (const key of ['configuredMaxTokens', 'requestMaxTokens', 'requestMaxCompletionTokens', 'thinkingMode']) {
-        if (d[key] != null) settings[key] = d[key];
-    }
+    Object.assign(settings, projectAiRequestSettings(record.diagnostics));
     return Object.keys(settings).length ? JSON.stringify(settings, null, 2) : '';
 }
 

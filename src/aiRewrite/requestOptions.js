@@ -1,6 +1,21 @@
 // Provider fields are kept separate from the host's routing envelope.
 import { getAppContext } from '../host/appContext.js';
 
+const samplingKeys = ['temperature', 'top_p', 'top_k', 'frequency_penalty', 'presence_penalty', 'repetition_penalty'];
+export const requestNumberFields = [...samplingKeys, 'max_tokens', 'max_completion_tokens'];
+
+// Only project known numeric sampling fields. An omitted field must also clear its
+// pre-override value when this projection is applied to a local request snapshot.
+export function getAiRequestSampling(api, base) {
+    const values = {};
+    const extra = api.custom_include_body;
+    for (const field of samplingKeys) {
+        const value = Object.hasOwn(extra, field) ? extra[field] : base[field];
+        values[field] = !api.custom_exclude_body?.includes(field) && Number.isFinite(value) ? value : undefined;
+    }
+    return values;
+}
+
 // Share the effective limits of an already filtered request with planning and diagnostics.
 export function getAiRequestLimits(api) {
     const extra = api.custom_include_body;

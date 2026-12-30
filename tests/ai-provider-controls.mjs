@@ -5,6 +5,24 @@ import { installGlobals } from './helpers/globals.mjs';
 import { installFakeHost, installRewriteHost } from './helpers/host.mjs';
 import { bindLukerSettings, bindModelSettings, bindSavedSettings } from './helpers/ai-settings.mjs';
 
+test('DeepSeek preview explains filtered sampling and switches modes without modifying the configured numbers', async t => {
+    const { settings, ui } = bindLukerSettings(t);
+    await ui.input('#blai-ai-provider', 'deepseek', 'change');
+    ui.input('#blai-ai-model-manual', 'deepseek-flash', 'change');
+    ui.input('#blai-ai-top-p', '0.7', 'change');
+    const preview = () => ui.field('#blai-ai-sampling-preview').text.replaceAll('\u00a0', ' ');
+    assert.match(preview(), /接口约束 JSON · 思考 关闭/u);
+    assert.match(preview(), /模型限制.*Top P/u);
+    ui.input('#blai-ai-thinking-mode', 'high', 'change');
+    ui.input('#blai-ai-json-mode', 'prompt', 'change');
+    assert.match(preview(), /Top P 0.95 · 提示词约束 JSON · 思考 高/u);
+    assert.match(preview(), /Top P 0.7 → 0.95/u);
+    assert.match(preview(), /思考模式.*温度/u);
+    assert.equal(settings.aiRewrite.topP, 0.7);
+    ui.input('#blai-ai-additional-parameters', '{');
+    assert.doesNotMatch(preview(), /0\.95|思考 高/u);
+});
+
 test('DeepSeek options reset on provider changes, follow API presets and leave rules untouched', async t => {
     const { settings, ui, apiSelect, badge } = bindSavedSettings(t);
     t.after(installGlobals({ prompt: () => 'ds' }));

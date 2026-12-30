@@ -39,7 +39,7 @@ test('custom output field selection is exclusive, honors exclusions and survives
     assert.equal(legacy.max_tokens, 900);
     assert.equal(legacy.custom_include_body.max_completion_tokens, undefined);
     assert.ok(legacy.custom_exclude_body.includes('max_completion_tokens'));
-    assert.equal(formatAiSamplingPreview(task), 'Max Tokens 900');
+    assert.equal(formatAiSamplingPreview(task), 'Max Tokens 900 · 接口约束 JSON · 思考 未指定');
     const modern = config({ customProfile: 'raw', customTokenField: 'max_completion_tokens' });
     assert.equal(modern.custom_include_body.max_completion_tokens, 700);
     assert.ok(modern.custom_exclude_body.includes('max_tokens'));

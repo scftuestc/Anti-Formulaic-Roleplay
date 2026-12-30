@@ -1,7 +1,7 @@
 // Owns the read-only presentation of projected v1 records. Slots determine retention only.
 import { formatDeepCleanFailures } from '../deepClean/diagnostics.js';
 import { preWriteRejectionAdvice } from '../deepClean/writeErrors.js';
-import { getReasoningLimitHint } from './fields.js';
+import { getReasoningLimitHint, jsonModeLabels } from './fields.js';
 import { aiAdvice } from './advice.js';
 import { formatLocalLogTime } from '../aiRewrite/logTime.js';
 import { thinkingLabels } from '../aiRewrite/thinking.js';
@@ -147,11 +147,16 @@ function aiDetails(s, state) {
 
 function technicalDetails(slot, record, program) {
     const { aiRequestSettings: settings = {}, aiRequestMax: peak = {} } = record.summary || {};
+    const mode = record.mode ?? {};
     const config = program ? '' : rows([
         ['设置的 Max Tokens', settings.configuredMaxTokens],
         ['请求 max_tokens', settings.requestMaxTokens === 'unset' ? '未指定' : settings.requestMaxTokens],
         ['请求 max_completion_tokens', settings.requestMaxCompletionTokens],
+        ['设置的思考模式', thinkingLabels[mode.thinkingMode] !== thinkingLabels[settings.thinkingMode] ? thinkingLabels[mode.thinkingMode] : ''],
         ['请求思考模式', settings.thinkingMode === 'default' ? '未指定' : thinkingLabels[settings.thinkingMode]],
+        ['请求思考预算', settings.thinkingBudget],
+        ['设置的返回格式', mode.jsonMode !== settings.jsonMode ? jsonModeLabels[mode.jsonMode] : ''],
+        ['请求返回格式', jsonModeLabels[settings.jsonMode]],
         ['单次最多内容', count(peak.itemCount, '条')], ['单次最多目标', count(peak.targetCount, '个')],
         ['最长提示词', count(peak.promptLength, '字符')], ['最长响应', count(peak.responseLength, '字符')],
     ]);

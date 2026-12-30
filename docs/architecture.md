@@ -111,7 +111,7 @@
 | `src/aiRewrite/status.js` | 进度显示实际多规则目标数和重叠数。关闭只隐藏，终止仅针对当前任务。Luker 卡片更新保留最小化状态与位置 | `showAiRewriteProgress`、`notifyAiRewriteStatus`、`clearAiRewriteStatusToast` |
 | `src/aiRewrite/execution.js` | 普通消息分组、超时、取消、边界纠正。重试保留已成功组，跳过协议错误 | `executeAiRewriteRequests`、`cancelActiveAiRewriteRequest` |
 | `src/aiRewrite/generation.js` | 改写请求编排、传输选择和按 ID 取消，深度清理复用底层调用 | `buildAiRequestParameters`、`getAiRewriteTransport`、`requestAiRewrite`、`callAiRewriteGenerateRaw` |
-| `src/aiRewrite/samplingPreview.js` | 预览过滤后的采样、输出上限、思考档位或预算，显示配置错误，不发请求 | `formatAiSamplingPreview` |
+| `src/aiRewrite/samplingPreview.js` | 日常与深度清理共用的采样、上限、思考、JSON 预览和参数调整说明。显示配置错误，不发请求 | `formatAiSamplingPreview` |
 | `src/aiRewrite/responseDiagnostics.js` | 提取响应类型、结束原因、长度与用量，按白名单归类 HTTP 400 错误码，排除正文和推理 | `collectAiResponseDiagnostics`、`classifyAiBadRequestCode`、`projectAiResponseDiagnostics` |
 | `src/aiRewrite/nativeResponse.js` | 解析 Gemini 候选和 Anthropic 内容块，将原生结束原因及用量映射到共享诊断，只返回可见文字 | `readGeminiResponsePart`、`readClaudeResponsePart` |
 | `src/aiRewrite/deepSeek.js` | 官方模板的思考、输出和采样约束。原生由 Luker 转换，兼容路径用附加参数 | `applyDeepSeekOptions` |
@@ -132,7 +132,7 @@
 | `src/aiRewrite/modelList.js` | 模型列表与手填。按序号、连接和 Vertex 身份过滤迟到响应。切换 API 预设使旧请求失效 | `runAiModelsHealthCheck`、`resetAiApiCheckState`、`syncAiModelControl` |
 | `src/aiRewrite/apiPresetEvents.js` | API 预设增删改与选择，异步确认后复核设置、当前选择、目标和连接草稿 | `bindAiApiPresetEvents`、`syncAiApiPresetSelect` |
 | `src/aiRewrite/apiPresets.js` | API 预设与模型列表归一、切换确认与独立保存状态提示（C-19） | `normalizeAiApiPresetEntry`、`normalizeAiModelOptions`、`syncAiApiPresetLabel` |
-| `src/aiRewrite/requestOptions.js` | 附加/排除参数、YAML/JSON、原型污染防护和实际输出上限 | `parseAiRequestOptions`、`getAiRequestLimits` |
+| `src/aiRewrite/requestOptions.js` | 附加/排除参数、YAML/JSON、原型污染防护、实际采样值和输出上限 | `parseAiRequestOptions`、`getAiRequestSampling`、`getAiRequestLimits` |
 | `src/aiRewrite/response.js` | 严格 JSON 响应协议；识别宿主 `[API 错误]` 文本，不把错误当改写结果 | `parseAiResponse`、`validateAiRewriteResponse` |
 | `src/aiRewrite/finalization.js` | 终稿归属、延迟提交、失败与取消时的 Program 回退。需要新请求时交回调度层 | `resolveAiRewriteFinalCleanse`、`finishAiRewriteRequest`、`failAiRewriteRequest` |
 | `src/aiRewrite/apply.js` | 合成 AI/fallback 文本、重跑 Program、保留手写尾部、边界修剪、元数据与消息原子提交 | `applyAcceptedRewrites`、`applyProgramFallbackRewrites` |
@@ -248,7 +248,7 @@
 | `src/diagnostics/runtimeLog.js`、`runtimeLogView.js`、`logView.js` | 转发日志接口，存储仍在 `aiRewrite/debug.js`。按任务分组，组内最新在前，保存事件单列，不推断楼层。筛选不改变复制和导出顺序 | `groupDebugDisplayEvents`、`formatDebugDisplayEvents`、`renderRuntimeEvents`、`refreshMountedDebugDisplay`、`renderLogGroups` |
 | `src/diagnostics/deepCleanView.js` | 按结束时间倒序，分列 AI 处理与保存回执 | `deepCleanPanel` |
 | `src/diagnostics/records.js`、`requestView.js` | 复用展开行，按需填入纯文本，区分收到回复与校验结果 | `renderDiagnosticList`、`describeRequest` |
-| `src/diagnostics/fields.js`、`advice.js` | 校验共享字段，按已知原因给出建议 | `projectAiRequestDiagnostics`、`aiAdvice`、`requestAdvice` |
+| `src/diagnostics/fields.js`、`advice.js` | 从过滤后的请求提取思考、预算、JSON 和上限，校验共享字段，按已知原因给出建议 | `snapshotAiRequestSettings`、`projectAiRequestDiagnostics`、`aiAdvice`、`requestAdvice` |
 | `src/diagnostics/clipboard.js`、`export.js` | 宿主复制与下载，非 Luker 缺复制时回退助手，版本缺失时省略。导出范围见[硬边界](#硬边界) 10 | `copyDiagnosticText`、`downloadDiagnosticReport` |
 
 ## 硬边界
@@ -281,6 +281,10 @@
 刷新列表和测试连接独立于日常开关。列表请求发出后最多等 15 秒。超时或切换连接时，Luker 取消代理请求，酒馆助手的迟到结果不再写回。刷新失败保留当前列表与手填模型，界面不回显请求地址或异常正文。测试先检查配置和宿主能力，用户确认后才发一条固定示例，要求返回非空 `probe`。不读取聊天或规则提示词，不进入终稿、保存或 AI 请求正文记录。请求沿用当前参数和超时，配置变更时取消旧测试，忽略迟到结果。拉取列表成功不能替代生成验证。
 
 `resolveAiEndpoint` 按 API 预设的供应商和站点解析地址。模板地址不符或 `getAiCredentialIssue` 识别出错配时清空请求凭据，不根据密钥推测站点。ChatGPT 和 Claude Code 订阅不能代替平台 API Key。自定义连接保留原地址和鉴权，参数匹配不改变模型 ID 或传输。第三方模板不按模型名改走原厂站点。
+
+模型下拉框按归一后的列表顺序显示模型 ID，不额外标注或置顶。模板由用户选定模型，自定义连接保留未选且未手填时自动选首项的行为。
+
+预览和日常请求详情共用 `getAiRequestSampling`，按传输方式处理代理省略的中性值，再应用附加和排除项。界面仅解释已知参数，不回显任意参数名或原始配置，不回写预设。预览与两类请求记录共用 `snapshotAiRequestSettings`，从插件准备的请求读取模式、预算与上限。「思考 未指定」不推断服务端默认行为。
 
 下表按 Luker 的生成来源列出模板，模型列表默认用同一来源向 `/status` 提交站点和插件凭据。SillyTavern 的代理和助手生成均走 `custom` 对话补全。模板走兼容接口时显式覆盖鉴权，防止沿用主聊天凭据。切换供应商、站点或 Vertex 鉴权后，旧模型列表失效。
 
@@ -386,6 +390,8 @@
 完成时命中项分为已保存、保持原文和需复核。中断时无回执项归入未确认。AI 失败项按最终去向分别计数。保存结果与 AI 异常分开判定，统计口径及旧记录见 [P-11](pitfalls.md#p-11-深度清理部分失败却报告全部完成)。
 
 本地诊断沿用 v1 的 `lastSuccess` 与 `recentFailures`，按 `endedAt` 倒序展示，无效时间排末尾。展开安全 JSON 取卡片绑定的脱敏记录，可能含 `safeDiagnosticModel` 校验过的模型名。导出 `deep-clean-failures` 时重新读取最近两次异常，保留存储顺序，移除 `mode.model`。两者均不含正文、原始异常和资源定位信息。
+
+「程序 + AI」对所有已识别供应商在 `mode` 中保留冻结配置的思考与 JSON 枚举。`summary.aiRequestSettings` 记录准备好的请求，技术详情区分设置和实际请求。写入、读取和导出都只接受已知枚举及合法数值，缺失的旧字段不按当前设置补齐。
 
 #### AI 合批与恢复
 

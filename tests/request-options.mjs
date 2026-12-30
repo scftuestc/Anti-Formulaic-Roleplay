@@ -37,18 +37,37 @@ test('sampling preview shows only request numbers after overrides and exclusions
         additionalParameters: '{"max_tokens":4096,"temperature":0,"top_p":0.8,"top_k":"private","note":"private"}',
         excludedParameters: 'frequency_penalty presence_penalty',
     };
-    assert.equal(formatAiSamplingPreview(ai), 'Max Tokens 4096 · 温度 0 · Top P 0.8 · 重复惩罚 1.2');
-    assert.equal(formatAiSamplingPreview({ ...ai, excludedParameters: 'max_tokens temperature top_p frequency_penalty presence_penalty repetition_penalty' }), 'Max Tokens 接口默认');
+    assert.equal(formatAiSamplingPreview(ai), 'Max Tokens 4096 · 温度 0 · Top P 0.8 · 重复惩罚 1.2 · 接口约束 JSON · 思考 未指定');
+    assert.equal(formatAiSamplingPreview({ ...ai, excludedParameters: 'max_tokens temperature top_p frequency_penalty presence_penalty repetition_penalty' }), 'Max Tokens 接口默认 · 接口约束 JSON · 思考 未指定');
     assert.match(formatAiSamplingPreview({ maxTokens: 0 }), /^Max Tokens 接口默认/u);
     assert.match(formatAiSamplingPreview({ additionalParameters: '{"max_completion_tokens":512}' }), /Max Completion Tokens 512/u);
     assert.match(formatAiSamplingPreview({ additionalParameters: '{' }), /请检查/u);
     assert.match(formatAiSamplingPreview({ providerId: 'gemini' }), /Max Tokens 接口默认/u);
 });
 
+test('preview explains conversions and exclusions using only known field names and numeric values', t => {
+    installRewriteHost(t, { luker: true });
+    const ai = { providerId: 'openai', model: 'gpt-5.4', maxTokens: 1234, thinkingMode: 'low',
+        excludedParameters: 'top_k response_format private-field', additionalParameters: '{"note":"private","temperature":"private"}' };
+    const preview = formatAiSamplingPreview(ai, { includeAdjustments: true });
+    assert.match(preview, /Max Completion Tokens 1234 · 提示词约束 JSON · 思考 低/u);
+    assert.match(preview, /Max Tokens → Max Completion Tokens/u);
+    assert.match(preview, /已排除.*接口约束 JSON/u);
+    assert.doesNotMatch(preview, /private|note|response_format/u);
+    const describe = patch => formatAiSamplingPreview({ ...ai, excludedParameters: '', additionalParameters: '', ...patch }, { includeAdjustments: true });
+    assert.match(describe({ excludedParameters: 'max_completion_tokens' }), /已排除 Max Completion Tokens/u);
+    assert.match(describe({ additionalParameters: '{"max_completion_tokens":512}' }), /高级参数覆盖 Max Completion Tokens/u);
+    assert.match(describe({ providerId: 'custom', customTokenField: 'omit' }), /按设置省略输出上限/u);
+    const claude = formatAiSamplingPreview({ providerId: 'anthropic', model: 'claude-sonnet-4-5' }, { includeAdjustments: true });
+    assert.match(claude, /补入 Max Tokens 4096/u);
+    const custom = formatAiSamplingPreview({ providerId: 'custom', temperature: 1, topP: 1 }, { includeAdjustments: true });
+    assert.doesNotMatch(custom, /模型限制|已排除|Top P|温度/u);
+});
+
 test('Luker sampling preview omits neutral proxy fields but keeps explicit additional parameters', t => {
     const reads = installRewriteHost(t, { luker: true });
     assert.equal(formatAiSamplingPreview({ temperature: 1, maxTokens: 4096, additionalParameters: '{"top_p":1}' }),
-        'Max Tokens 4096 · Top P 1');
+        'Max Tokens 4096 · Top P 1 · 接口约束 JSON · 思考 未指定');
     assert.equal(reads(), 0);
 });
 

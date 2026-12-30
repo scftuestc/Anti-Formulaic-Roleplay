@@ -432,6 +432,7 @@ body #toast-container > .blai-ai-rewrite-toast.blai-ai-rewrite-progress-toast > 
 }
 
 #blai-ai-sampling-preview {
+    white-space: pre-line;
     word-break: keep-all;
     overflow-wrap: anywhere;
 }

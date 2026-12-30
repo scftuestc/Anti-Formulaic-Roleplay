@@ -190,7 +190,7 @@ export async function attemptDeepCleanRequest(batch, request, requestIndex, reco
             const generationId = `veridis-deep-clean-${Date.now()}-${++deepCleanGenerationSequence}`;
             failure = 'configuration';
             const requestConfig = buildAiRewriteGenerateRawConfig(prompt, aiSettings, generationId);
-            summary.aiRequestSettings = snapshotAiRequestSettings(requestConfig.custom_api, aiSettings.maxTokens);
+            summary.aiRequestSettings = snapshotAiRequestSettings(requestConfig.custom_api, aiSettings);
             Object.assign(diagnostics, summary.aiRequestSettings);
             failure = 'request_error';
             // Keep the prompt in the private monitor only. Never attach the connection to the run summary.

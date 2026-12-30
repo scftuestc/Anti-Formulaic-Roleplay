@@ -150,6 +150,7 @@ test('Deep Clean diagnostics report the API output limit separately from request
         assert.equal(record.diagnostics.configuredMaxTokens, maxTokens);
         assert.equal(record.diagnostics.requestMaxTokens, expected);
         assert.equal(record.diagnostics.thinkingMode, 'max');
+        assert.equal(record.diagnostics.jsonMode, 'json_object');
         assert.equal(record.diagnostics.requestMaxCompletionTokens, undefined);
         assert.doesNotMatch(JSON.stringify(result.aiRequestSettings), /private|fixture/);
     }
@@ -163,6 +164,8 @@ test('Claude adaptive effort is reflected in Deep Clean diagnostics without expo
     const result = await executeDeepCleanAiRequests(run);
     assert.equal(JSON.parse(bodies[0].custom_include_body).output_config.effort, 'xhigh');
     assert.equal(result.recentAiFailures[0].thinkingMode, 'xhigh');
+    assert.equal(result.recentAiFailures[0].jsonMode, 'prompt');
+    assert.equal(result.aiRequestSettings.jsonMode, 'prompt');
     assert.doesNotMatch(JSON.stringify(result.recentAiFailures), /private/);
 });
 

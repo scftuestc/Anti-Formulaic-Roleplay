@@ -77,11 +77,11 @@ test('diagnostics combine missing slots and only enable failure export for failu
 test('diagnostics distinguish write failures from AI failures without reclassifying older records', t => {
     const { panel } = installResultDiagnostics(t);
     renderDiagnostics({
-        latestFailure: { summary: {
+        latestFailure: { mode: { processingMode: 'program-ai', thinkingMode: 'high', jsonMode: 'json_object' }, summary: {
             failedItemCount: 16, partialAiRequestCount: 1, failedAiRequestCount: 2, aiFailedItemCount: 3,
             totalAiRequestCount: 3, successfulAiRequestCount: 0, aiAttemptCount: 2,
             aiRecoveryCount: 1, aiRecoveredRequestCount: 0,
-            aiRequestSettings: { configuredMaxTokens: 0, requestMaxTokens: 'unset', thinkingMode: 'max' },
+            aiRequestSettings: { configuredMaxTokens: 0, requestMaxTokens: 'unset', thinkingMode: 'max', jsonMode: 'prompt' },
             writeFailureCounts: { http_409: 1, conflict: 1 }, partialWriteUnitCount: 1,
             aiFailureCounts: { timeout: 1, http_429: 1, id_mismatch: 1 },
         } },
@@ -104,6 +104,9 @@ test('diagnostics distinguish write failures from AI failures without reclassify
     assert.match(panel.innerHTML, /id="blai-diagnostics-export-failures"[^>]*>.*导出异常记录/);
     assert.match(panel.innerHTML, /计划请求组数<\/dt><dd>3/);
     assert.match(panel.innerHTML, /设置的 Max Tokens<\/dt><dd>0/);
+    assert.match(panel.innerHTML, /请求返回格式<\/dt><dd>提示词约束 JSON/u);
+    assert.match(panel.innerHTML, /设置的返回格式<\/dt><dd>接口约束 JSON/u);
+    assert.match(panel.innerHTML, /设置的思考模式<\/dt><dd>高/u);
     assert.match(panel.innerHTML, /请求 max_tokens<\/dt><dd>未指定/);
     assert.match(panel.innerHTML, /请求思考模式<\/dt><dd>最高/);
     assert.equal(panel.innerHTML.match(/请求 max_tokens/g)?.length, 1);

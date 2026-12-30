@@ -91,6 +91,7 @@ test('communication snapshots keep prompt text but omit native and nested creden
         custom_include_body: '{"extra":"markerPrivate"}', custom_api: { key: 'markerPrivate', extras: { token: 'markerPrivate' } },
         messages: [{ role: 'user', content: 'fixture prompt', extra: 'markerPrivate' }],
         model: 'https://markerPrivate.invalid', temperature: 0.5,
+        repetition_penalty: 'markerPrivate', top_p: [{ content: 'markerPrivate' }], max_tokens: 'markerPrivate',
     };
     const snapshot = snapshotAiCommunicationRequest(config);
     assert.doesNotMatch(snapshot, /markerPrivate/);

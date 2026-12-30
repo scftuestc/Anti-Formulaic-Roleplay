@@ -398,11 +398,12 @@ test('Deep Clean export rereads only the two latest failures and removes local m
     const { files, click, store } = installDiagnosticsExport(t);
     const record = {
         schemaVersion: 1, outcome: 'failure', failureCode: 'completed_with_failures', terminalStage: 'complete',
-        mode: { processingMode: 'program-ai', aiBatchMode: 'balanced', model: 'privateModel' },
+        mode: { processingMode: 'program-ai', aiBatchMode: 'balanced', model: 'privateModel',
+            providerId: 'openrouter', thinkingMode: 'high', jsonMode: 'json_object' },
         summary: { aiFailureCounts: { http_429: 2, http_400: 1 }, writeFailureCounts: { conflict: 1 },
             recentAiFailures: [{ reason: 'http_400', badRequestKind: 'parameter' }, { reason: 'http_429' }],
             aiFailedReviewItemCount: 1,
-            aiRequestSettings: { configuredMaxTokens: 0, requestMaxTokens: 10000, thinkingMode: 'max' } },
+            aiRequestSettings: { configuredMaxTokens: 0, requestMaxTokens: 10000, thinkingMode: 'max', jsonMode: 'prompt' } },
     };
     recordDeepCleanSuccess({ ...record, outcome: 'success' });
     for (const durationMs of [1, 2, 3]) recordDeepCleanFailure({ ...record, durationMs });
@@ -416,7 +417,9 @@ test('Deep Clean export rereads only the two latest failures and removes local m
     raw.recentFailures[1].summary.unconfirmedItemCount = 1.5;
     raw.recentFailures[0].summary.aiRequestSettings.extra = 'private';
     raw.recentFailures[1].summary.aiRequestSettings = { configuredMaxTokens: -1, requestMaxTokens: 'private',
-        requestMaxCompletionTokens: 2.5, thinkingMode: 'private' };
+        requestMaxCompletionTokens: 2.5, thinkingMode: 'private', jsonMode: 'private', thinkingBudget: -1 };
+    raw.recentFailures[1].mode.jsonMode = 'private';
+    raw.recentFailures[1].mode.thinkingMode = 'toString';
     raw.recentFailures[1].startedAt = 'private';
     store.set(deepCleanDiagnosticsStorageKey, JSON.stringify(raw));
     recordAiRewriteDebug('run-start');
@@ -428,6 +431,10 @@ test('Deep Clean export rereads only the two latest failures and removes local m
     assert.equal(data.kind, 'deep-clean-failures');
     assert.deepEqual(data.recentFailures.map(r => r.durationMs), [3, 2]);
     assert.equal(data.recentFailures[0].mode.aiBatchMode, 'balanced');
+    assert.equal(data.recentFailures[0].mode.thinkingMode, 'high');
+    assert.equal(data.recentFailures[0].mode.jsonMode, 'json_object');
+    assert.equal(data.recentFailures[1].mode.thinkingMode, undefined);
+    assert.equal(data.recentFailures[1].mode.jsonMode, undefined);
     assert.deepEqual(data.recentFailures[0].summary, record.summary);
     assert.equal(data.recentFailures[1].summary.aiFailedReviewItemCount, undefined);
     assert.equal(data.recentFailures[1].summary.unconfirmedItemCount, undefined);
@@ -490,13 +497,15 @@ test('request overview distinguishes cancellation, timeout, validation, retries 
         'blai-ai-monitor-deep': source, 'blai-diagnostics-workspace': { getAttribute: () => 'false' } };
     document.getElementById = id => nodes[id];
     const start = () => beginAiCommunication('{"messages":[{"content":"<unsafe>"}],"temperature":0.4}', 'fixture');
-    start()({ response: 'not JSON' });
+    start()({ response: 'not JSON', diagnostics: { thinkingMode: 'enabled', thinkingBudget: 512, jsonMode: 'prompt', note: 'unsafe' } });
     const success = output.children[0];
     assert.match(success.innerHTML, /已收到回复/u);
     const detail = success.toggle(true);
     assert.match(detail, /校验和应用结果见「运行日志」/u);
     assert.doesNotMatch(detail, /unsafe|not JSON|令牌用量|不可用/u);
     assert.match(success.section('请求参数').toggle(true), /0\.4/u);
+    assert.match(success.section('请求参数').textContent, /"thinkingBudget": 512/u);
+    assert.match(success.section('请求参数').textContent, /"jsonMode": "prompt"/u);
     assert.doesNotMatch(success.section('请求参数').textContent, /unsafe/);
     assert.equal(success.section('发送给 AI 的内容').toggle(true), '<unsafe>');
     assert.doesNotMatch(success.innerHTML, /unsafe/);

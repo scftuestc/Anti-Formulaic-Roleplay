@@ -102,12 +102,50 @@ test('Luker uses a quiet native DeepSeek request with plugin credentials and non
     assert.equal(body.base_url, deepseek.baseUrl);
     assert.equal(body.proxy_password, deepseek.apiKey);
     assert.equal(body.reasoning_effort, 'off');
+    const { diagnostics } = getAiCommunicationRecords()[0];
+    assert.equal(diagnostics.thinkingMode, 'off');
+    assert.equal(diagnostics.jsonMode, 'json_object');
     assert.equal(body.temperature, 0.3);
     assert.equal(body.max_tokens, 2048);
     assert.deepEqual(JSON.parse(body.custom_include_body), { response_format: { type: 'json_object' } });
     for (const name of ['top_p', 'top_k', 'presence_penalty', 'frequency_penalty', 'custom_url', 'custom_include_headers']) {
         assert.equal(Object.hasOwn(body, name), false);
     }
+});
+
+for (const { environment, transport } of [
+    { environment: { luker: true }, transport: 'proxy' }, { environment: { hasHelper: true }, transport: 'helper' },
+]) {
+    test(transport + ' request detail applies numeric overrides without exposing advanced fields or changing the transport', async t => {
+        const ai = { ...settings, providerId: 'custom', temperature: 0.3, topP: 0.7, topK: 34, maxTokens: 1000,
+            additionalParameters: '{"temperature":0.8,"max_tokens":44,"note":"private","top_k":"private"}', excludedParameters: 'top_p' };
+        const sent = await requestOnce(t, environment, transport, ai);
+        assert.equal(sent.temperature, 0.3);
+        assert.equal(sent.max_tokens, 1000);
+        const [record] = getAiCommunicationRecords();
+        assert.doesNotMatch(record.requestJson, /private|fixture-key/);
+        const payload = JSON.parse(record.requestJson);
+        const detail = payload.custom_api ?? payload;
+        assert.equal(detail.temperature, 0.8);
+        assert.equal(detail.max_tokens, 44);
+        assert.equal(detail.top_p, undefined);
+        assert.equal(detail.top_k, undefined);
+    });
+}
+
+test('ordinary failures retain effective JSON fallback and effort, without exposing advanced parameters', async t => {
+    const { host } = installFakeHost({ t });
+    installRewriteHost(t, { hasHelper: true }, host, {
+        generateRaw: async () => { throw new Error('private failure'); }, stopGenerationById() {},
+    });
+    const ai = { ...settings, providerId: 'zai', baseUrl: 'https://open.bigmodel.cn/api/paas/v4', model: 'glm-5.2',
+        jsonMode: 'json_object', additionalParameters: '{"reasoning_effort":"low","note":"private-value"}' };
+    await assert.rejects(requestAiRewrite('JSON', ai));
+    const [record] = getAiCommunicationRecords();
+    assert.equal(record.status, 'failed');
+    assert.equal(record.diagnostics.jsonMode, 'prompt');
+    assert.equal(record.diagnostics.thinkingMode, 'high');
+    assert.doesNotMatch(JSON.stringify(record), /private|fixture-key/u);
 });
 
 test('DeepSeek thinking and prompt JSON controls override conflicting advanced parameters in both host paths', async t => {

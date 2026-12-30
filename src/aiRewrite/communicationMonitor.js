@@ -3,6 +3,7 @@ import { describeRequest } from '../diagnostics/requestView.js';
 import { formatLocalLogTime } from './logTime.js';
 import { safeAiRequestError } from './debug.js';
 import { isHostApiErrorResponse } from './response.js';
+import { requestNumberFields } from './requestOptions.js';
 import { formatAiFailureReason, getReasoningLimitHint, projectAiRequestDiagnostics, safeDiagnosticModel } from '../diagnostics/fields.js';
 
 const maxAiCommunicationRecords = 10;
@@ -12,8 +13,7 @@ const deepCleanLog = { records: [], revision: 0, pending: 0, cancelled: false };
 const recordSeparator = '━━━━━━━━━━━━━━━━━━━━━━━━';
 const visibleRequestFields = new Set([
     'type', 'chat_completion_source', 'source', 'custom_api', 'messages', 'ordered_prompts', 'role', 'content',
-    'n', 'stream', 'should_stream', 'should_silence', 'temperature', 'top_p', 'top_k',
-    'frequency_penalty', 'presence_penalty', 'max_tokens', 'max_completion_tokens',
+    'n', 'stream', 'should_stream', 'should_silence',
 ]);
 
 function communicationLog(source) {
@@ -29,6 +29,7 @@ export function snapshotAiCommunicationRequest(requestConfig) {
     return JSON.stringify(requestConfig, function(property, value) {
         if (value === requestConfig || Array.isArray(this)) return value;
         if (property === 'model') return safeDiagnosticModel(value) || redactedCredentialValue;
+        if (requestNumberFields.includes(property)) return Number.isFinite(value) ? value : undefined;
         return visibleRequestFields.has(property) ? value : redactedCredentialValue;
     }, 2);
 }

@@ -1,23 +1,91 @@
-import { snapshotAiRequestSettings } from '../diagnostics/fields.js';
+import { jsonModeLabels, snapshotAiRequestSettings } from '../diagnostics/fields.js';
+import { normalizeAiSamplingSettings } from '../settings/defaults.js';
 import { buildAiRequestParameters, getAiRewriteTransport } from './generation.js';
 import { buildAiRewriteProxyBody } from './isolatedRequest.js';
+import { getAiRequestSampling, parseAiRequestOptions } from './requestOptions.js';
 import { getAiConnectionIssue } from './providers.js';
 import { thinkingLabels } from './thinking.js';
 import { resolveCustomProfile } from './customProfile.js';
 import { isQwenSite } from './qwen.js';
-import { glmThinkingPreview } from './glm.js';
 
-const labels = {
-    temperature: '温度', top_p: 'Top P', top_k: 'Top K',
-    frequency_penalty: '频率惩罚', presence_penalty: '存在惩罚', repetition_penalty: '重复惩罚',
+const samplingFields = {
+    temperature: ['温度', 'temperature', 1], top_p: ['Top P', 'topP', 1], top_k: ['Top K', 'topK', 0],
+    frequency_penalty: ['频率惩罚', 'frequencyPenalty', 0], presence_penalty: ['存在惩罚', 'presencePenalty', 0],
+    repetition_penalty: ['重复惩罚', 'repetitionPenalty', 1],
 };
 
-export function formatAiSamplingPreview(aiSettings = {}, { keepValuesTogether = false } = {}) {
+const thinkingFields = new Set([
+    'thinking', 'reasoning', 'reasoning.effort', 'reasoning_effort', 'enable_thinking', 'thinkingConfig',
+    'generationConfig.thinkingConfig', 'output_config.effort',
+]);
+
+// Compare only known settings. Never echo arbitrary advanced names, values or parser errors.
+function describeAdjustments(settings, { additional, excluded }, api, request) {
+    const notes = [], omitted = [], filtered = [], overrides = [];
+    const sampling = normalizeAiSamplingSettings(settings);
+    const profile = settings.providerId === 'custom' ? resolveCustomProfile(settings).id : settings.providerId;
+    const nativeGoogle = ['makersuite', 'vertexai'].includes(api.source);
+    const googleValue = key => nativeGoogle ? additional.generationConfig?.[key] ?? additional[key] : undefined;
+    const googleExcluded = key => nativeGoogle && (excluded.includes(key) || excluded.includes('generationConfig.' + key));
+    const extra = api.custom_include_body;
+    for (const [field, [label, key, neutral]] of Object.entries(samplingFields)) {
+        const advanced = googleValue(key) ?? additional[field];
+        const before = advanced ?? sampling[key];
+        const after = extra[field] ?? api[field];
+        if (excluded.includes(field) || googleExcluded(key)) {
+            omitted.push(label);
+        } else if (after == null && (before !== neutral || advanced != null)) {
+            if (profile === 'deepseek' && field === 'temperature') notes.push('思考模式下不发送温度');
+            else filtered.push(label);
+        } else if (Number.isFinite(before) && Number.isFinite(after) && before !== after) {
+            notes.push(label + ' ' + before + ' → ' + after + '（模型范围）');
+        } else if (Number.isFinite(advanced) && advanced !== sampling[key]) overrides.push(label);
+    }
+    if (request.jsonMode === 'prompt' && settings.jsonMode !== 'prompt') {
+        if (excluded.includes('response_format') || googleExcluded('responseMimeType')) {
+            omitted.push(jsonModeLabels.json_object);
+        } else if (additional.response_format?.type === 'text') overrides.push('返回格式');
+        else if (isQwenSite(profile) || profile === 'qwen') notes.push('思考时改用提示词约束 JSON');
+        else notes.push('当前模板或型号使用提示词约束 JSON');
+    }
+    const advancedBudget = additional.thinking_budget ?? additional.thinking?.budget_tokens ?? additional.reasoning?.max_tokens;
+    if (request.thinkingMode === 'default' && excluded.some(name => thinkingFields.has(name))) {
+        omitted.push('思考参数');
+    } else if (Number.isSafeInteger(advancedBudget) && request.thinkingBudget === undefined) {
+        if (request.thinkingMode === 'off') notes.push('关闭思考后不发送预算');
+        else if (extra.reasoning?.effort || extra.reasoning_effort) notes.push('思考强度覆盖手填预算');
+    }
+    const advancedLimit = googleValue('maxOutputTokens') ?? additional.max_tokens;
+    const limit = advancedLimit ?? sampling.maxTokens;
+    const completion = additional.max_completion_tokens;
+    const positive = Number.isSafeInteger(limit) && limit > 0;
+    if (settings.providerId === 'custom' && settings.customTokenField === 'omit') {
+        notes.push('按设置省略输出上限');
+    } else if (request.requestMaxCompletionTokens > 0 && completion == null && positive) {
+        notes.push('Max Tokens → Max Completion Tokens');
+    } else if (profile === 'anthropic' && request.requestMaxTokens === 4096 && (!positive || excluded.includes('max_tokens'))) {
+        notes.push('接口要求正数上限，已补入 Max Tokens 4096');
+    } else {
+        if (excluded.includes('max_tokens') || googleExcluded('maxOutputTokens')) omitted.push('Max Tokens');
+        if (excluded.includes('max_completion_tokens')) omitted.push('Max Completion Tokens');
+        if (Number.isSafeInteger(completion) && request.requestMaxCompletionTokens === completion) overrides.push('Max Completion Tokens');
+    }
+    if (Number.isSafeInteger(advancedLimit) && limit !== sampling.maxTokens
+        && [request.requestMaxTokens, request.requestMaxCompletionTokens].includes(limit)) overrides.push('Max Tokens');
+    if (omitted.length) notes.push('已排除 ' + omitted.join('、'));
+    if (filtered.length) notes.push('模型限制，未发送 ' + filtered.join('、'));
+    if (overrides.length) notes.push('高级参数覆盖 ' + overrides.join('、'));
+    return notes.join(' · ');
+}
+
+export function formatAiSamplingPreview(aiSettings = {}, { keepValuesTogether = false, includeAdjustments = false } = {}) {
     const issue = getAiConnectionIssue(aiSettings);
     if (issue) return issue;
     try {
-        const api = buildAiRequestParameters(aiSettings);
-        const { requestMaxTokens, requestMaxCompletionTokens, thinkingMode } = snapshotAiRequestSettings(api);
+        const options = parseAiRequestOptions(aiSettings);
+        const api = buildAiRequestParameters(aiSettings, options);
+        const request = snapshotAiRequestSettings(api, aiSettings);
+        const { requestMaxTokens, requestMaxCompletionTokens, thinkingMode, thinkingBudget } = request;
         const parts = [];
         if (requestMaxCompletionTokens === undefined || typeof requestMaxTokens === 'number') {
             parts.push(`Max Tokens ${requestMaxTokens === 'unset' ? '接口默认' : requestMaxTokens ?? '请检查'}`);
@@ -26,25 +94,17 @@ export function formatAiSamplingPreview(aiSettings = {}, { keepValuesTogether = 
         // The quiet proxy drops neutral defaults before applying the additional body.
         const base = getAiRewriteTransport() === 'sillytavern-chat-completions-proxy'
             ? buildAiRewriteProxyBody({ custom_api: api, ordered_prompts: [] }) : api;
-        const extra = api.custom_include_body;
-        const custom = aiSettings.providerId === 'custom' ? resolveCustomProfile(aiSettings) : null;
-        const profile = custom?.id ?? aiSettings.providerId;
-        if ((isQwenSite(profile) || ['qwen', 'zai', 'siliconflow'].includes(profile)) && !extra.response_format) parts.push('提示词约束 JSON');
-        for (const [field, label] of Object.entries(labels)) {
-            if (api.custom_exclude_body?.includes(field)) continue;
-            const value = Object.hasOwn(extra, field) ? extra[field] : base[field];
-            if (Number.isFinite(value)) parts.push(`${label} ${value}`);
+        for (const [field, value] of Object.entries(getAiRequestSampling(api, base))) {
+            if (value !== undefined) parts.push(samplingFields[field][0] + ' ' + value);
         }
-        if (aiSettings.providerId && aiSettings.providerId !== 'deepseek') {
-            const budget = profile === 'siliconflow' ? extra.thinking_budget : extra.thinking?.budget_tokens;
-            const mode = profile === 'zai'
-                ? glmThinkingPreview(custom?.model ?? api.model, extra.reasoning_effort, thinkingMode) : thinkingMode;
-            if (Number.isSafeInteger(budget)) parts.push('思考预算 ' + budget);
-            else if (mode && mode !== 'default') parts.push('思考 ' + thinkingLabels[mode]);
-        }
+        parts.push(jsonModeLabels[request.jsonMode] ?? '高级参数指定格式');
+        if (thinkingMode && thinkingMode !== 'default') parts.push('思考 ' + thinkingLabels[thinkingMode]);
+        else if (thinkingBudget === undefined) parts.push('思考 未指定');
+        if (thinkingBudget !== undefined) parts.push('思考预算 ' + thinkingBudget);
         // Keep each label, value and following separator together in narrow panels.
-        if (keepValuesTogether) return parts.map(part => part.replaceAll(' ', '\u00a0')).join('\u00a0· ');
-        return parts.join(' · ');
+        const summary = keepValuesTogether ? parts.map(part => part.replaceAll(' ', '\u00a0')).join('\u00a0· ') : parts.join(' · ');
+        const notes = includeAdjustments && describeAdjustments(aiSettings, options, api, request);
+        return notes ? summary + '\n' + notes : summary;
     } catch (error) {
         if (error instanceof RangeError) return error.message;
         return '无法预览，请检查高级请求参数。';

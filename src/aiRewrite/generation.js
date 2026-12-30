@@ -2,7 +2,7 @@
 import { normalizeAiSamplingSettings } from '../settings/defaults.js';
 import { logger } from '../log.js';
 import { recordAiRewriteDebug, safeAiRequestError } from './debug.js';
-import { parseAiRequestOptions } from './requestOptions.js';
+import { getAiRequestSampling, parseAiRequestOptions } from './requestOptions.js';
 import { getAiConnectionIssue, getAiProvider, normalizeAiModelId, resolveAiEndpoint } from './providers.js';
 import { vertexEndpoint } from './vertex.js';
 import { applyProviderOptions } from './providerOptions.js';
@@ -12,6 +12,7 @@ import { getTavernHelperGenerationApi, getTavernHelperRawGenerationApi, waitForT
 export { getTavernHelperGenerationApi } from '../integrations/tavernHelper.js';
 import { beginAiCommunication, snapshotAiCommunicationRequest } from './communicationMonitor.js';
 import { collectAiResponseDiagnostics } from './responseDiagnostics.js';
+import { snapshotAiRequestSettings } from '../diagnostics/fields.js';
 
 let requestSequence = 0;
 
@@ -20,7 +21,7 @@ export function getAiRewriteTransport() {
 }
 
 // Preview and generation share provider policy without passing credentials into the preview.
-export function buildAiRequestParameters(aiSettings = {}) {
+export function buildAiRequestParameters(aiSettings = {}, options = parseAiRequestOptions(aiSettings)) {
     const sampling = normalizeAiSamplingSettings(aiSettings);
     const customIncludeBody = {
         response_format: { type: 'json_object' },
@@ -38,7 +39,7 @@ export function buildAiRequestParameters(aiSettings = {}) {
     };
 
     if (sampling.repetitionPenalty !== 1) customIncludeBody.repetition_penalty = sampling.repetitionPenalty;
-    const { additional, excluded } = parseAiRequestOptions(aiSettings);
+    const { additional, excluded } = options;
     Object.assign(customIncludeBody, additional);
     for (const field of excluded) delete customIncludeBody[field];
     if (excluded.length) customApi.custom_exclude_body = excluded;
@@ -129,24 +130,22 @@ export async function requestAiRewrite(prompt, aiSettings, signal, task = null) 
         ? `veridis-ai-rewrite-${task.generationId}-${requestId}`
         : `veridis-ai-rewrite-manual-${Number.isInteger(task?.index) ? task.index : 'message'}-${requestId}`;
     const requestConfig = buildAiRewriteGenerateRawConfig(prompt, aiSettings, helperGenerationId);
-    const sampling = normalizeAiSamplingSettings(aiSettings);
+    const diagnostics = snapshotAiRequestSettings(requestConfig.custom_api, aiSettings);
+    const base = isolated ? buildAiRewriteProxyBody(requestConfig) : requestConfig.custom_api;
+    const sampling = {
+        ...getAiRequestSampling(requestConfig.custom_api, base),
+        max_tokens: diagnostics.requestMaxTokens,
+        max_completion_tokens: diagnostics.requestMaxCompletionTokens,
+    };
     recordAiRewriteDebug('fetch-start', {
         endpoint,
         transport,
         helperGenerationId,
         model: aiSettings.model,
         apiSource: requestConfig.custom_api.source,
-        responseFormat: requestConfig.custom_api.responseMimeType === 'application/json'
-            || requestConfig.custom_api.custom_include_body.response_format?.type === 'json_object' ? 'json_object' : 'prompt',
-        sampling: {
-            temperature: sampling.temperature,
-            topP: sampling.topP,
-            topK: sampling.topK,
-            frequencyPenalty: sampling.frequencyPenalty,
-            presencePenalty: sampling.presencePenalty,
-            repetitionPenalty: sampling.repetitionPenalty,
-            maxTokens: sampling.maxTokens,
-        },
+        responseFormat: diagnostics.jsonMode,
+        thinkingMode: diagnostics.thinkingMode,
+        sampling,
         promptLength: String(prompt || '').length,
         timeoutMs: aiSettings.timeoutMs,
         generationId: task?.generationId || '',
@@ -154,7 +153,9 @@ export async function requestAiRewrite(prompt, aiSettings, signal, task = null) 
         index: Number.isInteger(task?.index) ? task.index : null,
         source: task?.scheduleSource || '',
     });
-    const requestJson = snapshotAiCommunicationRequest(isolated ? buildAiRewriteProxyBody(requestConfig) : requestConfig);
+    // Never merge advanced fields into the live request or retain their raw payload.
+    const snapshot = { ...base, ...sampling };
+    const requestJson = snapshotAiCommunicationRequest(isolated ? snapshot : { ...requestConfig, custom_api: snapshot });
     const finishCommunication = beginAiCommunication(requestJson, endpoint);
     let response;
     try {
@@ -166,11 +167,11 @@ export async function requestAiRewrite(prompt, aiSettings, signal, task = null) 
         const cancelled = signal?.aborted && signal.reason !== 'timeout';
         finishCommunication({
             error: cancelled ? new DOMException('请求已取消', 'AbortError') : error,
-            diagnostics: reason ? { reason } : undefined,
+            diagnostics: { ...diagnostics, reason },
         });
         throw error;
     }
-    finishCommunication({ response });
+    finishCommunication({ response, diagnostics });
     if (signal?.aborted) {
         const abortError = new Error('请求已取消');
         abortError.name = 'AbortError';

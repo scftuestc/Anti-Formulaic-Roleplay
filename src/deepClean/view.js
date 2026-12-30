@@ -208,7 +208,7 @@ function renderAiBatchOption(selection, aiSettings) {
             </select>
             <small id="blai-deep-clean-batch-hint" aria-live="polite">${deepCleanSafeHtml(formatDeepCleanBatchHint(selection, aiSettings))}</small>
             <small class="blai-inline-help" id="blai-deep-clean-batch-help" hidden>一条内容可含多个待改写片段，每段算一个目标。合并越多，请求通常越少，但更容易截断。插件会按文本长度和输出上限提前分组</small>
-            <small id="blai-deep-clean-sampling-preview">${deepCleanSafeHtml(formatAiSamplingPreview(aiSettings, { keepValuesTogether: true }))}</small>
+            <small id="blai-deep-clean-sampling-preview">${deepCleanSafeHtml(formatAiSamplingPreview(aiSettings, { keepValuesTogether: true, includeAdjustments: true }))}</small>
         </div>`;
 }
 

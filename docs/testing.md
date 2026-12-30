@@ -64,7 +64,7 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 
 | 文件 | 覆盖重点 |
 |---|---|
-| [request-options.mjs](../tests/request-options.mjs) | 采样预览、零值、附加与排除、流式开关、注入的 YAML 解析器、连接快照和套餐凭据隔离 |
+| [request-options.mjs](../tests/request-options.mjs) | 采样预览、参数调整说明和脱敏、零值、附加与排除、流式开关、注入的 YAML 解析器、连接快照和套餐凭据隔离 |
 | [request-native.mjs](../tests/request-native.mjs) | OpenAI、DeepSeek、Gemini、Vertex 与 Claude 的模型和凭据绑定、采样限制、输出上限、思考强度、预算互斥及预览 |
 | [request-custom.mjs](../tests/request-custom.mjs) | 自定义接口的输出字段、模型匹配、第三方参数映射、GLM 与千问覆盖、JSON 回退及排除字段 |
 | [request-compatible.mjs](../tests/request-compatible.mjs) | GLM、Grok、豆包、OpenRouter、SiliconFlow、百炼、MiniMax 与 Kimi 的站点、模型、密钥隔离和请求参数 |
@@ -77,7 +77,7 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 | [luker-host.mjs](../tests/luker-host.mjs) | Luker 识别、静默传输分流、通信快照脱敏、当前聊天 integrity 更新和已移除适配检查 |
 | [ai-settings.mjs](../tests/ai-settings.mjs) | 规则工具栏、提示词草稿、API 预设保存差异、离页隐藏密钥、无密钥时的配置覆盖确认、正文范围迁移和切换隔离、回退风险去重、确认失效、数值恢复及错误展开 |
 | [ai-provider-controls.mjs](../tests/ai-provider-controls.mjs) | 供应商分组与切换、模型对应的思考控件、站点凭据隔离、DeepSeek 输出方式、GLM 与自定义配置恢复 |
-| [ai-model-list.mjs](../tests/ai-model-list.mjs) | 四种宿主环境的模型列表路由、手填焦点和空列表、Vertex 认证、刷新超时与状态码提示、跨预设和连接的迟到响应、测试连接的确认、固定示例、取消、超时和脱敏错误 |
+| [ai-model-list.mjs](../tests/ai-model-list.mjs) | 四种宿主环境的模型列表路由、DeepSeek 列表顺序与保留选择、手填焦点和空列表、Vertex 认证、刷新超时与状态码提示、跨预设和连接的迟到响应、测试连接的确认、固定示例、取消、超时和脱敏错误 |
 | [tavern-helper-boundary.mjs](../tests/tavern-helper-boundary.mjs) | Luker 不读取助手，普通宿主在本窗口或父窗口发现助手，等待就绪、超时与取消，原生按钮与脚本接口隔离 |
 | [diagnostics-clipboard.mjs](../tests/diagnostics-clipboard.mjs) | 核对复制、下载与本地版本查询的宿主来源，模拟原生复制、旧宿主回退与不可用错误 |
 | [diagnostics-deep-clean.mjs](../tests/diagnostics-deep-clean.mjs) | 深度清理跨位置排序、旧记录、未完成组、内容过滤与 HTTP 400 分开提示、思考耗尽建议、面板无问号、保留上限、安全 JSON 隐私提示与记录轮换后卡片和详情一致 |
@@ -106,7 +106,7 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 | [deep-clean-recovery.mjs](../tests/deep-clean-recovery.mjs) | 部分恢复、跨批预算、截断二分与保留成功项。拒答、过滤、仅推理和本地目标错误不重试，停止或鉴权失败时中断恢复 |
 | [deep-clean-failures.mjs](../tests/deep-clean-failures.mjs) | 连接缺失、请求失败和超时的回退与进度，停止立即结束等待、400 错误码白名单、401/403 拦截、429 退避、失败分类与隐私 |
 | [deep-clean-review-results.mjs](../tests/deep-clean-review-results.mjs) | 回退候选读取次数和顺序、程序候选冻结、AI 优先与空编辑、跨批隔离、稀疏审核导航和应用时复核选择 |
-| [deep-clean-summary.mjs](../tests/deep-clean-summary.mjs) | 空目录与取消、审核替换、EJS、跨批去重、资源位置与首批保存前停止、AI 改动与写入分计、预读和重试中停止、末组进度回调与未完成计数、旧诊断兼容及隐私 |
+| [deep-clean-summary.mjs](../tests/deep-clean-summary.mjs) | 空目录与取消、审核替换、EJS、跨批去重、资源位置与首批保存前停止、AI 改动与写入分计、预读和重试中停止、末组进度回调与未完成计数、跨供应商思考和 JSON 枚举、旧诊断兼容及隐私 |
 | [deep-clean-view.mjs](../tests/deep-clean-view.mjs) | 运行设置始终展开、批次摘要随布局折叠、初始与筛选后渲染的复选框属性和实际选中范围、单项移动保序与焦点、滚动位置、输入法与连续搜索、按最新搜索词批选只刷新一次且不影响其他资源、按角色显示名和文件名查找聊天分支、人设保护、请求规模与消息范围提示、五处问号交互、扫描取消与阶段隔离、缺标签提醒与返回焦点、切换规则集与冻结 |
 | [deep-clean-review-view.mjs](../tests/deep-clean-review-view.mjs) | 四个视图、差异图例、整项重选和手改保护、按批查看计数、失败和超长回退标注、未查看确认与过期操作、比较任务取消、切换与应用前刷新、锁定、停止时的待写入状态和已有回执 |
 | [deep-clean-progress-view.mjs](../tests/deep-clean-progress-view.mjs) | 扫描检查点、分组和长标题转义、直接应用的成功与失败播报、进度节点复用、预取和跨批次隔离 |
@@ -310,6 +310,7 @@ Shujuku 实时改写分别测无命中、全命中和整表替换。首次导出
 | 供应商模板 | 自定义置顶，三组按首字母排序。恢复 GLM 国际站和旧自定义预设，核对站点、模型与档位。旧 `gemini` 显示 Google AI Studio，Anthropic 显示 Claude API。地址只读、空凭据不请求、拉取后手选。核对两宿主协议与凭据隔离 |
 | API 配置保护 | 显示密钥后分别切页和关闭主窗口，返回确认密钥已遮住且值不变。未关联预设且没有密钥时修改模型或温度，切换预设先取消再确认，核对配置保留与切换结果 |
 | AI 设置交互 | OpenAI GPT-5、5.4、o3-mini 核对上限和强度，旧连接保持默认。DeepSeek 检查关闭、三档思考、两种 JSON、流式和预设恢复。悬停、点击或 Tab 聚焦数字项时不弹提示、行高不变。思考模式和输出方式仍能单独查看说明。窄屏大字号下检查各页短说明的末行和遮挡 |
+| 参数预览与诊断 | 刷新 DeepSeek 列表或恢复预设，核对无推荐标记和额外置顶。Flash 开思考，Top P 填 0.7，两处预览均显示 0.95 和原因。千问思考时核对 JSON 降级。检查高级覆盖、排除、思考预算与请求记录一致，深度清理技术详情区分配置和实际模式。异常导出不含模型名或高级参数原文 |
 | 模型列表 | 拉取中编辑提示词和手填模型，检查焦点、选择提示与过期响应。让列表请求超时，确认 15 秒后可再次刷新，原列表与手填模型保留。检查 401、403 和 429 提示不带地址或响应正文。保存零与非零上限的 API 预设，核对普通和深度清理预览及规则集隔离。Esc 或移动端返回可取消覆盖或放弃 |
 
 ### 宿主与诊断
