@@ -35,6 +35,20 @@ test('only a confirmed reasoning budget exhaustion prompts advice in the result 
     }
 });
 
+test('observed reasoning with a truncated partial answer suggests adjusting the batch without claiming exhaustion', t => {
+    const { content } = installResultDiagnostics(t);
+    const failure = { reason: 'output_truncated', finishReason: 'length', contentType: 'text',
+        contentLength: 7, completionTokens: 80, reasoningTokenCount: 49 };
+    const summary = { hasFailures: true, aiFailureCounts: { output_truncated: 1 }, recentAiFailures: [failure] };
+    renderDeepCleanComplete(summary);
+    assert.match(content.html, /思考.*减小.*思考强度/);
+    assert.doesNotMatch(content.html, /思考耗尽/);
+    for (const detail of [{ reasoningTokenCount: 0 }, { reasoningTokenCount: undefined }, { finishReason: 'stop' }]) {
+        renderDeepCleanComplete({ ...summary, recentAiFailures: [{ ...failure, ...detail }] });
+        assert.doesNotMatch(content.html, /思考强度/);
+    }
+});
+
 test('mixed filter and HTTP 400 reports explain independent causes and do not infer a token limit', t => {
     const { content, panel } = installResultDiagnostics(t);
     const summary = { aiFailedItemCount: 2, failedUnitCount: 0, failedItemCount: 0, appliedItemCount: 1,

@@ -1,6 +1,5 @@
 import { projectBodyRequestSource, renderMultiItemPromptPure } from '../aiRewrite/planning.js';
-import { buildAiRequestParameters } from '../aiRewrite/generation.js';
-import { getAiRequestLimits } from '../aiRewrite/requestOptions.js';
+import { estimateTargetOutput, getAiBatchOutputLimit } from '../aiRewrite/outputBudget.js';
 import { defaultAiRewriteSettings } from '../settings/defaults.js';
 import { getPresetAiRewriteSettings } from '../presets/model.js';
 import { getDeepCleanItemAiScopeSettings } from './scan.js';
@@ -112,23 +111,6 @@ export function renderDeepCleanAiRequest(run, request) {
     };
 }
 
-function getOutputLimit(context) {
-    try {
-        const api = buildAiRequestParameters(context.input.aiConnection);
-        const { requestMaxTokens, requestMaxCompletionTokens } = getAiRequestLimits(api);
-        return Math.min(...[requestMaxTokens, requestMaxCompletionTokens].filter(limit => Number.isFinite(limit) && limit > 0));
-    } catch {
-        // Execution owns configuration failures, diagnostics and Program fallback.
-        return Infinity;
-    }
-}
-
-function estimateOutputCost(item) {
-    // Estimate a compact JSON echo at one UTF-16 unit per token. Each entry
-    // includes a trailing comma; the whole object needs one extra unit.
-    return item.rewriteItems.reduce((sum, { id, text }) => sum + JSON.stringify({ [id]: text }).length - 1, 0);
-}
-
 function findBatchEnd(context, items, start, outputLimit, outputCosts) {
     const batch = deepCleanAiBatchLimits[resolveDeepCleanAiBatchMode(context.input)];
     const maxTargets = batch?.maxTargets ?? context.input.aiConnection?.maxItemsPerRequest ?? defaultAiRewriteSettings.maxItemsPerRequest;
@@ -197,8 +179,9 @@ export function planDeepCleanAiRequests(run, itemIndexes = null) {
         requestItems.push(requestItem);
     }
 
-    const outputLimit = getOutputLimit(context);
-    const outputCosts = requestItems.map(item => outputLimit === Infinity ? 0 : estimateOutputCost(item));
+    const outputLimit = getAiBatchOutputLimit(context.input.aiConnection);
+    const outputCosts = requestItems.map(item => outputLimit === Infinity ? 0
+        : item.rewriteItems.reduce((sum, target) => sum + estimateTargetOutput(target), 0));
     let cursor = 0;
     while (cursor < requestItems.length) {
         const end = findBatchEnd(context, requestItems, cursor, outputLimit, outputCosts);

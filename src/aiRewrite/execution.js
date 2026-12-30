@@ -89,6 +89,7 @@ async function requestAcceptedRewritesOnce(task, run, attempt) {
         activeRequest = { task, controller };
         try {
             const prompt = renderPrompt(task, group.items, group.promptTemplate);
+            const groupItemIds = group.items.map(item => item.id);
             logger.info(`发送 AI 改写请求：第 ${attempt}/${maxAttempts} 次，句子目标 ${group.items.length} 个`);
             recordAiRewriteDebug('request-group', {
                 generationId: task.generationId || '',
@@ -96,11 +97,11 @@ async function requestAcceptedRewritesOnce(task, run, attempt) {
                 maxAttempts,
                 group: group.key,
                 groupItemCount: group.items.length,
-                groupItemIds: group.items.map(item => item.id),
+                groupItemIds,
                 timeoutMs,
             });
             onProgress(task, groupOffset + 1, groups.length, attempt, maxAttempts);
-            const rawResponse = await requestAiRewrite(prompt, task.aiSettings, controller.signal, task);
+            const rawResponse = await requestAiRewrite(prompt, task.aiSettings, controller.signal, task, groupItemIds);
             const freshnessIssue = getTaskFreshnessIssue(task);
             if (freshnessIssue) {
                 recordAiRewriteDebug('request-stale-after-fetch', { generationId: task.generationId || '', reason: freshnessIssue }, 'warn');
@@ -113,7 +114,7 @@ async function requestAcceptedRewritesOnce(task, run, attempt) {
                 recordAiRewriteDebug('boundary-repair-start', { generationId: task.generationId || '', count: repairItems.length });
                 try {
                     const repairedCount = await repairBoundaryCopies(task, group, groupAccepted, repairItems,
-                        prompt => requestAiRewrite(prompt, task.aiSettings, controller.signal, task));
+                        prompt => requestAiRewrite(prompt, task.aiSettings, controller.signal, task, repairItems.map(item => item.id)));
                     recordAiRewriteDebug('boundary-repair-result', { repairedCount, requestedCount: repairItems.length });
                 } catch (error) {
                     if (controller.signal.aborted) throw error;

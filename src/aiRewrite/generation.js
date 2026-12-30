@@ -6,6 +6,7 @@ import { getAiRequestSampling, parseAiRequestOptions } from './requestOptions.js
 import { getAiConnectionIssue, getAiProvider, normalizeAiModelId, resolveAiEndpoint } from './providers.js';
 import { vertexEndpoint } from './vertex.js';
 import { applyProviderOptions } from './providerOptions.js';
+import { applyTargetSchema } from './structuredOutput.js';
 import { AiProxyResponseError, aiRewriteProxyEndpoint, buildAiRewriteProxyBody, hasRuleRouter, requestAiRewriteViaProxy } from './isolatedRequest.js';
 import { isLukerHost } from '../integrations/luker.js';
 import { getTavernHelperGenerationApi, getTavernHelperRawGenerationApi, waitForTavernHelperGenerationApi, waitForTavernHelperRawGenerationApi } from '../integrations/tavernHelper.js';
@@ -47,12 +48,14 @@ export function buildAiRequestParameters(aiSettings = {}, options = parseAiReque
     return customApi;
 }
 
-export function buildAiRewriteGenerateRawConfig(prompt, aiSettings = {}, generationId = '') {
+export function buildAiRewriteGenerateRawConfig(prompt, aiSettings = {}, generationId = '', targetIds) {
     const { providerId, baseUrl, apiKey } = resolveAiEndpoint(aiSettings);
     const providerIssue = getAiConnectionIssue(aiSettings);
     if (providerIssue) throw new Error(providerIssue);
     if (providerId !== 'custom' && !apiKey) throw new Error('请为当前供应商填写 API Key。');
-    const parameters = buildAiRequestParameters(aiSettings);
+    const options = parseAiRequestOptions(aiSettings);
+    const parameters = buildAiRequestParameters(aiSettings, options);
+    applyTargetSchema(parameters, aiSettings, options, targetIds);
     const apiurl = providerId === 'vertexai' ? vertexEndpoint(aiSettings)
         : parameters.source === 'custom' ? getAiProvider(providerId).compatibleUrl || baseUrl : baseUrl;
     // TavernHelper otherwise merges this key into the main chat's custom headers.
@@ -118,7 +121,7 @@ export function isBadRequestError(error) {
     return /(?:bad request|http\s*400)/i.test(String(error?.message || ''));
 }
 
-export async function requestAiRewrite(prompt, aiSettings, signal, task = null) {
+export async function requestAiRewrite(prompt, aiSettings, signal, task = null, targetIds) {
     const transport = getAiRewriteTransport();
     const isolated = transport === 'sillytavern-chat-completions-proxy';
     const endpoint = isolated ? aiRewriteProxyEndpoint : 'TavernHelper.generateRaw';
@@ -129,7 +132,7 @@ export async function requestAiRewrite(prompt, aiSettings, signal, task = null) 
     const helperGenerationId = task?.automatic === true
         ? `veridis-ai-rewrite-${task.generationId}-${requestId}`
         : `veridis-ai-rewrite-manual-${Number.isInteger(task?.index) ? task.index : 'message'}-${requestId}`;
-    const requestConfig = buildAiRewriteGenerateRawConfig(prompt, aiSettings, helperGenerationId);
+    const requestConfig = buildAiRewriteGenerateRawConfig(prompt, aiSettings, helperGenerationId, targetIds);
     const diagnostics = snapshotAiRequestSettings(requestConfig.custom_api, aiSettings);
     const base = isolated ? buildAiRewriteProxyBody(requestConfig) : requestConfig.custom_api;
     const sampling = {
@@ -159,7 +162,7 @@ export async function requestAiRewrite(prompt, aiSettings, signal, task = null) 
     const finishCommunication = beginAiCommunication(requestJson, endpoint);
     let response;
     try {
-        response = await callAiRewriteGenerateRaw(requestConfig, signal, transport, tavernHelper);
+        response = await callAiRewriteGenerateRaw(requestConfig, signal, transport, tavernHelper, diagnostics);
     } catch (cause) {
         const error = safeAiRequestError(isBadRequestError(cause) ? { status: 400 } : cause);
         if (cause instanceof AiProxyResponseError) error.diagnostic = { reason: cause.reason };

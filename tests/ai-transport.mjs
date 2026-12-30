@@ -44,6 +44,26 @@ async function requestOnce(t, environment, transport, ai, response = { choices: 
 const vertex = { ...settings, providerId: 'vertexai', model: 'publishers/google/models/gemini-2.5-flash',
     baseUrl: 'https://aiplatform.googleapis.com', vertexProject: 'fixture-project', vertexRegion: 'global' };
 
+test('daily native truncation retains safe reasoning counts and JSON mode without the schema, partial text or thoughts', async t => {
+    const { host } = installFakeHost({ t });
+    installRewriteHost(t, { luker: true }, host);
+    const send = t.mock.method(globalThis, 'fetch', async () => Response.json({
+        usageMetadata: { candidatesTokenCount: 5, thoughtsTokenCount: 48 },
+        candidates: [{ finishReason: 'MAX_TOKENS', content: {
+            parts: [{ thought: true, text: 'private-thought' }, { text: 'private-partial' }],
+        } }],
+    }));
+    const ai = { ...settings, providerId: 'gemini', baseUrl: '', model: 'gemini-2.5-flash', thinkingMode: 'default' };
+    await assert.rejects(requestAiRewrite('JSON', ai, undefined, null, ['hit-39']));
+    assert.equal(send.mock.callCount(), 1);
+    const [record] = getAiCommunicationRecords();
+    assert.equal(record.diagnostics.jsonMode, 'json_schema');
+    assert.equal(record.diagnostics.reason, 'output_truncated');
+    assert.equal(record.diagnostics.reasoningTokenCount, 48);
+    assert.match(record.error.message, /正文被截断.*思考强度/);
+    assert.doesNotMatch(JSON.stringify(record), /hit-39|responseJsonSchema|private-thought|private-partial/);
+});
+
 test('Vertex OAuth uses a project-scoped endpoint, Google model and explicit credentials on both hosts', async t => {
     const body = await requestOnce(t, { luker: true }, 'proxy', { ...vertex, thinkingMode: 'low' });
     assert.equal(body.chat_completion_source, 'openai');

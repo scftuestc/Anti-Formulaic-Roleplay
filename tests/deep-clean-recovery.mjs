@@ -39,15 +39,19 @@ test('one recovery per failed group, two extra calls across all batches of the s
 test('partial recovery resends only rejected items and leaves both changed and unchanged successes alone', async t => {
     installFakeHost({ t });
     const run = recoveryRun(['A', 'B', 'C']);
+    Object.assign(run.input.aiConnection, { providerId: 'openai', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o' });
     run.programProposedResults[1].rewriteItems[0].matches.push({ projectedStart: 0, projectedEnd: 1, programFallbackText: 'F' });
-    const prompts = [], progress = [];
+    const prompts = [], progress = [], required = [];
     t.after(installTavernHelper(async config => {
+        required.push(config.custom_api.custom_include_body.response_format?.json_schema?.schema.required);
         prompts.push(config.ordered_prompts[0].content);
         return prompts.length === 1 ? '{"item-0-hit-1":"X","item-2-hit-1":"C"}' : '{"item-1-hit-1":"Y"}';
     }));
     const result = await executeDeepCleanAiRequests(run, { onProgress: event => progress.push(event.completed) });
     assert.deepEqual(progress, [0, 1]);
     assert.equal(prompts.length, 2);
+    assert.deepEqual(required, [['item-0-hit-1', 'item-1-hit-1', 'item-2-hit-1'], ['item-1-hit-1']]);
+    assert.equal(result.aiRequestSettings.jsonMode, 'json_schema');
     assert.equal(prompts[1], renderDeepCleanAiRequest(run, { requestItems: [run.aiRequestPlan.requests[0].requestItems[1]] }).prompt);
     assert.deepEqual(result.aiFailedRequestIndexes, []);
     assert.deepEqual(result.aiPartialRequestIndexes, []);
@@ -160,6 +164,18 @@ test('a length finish cannot override an explicit refusal or a reasoning-only re
     assert.equal(bodies.length, 2);
 });
 
+test('a rejected target schema falls back without an extra billed downgrade request', async t => {
+    const bodies = installProxyReplies(t, [400]);
+    const run = recoveryRun(['A', 'B']);
+    run.input.aiConnection = aiConnection({ baseUrl: 'https://api.openai.com/v1', providerId: 'openai', model: 'gpt-4o', maxRetries: 2 });
+    const result = await executeDeepCleanAiRequests(run);
+    assert.equal(bodies.length, 1);
+    assert.equal(JSON.parse(bodies[0].custom_include_body).response_format.type, 'json_schema');
+    assert.deepEqual(result.aiFailureCounts, { http_400: 1 });
+    assert.equal(result.aiRecoveryCount, 0);
+    assert.deepEqual(result.aiFailedItemIndexes, [0, 1]);
+});
+
 test('a verified reasoning-only truncation explains the exhausted output budget without changing recovery', async t => {
     installFakeHost({ t });
     t.after(installGlobals({ Luker: { getContext() {} } }));
@@ -173,7 +189,7 @@ test('a verified reasoning-only truncation explains the exhausted output budget 
     assert.deepEqual(result.aiFailureCounts, { output_truncated: 1 });
     assert.equal(result.aiRecoveryCount, 0);
     const [record] = getAiCommunicationExportRecords('deep-clean');
-    assert.match(record.error.message, /思考耗尽.*关闭思考/);
+    assert.match(record.error.message, /思考耗尽.*模型支持.*降低.*关闭思考/);
     assert.doesNotMatch(JSON.stringify(record), /private/);
 });
 

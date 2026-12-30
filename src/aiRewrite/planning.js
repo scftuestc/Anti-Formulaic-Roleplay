@@ -4,6 +4,7 @@ import { collectXmlCommentRanges, maskXmlCommentRanges } from './commentProtecti
 import { recordAiRewriteDebug } from './debug.js';
 import { collectVariableUpdateRanges } from '../text/variableUpdates.js';
 import { collectAiXmlScopeSegments } from './matching.js';
+import { estimateTargetOutput, getAiBatchOutputLimit } from './outputBudget.js';
 
 const responseGuard = `【最终输出格式】严格输出一个 JSON 对象，每个 rewrite_target 的 id 对应一个完整替换字符串，键不增不减。遵守保留例外，保留事实、意愿、数量、否定和动作。只改确定适用的部分，无需修改时返回本目标原文。仅在适用规则允许删除整个目标且不丢失事实或意愿时返回空字符串。完整替换只指标签内已有范围。目标可能是半句，在原位置与保留的前后文拼接通顺即可。locked_context 仅供理解，禁止复制或近义复述进结果，不补入标签外对白、主语或相邻动作。不得输出修改数组、代码块或解释。`;
 
@@ -137,13 +138,18 @@ function buildAnnotatedSource(originalText, items, payload, protectedRanges, { m
 
 export function groupRewriteItemsByPrompt(items, aiSettings) {
     const batchSize = normalizePositiveInteger(aiSettings.maxItemsPerRequest, defaultAiRewriteSettings.maxItemsPerRequest);
+    const outputLimit = getAiBatchOutputLimit(aiSettings, { daily: true });
     const groups = [];
-    for (let start = 0; start < items.length; start += batchSize) {
-        groups.push({
-            key: `batch-${Math.floor(start / batchSize) + 1}`,
-            promptTemplate: getGlobalPromptTemplate(aiSettings),
-            items: items.slice(start, start + batchSize),
-        });
+    let length = 1;
+    for (const item of items) {
+        const cost = outputLimit === Infinity ? 0 : estimateTargetOutput(item);
+        const last = groups.at(-1);
+        if (!last || last.items.length >= batchSize || length + cost > outputLimit) {
+            groups.push({ key: `batch-${groups.length + 1}`, promptTemplate: getGlobalPromptTemplate(aiSettings), items: [] });
+            length = 1;
+        }
+        groups.at(-1).items.push(item);
+        length += cost;
     }
     return groups;
 }

@@ -60,7 +60,8 @@ export function bindConnectionTest(settings) {
                 '使用当前接口和请求参数发送一条内置示例，检查模型响应和返回格式。不读取聊天记录或规则集提示词，不修改消息。可能产生少量 API 费用',
                 { confirmLabel: '发送测试' });
             if (!confirmed || signal.aborted || ai !== settings.aiRewrite) return;
-            const config = buildAiRewriteGenerateRawConfig(sample, ai, 'veridis-ai-rewrite-probe-' + Date.now() + '-' + (++sequence));
+            const generationId = 'veridis-ai-rewrite-probe-' + Date.now() + '-' + (++sequence);
+            const config = buildAiRewriteGenerateRawConfig(sample, ai, generationId, ['probe']);
             const started = Date.now();
             show('checking', '正在测试连接…');
             const cancelled = new Promise((_, reject) => {

@@ -66,6 +66,7 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 |---|---|
 | [request-options.mjs](../tests/request-options.mjs) | 采样预览、参数调整说明和脱敏、零值、附加与排除、流式开关、注入的 YAML 解析器、连接快照和套餐凭据隔离 |
 | [request-native.mjs](../tests/request-native.mjs) | OpenAI、DeepSeek、Gemini、Vertex 与 Claude 的模型和凭据绑定、采样限制、输出上限、思考强度、预算互斥及预览 |
+| [request-output.mjs](../tests/request-output.mjs) | 日常思考预留与单目标保留、独立预算和参数覆盖、OpenAI 与 Google 原生及兼容结构约束、型号边界、格式回退与排除项 |
 | [request-custom.mjs](../tests/request-custom.mjs) | 自定义接口的输出字段、模型匹配、第三方参数映射、GLM 与千问覆盖、JSON 回退及排除字段 |
 | [request-compatible.mjs](../tests/request-compatible.mjs) | GLM、Grok、豆包、OpenRouter、SiliconFlow、百炼、MiniMax 与 Kimi 的站点、模型、密钥隔离和请求参数 |
 | [host-fixtures.mjs](../tests/host-fixtures.mjs) | 两宿主连续移位后新增监听器的派发顺序、重复注册、异步派发和失败反馈、显示与布局回调、终稿会话释放、宿主与事件源逆序恢复、清理临时字段、失败后还原 getter、取消原因 |
@@ -100,7 +101,7 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 |---|---|
 | [deep-clean-inventory.mjs](../tests/deep-clean-inventory.mjs) | 角色与聊天去重、实时补录、人设读取、单项勾选只读取对应目录键、拒绝过期行、缺键拒绝冻结、目录并发和乱序、失败或取消时中止同批请求 |
 | [deep-clean-selection.mjs](../tests/deep-clean-selection.mjs) | 初始选择与运行归属隔离、冻结前预检、过期任务隔离、仅程序范围、扫描和候选生成的标签范围一致性、命中项去重与完整原文长度、空回退计数且不抽取随机候选、缺标签计数与返回后重读。模拟 Luker 世界书从扫描、审核编辑和保留原文到条件写入、重读与汇总 |
-| [deep-clean-planning.mjs](../tests/deep-clean-planning.mjs) | 审核与直接应用分批、V1 同归属不跨批、四档请求规模、跨供应商默认稳定、旧连接兼容、示例 ID、提示词与输出预算、自定义上限字段切换与省略、超长回退 |
+| [deep-clean-planning.mjs](../tests/deep-clean-planning.mjs) | 审核与直接应用分批、V1 同归属不跨批、四档请求规模、跨供应商默认稳定、旧连接兼容、示例 ID、提示词、共享与独立思考预算、自定义上限字段切换与省略、超长回退 |
 | [deep-clean-projection.mjs](../tests/deep-clean-projection.mjs) | 程序替换后合并重叠目标、过滤已删除命中、拒绝失效区间，回退跳过损坏的命中。投影失效与可重试错误同组时只重试后者。空候选命中后同批成功、失败和超限的实际结果 |
 | [deep-clean-execution.mjs](../tests/deep-clean-execution.mjs) | 冻结参数与供应商路由、响应分类、请求分组与超限隔离、通信记录脱敏、取消和清空后的迟到响应 |
 | [deep-clean-recovery.mjs](../tests/deep-clean-recovery.mjs) | 部分恢复、跨批预算、截断二分与保留成功项。拒答、过滤、仅推理和本地目标错误不重试，停止或鉴权失败时中断恢复 |
@@ -311,6 +312,8 @@ Shujuku 实时改写分别测无命中、全命中和整表替换。首次导出
 | API 配置保护 | 显示密钥后分别切页和关闭主窗口，返回确认密钥已遮住且值不变。未关联预设且没有密钥时修改模型或温度，切换预设先取消再确认，核对配置保留与切换结果 |
 | AI 设置交互 | OpenAI GPT-5、5.4、o3-mini 核对上限和强度，旧连接保持默认。DeepSeek 检查关闭、三档思考、两种 JSON、流式和预设恢复。悬停、点击或 Tab 聚焦数字项时不弹提示、行高不变。思考模式和输出方式仍能单独查看说明。窄屏大字号下检查各页短说明的末行和遮挡 |
 | 参数预览与诊断 | 刷新 DeepSeek 列表或恢复预设，核对无推荐标记和额外置顶。Flash 开思考，Top P 填 0.7，两处预览均显示 0.95 和原因。千问思考时核对 JSON 降级。检查高级覆盖、排除、思考预算与请求记录一致，深度清理技术详情区分配置和实际模式。异常导出不含模型名或高级参数原文 |
+| 思考与正文 | Gemini 2.5 Flash 填上限 4096，低档核对正文估算 3072，高档核对停止合批提示。检查两处预览、分组进度和实际请求上限。SiliconFlow 独立思考预算不挤占正文。仅在截断且有用量证据时提示调整思考 |
+| 严格 JSON | 两宿主检查 OpenAI、AI Studio 与 Vertex 项目，Luker 另测 Express。测试连接仅要求 `probe`，日常分组、边界纠正和深度清理补发只要求本次 ID。检查流式和非流式、手填普通 JSON 与提示词模式。模拟漏项、错误值及 HTTP 400，核对本地校验、恢复上限和诊断脱敏 |
 | 模型列表 | 拉取中编辑提示词和手填模型，检查焦点、选择提示与过期响应。让列表请求超时，确认 15 秒后可再次刷新，原列表与手填模型保留。检查 401、403 和 429 提示不带地址或响应正文。保存零与非零上限的 API 预设，核对普通和深度清理预览及规则集隔离。Esc 或移动端返回可取消覆盖或放弃 |
 
 ### 宿主与诊断

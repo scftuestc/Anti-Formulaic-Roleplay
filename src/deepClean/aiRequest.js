@@ -189,7 +189,8 @@ export async function attemptDeepCleanRequest(batch, request, requestIndex, reco
             timeoutId = setTimeout(() => controller.abort('timeout'), aiSettings.timeoutMs);
             const generationId = `veridis-deep-clean-${Date.now()}-${++deepCleanGenerationSequence}`;
             failure = 'configuration';
-            const requestConfig = buildAiRewriteGenerateRawConfig(prompt, aiSettings, generationId);
+            const targetIds = requestItems.flatMap(item => item.rewriteItems.map(target => target.id));
+            const requestConfig = buildAiRewriteGenerateRawConfig(prompt, aiSettings, generationId, targetIds);
             summary.aiRequestSettings = snapshotAiRequestSettings(requestConfig.custom_api, aiSettings);
             Object.assign(diagnostics, summary.aiRequestSettings);
             failure = 'request_error';

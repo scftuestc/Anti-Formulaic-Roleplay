@@ -16,14 +16,15 @@ async function runCorrection(t, mode) {
     const settings = makeRewriteSettings([{
         enabled: true, mode: 'text', rewriteMode: 'ai',
         targets: ['铭文', '极其'], replacements: [], aiPromptTemplate: 'Clean wording; preserve meaning.',
-    }]);
+    }], { providerId: 'openai', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4.1' });
     const msg = makeAssistantMessage(target + tail, { fixture: true });
     installFakeHost({ t, chat: [msg], settings, chatId: 'fixture' });
     const key = getMessageDiffBranchKey(msg);
     writeMessageDiffProgram(msg, key, target + tail, target + tail);
 
-    const prompts = [];
+    const prompts = [], required = [];
     t.after(installTavernHelper(async config => {
+        required.push(config.custom_api.custom_include_body.response_format?.json_schema?.schema.required);
         prompts.push(config.ordered_prompts[0].content);
         if (prompts.length === 1) return JSON.stringify({ 'hit-1': bad, 'hit-2': '他认真地记录。' });
         if (mode === 'stale') msg.mes = '用户新写的正文。';
@@ -36,6 +37,7 @@ async function runCorrection(t, mode) {
     }));
     const result = await runAiRewriteForMessageNow(0, { manual: true });
     assert.equal(prompts.length, 2);
+    assert.deepEqual(required, [['hit-1', 'hit-2'], ['hit-1']]);
     const ids = [...prompts[1].matchAll(/<rewrite_target id="([^"]+)"/g)].map(match => match[1]);
     assert.deepEqual(ids, ['hit-1']);
     assert.match(prompts[1], /【替换边界纠正】.*保留例外.*无法判断时保留原文/u);

@@ -12,7 +12,7 @@
 | 规则卡片、批量操作、编辑与搜索 | `src/rules/events.js`、`subruleEvents.js`、`search.js`，其余见[规则与文本](#规则与文本)。最近回复检查见 `src/aiRewrite/targets.js`。主页与弹窗见 `styles/home.css`、`ruleEditor.css` | C-12、C-13、C-19，P-24 | `rules-*`、`preset-save-state`、`diff-related-rules` |
 | 范围标签/正文保护 | `src/scope/model.js`、`inspection.js`、`src/aiRewrite/matching.js`、`commentProtection.js`、`src/deepClean/aiPlanning.js`、`styles/clean.css` | P-29、P-30、[缺测区](testing.md#已知缺测区) | `finalization`、`scope-*`、`rules-input`、`rewrite-targets`、`deep-clean-planning`、`composer-input`、`diff-button-live` |
 | 句子切分/AI 目标 | `src/text/sentences.js`、`replacements.js`、`src/aiRewrite/matching.js`、`targetRanges.js` | C-05；P-14 | `text-sentences`、`util-primitives`、`manual-*`、`rewrite-targets`、`boundary-*` |
-| AI 提示词与响应协议 | `src/aiRewrite/planning.js`、`response.js`、`requestOptions.js`、`src/settings/defaults.js`、`src/presets/builtinPrompt.js` | C-14、C-26 | `request-options`、`boundary-writeback`、`privacy`、`ai-prompt`、`builtin-preset`、`deep-clean-planning`、`deep-clean-execution`、`deep-clean-projection`、`deep-clean-recovery` |
+| AI 提示词与响应协议 | `src/aiRewrite/planning.js`、`response.js`、`requestOptions.js`、`outputBudget.js`、`structuredOutput.js`、`src/settings/defaults.js`、`src/presets/builtinPrompt.js` | C-14、C-26 | `request-options`、`request-output`、`boundary-writeback`、`privacy`、`ai-prompt`、`builtin-preset`、`deep-clean-planning`、`deep-clean-execution`、`deep-clean-projection`、`deep-clean-recovery` |
 | 宿主识别、生成与模型列表 | `src/integrations/luker.js`、`tavernHelper.js`、`src/aiRewrite/generation.js`、`isolatedRequest.js`、`modelList.js`、`connectionTest.js` | [硬边界](#硬边界) 6，C-25、C-28，P-21、P-23 | `luker-host`、`ai-model-list`、`tavern-helper-boundary`、`streaming`、`ai-transport*`、`sillytavern-lifecycle` |
 | 供应商、请求参数与 API 预设 | `src/aiRewrite/providers.js`、`providerOptions.js`、`requestOptions.js`、`apiPresets.js`。表单见 [AI 改写](#ai-改写)及 `styles/ai.css` | [供应商与请求参数](#供应商与请求参数)，C-19、C-25 | `request-*`、`ai-settings`、`ai-provider-controls`、`ai-model-list`、`ai-markup`、`ai-transport` |
 | 输入框按钮/旧脚本维护 | `src/aiRewrite/composerButton.js`、`src/diff/tracking.js`、`src/integrations/legacyMaintenance.js`、`src/events.js` | [硬边界](#硬边界) 9，P-23 | `composer-button`、`legacy-maintenance`、`event-bindings`、`tavern-helper-boundary`、`boot-guard` |
@@ -111,6 +111,8 @@
 | `src/aiRewrite/status.js` | 进度显示实际多规则目标数和重叠数。关闭只隐藏，终止仅针对当前任务。Luker 卡片更新保留最小化状态与位置 | `showAiRewriteProgress`、`notifyAiRewriteStatus`、`clearAiRewriteStatusToast` |
 | `src/aiRewrite/execution.js` | 普通消息分组、超时、取消、边界纠正。重试保留已成功组，跳过协议错误 | `executeAiRewriteRequests`、`cancelActiveAiRewriteRequest` |
 | `src/aiRewrite/generation.js` | 改写请求编排、传输选择和按 ID 取消，深度清理复用底层调用 | `buildAiRequestParameters`、`getAiRewriteTransport`、`requestAiRewrite`、`callAiRewriteGenerateRaw` |
+| `src/aiRewrite/outputBudget.js` | 根据生效的上限和思考参数估算合批空间，日常改写、深度清理与预览共用 | `getAiOutputBudget`、`getAiBatchOutputLimit`、`estimateTargetOutput`、`describeAiOutputBudget` |
+| `src/aiRewrite/structuredOutput.js` | 判断官方模板、型号与返回格式是否支持严格约束，按本次目标 ID 构造 JSON Schema | `canConstrainTargets`、`applyTargetSchema` |
 | `src/aiRewrite/samplingPreview.js` | 日常与深度清理共用的采样、上限、思考、JSON 预览和参数调整说明。显示配置错误，不发请求 | `formatAiSamplingPreview` |
 | `src/aiRewrite/responseDiagnostics.js` | 提取响应类型、结束原因、长度与用量，按白名单归类 HTTP 400 错误码，排除正文和推理 | `collectAiResponseDiagnostics`、`classifyAiBadRequestCode`、`projectAiResponseDiagnostics` |
 | `src/aiRewrite/nativeResponse.js` | 解析 Gemini 候选和 Anthropic 内容块，将原生结束原因及用量映射到共享诊断，只返回可见文字 | `readGeminiResponsePart`、`readClaudeResponsePart` |
@@ -305,6 +307,8 @@
 | SiliconFlow | `custom` | 两站显式选择，保留 `Pro/`。开关、强度与独立预算按型号过滤。DeepSeek R1 系列与原版 V3 用提示词约束 JSON |
 
 - Gemini 原生采样和 JSON MIME 类型写入 `generationConfig`。显式思考档位用 `thinkingConfig`，2.5 用预算，后续型号用强度。兼容接口用 `reasoning_effort`，Vertex 项目零预算和 XHIGH 用 `extra_body.google.thinking_config`。显式选择只保留一套控制，接口默认保留高级参数。
+- 「接口约束 JSON」可自动使用严格结构。仅匹配 `structuredOutput.js` 中的 OpenAI 和 Google 文本型号。OpenAI、Vertex 项目和 AI Studio 兼容接口用 `response_format.json_schema` 与 `strict: true`。Luker 原生 AI Studio 与 Vertex Express 用 JSON MIME 和 `generationConfig.responseJsonSchema`，保留思考配置。自定义和第三方连接、手填格式、相关字段排除、提示词模式均不自动升级。
+- 调用方逐次传入日常组、边界纠正子集、深度清理本次各项的目标 ID 或连接测试的 `probe`，不从正文解析。仅处理 1 至 5000 个非空且互异的 ID，每个键必填、值为字符串，禁止额外字段。预设仍存原模式，请求诊断仅记录格式枚举 `json_schema`，不存结构。保留本地解析、部分恢复及程序回退，不为格式降级额外重发。
 - 原生流式只读 Gemini 首个候选或 Claude 文本块。均需结束原因，Claude 另需 `message_stop`。推理、工具、过滤、拒答和截断不能代替正文。两种输出方式均校验 JSON 与目标 ID。
 - 请求流式但代理未返回 `Content-Type` 时，最多探测前 1024 字节。首个非空白字符为 `{` 时按 JSON 解析，其他情况继续走 SSE。兼容接口在 `choices` 中返回的 `max_tokens`、`refusal` 和 `tool_use` 分别按截断、拒答和不支持的响应处理，后续结束帧不能将它们改判为成功。
 - 上限由 `providerOptions.js` 转换。OpenAI、非 M2 的 MiniMax 和适用的千问模板使用 `max_completion_tokens`。火山方舟与 OpenRouter 填入有效总上限时移除 `max_tokens`。自定义可选单字段或全部省略。合批和诊断见[深度清理](#6-深度清理)。
@@ -400,6 +404,8 @@
 - **合批**　「保守」上限 5 条内容、10 个目标，「稳定」上限 10 条、20 个目标，「均衡」上限 20 条、40 个目标。仅「跟随 AI 配置」沿用 `preset` 标识并读取冻结的 `aiConnection.maxItemsPerRequest`，不另限内容条数。按投影后的 `rewriteItems` 计数，同目标多次命中只算一次。档位不改变审核和保存分批。
 - **长度**　按字符串 `length` 计，合批来源限 40,000，`renderMultiItemPromptPure` 完整提示词限 50,000。单条超合批限制独占请求，提示词超限则保留投影并直接回退。
 - **输出估算**　按目标 ID 和原文的紧凑 JSON 计入转义和分隔符，每 UTF-16 码元估 1 token。合批、预览与诊断共用 `buildAiRequestParameters` 和 `getAiRequestLimits`。从过滤后的 `max_tokens`、`max_completion_tokens` 取最小正数，两者均无有效值时不按输出限制合批。参数解析失败留到执行阶段回退。
+- **思考预留**　OpenAI、Google、Claude、DeepSeek、Kimi、MiniMax 以及使用总上限的千问与豆包，优先扣除明确的思考预算，Gemini 2.5 兼容接口按对应档位换算。只有强度时，极低和低预留 25%，开启和中预留 50%，高及以上预留 75%，向上取整。仅影响合批估算，日常按目标分组，深度清理按整条内容分组。空间不足也保留单项，不调整发送上限。SiliconFlow 与使用正文上限的豆包不扣思考预算。未明确分配或语义不明时保留原分组，日常只限目标数，深度清理仍按输出上限估算。
+- **截断提示**　只有长度截断、已返回部分正文且接口记录正数思考用量时，才建议同时检查单次规模与思考强度。仅推理且思考用量占全部输出时沿用耗尽提示，不根据档位推断截断原因。
 - **请求诊断**　`diagnostics/fields.js` 取 `configuredMaxTokens`、`requestMaxTokens`、可选 `requestMaxCompletionTokens` 和 `thinkingMode`。上下文及近期失败逐次记录，`summary.aiRequestSettings` 取末次。`unset` 和 `default` 分别表示未指定 `max_tokens` 和思考模式，不能推断服务端实际限制。
 - **HTTP 400**　深度清理走 quiet 代理时，仅尝试解析 8 KiB 以内的 `application/json` 错误响应，最多等待 250 毫秒。只用 `error.code` 精确匹配白名单。`reason` 保留 `http_400`，可选 `badRequestKind` 仅取 `context_limit`、`parameter` 或 `content_policy`。不保留原始码、参数名或报错正文。读取补充信息超时仍保留 400，主动停止照常丢弃。
 - **中途汇总**　每个审核批次（含预读）在规划后、每次调用开始和每组结束时更新同一份统计。只传计数、索引和安全诊断。停止或出错时，已规划但尚无最终结果的组计入 `unfinishedAiRequestCount`。发出后中止的调用计入尝试次数，不采纳迟到回复。各项的保存状态仍只看写入回执。

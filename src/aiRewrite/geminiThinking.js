@@ -4,6 +4,10 @@ import { isRecord } from '../util/primitives.js';
 const budgets = { none: 0, low: 1024, medium: 8192, high: 24576 };
 const levels = ['low', 'medium', 'high'];
 
+export function geminiThinkingBudget(model, mode) {
+    return /^gemini-2\.5-/i.test(model) ? budgets[mode] : undefined;
+}
+
 export function geminiThinking(model, custom = false) {
     const id = String(model || '').trim().toLowerCase();
     const modes = ['default'];
@@ -34,11 +38,11 @@ export function applyGeminiThinking(api, excluded, mode, vertexChat) {
         delete config.thinkingConfig;
         delete config.thinking_config;
         delete extra.extra_body;
-        const budget = /^gemini-2\.5-/i.test(api.model);
-        const key = budget ? 'thinkingBudget' : 'thinkingLevel';
+        const budget = geminiThinkingBudget(api.model, mode);
+        const key = budget != null ? 'thinkingBudget' : 'thinkingLevel';
         if (!['generationConfig', 'thinkingConfig', 'generationConfig.thinkingConfig', key,
             'thinkingConfig.' + key, 'generationConfig.thinkingConfig.' + key].some(name => excluded.has(name))) {
-            config.thinkingConfig = { [key]: budget ? budgets[mode] : mode.toUpperCase() };
+            config.thinkingConfig = { [key]: budget ?? mode.toUpperCase() };
         }
         extra.generationConfig = config;
         return;

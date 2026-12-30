@@ -224,6 +224,37 @@ test('OpenAI batching uses the same single completion limit as the request', () 
     assert.deepEqual(groups(), [[0, 1]]);
 });
 
+test('shared thinking budgets reduce grouping space without changing the connection or dropping a single item', () => {
+    const run = planningRun(['A', 'B', 'C']);
+    const groups = patch => {
+        const ai = { ...patch };
+        run.input.aiConnection = ai;
+        const result = planDeepCleanAiRequests(run).requests.map(request => request.itemIndexes);
+        assert.deepEqual(ai, patch);
+        return result;
+    };
+    const gemini = { providerId: 'gemini', model: 'gemini-2.5-flash', maxTokens: 1065, thinkingMode: 'low' };
+    assert.deepEqual(groups(gemini), [[0, 1], [2]]);
+    assert.deepEqual(groups({ ...gemini, thinkingMode: 'high' }), [[0], [1], [2]]);
+    assert.deepEqual(groups({ ...gemini, thinkingMode: 'none' }), [[0, 1, 2]]);
+    assert.deepEqual(groups({ ...gemini, excludedParameters: 'reasoning_effort' }), [[0, 1, 2]]);
+    const claude = { providerId: 'anthropic', model: 'claude-sonnet-4-5', maxTokens: 1065, thinkingMode: 'low' };
+    assert.deepEqual(groups(claude), [[0, 1], [2]]);
+    assert.deepEqual(groups({ providerId: 'deepseek', model: 'deepseek-v4-pro', maxTokens: 80, thinkingMode: 'high' }), [[0], [1], [2]]);
+});
+
+test('separate reasoning and answer limits are not subtracted twice, including Ark field changes', () => {
+    const run = planningRun(['A', 'B', 'C']);
+    const groups = () => planDeepCleanAiRequests(run).requests.map(request => request.itemIndexes);
+    run.input.aiConnection = { providerId: 'siliconflow', model: 'Qwen/Qwen3-32B', maxTokens: 80,
+        thinkingMode: 'enabled', additionalParameters: '{"thinking_budget":512}' };
+    assert.deepEqual(groups(), [[0, 1, 2]]);
+    run.input.aiConnection = { providerId: 'volcengine', model: 'doubao-seed-2-0-pro', maxTokens: 80, thinkingMode: 'high' };
+    assert.deepEqual(groups(), [[0, 1, 2]]);
+    run.input.aiConnection.additionalParameters = '{"max_completion_tokens":80}';
+    assert.deepEqual(groups(), [[0], [1], [2]]);
+});
+
 test('output estimates include escaped target values, keys and separators but no locked context', () => {
     const run = planningRun(['"\n' + 'x'.repeat(10_000), '\\', 'Z']);
     run.programProposedResults[0].rewriteItems.push({

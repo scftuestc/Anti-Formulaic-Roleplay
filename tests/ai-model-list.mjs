@@ -363,6 +363,7 @@ for (const [name, env, transport] of rewriteHosts) {
         const { ui, host, settings } = bindSavedSettings(t);
         settings.aiRewrite.enabled = false;
         settings.aiRewrite.promptTemplate = 'private-prompt';
+        Object.assign(settings.aiRewrite, { providerId: 'openai', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini' });
         const before = structuredClone(settings);
         const response = '{"probe":"天晴了。"}';
         const generateRaw = t.mock.fn(async () => response);
@@ -386,6 +387,8 @@ for (const [name, env, transport] of rewriteHosts) {
             assert.equal(config.should_silence, true);
             assert.match(config.generation_id, /^veridis-ai-rewrite-probe-/u);
         } else assert.equal(config.type, 'quiet');
+        const extra = config.custom_api?.custom_include_body ?? JSON.parse(config.custom_include_body);
+        assert.deepEqual(extra.response_format.json_schema?.schema.required, ['probe']);
         const input = config.messages || config.ordered_prompts;
         assert.equal(input.length, 1);
         assert.match(input[0].content, /probe/u);

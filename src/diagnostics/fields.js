@@ -40,10 +40,13 @@ export function getReasoningLimitHint(failures = []) {
     const exhausted = failures.some(entry => entry?.reason === 'output_truncated' && entry.finishReason === 'length'
         && entry.contentType === 'reasoning_only' && entry.contentLength === 0
         && entry.completionTokens > 0 && entry.reasoningTokenCount === entry.completionTokens);
-    return exhausted ? '模型思考耗尽了输出额度，未返回改写正文。建议关闭思考模式后重试。' : '';
+    if (exhausted) return '模型思考耗尽了输出额度，未返回改写正文。请检查输出上限，若模型支持可降低强度或关闭思考。';
+    const partial = failures.some(entry => entry?.reason === 'output_truncated' && entry.finishReason === 'length'
+        && entry.contentType === 'text' && entry.contentLength > 0 && entry.reasoningTokenCount > 0);
+    return partial ? '正文被截断，接口记录了思考用量。请减小单次请求规模，或在模型支持时降低思考强度。' : '';
 }
 
-export const jsonModeLabels = { json_object: '接口约束 JSON', prompt: '提示词约束 JSON' };
+export const jsonModeLabels = { json_object: '接口约束 JSON', json_schema: '接口约束 JSON Schema', prompt: '提示词约束 JSON' };
 
 // Stored configuration and prepared requests share a vocabulary, but can disagree.
 export function projectAiModes(value) {
@@ -82,6 +85,7 @@ export function snapshotAiRequestSettings(api, settings = {}) {
     else if (extra.thinking == null && effort == null) thinkingMode = 'default';
     if (profile === 'zai') thinkingMode = glmThinkingPreview(custom?.model ?? api.model, extra.reasoning_effort, thinkingMode);
     const format = extra.response_format?.type;
+    const schema = format === 'json_schema' || extra.generationConfig?.responseJsonSchema != null;
     const budget = extra.thinking?.budget_tokens ?? extra.thinking_budget ?? extra.reasoning?.max_tokens
         ?? extra.generationConfig?.thinkingConfig?.thinkingBudget ?? extra.extra_body?.google?.thinking_config?.thinking_budget;
     return projectAiRequestSettings({
@@ -89,7 +93,8 @@ export function snapshotAiRequestSettings(api, settings = {}) {
         ...getAiRequestLimits(api),
         thinkingMode,
         thinkingBudget: thinkingMode === 'off' ? undefined : budget,
-        jsonMode: api.responseMimeType === 'application/json' || format === 'json_object' ? 'json_object'
+        jsonMode: schema ? 'json_schema'
+            : api.responseMimeType === 'application/json' || format === 'json_object' ? 'json_object'
             : !extra.response_format || format === 'text' ? 'prompt' : undefined,
     });
 }

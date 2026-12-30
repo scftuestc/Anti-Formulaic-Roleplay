@@ -1,4 +1,6 @@
 import { jsonModeLabels, snapshotAiRequestSettings } from '../diagnostics/fields.js';
+import { describeAiOutputBudget } from './outputBudget.js';
+import { canConstrainTargets } from './structuredOutput.js';
 import { normalizeAiSamplingSettings } from '../settings/defaults.js';
 import { buildAiRequestParameters, getAiRewriteTransport } from './generation.js';
 import { buildAiRewriteProxyBody } from './isolatedRequest.js';
@@ -75,6 +77,9 @@ function describeAdjustments(settings, { additional, excluded }, api, request) {
     if (omitted.length) notes.push('已排除 ' + omitted.join('、'));
     if (filtered.length) notes.push('模型限制，未发送 ' + filtered.join('、'));
     if (overrides.length) notes.push('高级参数覆盖 ' + overrides.join('、'));
+    if (canConstrainTargets(api, settings, { additional, excluded })) notes.push('严格约束 JSON，逐一匹配本次目标 ID');
+    const budget = describeAiOutputBudget(settings, request);
+    if (budget) notes.push(budget);
     return notes.join(' · ');
 }
 
