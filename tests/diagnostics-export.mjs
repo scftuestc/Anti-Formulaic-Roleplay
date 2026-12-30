@@ -399,7 +399,8 @@ test('Deep Clean export rereads only the two latest failures and removes local m
     const record = {
         schemaVersion: 1, outcome: 'failure', failureCode: 'completed_with_failures', terminalStage: 'complete',
         mode: { processingMode: 'program-ai', aiBatchMode: 'balanced', model: 'privateModel' },
-        summary: { aiFailureCounts: { http_429: 2 }, writeFailureCounts: { conflict: 1 },
+        summary: { aiFailureCounts: { http_429: 2, http_400: 1 }, writeFailureCounts: { conflict: 1 },
+            recentAiFailures: [{ reason: 'http_400', badRequestKind: 'parameter' }, { reason: 'http_429' }],
             aiFailedReviewItemCount: 1,
             aiRequestSettings: { configuredMaxTokens: 0, requestMaxTokens: 10000, thinkingMode: 'max' } },
     };
@@ -409,6 +410,8 @@ test('Deep Clean export rereads only the two latest failures and removes local m
     raw.recentFailures[0].summary.privateBody = 'private';
     raw.recentFailures[0].summary.saveGroups = [{ name: 'private' }];
     raw.recentFailures[0].summary.unconfirmedItemCount = 'private';
+    raw.recentFailures[0].summary.recentAiFailures[1].badRequestKind = 'context_limit';
+    raw.recentFailures[1].summary.recentAiFailures[0].badRequestKind = 'private-code';
     raw.recentFailures[1].summary.aiFailedReviewItemCount = -1;
     raw.recentFailures[1].summary.unconfirmedItemCount = 1.5;
     raw.recentFailures[0].summary.aiRequestSettings.extra = 'private';
@@ -428,6 +431,7 @@ test('Deep Clean export rereads only the two latest failures and removes local m
     assert.deepEqual(data.recentFailures[0].summary, record.summary);
     assert.equal(data.recentFailures[1].summary.aiFailedReviewItemCount, undefined);
     assert.equal(data.recentFailures[1].summary.unconfirmedItemCount, undefined);
+    assert.deepEqual(data.recentFailures[1].summary.recentAiFailures[0], { reason: 'http_400' });
     assert.equal(data.recentFailures[1].summary.aiRequestSettings, undefined);
     assert.doesNotMatch(JSON.stringify(files), /private|lastSuccess|run-start|pluginVersion/);
     assert.deepEqual(JSON.parse(store.get(deepCleanDiagnosticsStorageKey)), raw);

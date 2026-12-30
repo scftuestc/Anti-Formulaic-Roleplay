@@ -35,6 +35,32 @@ test('only a confirmed reasoning budget exhaustion prompts advice in the result 
     }
 });
 
+test('mixed filter and HTTP 400 reports explain independent causes and do not infer a token limit', t => {
+    const { content, panel } = installResultDiagnostics(t);
+    const summary = { aiFailedItemCount: 2, failedUnitCount: 0, failedItemCount: 0, appliedItemCount: 1,
+        aiFailureCounts: { http_400: 1, content_filtered: 1 },
+        recentAiFailures: [
+            { reason: 'content_filtered', finishReason: 'content_filter', contentType: 'text', contentLength: 13 },
+            { reason: 'http_400', promptLength: 40000 },
+        ] };
+    renderDeepCleanComplete(summary);
+    renderDiagnostics({ latestFailure: { terminalStage: 'complete', summary } });
+    for (const html of [content.html, panel.innerHTML]) {
+        assert.match(html, /接口.*过滤.*未采用/u);
+        assert.match(html, /HTTP 400.*原因.*参数.*上下文/u);
+        assert.doesNotMatch(html, /思考耗尽|超过上下文|>保存失败<|请检查 AI 配置和服务状态/u);
+    }
+    for (const [badRequestKind, hint] of [
+        ['context_limit', /超过上下文.*保守/u], ['parameter', /参数.*高级/u],
+        ['content_policy', /内容政策/u], ['private', /具体原因/u],
+    ]) {
+        summary.recentAiFailures = [{ reason: 'http_400', badRequestKind }];
+        renderDeepCleanComplete(summary);
+        assert.match(content.html, hint);
+        assert.doesNotMatch(content.html, /private/u);
+    }
+});
+
 test('diagnostics combine missing slots and only enable failure export for failures', t => {
     const { panel } = installResultDiagnostics(t);
     renderDiagnostics({});

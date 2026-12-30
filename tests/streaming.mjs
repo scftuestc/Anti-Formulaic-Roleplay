@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import { setImmediate as settle } from 'node:timers/promises';
-import { waitForAbort } from './helpers/async.mjs';
+import { deferred, waitForAbort } from './helpers/async.mjs';
 import { installGlobals } from './helpers/globals.mjs';
 import { installAppContext } from './helpers/host.mjs';
 import { buildAiRewriteGenerateRawConfig, requestAiRewrite } from '../src/aiRewrite/generation.js';
@@ -273,6 +273,59 @@ test('proxy distinguishes alternate error envelopes from unsupported or missing 
         await assert.rejects(request(undefined, diagnostics), { reason });
         assert.doesNotMatch(JSON.stringify(diagnostics), /private/);
     }
+});
+
+function pendingBadRequest() {
+    const reading = deferred();
+    let cancelled = false;
+    const body = new ReadableStream({ pull() { reading.resolve(); }, cancel() { cancelled = true; } }, { highWaterMark: 0 });
+    const response = new Response(body, { status: 400, headers: { 'Content-Type': 'application/json' } });
+    return { response, started: reading.promise, cancelled: () => cancelled };
+}
+
+test('HTTP 400 diagnostics ignore text, oversized, malformed and stalled bodies and preserve cancellation', async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const known = JSON.stringify({ error: { code: 'context_length_exceeded' } });
+    for (const response of [
+        new Response(known, { status: 400 }),
+        new Response('private', { status: 400, headers: { 'Content-Type': 'application/json' } }),
+        Response.json({ error: { code: 'context_length_exceeded', extra: 'x'.repeat(20_000) } }, { status: 400 }),
+    ]) {
+        globalThis.fetch = async () => response;
+        const diagnostics = {};
+        await assert.rejects(request(undefined, diagnostics), { status: 400 });
+        assert.deepEqual(diagnostics, {});
+    }
+    for (const abort of [false, true]) {
+        const controller = new AbortController();
+        const body = pendingBadRequest();
+        globalThis.fetch = async () => body.response;
+        const diagnostics = {};
+        const pending = assert.rejects(request(controller.signal, diagnostics), abort ? { name: 'AbortError' } : { status: 400 });
+        await body.started;
+        if (abort) controller.abort();
+        else t.mock.timers.tick(500);
+        await pending;
+        assert.equal(body.cancelled(), true);
+        assert.deepEqual(diagnostics, {});
+    }
+});
+
+test('optional error details do not turn an HTTP 400 already received into a request timeout', async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const input = { preset: { aiRewrite: {} }, aiConnection: { ...settings, timeoutMs: 1000 } };
+    const run = { input, contentItems: [], programProposedResults: [], aiRequestPlan: { requests: [{ requestItems: [] }] } };
+    const body = pendingBadRequest();
+    globalThis.fetch = async () => {
+        t.mock.timers.tick(950);
+        return body.response;
+    };
+    const pending = executeDeepCleanAiRequests(run);
+    await body.started;
+    t.mock.timers.tick(50);
+    const result = await pending;
+    assert.deepEqual(result.aiFailureCounts, { http_400: 1 });
+    assert.equal(result.recentAiFailures[0].reason, 'http_400');
 });
 
 test('SSE trailing stop frames cannot turn an incomplete or refused reply into a result', async () => {

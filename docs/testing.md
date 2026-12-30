@@ -69,7 +69,7 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 | [request-custom.mjs](../tests/request-custom.mjs) | 自定义接口的输出字段、模型匹配、第三方参数映射、GLM 与千问覆盖、JSON 回退及排除字段 |
 | [request-compatible.mjs](../tests/request-compatible.mjs) | GLM、Grok、豆包、OpenRouter、SiliconFlow、百炼、MiniMax 与 Kimi 的站点、模型、密钥隔离和请求参数 |
 | [host-fixtures.mjs](../tests/host-fixtures.mjs) | 两宿主连续移位后新增监听器的派发顺序、重复注册、异步派发和失败反馈、显示与布局回调、终稿会话释放、宿主与事件源逆序恢复、清理临时字段、失败后还原 getter、取消原因 |
-| [streaming.mjs](../tests/streaming.mjs) | SSE 分片与编码、无响应类型时的 JSON 回退与取消、兼容接口异常结束信号、推理隔离、用量和安全错误、CSRF、超时与 429 跨批等待 |
+| [streaming.mjs](../tests/streaming.mjs) | SSE 分片与编码、无响应类型时的 JSON 回退与取消、兼容接口异常结束信号、推理隔离、用量和安全错误、CSRF、400 补充信息的大小限制、超时与取消、429 跨批等待 |
 | [ai-transport.mjs](../tests/ai-transport.mjs) | 四种环境的静默路由、供应商请求与助手读取、模型发现及多站点鉴权、Vertex 分流、助手预检与未知传输拒绝 |
 | [ai-transport-cancellation.mjs](../tests/ai-transport-cancellation.mjs) | 代理中止、助手按 ID 停止、同毫秒超时重试和迟到失败。停止深度清理不打断主聊天流式生成或提前刷新 |
 | [sillytavern-lifecycle.mjs](../tests/sillytavern-lifecycle.mjs) | 两宿主启停 MVU 和后续注册监听器时的顺序，收信监听器只移动一次且不重复注册。后台停止事件保留主流式状态，其他或无 ID 的停止事件沿用原行为 |
@@ -80,7 +80,7 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 | [ai-model-list.mjs](../tests/ai-model-list.mjs) | 四种宿主环境的模型列表路由、手填焦点和空列表、Vertex 认证、刷新超时与状态码提示、跨预设和连接的迟到响应、测试连接的确认、固定示例、取消、超时和脱敏错误 |
 | [tavern-helper-boundary.mjs](../tests/tavern-helper-boundary.mjs) | Luker 不读取助手，普通宿主在本窗口或父窗口发现助手，等待就绪、超时与取消，原生按钮与脚本接口隔离 |
 | [diagnostics-clipboard.mjs](../tests/diagnostics-clipboard.mjs) | 核对复制、下载与本地版本查询的宿主来源，模拟原生复制、旧宿主回退与不可用错误 |
-| [diagnostics-deep-clean.mjs](../tests/diagnostics-deep-clean.mjs) | 深度清理跨位置排序、旧记录、失败与思考耗尽建议、面板无问号、保留上限、安全 JSON 隐私提示与记录轮换后卡片和详情一致 |
+| [diagnostics-deep-clean.mjs](../tests/diagnostics-deep-clean.mjs) | 深度清理跨位置排序、旧记录、未完成组、内容过滤与 HTTP 400 分开提示、思考耗尽建议、面板无问号、保留上限、安全 JSON 隐私提示与记录轮换后卡片和详情一致 |
 | [diagnostics-export.mjs](../tests/diagnostics-export.mjs) | 分区清除、在途响应隔离、来源与计数、请求状态和正文按需显示。核对筛选与完整脱敏导出、隐私确认和记录轮换、最近两次异常、可选计数及下载失败 |
 | [log-time.mjs](../tests/log-time.mjs) | 跨时区本地时间显示、UTC 保留、连续手动改写日志分组 |
 | [diagnostics-throttle.mjs](../tests/diagnostics-throttle.mjs) | 日志合并写入、数量上限、重载顺序、同毫秒事件、中文状态、任务分组、独立保存记录、筛选、实时更新保留展开行与文本转义、清空与删除失败时防止旧记录回流 |
@@ -104,7 +104,7 @@ node --test --test-randomize --test-random-seed=913 tests/streaming-final-text.m
 | [deep-clean-projection.mjs](../tests/deep-clean-projection.mjs) | 程序替换后合并重叠目标、过滤已删除命中、拒绝失效区间，回退跳过损坏的命中。投影失效与可重试错误同组时只重试后者。空候选命中后同批成功、失败和超限的实际结果 |
 | [deep-clean-execution.mjs](../tests/deep-clean-execution.mjs) | 冻结参数与供应商路由、响应分类、请求分组与超限隔离、通信记录脱敏、取消和清空后的迟到响应 |
 | [deep-clean-recovery.mjs](../tests/deep-clean-recovery.mjs) | 部分恢复、跨批预算、截断二分与保留成功项。拒答、过滤、仅推理和本地目标错误不重试，停止或鉴权失败时中断恢复 |
-| [deep-clean-failures.mjs](../tests/deep-clean-failures.mjs) | 连接缺失、请求失败和超时的回退与进度，停止立即结束等待、401/403 拦截、429 退避、失败分类与隐私 |
+| [deep-clean-failures.mjs](../tests/deep-clean-failures.mjs) | 连接缺失、请求失败和超时的回退与进度，停止立即结束等待、400 错误码白名单、401/403 拦截、429 退避、失败分类与隐私 |
 | [deep-clean-review-results.mjs](../tests/deep-clean-review-results.mjs) | 回退候选读取次数和顺序、程序候选冻结、AI 优先与空编辑、跨批隔离、稀疏审核导航和应用时复核选择 |
 | [deep-clean-summary.mjs](../tests/deep-clean-summary.mjs) | 空目录与取消、审核替换、EJS、跨批去重、资源位置与首批保存前停止、AI 改动与写入分计、预读和重试中停止、末组进度回调与未完成计数、旧诊断兼容及隐私 |
 | [deep-clean-view.mjs](../tests/deep-clean-view.mjs) | 运行设置始终展开、批次摘要随布局折叠、初始与筛选后渲染的复选框属性和实际选中范围、单项移动保序与焦点、滚动位置、输入法与连续搜索、按最新搜索词批选只刷新一次且不影响其他资源、按角色显示名和文件名查找聊天分支、人设保护、请求规模与消息范围提示、五处问号交互、扫描取消与阶段隔离、缺标签提醒与返回焦点、切换规则集与冻结 |

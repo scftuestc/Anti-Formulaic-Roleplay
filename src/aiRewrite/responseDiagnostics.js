@@ -3,6 +3,20 @@ const finishReasons = new Set(['stop', 'length', 'content_filter', 'tool_calls',
     'insufficient_system_resource', 'aborted', 'unknown']);
 // A later empty delta must not hide text, and text must not override a refusal or non-string part.
 const contentTypes = ['missing', 'empty', 'reasoning_only', 'whitespace', 'text', 'non_string', 'refusal'];
+const badRequestCodes = new Map([
+    ['context_length_exceeded', 'context_limit'],
+    ['unsupported_parameter', 'parameter'],
+    ['invalid_parameter', 'parameter'],
+    ['unknown_parameter', 'parameter'],
+    ['missing_required_parameter', 'parameter'],
+    ['content_filter', 'content_policy'],
+    ['content_policy_violation', 'content_policy'],
+]);
+const badRequestKinds = new Set(badRequestCodes.values());
+
+export function classifyAiBadRequestCode(code) {
+    return badRequestCodes.get(code);
+}
 
 function isCount(value) {
     return Number.isSafeInteger(value) && value >= 0;
@@ -13,6 +27,7 @@ export function projectAiResponseDiagnostics(value) {
     if (typeof value?.streaming === 'boolean') fields.streaming = value.streaming;
     if (finishReasons.has(value?.finishReason)) fields.finishReason = value.finishReason;
     if (contentTypes.includes(value?.contentType)) fields.contentType = value.contentType;
+    if (value?.reason === 'http_400' && badRequestKinds.has(value.badRequestKind)) fields.badRequestKind = value.badRequestKind;
     for (const key of ['contentLength', 'completionTokens', 'reasoningTokenCount']) {
         if (isCount(value?.[key])) fields[key] = value[key];
     }

@@ -1,9 +1,29 @@
 // Owns Chinese advice for known AI failure categories, without copying provider errors.
 import { getReasoningLimitHint } from './fields.js';
 
+export function aiRejectionAdvice(summary, deepClean = true) {
+    const reasons = summary.aiFailureCounts || {};
+    const tips = [];
+    if (reasons.content_filtered) tips.push('接口标记了内容过滤，插件未采用该次回复' + (deepClean ? '，请核对程序回退结果' : ''));
+    if (reasons.http_400) {
+        const details = new Set();
+        for (const entry of summary.recentAiFailures || []) {
+            if (entry?.reason !== 'http_400') continue;
+            if (entry.badRequestKind === 'context_limit') details.add('HTTP 400 提示超过上下文限制' + (deepClean ? '，可尝试「保守」档' : '，请缩短上下文'));
+            if (entry.badRequestKind === 'parameter') details.add('HTTP 400 提示请求参数有误，请核对模型支持的高级参数');
+            if (entry.badRequestKind === 'content_policy') details.add('HTTP 400 提示请求受到接口内容政策限制');
+        }
+        if (!details.size) details.add('HTTP 400 的具体原因未记录，请核对模型、请求参数和上下文长度');
+        tips.push(...details);
+    }
+    return tips.join('。');
+}
+
 export function aiAdvice(s, deepClean = true) {
     const reasons = s.aiFailureCounts || {};
     const tips = [];
+    const rejection = aiRejectionAdvice(s, deepClean);
+    if (rejection) tips.push(rejection);
     if (reasons.http_401 || reasons.http_403 || reasons.auth_blocked) tips.push('请检查 API Key 和模型访问权限' + (deepClean ? '，鉴权失败后会跳过后续请求' : ''));
     if (reasons.http_429) tips.push('接口可能限流，请降低请求频率，稍后再试');
     if (reasons.timeout) tips.push(deepClean ? '请减小单次 AI 请求规模或延长超时时间' : '请检查连接或延长超时时间');

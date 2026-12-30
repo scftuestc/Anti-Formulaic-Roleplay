@@ -1,6 +1,6 @@
 import { getSillyTavernContextSnapshot } from '../host/context.js';
 import { getAppContext } from '../host/appContext.js';
-import { collectAiResponseDiagnostics } from './responseDiagnostics.js';
+import { classifyAiBadRequestCode, collectAiResponseDiagnostics } from './responseDiagnostics.js';
 import { readClaudeResponsePart, readGeminiResponsePart } from './nativeResponse.js';
 import { getAiEndpointIssue, getAiProvider, resolveAiEndpoint } from './providers.js';
 import { vertexBaseUrl, vertexOrigin } from './vertex.js';
@@ -240,7 +240,40 @@ export async function requestAiModelListViaProxy(connection, context = getSillyT
         .sort();
 }
 
-export async function requestAiRewriteViaProxy(requestConfig, signal, diagnostics = {}) {
+// A 400 is already final. Limit optional diagnostics to a small JSON envelope and
+// a short wait. Never inspect message text or forward the provider's own code.
+async function readBadRequestKind(response, signal) {
+    const type = response.headers?.get?.('content-type') || '';
+    if (!/^application\/json(?:\s*;|$)/iu.test(type) || !response.body?.getReader || response.body.locked) return;
+    const reader = response.body.getReader();
+    let cancelled = false;
+    const cancel = () => {
+        cancelled = true;
+        void reader.cancel().catch(() => {});
+    };
+    const timer = setTimeout(cancel, 250);
+    signal?.addEventListener('abort', cancel, { once: true });
+    try {
+        const decoder = new TextDecoder();
+        let text = '', remaining = 8192;
+        while (!cancelled) {
+            const { done, value } = await reader.read();
+            if (cancelled) return;
+            if (done) return classifyAiBadRequestCode(JSON.parse(text + decoder.decode())?.error?.code);
+            remaining -= value.byteLength;
+            if (remaining < 0) return cancel();
+            text += decoder.decode(value, { stream: true });
+        }
+    } catch {
+        // Missing or malformed details must preserve the HTTP status.
+    } finally {
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', cancel);
+        reader.releaseLock();
+    }
+}
+
+export async function requestAiRewriteViaProxy(requestConfig, signal, diagnostics) {
     const context = getSillyTavernContextSnapshot();
     const headers = getHostRequestHeaders(context);
     signal?.throwIfAborted();
@@ -253,6 +286,13 @@ export async function requestAiRewriteViaProxy(requestConfig, signal, diagnostic
     if (!response.ok) {
         const error = new Error(`AI 改写代理请求失败：HTTP ${response.status}`);
         error.status = response.status;
+        if (response.status === 400 && diagnostics) {
+            signal?.throwIfAborted();
+            const kind = await readBadRequestKind(response, signal);
+            // A user stop still wins. A deadline during optional details leaves the status intact.
+            if (signal?.aborted && signal.reason !== 'timeout') signal.throwIfAborted();
+            if (kind) diagnostics.badRequestKind = kind;
+        }
         if (response.status === 429) {
             const after = response.headers?.get?.('Retry-After');
             const seconds = Number(after);
@@ -265,6 +305,7 @@ export async function requestAiRewriteViaProxy(requestConfig, signal, diagnostic
         response = await probeUntypedStream(response, signal);
     }
     const contentType = (response.headers?.get?.('content-type') || '').toLowerCase();
+    diagnostics ??= {};
     diagnostics.streaming = contentType.includes('text/event-stream')
         || (requestConfig.should_stream === true && !contentType.includes('application/json'));
     const source = requestConfig.custom_api.source;

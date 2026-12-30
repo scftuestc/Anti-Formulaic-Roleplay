@@ -161,6 +161,7 @@
 - 最终 AI 异常但保存正常时显示「已完成，AI 改写异常」。不要用单次尝试判定整组失败。存储不可用或配额耗尽也应返回汇总或错误。本地 JSON 与异常导出的范围见[写入与回执](architecture.md#写入与回执)。
 - **等待与清除**　AI 请求收到 `abort` 立即结束本地等待，回复后校验前停止也只结算一次。主动停止不新增失败记录或导出提示词，超时仍算失败。清除后旧请求不能递减新计数。导出确认期间换源、清空或替换记录都应取消，列表满 10 条时长度相同也可能已换记录。
 - **输出截断**　`getReasoningLimitHint` 要求同次 `output_truncated` 满足 `finishReason=length`、`contentType=reasoning_only`、`contentLength=0`、`reasoningTokenCount === completionTokens` 且大于零。此时提示关闭思考，不自动拆批。「稳定」只限内容和目标数，无法限制推理用量。
+- **内容过滤与 HTTP 400**　`finishReason=content_filter` 即使带非空文本也不能采纳。HTTP 400 单独计数，缺少可识别的错误码时，不能用提示词长度、用量或同轮过滤推断原因。两者在深度清理中均不自动重发。审核页的程序回退标记只说明候选来源，最终写入看回执。
 - 仅凭 `length` 不能判断上限来源。Max Tokens 为 0 表示设置未指定。对照[模板转换](architecture.md#供应商与请求参数)与[实际请求](architecture.md#ai-合批与恢复)，检查两个上限字段、附加参数和排除项。使用自定义连接时核对是否显式启用按模型名匹配，不据此更换地址。
 
 ## P-12 EJS 模板被当作普通正文

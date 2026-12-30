@@ -217,7 +217,8 @@ export async function attemptDeepCleanRequest(batch, request, requestIndex, reco
             if (signal.aborted && signal.reason !== 'timeout') return null;
             // Progress and stop callbacks during a wait are outside the AI request.
             if (timeoutId === undefined) throw error;
-            failure = signal.aborted ? 'timeout' : classifyRequestFailure(error, failure);
+            // The proxy may already have received a 400 before its optional error details timed out.
+            failure = signal.aborted && error?.status !== 400 ? 'timeout' : classifyRequestFailure(error, failure);
             requestError = safeAiRequestError(error);
             updateRequestLimits(state, limit, failure, error);
         } finally {

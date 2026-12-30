@@ -8,8 +8,38 @@ import { deepCleanRuntimeState } from '../src/deepClean/state.js';
 import { deferred } from './helpers/async.mjs';
 import { planningRun } from './helpers/deep-clean-planning.mjs';
 import { installFakeHost, installTavernHelper } from './helpers/host.mjs';
-import { getAiCommunicationExportRecords } from '../src/aiRewrite/communicationMonitor.js';
-import { aiConnection } from './helpers/deep-clean-execution.mjs';
+import { installGlobals } from './helpers/globals.mjs';
+import { clearAiCommunicationRecords, getAiCommunicationExportRecords } from '../src/aiRewrite/communicationMonitor.js';
+import { createDeepCleanSafeDiagnostic } from '../src/deepClean/diagnostics.js';
+import { aiConnection, recoveryRun } from './helpers/deep-clean-execution.mjs';
+
+test('HTTP 400 keeps only recognized error codes as categories without retries or error bodies', async t => {
+    installFakeHost({ t });
+    t.after(installGlobals({ Luker: { getContext() {} } }));
+    clearAiCommunicationRecords('deep-clean');
+    t.after(() => clearAiCommunicationRecords('deep-clean'));
+    let response;
+    const fetch = t.mock.method(globalThis, 'fetch', async () => response);
+    for (const [code, expected] of [
+        ['context_length_exceeded', 'context_limit'], ['unsupported_parameter', 'parameter'],
+        ['content_policy_violation', 'content_policy'], ['content_filter', 'content_policy'],
+        ['invalid_request_error'], ['private-code'], [['unsupported_parameter']], ['constructor'], [undefined],
+    ]) {
+        response = Response.json({ error: { code, message: 'private: context_length_exceeded', param: 'private' } }, { status: 400 });
+        const result = await executeDeepCleanAiRequests(recoveryRun(['X']));
+        assert.deepEqual(result.aiFailureCounts, { http_400: 1 });
+        assert.equal(result.aiAttemptCount, 1);
+        assert.equal(result.aiRecoveryCount, 0);
+        assert.deepEqual(result.aiFailedItemIndexes, [0]);
+        const [record] = getAiCommunicationExportRecords('deep-clean');
+        assert.equal(record.error.status, 400);
+        assert.equal(record.diagnostics.badRequestKind, expected);
+        const safe = createDeepCleanSafeDiagnostic({ outcome: 'failure', summary: result });
+        assert.equal(safe.summary.recentAiFailures[0].badRequestKind, expected);
+        assert.doesNotMatch(JSON.stringify([result.recentAiFailures, record, safe]), /private|context_length_exceeded|unsupported_parameter/);
+    }
+    assert.equal(fetch.mock.callCount(), 9);
+});
 
 for (const failure of ['missing connection', 'rejection', 'timeout', 'stop']) {
     test('AI batch fallback and progress on ' + failure, async t => {

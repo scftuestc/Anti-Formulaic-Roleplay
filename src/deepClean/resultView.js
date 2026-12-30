@@ -2,6 +2,7 @@
 import { deepCleanRuntimeState } from './state.js';
 import { deepCleanBodyTag } from './scan.js';
 import { getReasoningLimitHint } from '../diagnostics/fields.js';
+import { aiRejectionAdvice } from '../diagnostics/advice.js';
 import {
     deepCleanSafeHtml, formatDeepCleanError,
     renderOptionHelpButton, setDeepCleanClosableHeader, setDeepCleanWorkspaceHeader,
@@ -195,6 +196,8 @@ function renderReceiptNotes(summary, complete) {
     if (summary.aiFailedItemCount) notes.push(`${summary.aiFailedItemCount} 项 AI 改写失败${complete ? '，详见「AI 处理明细」' : '，与保存状态分开统计'}`);
     if (summary.oversizedAiItemCount) notes.push(`${summary.oversizedAiItemCount} 项内容过长，已跳过 AI 并使用程序回退`);
     const failures = summary.aiFailureCounts;
+    const rejection = aiRejectionAdvice(summary);
+    if (rejection) notes.push(rejection);
     if (failures?.http_401 || failures?.http_403 || failures?.auth_blocked) notes.push('鉴权失败，本轮已停止后续 AI 请求。请检查 API Key 和模型访问权限');
     const hint = getReasoningLimitHint(summary.recentAiFailures);
     if (hint) notes.push(`部分 AI 请求中，${hint}`);
